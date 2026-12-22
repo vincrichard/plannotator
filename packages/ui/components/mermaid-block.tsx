@@ -1,14 +1,14 @@
 import React from "react";
 
-import {
-  MERMAID_CONFIG,
-  __setMermaidRuntimeLoaderForTests,
-} from "../utils/mermaid";
+import { __setMermaidRuntimeLoaderForTests } from "../utils/mermaid";
 import { DiagramBlock } from "./diagram-block";
 import type { DiagramBlockProps } from "./diagram-block";
 
 // Re-exported: the config pin test and the lazy-retry test import them from here.
-export { MERMAID_CONFIG, __setMermaidRuntimeLoaderForTests };
+export {
+  MERMAID_CONFIG,
+  __setMermaidRuntimeLoaderForTests,
+} from "../utils/mermaid";
 
 /**
  * A mermaid fence. The engine, the canvas, the comment overlay and the
@@ -30,3 +30,4 @@ export const MermaidBlock = React.memo(
     prev.readOnly === next.readOnly &&
     prev.onRestoreReport === next.onRestoreReport
 );
+MermaidBlock.displayName = "MermaidBlock";

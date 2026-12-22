@@ -9,12 +9,14 @@
  * means.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, mustText, at, must } from "../test-setup/assert";
 import type { CommentAskAIContext } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
@@ -44,7 +46,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -57,12 +59,11 @@ afterEach(async () => {
   }
 });
 
-const settle = () =>
-  act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, 20);
-    });
+const settle = async () => {
+  await act(async () => {
+    await delay(20);
   });
+};
 
 const mountViewer = async (
   asked: CommentAskAIContext[]
@@ -72,7 +73,7 @@ const mountViewer = async (
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -109,8 +110,11 @@ const selectPhraseIn = async (
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let node: Text | null = null;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (n.textContent?.includes(marker) && n.textContent.includes(PHRASE)) {
-      node = n as Text;
+    if (
+      n.textContent?.includes(marker) === true &&
+      n.textContent.includes(PHRASE)
+    ) {
+      node = mustText(n);
       break;
     }
   }
@@ -125,7 +129,7 @@ const selectPhraseIn = async (
   selection.removeAllRanges();
   selection.addRange(range);
   const article = node.parentElement?.closest("article") ?? container;
-  await act(async () => {
+  await actAndFlush(() => {
     article.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
     );
@@ -140,11 +144,10 @@ const ask = async (question: string): Promise<void> => {
   if (!textarea) {
     throw new Error("composer did not open");
   }
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(textarea),
-    "value"
-  )?.set;
-  await act(async () => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(textarea), "value")
+  );
+  await actAndFlush(() => {
     setter?.call(textarea, question);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -156,7 +159,7 @@ const ask = async (question: string): Promise<void> => {
   if (!button) {
     throw new Error("Ask AI button missing");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     button.click();
   });
   await settle();

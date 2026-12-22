@@ -23,7 +23,7 @@ describe("diagramLanguages", () => {
 
   test("renders a simple dot graph to svg", async () => {
     const viz = await instance();
-    const svg = await viz.renderString("digraph { Plan -> Review }", {
+    const svg = viz.renderString("digraph { Plan -> Review }", {
       format: "svg",
     });
 

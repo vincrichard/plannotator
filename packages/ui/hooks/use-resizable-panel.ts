@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback } from "react";
+import { useLayoutEffect, useState, useRef, useCallback } from "react";
 
 import { storage } from "../utils/storage";
+import { hasText } from "../utils/values";
 
 interface UseResizablePanelOptions {
   storageKey: string;
@@ -59,7 +60,7 @@ export const useResizablePanel = ({
 }: UseResizablePanelOptions) => {
   const [width, setWidth] = useState(() => {
     const saved = storage.getItem(storageKey);
-    if (saved) {
+    if (hasText(saved)) {
       const n = Number(saved);
       if (!Number.isNaN(n) && n >= minWidth && n <= maxWidth) {
         return n;
@@ -84,11 +85,17 @@ export const useResizablePanel = ({
 
   // Latest callbacks via refs so the rAF loop always sees fresh values.
   const applyRef = useRef(apply);
-  applyRef.current = apply;
+  useLayoutEffect(() => {
+    applyRef.current = apply;
+  });
   const onSnapCloseRef = useRef(onSnapClose);
-  onSnapCloseRef.current = onSnapClose;
+  useLayoutEffect(() => {
+    onSnapCloseRef.current = onSnapClose;
+  });
   const onClickRef = useRef(onClick);
-  onClickRef.current = onClick;
+  useLayoutEffect(() => {
+    onClickRef.current = onClick;
+  });
 
   // rAF tick: compute the width from the most recent pointer position and apply
   // it. At most one DOM/state write per frame regardless of pointer-event rate.
@@ -153,24 +160,22 @@ export const useResizablePanel = ({
         if (Math.abs(latestXRef.current - startXRef.current) > clickThreshold) {
           movedRef.current = true;
         }
-        if (rafRef.current == null) {
-          rafRef.current = requestAnimationFrame(flush);
-        }
+        rafRef.current ??= requestAnimationFrame(flush);
       };
       const cleanup = () => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
       };
-      function onUp(e: PointerEvent) {
+      const onUp = (upEvent: PointerEvent) => {
         // pointercancel = the browser aborted the gesture (palm rejection, a
         // system gesture, focus loss). It is NOT a completed click — only clean
         // up drag state, never treat it as a click-to-collapse.
-        const cancelled = e?.type === "pointercancel";
+        const cancelled = upEvent?.type === "pointercancel";
         const wasSnapped = snappedRef.current;
         draggingRef.current = false;
         snappedRef.current = false;
-        if (rafRef.current != null) {
+        if (rafRef.current !== null && rafRef.current !== undefined) {
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
         }
@@ -188,7 +193,7 @@ export const useResizablePanel = ({
           }
         }
         cleanup();
-      }
+      };
 
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);

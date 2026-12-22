@@ -269,9 +269,9 @@ const startViewportEnvironmentObserver = (
       writtenValues.set(property, nextValue);
     }
     if (changed) {
-      environmentListeners.forEach((listener) => {
+      for (const listener of environmentListeners) {
         listener();
-      });
+      }
     }
   };
 
@@ -315,7 +315,9 @@ const startViewportEnvironmentObserver = (
 
 const acquireViewportEnvironment = (): (() => void) => {
   if (typeof window === "undefined" || typeof document === "undefined") {
-    return () => {};
+    return () => {
+      /* No action required. */
+    };
   }
 
   subscriberCount += 1;

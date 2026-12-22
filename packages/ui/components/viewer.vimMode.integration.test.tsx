@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
@@ -34,7 +35,11 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
         throw new Error("DOM test environment is not registered");
       }
       const markdown = readFileSync(
-        resolve(import.meta.dir, "../../../tests/test-fixtures", fixture),
+        nodePath.resolve(
+          import.meta.dir,
+          "../../../tests/test-fixtures",
+          fixture
+        ),
         "utf-8"
       );
       const host = document.createElement("div");
@@ -42,13 +47,15 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
           <viewerModule.Viewer
             blocks={parserModule.parseMarkdownToBlocks(markdown)}
             markdown={markdown}
             annotations={[]}
-            onAddAnnotation={(annotation) => annotations.push(annotation)}
+            onAddAnnotation={(annotation) => {
+              annotations.push(annotation);
+            }}
             onSelectAnnotation={() => {}}
             selectedAnnotationId={null}
             mode="selection"
@@ -106,7 +113,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -134,7 +141,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const event = keydown(article, "v");
     expect(event.defaultPrevented).toBe(false);
     expect(article.hasAttribute("tabindex")).toBe(false);
-    expect(article.hasAttribute("data-vim-mode")).toBe(false);
+    expect(article.dataset.vimMode !== undefined).toBe(false);
 
     act(() => {
       root.unmount();
@@ -151,7 +158,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -211,7 +218,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -272,7 +279,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -349,7 +356,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const root = createRoot(host);
     let keyPanelEnabled = true;
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -499,7 +506,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -563,7 +570,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}
@@ -639,7 +646,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <viewerModule.Viewer
           blocks={parserModule.parseMarkdownToBlocks(markdown)}

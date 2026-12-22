@@ -1,3 +1,4 @@
+import { hasFlag, requireValue, hasText } from "./values";
 /**
  * Syntax highlighting for markdown fences and suggestion snippets.
  *
@@ -24,7 +25,20 @@
  * There is no auto-detection anywhere in this module.
  */
 
-type PierreModule = typeof import("@pierre/diffs");
+interface PierreModule {
+  getSharedHighlighter: (
+    options: Parameters<typeof import("@pierre/diffs").getSharedHighlighter>[0]
+  ) => Promise<unknown>;
+  getHighlighterIfLoaded: () =>
+    | {
+        codeToTokens: (
+          code: string,
+          options: { lang: string; theme: string }
+        ) => { tokens: ThemedTokenish[][] };
+      }
+    | null
+    | undefined;
+}
 
 /**
  * Structural class on every fenced-code `<code>` element.
@@ -38,7 +52,7 @@ type PierreModule = typeof import("@pierre/diffs");
 export const CODE_BLOCK_CLASS = "pn-code";
 
 export const codeBlockClassName = (language?: string): string =>
-  `${CODE_BLOCK_CLASS} font-mono${language ? ` language-${language}` : ""}`;
+  `${CODE_BLOCK_CLASS} font-mono${hasText(language) ? ` language-${language}` : ""}`;
 
 /**
  * Plan fences soft-wrap long lines (`white-space: pre-wrap`), but a fence laid
@@ -74,15 +88,14 @@ const inflight = new Map<string, Promise<boolean>>();
 
 const pairKey = (lang: string, theme: string) => `${lang} ${theme}`;
 
-const loadPierre = (): Promise<PierreModule | undefined> => {
-  pierreLoad ??= import("@pierre/diffs").then(
-    (mod) => {
+const loadPierre = async (): Promise<PierreModule | undefined> => {
+  pierreLoad ??= import("@pierre/diffs")
+    .then((mod) => {
       pierre = mod;
       return mod;
-    },
-    () => undefined
-  );
-  return pierreLoad;
+    })
+    .catch((): undefined => undefined);
+  return await pierreLoad;
 };
 
 const escapeHtml = (value: string): string =>
@@ -109,25 +122,25 @@ const tokenStyle = (token: ThemedTokenish): string => {
       parts.push(`${prop}:${value}`);
     }
   }
-  if (token.color) {
+  if (hasText(token.color)) {
     parts.push(`color:${token.color}`);
   }
-  if (token.bgColor) {
+  if (hasText(token.bgColor)) {
     parts.push(`background-color:${token.bgColor}`);
   }
   const fontStyle = token.fontStyle ?? 0;
   if (fontStyle > 0) {
-    if (fontStyle & FONT_STYLE_ITALIC) {
+    if (hasFlag(fontStyle, FONT_STYLE_ITALIC)) {
       parts.push("font-style:italic");
     }
-    if (fontStyle & FONT_STYLE_BOLD) {
+    if (hasFlag(fontStyle, FONT_STYLE_BOLD)) {
       parts.push("font-weight:bold");
     }
     const decorations: string[] = [];
-    if (fontStyle & FONT_STYLE_UNDERLINE) {
+    if (hasFlag(fontStyle, FONT_STYLE_UNDERLINE)) {
       decorations.push("underline");
     }
-    if (fontStyle & FONT_STYLE_STRIKETHROUGH) {
+    if (hasFlag(fontStyle, FONT_STYLE_STRIKETHROUGH)) {
       decorations.push("line-through");
     }
     if (decorations.length) {
@@ -181,7 +194,7 @@ export const highlightToHtml = (
       html += "\n";
       plain += "\n";
     }
-    for (const token of lines[i]!) {
+    for (const token of requireValue(lines[i])) {
       plain += token.content;
       const style = tokenStyle(token);
       html += style
@@ -197,20 +210,20 @@ export const highlightToHtml = (
  * grammars or themes Shiki does not know, which is a normal outcome for a fence
  * tagged with something made up: that block simply stays plain.
  */
-export const ensureHighlight = (
+export const ensureHighlight = async (
   lang: string,
   theme: string
 ): Promise<boolean> => {
   const key = pairKey(lang, theme);
   if (ready.has(key)) {
-    return Promise.resolve(true);
+    return await Promise.resolve(true);
   }
   if (rejected.has(key)) {
-    return Promise.resolve(false);
+    return await Promise.resolve(false);
   }
   const existing = inflight.get(key);
   if (existing) {
-    return existing;
+    return await existing;
   }
 
   const load = loadPierre()
@@ -236,7 +249,7 @@ export const ensureHighlight = (
     });
 
   inflight.set(key, load);
-  return load;
+  return await load;
 };
 
 /** Monotonic stamp per element so a slow async highlight from a previous
@@ -273,11 +286,14 @@ const notifyHighlightSwap = (el: HTMLElement): void => {
   if (swapListeners.size === 0) {
     return;
   }
-  for (const listener of [...swapListeners]) {
+  const swapListenersSnapshot = [...swapListeners];
+  for (const listener of swapListenersSnapshot) {
     // A misbehaving observer must never take syntax highlighting down with it.
     try {
       listener(el);
-    } catch {}
+    } catch {
+      /* Ignore errors from external listeners. */
+    }
   }
 };
 
@@ -296,11 +312,12 @@ export const applyHighlight = (
   lang: string | undefined,
   theme: string
 ): void => {
-  const seq = ++seqCounter;
+  seqCounter += 1;
+  const seq = seqCounter;
   renderSeq.set(el, seq);
 
   // #1212: a fence with no language stays plain. Never guess.
-  if (!lang) {
+  if (!hasText(lang)) {
     el.textContent = code;
     notifyHighlightSwap(el);
     return;
@@ -315,7 +332,8 @@ export const applyHighlight = (
 
   el.textContent = code;
   notifyHighlightSwap(el);
-  void ensureHighlight(lang, theme).then((ok) => {
+  const highlightWhenReady = async () => {
+    const ok = await ensureHighlight(lang, theme);
     if (!ok || renderSeq.get(el) !== seq || !el.isConnected) {
       return;
     }
@@ -325,7 +343,8 @@ export const applyHighlight = (
     }
     el.innerHTML = html;
     notifyHighlightSwap(el);
-  });
+  };
+  void highlightWhenReady();
 };
 
 /** Test seam: forget every cached attachment and module handle. */

@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 
+import { hasText } from "../utils/values";
+
 export type ImageSrcResolver = (path: string, base?: string) => string;
 
 /**
@@ -12,7 +14,7 @@ const defaultImageSrcResolver: ImageSrcResolver = (path, base) => {
     return path;
   }
   let url = `/api/image?path=${encodeURIComponent(path)}`;
-  if (base && !path.startsWith("/")) {
+  if (hasText(base) && !path.startsWith("/")) {
     url += `&base=${encodeURIComponent(base)}`;
   }
   return url;
@@ -67,6 +69,36 @@ export const ImageThumbnail: React.FC<ImageThumbnailProps> = ({
   const [loading, setLoading] = useState(true);
 
   const sizeClass = SIZES[size];
+  const renderThumbnail = () => {
+    const image = (
+      <img
+        src={getImageSrc(path)}
+        alt="Attachment"
+        loading="lazy"
+
+        onLoad={() => {
+          setLoading(false);
+        }}
+        onError={() => {
+          setError(true);
+          setLoading(false);
+        }}
+        className={`${sizeClass} border-border rounded border object-cover ${onClick ? "cursor-pointer hover:opacity-80" : ""}`}
+      />
+    );
+    return onClick ? (
+      <button
+        type="button"
+        className="contents"
+        onClick={onClick}
+        aria-label="Open attachment"
+      >
+        {image}
+      </button>
+    ) : (
+      image
+    );
+  };
 
   return (
     <div className={`group relative ${sizeClass} ${className}`}>
@@ -93,25 +125,13 @@ export const ImageThumbnail: React.FC<ImageThumbnailProps> = ({
           </svg>
         </div>
       ) : (
-        <img
-          src={getImageSrc(path)}
-          alt="Attachment"
-          loading="lazy"
-          onClick={onClick}
-          onLoad={() => {
-            setLoading(false);
-          }}
-          onError={() => {
-            setError(true);
-            setLoading(false);
-          }}
-          className={`${sizeClass} border-border rounded border object-cover ${onClick ? "cursor-pointer hover:opacity-80" : ""}`}
-        />
+        renderThumbnail()
       )}
 
       {/* Remove button */}
       {showRemove && onRemove && (
         <button
+          aria-label="Remove image"
           type="button"
           onClick={(e) => {
             e.stopPropagation();

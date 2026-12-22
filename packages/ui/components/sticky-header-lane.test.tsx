@@ -1,60 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { ScrollViewportProvider } from "../hooks/use-scroll-viewport";
+import { actAndFlush } from "../test-setup/act";
+import { FakeResizeObserver } from "../test-setup/resize-observer";
 import type { EditorMode, InputMethod } from "../types";
 import { StickyHeaderLane } from "./sticky-header-lane";
-import type {
-  StickyHeaderLaneProps,
-  StickyHeaderLaneVisibility,
-} from "./sticky-header-lane";
+import type { StickyHeaderLaneVisibility } from "./sticky-header-lane";
 
 const hasDom = typeof document !== "undefined";
-
-class FakeResizeObserver implements ResizeObserver {
-  static readonly instances: FakeResizeObserver[] = [];
-
-  private readonly observed = new Set<Element>();
-
-  constructor(private readonly callback: ResizeObserverCallback) {
-    FakeResizeObserver.instances.push(this);
-  }
-
-  observe(target: Element): void {
-    this.observed.add(target);
-  }
-
-  unobserve(target: Element): void {
-    this.observed.delete(target);
-  }
-
-  disconnect(): void {
-    this.observed.clear();
-  }
-
-  emit(target: Element, width: number): void {
-    if (!this.observed.has(target)) {
-      return;
-    }
-    const entry: ResizeObserverEntry = {
-      target,
-      contentRect: new DOMRectReadOnly(0, 0, width, 0),
-      borderBoxSize: [],
-      contentBoxSize: [],
-      devicePixelContentBoxSize: [],
-    };
-    this.callback([entry], this);
-  }
-
-  static emitWidth(target: Element, width: number): void {
-    for (const observer of FakeResizeObserver.instances) {
-      observer.emit(target, width);
-    }
-  }
-}
 
 class FakeIntersectionObserver implements IntersectionObserver {
   static readonly instances: FakeIntersectionObserver[] = [];
@@ -65,10 +22,12 @@ class FakeIntersectionObserver implements IntersectionObserver {
   readonly thresholds: readonly number[];
   private readonly observed = new Set<Element>();
 
+  private readonly callback: IntersectionObserverCallback;
   constructor(
-    private readonly callback: IntersectionObserverCallback,
+    callback: IntersectionObserverCallback,
     options: IntersectionObserverInit = {}
   ) {
+    this.callback = callback;
     this.root = options.root ?? null;
     this.rootMargin = options.rootMargin ?? "0px";
     this.scrollMargin =
@@ -92,9 +51,8 @@ class FakeIntersectionObserver implements IntersectionObserver {
     this.observed.clear();
   }
 
-  takeRecords(): IntersectionObserverEntry[] {
-    return [];
-  }
+  private readonly records: IntersectionObserverEntry[] = [];
+  takeRecords = () => this.records.splice(0);
 
   emit(isIntersecting: boolean): void {
     const rect = new DOMRectReadOnly();
@@ -178,12 +136,12 @@ const labelFor = (label: string): HTMLSpanElement => {
 const mount = async (props: TestLaneProps = {}): Promise<void> => {
   viewport = document.createElement("div");
   actions = document.createElement("div");
-  actions.setAttribute("data-sticky-actions", "");
+  actions.dataset.stickyActions = "";
   host = document.createElement("div");
   document.body.append(viewport, actions, host);
   root = createRoot(host);
 
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <ScrollViewportProvider viewport={viewport}>
         <ControlledLane {...props} />
@@ -223,7 +181,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -247,7 +205,7 @@ afterEach(async () => {
 });
 
 /** Class order means nothing to CSS, and the formatter sorts it. */
-const classSet = (className: string) => className.split(" ").sort();
+const classSet = (className: string) => className.split(" ").toSorted();
 
 describe.if(hasDom)("StickyHeaderLane host seams", () => {
   test("default props preserve main resting markup and chrome while hidden", async () => {
@@ -284,7 +242,7 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
     if (!pinpoint) {
       throw new Error("Expected Pinpoint button to render");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       pinpoint.click();
     });
     expect(buttonFor("Pinpoint")?.getAttribute("aria-pressed")).toBe("true");
@@ -292,12 +250,12 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
 
   test("always adds chrome only for the sticky intersection state", async () => {
     await mount({ visibility: "always" });
-    const observer = FakeIntersectionObserver.instances[0];
+    const [observer] = FakeIntersectionObserver.instances;
     if (!observer) {
       throw new Error("Expected sticky observer to be active");
     }
 
-    await act(async () => {
+    await actAndFlush(() => {
       observer.emit(false);
     });
     expect(laneBar().classList.contains("opacity-100")).toBe(true);
@@ -306,7 +264,7 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
     expect(laneBar().classList.contains("shadow-sm")).toBe(true);
     expect(laneBar().classList.contains("border")).toBe(true);
 
-    await act(async () => {
+    await actAndFlush(() => {
       observer.emit(true);
     });
     expect(laneBar().classList.contains("opacity-100")).toBe(true);
@@ -320,7 +278,7 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
       throw new Error("Expected Viewer action measurement target");
     }
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(laneWrapper(), 560);
       if (!actions) {
         throw new Error("missing actions");
@@ -345,7 +303,7 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
       throw new Error("Expected Viewer action measurement target");
     }
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(laneWrapper(), 900);
       if (!actions) {
         throw new Error("missing actions");
@@ -356,14 +314,14 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
     expect(labelFor("Markup").style.opacity).toBe("1");
     expect(laneWrapper().classList.contains("top-3")).toBe(true);
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(laneWrapper(), 720);
     });
     expect(laneBar().style.maxWidth).toBe("396px");
     expect(labelFor("Markup").style.opacity).toBe("0");
     expect(laneWrapper().classList.contains("top-3")).toBe(true);
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(laneWrapper(), 560);
     });
     expect(laneBar().style.maxWidth).toBe("calc(100% - 24px)");

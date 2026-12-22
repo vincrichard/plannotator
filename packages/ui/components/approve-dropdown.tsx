@@ -7,6 +7,7 @@ import {
   saveAgentSwitchSettings,
 } from "../utils/agent-switch";
 import type { AgentSwitchSettings } from "../utils/agent-switch";
+import { hasText } from "../utils/values";
 
 interface ApproveDropdownProps {
   onApprove: () => void;
@@ -22,7 +23,7 @@ const getSelectedLabel = (
   if (setting.switchTo === "disabled") {
     return null;
   }
-  if (setting.switchTo === "custom" && setting.customName) {
+  if (setting.switchTo === "custom" && hasText(setting.customName)) {
     return setting.customName;
   }
   const match = agents.find(
@@ -87,7 +88,7 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
   const isNoSwitch = setting.switchTo === "disabled";
   const isCustom = setting.switchTo === "custom";
   const notFound =
-    agentLabel &&
+    hasText(agentLabel) &&
     !isNoSwitch &&
     !isCustom &&
     !agents.some((a) => a.id.toLowerCase() === setting.switchTo.toLowerCase());
@@ -101,10 +102,27 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
     onApprove();
   };
 
+  const renderIsLoadingContent = () => {
+    if (isLoading) {
+      return "Approving...";
+    }
+    if (hasText(agentLabel)) {
+      return (
+        <span className="flex items-center gap-1">
+          Approve
+          <span className="opacity-60">&rarr;</span>
+          <span className="max-w-[120px] truncate">{agentLabel}</span>
+          {notFound && <span className="text-[10px] opacity-60">(?)</span>}
+        </span>
+      );
+    }
+    return "Approve";
+  };
   return (
     <div className="relative" ref={dropdownRef}>
       {/* Mobile: simple button */}
       <button
+        type="button"
         onClick={handleApproveClick}
         disabled={disabled}
         className={`rounded-md px-2 py-1 text-xs font-medium transition-all md:hidden ${baseClasses}`}
@@ -115,24 +133,16 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
       {/* Desktop: split button */}
       <div className="hidden items-stretch md:flex">
         <button
+          type="button"
           onClick={handleApproveClick}
           disabled={disabled}
           className={`rounded-l-md px-2.5 py-1 text-xs font-medium transition-all ${baseClasses}`}
         >
-          {isLoading ? (
-            "Approving..."
-          ) : agentLabel ? (
-            <span className="flex items-center gap-1">
-              Approve
-              <span className="opacity-60">&rarr;</span>
-              <span className="max-w-[120px] truncate">{agentLabel}</span>
-              {notFound && <span className="text-[10px] opacity-60">(?)</span>}
-            </span>
-          ) : (
-            "Approve"
-          )}
+          {renderIsLoadingContent()}
         </button>
         <button
+          aria-label="Approval options"
+          type="button"
           onClick={() => {
             setIsOpen(!isOpen);
           }}
@@ -168,6 +178,7 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
             const selected = isSelected(agent.id, setting);
             return (
               <button
+                type="button"
                 key={agent.id}
                 onClick={() => {
                   handleSelect({ switchTo: agent.id });
@@ -185,8 +196,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
               </button>
             );
           })}
-          {isCustom && setting.customName && (
+          {isCustom && hasText(setting.customName) && (
             <button
+              type="button"
               onClick={() => {
                 setIsOpen(false);
               }}
@@ -203,6 +215,7 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
           )}
           <div className="border-border my-1 border-t" />
           <button
+            type="button"
             onClick={() => {
               handleSelect({ switchTo: "disabled" });
             }}

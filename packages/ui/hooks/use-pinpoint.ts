@@ -8,6 +8,7 @@ import {
   resolveSemanticTargetAtPoint,
 } from "../utils/block-targeting";
 import type { SemanticTarget } from "../utils/block-targeting";
+import { isPresent, requireInstance, requireValue } from "../utils/values";
 
 /** Inputs for pointer Pinpoint targeting within one rendered document. */
 export interface UsePinpointOptions {
@@ -47,23 +48,31 @@ export const usePinpoint = ({
 
   const isActive = inputMethod === "pinpoint" && enabled;
   const clearHover = useCallback(() => {
-    hoverElementRef.current?.removeAttribute("data-pinpoint-hover");
+    if (hoverElementRef.current) {
+      delete hoverElementRef.current.dataset.pinpointHover;
+    }
     hoverElementRef.current = null;
     setHoverTarget(null);
   }, []);
 
+  if (!isActive && hoverTarget !== null) {
+    setHoverTarget(null);
+  }
   // Clear hover when deactivated
   useEffect(() => {
     if (!isActive) {
-      clearHover();
+      if (hoverElementRef.current) {
+        delete hoverElementRef.current.dataset.pinpointHover;
+      }
+      hoverElementRef.current = null;
     }
-  }, [clearHover, isActive]);
+  }, [isActive]);
 
   // Mousemove / touchstart — resolve target and update hover state
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const container = containerRef.current;
     if (!isActive || !container) {
-      return;
+      return undefined;
     }
 
     let graph = buildSemanticTargetGraph(container);
@@ -80,11 +89,7 @@ export const usePinpoint = ({
     });
     observer.observe(container, { childList: true, subtree: true });
 
-    const updateHover = (
-      clientX: number,
-      clientY: number,
-      target: HTMLElement
-    ) => {
+    const updateHover = (clientX: number, clientY: number, target: Element) => {
       const resolved = resolveSemanticTargetAtPoint(liveGraph(), target, {
         clientX,
         clientY,
@@ -92,8 +97,10 @@ export const usePinpoint = ({
 
       if (resolved) {
         if (resolved.element !== hoverElementRef.current) {
-          hoverElementRef.current?.removeAttribute("data-pinpoint-hover");
-          resolved.element.setAttribute("data-pinpoint-hover", "");
+          if (hoverElementRef.current) {
+            delete hoverElementRef.current.dataset.pinpointHover;
+          }
+          resolved.element.dataset.pinpointHover = "";
           hoverElementRef.current = resolved.element;
           setHoverTarget(resolved);
         }
@@ -103,22 +110,24 @@ export const usePinpoint = ({
     };
 
     const handleMouseMove = (e: MouseEvent) => {
-      updateHover(e.clientX, e.clientY, e.target as HTMLElement);
+      if (e.target instanceof Element) {
+        updateHover(e.clientX, e.clientY, e.target);
+      }
     };
 
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         return;
       }
-      const touch = e.touches[0];
+      const [touch] = e.touches;
       if (!touch) {
         return;
       }
-      const target = document.elementFromPoint(
-        touch.clientX,
-        touch.clientY
-      ) as HTMLElement;
-      if (target) {
+      const target = requireInstance(
+        document.elementFromPoint(touch.clientX, touch.clientY),
+        HTMLElement
+      );
+      if (isPresent(target)) {
         updateHover(touch.clientX, touch.clientY, target);
       }
     };
@@ -135,7 +144,9 @@ export const usePinpoint = ({
 
     return () => {
       observer.disconnect();
-      hoverElementRef.current?.removeAttribute("data-pinpoint-hover");
+      if (hoverElementRef.current) {
+        delete hoverElementRef.current.dataset.pinpointHover;
+      }
       hoverElementRef.current = null;
       container.removeEventListener("mousemove", handleMouseMove);
       container.removeEventListener("mouseleave", handleMouseLeave);
@@ -144,14 +155,17 @@ export const usePinpoint = ({
   }, [clearHover, isActive, containerRef]);
 
   // Click — create Range and trigger web-highlighter
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const container = containerRef.current;
     if (!isActive || !container) {
-      return;
+      return undefined;
     }
 
     const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
+      const { target } = e;
+      if (!(target instanceof Element)) {
+        return;
+      }
       // A `:::question` card's form controls are the answer UI, never a pin
       // target: a click on a radio, a checkbox or a text box answers.
       const inQuestion = !!target.closest?.("fieldset.question-block");
@@ -174,21 +188,23 @@ export const usePinpoint = ({
       }
 
       // Prevent link navigation in pinpoint mode
-      const link = target.closest("a") as HTMLAnchorElement | null;
+      const link = target.closest("a");
       if (link && container.contains(link)) {
         e.preventDefault();
       }
 
       // Clear hover state
-      resolved.element.removeAttribute("data-pinpoint-hover");
+      delete resolved.element.dataset.pinpointHover;
       setHoverTarget(null);
 
       if (resolved.kind === "code") {
         // Route to existing code block annotation path
-        const codeBlockContainer = container.querySelector(
-          `[data-block-id="${resolved.blockId}"]`
-        ) as HTMLElement;
-        if (codeBlockContainer) {
+        const codeBlockContainer = requireValue(
+          container.querySelector<HTMLElement>(
+            `[data-block-id="${resolved.blockId}"]`
+          )
+        );
+        if (isPresent(codeBlockContainer)) {
           onCodeBlockClick(resolved.blockId, codeBlockContainer);
         }
         return;

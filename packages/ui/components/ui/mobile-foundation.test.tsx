@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { normalizeSource } from "../../../../tests/helpers/source-text";
+import { actAndFlush } from "../../test-setup/act";
 import { Button as LegacyButton } from "../core/button";
 import { Button } from "./button";
 import {
@@ -26,14 +27,14 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(ui);
   });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -48,7 +49,7 @@ afterEach(async () => {
 describe("shared mobile control foundation", () => {
   test("keeps target expansion and press feedback inside the compact touch shell", () => {
     const theme = readFileSync(
-      resolve(import.meta.dir, "../../theme.css"),
+      nodePath.resolve(import.meta.dir, "../../theme.css"),
       "utf-8"
     );
 
@@ -115,7 +116,7 @@ describe("shared mobile control foundation", () => {
       expect(visibleViewport?.className).toContain("pointer-events-none");
       expect(popup?.className).toContain("pointer-events-auto");
       expect(popup?.className).toContain("max-h-[min(640px,85vh,100%)]");
-      expect(close?.getAttribute("data-pn-touch-target")).toBe("true");
+      expect(close?.dataset.pnTouchTarget).toBe("true");
       expect(close?.getAttribute("aria-label")).toBeNull();
       expect(close?.textContent).toContain("Close");
     }

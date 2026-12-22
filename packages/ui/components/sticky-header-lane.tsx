@@ -131,7 +131,9 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [isStuck, setIsStuck] = useState(false);
   const [wrapperWidth, setWrapperWidth] = useState(0);
-  const [actionsWidth, setActionsWidth] = useState(0);
+  const [measurement, setMeasurement] = useState({ remountToken, width: 0 });
+  const actionsWidth =
+    remountToken === measurement.remountToken ? measurement.width : 0;
   const scrollViewport = useScrollViewport();
   const laneIsStuck = sticky && isStuck;
   const isVisible = visibility === "always" || laneIsStuck;
@@ -149,9 +151,9 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
   const isNarrow = headerGeometry.layout === "narrow";
   const isToolstripIconOnly = headerGeometry.layout === "tight";
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!wrapperRef.current) {
-      return;
+      return undefined;
     }
     const ro = new ResizeObserver(([entry]) => {
       if (!entry) {
@@ -174,21 +176,21 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
   // Re-runs when `remountToken` changes so we re-query after Viewer
   // unmounts/remounts (e.g., linked-doc toggle) instead of leaving the
   // observer attached to a detached node.
-  useEffect(() => {
-    // Reset to the unmeasured state so the bar falls back to the safe
-    // "no maxWidth cap" path for the one frame between Viewer remounting
-    // and the new observer firing its first callback.
-    setActionsWidth(0);
+  useEffect((): (() => void) | undefined => {
     const el = document.querySelector<HTMLElement>("[data-sticky-actions]");
     if (!el) {
-      return;
+      return undefined;
     }
     const ro = new ResizeObserver(([entry]) => {
       if (!entry) {
         return;
       }
       const next = snapCompactHeaderWidth(entry.contentRect.width);
-      setActionsWidth((prev) => (prev === next ? prev : next));
+      setMeasurement((prev) =>
+        prev.remountToken === remountToken && prev.width === next
+          ? prev
+          : { remountToken, width: next }
+      );
     });
     ro.observe(el);
     return () => {
@@ -204,13 +206,15 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
   // this, the sentinel fires the moment scrolling begins and the ghost bar
   // doubles up with the still-visible toolstrip. Root is the OverlayScrollArea
   // viewport from context, NOT <main> (which doesn't actually scroll).
-  useEffect(() => {
+  if (!sticky && isStuck) {
+    setIsStuck(false);
+  }
+  useEffect((): (() => void) | undefined => {
     if (!sticky) {
-      setIsStuck(false);
-      return;
+      return undefined;
     }
     if (!sentinelRef.current || !scrollViewport) {
-      return;
+      return undefined;
     }
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -230,6 +234,24 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
     };
   }, [scrollViewport, sticky]);
 
+  const getIsNarrowMaxWidth = (): string | number | undefined => {
+    if (isNarrow) {
+      return "calc(100% - 24px)";
+    }
+    if (availableForBar > 0) {
+      return availableForBar;
+    }
+    return undefined;
+  };
+  const getStickyClassName = () => {
+    if (sticky) {
+      if (isNarrow) {
+        return "top-[52px] md:top-[60px]";
+      }
+      return "top-3";
+    }
+    return "";
+  };
   return (
     <>
       {/* Sentinel — present only for sticky positioning. It sits at the top of
@@ -254,10 +276,12 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
       <div
         ref={wrapperRef}
         data-sticky-header-lane="true"
-        className={`${sticky ? "sticky" : "relative"} pointer-events-none z-[60] w-full self-center ${
-          sticky ? (isNarrow ? "top-[52px] md:top-[60px]" : "top-3") : ""
-        }`}
-        style={maxWidth == null ? { height: 0 } : { maxWidth, height: 0 }}
+        className={`${sticky ? "sticky" : "relative"} pointer-events-none z-[60] w-full self-center ${getStickyClassName()}`}
+        style={
+          maxWidth === null || maxWidth === undefined
+            ? { height: 0 }
+            : { maxWidth, height: 0 }
+        }
       >
         {/* Responsive bar.
 
@@ -287,11 +311,7 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
           style={{
             paddingLeft: 12,
             paddingRight: 12,
-            maxWidth: isNarrow
-              ? "calc(100% - 24px)"
-              : availableForBar > 0
-                ? availableForBar
-                : undefined,
+            maxWidth: getIsNarrowMaxWidth(),
             transition:
               "opacity 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1)",
             willChange: "opacity, transform",

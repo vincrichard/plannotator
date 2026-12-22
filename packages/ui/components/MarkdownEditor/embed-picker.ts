@@ -169,12 +169,13 @@ export const embedPicker = (config: EmbedPickerConfig): Extension => {
   ];
 };
 
-function createEmbedPickerSource(
-  config: EmbedPickerConfig,
-  uploadStateField: StateField<UploadState>,
-  uploadStateEffect: UploadStateEffectType
-): CompletionSource {
-  return (context) => {
+const createEmbedPickerSource =
+  (
+    config: EmbedPickerConfig,
+    uploadStateField: StateField<UploadState>,
+    uploadStateEffect: UploadStateEffectType
+  ): CompletionSource =>
+  (context) => {
     const match = context.matchBefore(/\/embed +[^\n]*$/u);
     if (match === null) {
       return null;
@@ -277,12 +278,11 @@ function createEmbedPickerSource(
       filter: false,
     };
   };
-}
 
-function filterTargets(
+const filterTargets = (
   targets: readonly EmbedTarget[],
   query: string
-): readonly EmbedTarget[] {
+): readonly EmbedTarget[] => {
   const needle = query.trim().toLowerCase();
   if (needle === "") {
     return targets;
@@ -291,21 +291,21 @@ function filterTargets(
     const title = (target.title ?? "").toLowerCase();
     return title.includes(needle) || target.path.toLowerCase().includes(needle);
   });
-}
+};
 
-function targetLabel(target: EmbedTarget): string {
+const targetLabel = (target: EmbedTarget): string => {
   const title = target.title ?? "";
   return title.trim() === "" ? target.path : title;
-}
+};
 
-function applyTargetInsert(
+const applyTargetInsert = (
   view: EditorView,
   completion: Completion,
   from: number,
   to: number,
   target: EmbedTarget,
   buildInsertLine: EmbedPickerConfig["buildInsertLine"]
-): void {
+): void => {
   const body = view.state.doc.toString();
   const plan = planEmbedInsert(body, from, to, buildInsertLine(target));
   view.dispatch({
@@ -314,9 +314,9 @@ function applyTargetInsert(
     scrollIntoView: true,
     annotations: pickedCompletion.of(completion),
   });
-}
+};
 
-function startUpload(
+const startUpload = (
   view: EditorView,
   completion: Completion,
   from: number,
@@ -325,7 +325,7 @@ function startUpload(
   uploadTarget: NonNullable<EmbedPickerConfig["uploadTarget"]>,
   uploadStateField: StateField<UploadState>,
   uploadStateEffect: UploadStateEffectType
-): void {
+): void => {
   const uploadState = view.state.field(uploadStateField, false);
   if (uploadState?._tag === "uploading") {
     return;
@@ -356,16 +356,16 @@ function startUpload(
       clearUpload(view, uploadStateField, uploadStateEffect);
     }
   })();
-}
+};
 
-function finishUpload(
+const finishUpload = (
   view: EditorView,
   completion: Completion,
   target: EmbedTarget | null,
   config: EmbedPickerConfig,
   uploadStateField: StateField<UploadState>,
   uploadStateEffect: UploadStateEffectType
-): void {
+): void => {
   const uploadState = view.state.field(uploadStateField, false);
   if (uploadState?._tag !== "uploading") {
     return;
@@ -391,9 +391,9 @@ function finishUpload(
     effects: uploadStateEffect.of({ _tag: "finish" }),
     annotations: pickedCompletion.of(completion),
   });
-}
+};
 
-function isLiveAnchor(view: EditorView, anchor: UploadAnchor): boolean {
+const isLiveAnchor = (view: EditorView, anchor: UploadAnchor): boolean => {
   if (anchor.from > anchor.to || anchor.to > view.state.doc.length) {
     return false;
   }
@@ -402,16 +402,16 @@ function isLiveAnchor(view: EditorView, anchor: UploadAnchor): boolean {
   }
   const line = view.state.doc.lineAt(anchor.from);
   return /^\s*$/u.test(line.text.slice(0, anchor.from - line.from));
-}
+};
 
-function clearUpload(
+const clearUpload = (
   view: EditorView,
   uploadStateField: StateField<UploadState>,
   uploadStateEffect: UploadStateEffectType
-): void {
+): void => {
   const uploadState = view.state.field(uploadStateField, false);
   if (uploadState?._tag !== "uploading") {
     return;
   }
   view.dispatch({ effects: uploadStateEffect.of({ _tag: "finish" }) });
-}
+};

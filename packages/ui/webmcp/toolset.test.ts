@@ -11,6 +11,7 @@
  * handler runs; activity is recorded only for successful calls.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { getWebMcpActivity, resetWebMcpActivity } from "./activity";
 import type {
@@ -23,7 +24,7 @@ import type { ToolsetHooks } from "./toolset";
 interface FakeContext extends ModelContextLike {
   tools: Map<string, ModelContextToolDescriptor>;
   registrations: number;
-  call(name: string, input?: unknown): Promise<unknown>;
+  call: (name: string, input?: unknown) => Promise<unknown>;
 }
 
 const fakeContext = (): FakeContext => {
@@ -31,35 +32,36 @@ const fakeContext = (): FakeContext => {
   const ctx: FakeContext = {
     tools,
     registrations: 0,
-    registerTool(tool, options) {
+    async registerTool(tool, options) {
       ctx.registrations += 1;
       if (tools.has(tool.name)) {
-        return Promise.reject(
+        return await Promise.reject(
           new DOMException("duplicate", "InvalidStateError")
         );
       }
       tools.set(tool.name, tool);
-      return new Promise((_resolve, reject) => {
-        options?.signal?.addEventListener(
-          "abort",
-          () => {
-            // Spec: abort steps unregister synchronously and reject the registration.
-            tools.delete(tool.name);
-            reject(
-              options?.signal?.reason ??
-                new DOMException("aborted", "AbortError")
-            );
-          },
-          { once: true }
-        );
-      });
+      const pending = Promise.withResolvers<never>();
+      options?.signal?.addEventListener(
+        "abort",
+        () => {
+          // Spec: abort steps unregister synchronously and reject the registration.
+          tools.delete(tool.name);
+          pending.reject(
+            options?.signal?.reason ?? new DOMException("aborted", "AbortError")
+          );
+        },
+        { once: true }
+      );
+      return await pending.promise;
     },
     async call(name, input) {
       const tool = tools.get(name);
       if (!tool) {
         throw new Error(`no tool ${name}`);
       }
-      return tool.execute(input, { signal: new AbortController().signal });
+      return await tool.execute(input, {
+        signal: new AbortController().signal,
+      });
     },
   };
   return ctx;
@@ -82,7 +84,7 @@ afterEach(() => {
 });
 
 describe("createToolRegistry", () => {
-  test("attach registers prefixed names and detach aborts them out of the context", async () => {
+  test("attach registers prefixed names and detach aborts them out of the context", () => {
     const ctx = fakeContext();
     const registry = createToolRegistry(ctx, { prefix: () => "plannotator." });
     const detach = registry.attach("doc", [echo], quietHooks);
@@ -116,11 +118,9 @@ describe("createToolRegistry", () => {
     });
     registry.attach("doc", [replacement], quietHooks);
     expect(ctx.registrations).toBe(before);
-    const response = (await ctx.call("p.echo", {})) as {
-      ok: boolean;
-      data: { value: string };
-    };
-    expect(response.data.value).toBe("swapped");
+    expect(await ctx.call("p.echo", {})).toMatchObject({
+      data: { value: "swapped" },
+    });
   });
 
   test("a changed description re-registers under the same name", () => {
@@ -143,7 +143,9 @@ describe("createToolRegistry", () => {
     const warnings: string[] = [];
     const registry = createToolRegistry(ctx, {
       prefix: () => "p.",
-      warn: (m) => warnings.push(m),
+      warn: (m) => {
+        warnings.push(m);
+      },
     });
     registry.attach("a", [echo], quietHooks);
     const detachB = registry.attach(
@@ -174,17 +176,17 @@ describe("createToolRegistry", () => {
 
   test("registration rejection is swallowed and logged, never thrown", async () => {
     const ctx = fakeContext();
-    ctx.registerTool = () =>
-      Promise.reject(new DOMException("nope", "NotAllowedError"));
+    ctx.registerTool = async () =>
+      await Promise.reject(new DOMException("nope", "NotAllowedError"));
     const warnings: string[] = [];
     const registry = createToolRegistry(ctx, {
       prefix: () => "p.",
-      warn: (m) => warnings.push(m),
+      warn: (m) => {
+        warnings.push(m);
+      },
     });
     expect(() => registry.attach("doc", [echo], quietHooks)).not.toThrow();
-    await new Promise((r) => {
-      setTimeout(r, 0);
-    });
+    await delay(0);
     expect(warnings.some((w) => w.includes("p.echo"))).toBe(true);
   });
 });
@@ -209,7 +211,7 @@ describe("runTool envelope", () => {
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false) {
+    if (!response.ok) {
       expect(response.error.code).toBe("failed");
       expect(response.error.message).toBe("kaboom");
     }
@@ -220,9 +222,7 @@ describe("runTool envelope", () => {
     const reject = defineTool<Record<string, never>, null>({
       name: "reject",
       description: "Rejects.",
-      execute: async () => {
-        throw new Error("async kaboom");
-      },
+      execute: async () => await Promise.reject(new Error("async kaboom")),
     });
     const response = await runTool(
       reject,
@@ -249,11 +249,11 @@ describe("runTool envelope", () => {
   });
 
   test("a handler returning a non-result value is reported as failed", async () => {
-    const raw = defineTool<Record<string, never>, unknown>({
+    const raw = {
       name: "raw",
       description: "Raw.",
-      execute: () => 42 as never,
-    });
+      execute: () => 42,
+    };
     const response = await runTool(
       raw,
       quietHooks,
@@ -278,7 +278,7 @@ describe("runTool envelope", () => {
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false) {
+    if (!response.ok) {
       expect(response.error.message).toContain("unserializable");
     }
   });
@@ -300,7 +300,7 @@ describe("runTool envelope", () => {
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false) {
+    if (!response.ok) {
       expect(response.error.code).toBe("invalid_input");
     }
     expect(ran).toBe(false);
@@ -322,7 +322,12 @@ describe("runTool envelope", () => {
     });
     const response = await runTool(
       cursored,
-      { buildNudges: () => [], afterResponse: (r) => seen.push(r) },
+      {
+        buildNudges: () => [],
+        afterResponse: (r) => {
+          seen.push(r);
+        },
+      },
       {},
       { signal: new AbortController().signal }
     );
@@ -387,7 +392,7 @@ describe("runTool envelope", () => {
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false) {
+    if (!response.ok) {
       expect(response.error).toEqual({
         code: "ambiguous",
         message: "two matches",

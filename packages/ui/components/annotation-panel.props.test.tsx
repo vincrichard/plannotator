@@ -8,12 +8,14 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
+import { requireValue } from "../utils/values";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -36,7 +38,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(ui);
@@ -46,7 +48,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -132,7 +134,9 @@ describe("AnnotationPanel consumer props", () => {
       await mount(
         <AnnotationPanel
           {...baseProps}
-          onSelect={(id) => selected.push(id)}
+          onSelect={(id) => {
+            selected.push(id);
+          }}
           renderCardFooter={(a) => (
             <button
               type="button"
@@ -153,10 +157,10 @@ describe("AnnotationPanel consumer props", () => {
       expect(slot).not.toBeNull();
       expect(slot?.textContent).toContain("reply to a1");
 
-      const replyBtn = document.querySelector(
-        '[data-testid="reply"]'
-      ) as HTMLButtonElement;
-      await act(async () => {
+      const replyBtn = requireValue(
+        document.querySelector<HTMLButtonElement>('[data-testid="reply"]')
+      );
+      await actAndFlush(() => {
         replyBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       expect(footerClicks).toBe(1);

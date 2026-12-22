@@ -24,6 +24,7 @@ import type {
 
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
+import { hasText } from "./values";
 
 /** The answer annotation for a question block, typed for the UI. */
 export const questionAnswerToAnnotation = (
@@ -32,17 +33,36 @@ export const questionAnswerToAnnotation = (
   createdA?: number
 ): Annotation => {
   const record = buildQuestionAnswerAnnotation(blockId, answer, createdA);
-  return { ...record, type: AnnotationType.COMMENT };
+  const {
+    id,
+    startOffset,
+    endOffset,
+    text,
+    originalText,
+    createdA: time,
+    questionAnswer,
+  } = record;
+  return {
+    id,
+    blockId,
+    startOffset,
+    endOffset,
+    text,
+    originalText,
+    createdA: time,
+    questionAnswer,
+    type: AnnotationType.COMMENT,
+  };
 };
 
 /** Valid answers in an annotation list, keyed by question key (first wins).
  *  Malformed `questionAnswer` values are skipped, never thrown on. */
 export const collectQuestionAnswers = (
-  annotations: readonly Annotation[]
+  annotations: readonly { questionAnswer?: unknown }[]
 ): Map<string, QuestionAnswer> => {
   const out = new Map<string, QuestionAnswer>();
   for (const ann of annotations) {
-    if (ann.questionAnswer == null) {
+    if (ann.questionAnswer === null || ann.questionAnswer === undefined) {
       continue;
     }
     const answer = parseQuestionAnswer(ann.questionAnswer);
@@ -58,20 +78,22 @@ export const collectQuestionAnswers = (
  *  de-duplicated question key) and they replace the annotation-derived ones
  *  outright; each entry is validated like any other reader, so a malformed
  *  one is dropped. Without host answers this is `collectQuestionAnswers`. */
+const isAnswerMap = (
+  answers: unknown
+): answers is ReadonlyMap<string, unknown> => answers instanceof Map;
 export const resolveQuestionAnswers = (
   annotations: readonly Annotation[],
   hostAnswers?:
-    | ReadonlyMap<string, QuestionAnswer>
-    | Readonly<Record<string, QuestionAnswer>>
+    | ReadonlyMap<string, unknown>
+    | Readonly<Record<string, unknown>>
     | null
 ): Map<string, QuestionAnswer> => {
   if (!hostAnswers) {
     return collectQuestionAnswers(annotations);
   }
-  const entries: [string, unknown][] =
-    hostAnswers instanceof Map
-      ? [...hostAnswers.entries()]
-      : Object.entries(hostAnswers);
+  const entries: [string, unknown][] = isAnswerMap(hostAnswers)
+    ? [...hostAnswers.entries()]
+    : Object.entries(hostAnswers);
   const out = new Map<string, QuestionAnswer>();
   for (const [key, value] of entries) {
     const answer = parseQuestionAnswer(value);
@@ -86,7 +108,8 @@ export const resolveQuestionAnswers = (
 export const isQuestionAnswerAnnotation = (
   ann: Pick<Annotation, "questionAnswer">
 ): boolean =>
-  ann.questionAnswer != null &&
+  ann.questionAnswer !== null &&
+  ann.questionAnswer !== undefined &&
   parseQuestionAnswer(ann.questionAnswer) !== null;
 
 /**
@@ -95,24 +118,30 @@ export const isQuestionAnswerAnnotation = (
  * `createdA` and position), append it when new, or remove it when `answer`
  * is null or empty. Returns the same array when nothing changed.
  */
-export const upsertQuestionAnswerAnnotation = (
+export function upsertQuestionAnswerAnnotation(
   annotations: readonly Annotation[],
   blockId: string,
   answer: QuestionAnswer | null,
   key: string
-): Annotation[] => {
+): Annotation[];
+export function upsertQuestionAnswerAnnotation(
+  annotations: readonly Annotation[],
+  blockId: string,
+  answer: QuestionAnswer | null,
+  key: string
+): readonly Annotation[] {
   const id = questionAnswerAnnotationId(key);
   const index = annotations.findIndex((a) => a.id === id);
   const valid = answer ? parseQuestionAnswer(answer) : null;
   if (!valid || isQuestionAnswerEmpty(valid)) {
     if (index === -1) {
-      return annotations as Annotation[];
+      return annotations;
     }
     return annotations.filter((_, i) => i !== index);
   }
   const existing = index === -1 ? undefined : annotations[index];
   const next = questionAnswerToAnnotation(blockId, valid, existing?.createdA);
-  if (existing?.author) {
+  if (hasText(existing?.author)) {
     next.author = existing.author;
   }
   if (index === -1) {
@@ -121,7 +150,7 @@ export const upsertQuestionAnswerAnnotation = (
   const copy = [...annotations];
   copy[index] = next;
   return copy;
-};
+}
 
 // ─────────────────────────── Panel + progress ───────────────────────────
 
@@ -152,10 +181,10 @@ const oneLine = (value: string): string =>
 
 const answerSummary = (answer: QuestionAnswer): string => {
   const parts = answer.selected.map(oneLine);
-  if (answer.other?.trim()) {
+  if (hasText(answer.other?.trim())) {
     parts.push(`Other: ${oneLine(answer.other)}`);
   }
-  if (answer.text?.trim()) {
+  if (hasText(answer.text?.trim())) {
     parts.push(oneLine(answer.text));
   }
   return parts.join("; ");
@@ -183,14 +212,19 @@ export const buildQuestionPanelRows = (
     const settledLabels = question.choices
       .filter((c) => c.settled)
       .map((c) => oneLine(c.label));
-    const answerText =
-      status === "answered" && answer
-        ? answerSummary(answer)
-        : status === "skipped"
-          ? "Skipped"
-          : status === "settled"
-            ? `${settledLabels.join("; ")} (settled)`
-            : undefined;
+    const getAnswerText = (): string | undefined => {
+      if (status === "answered" && answer) {
+        return answerSummary(answer);
+      }
+      if (status === "skipped") {
+        return "Skipped";
+      }
+      if (status === "settled") {
+        return `${settledLabels.join("; ")} (settled)`;
+      }
+      return undefined;
+    };
+    const answerText = getAnswerText();
     rows.push({
       key: question.key,
       number,
@@ -198,8 +232,8 @@ export const buildQuestionPanelRows = (
       line,
       blockId,
       status,
-      ...(answerText ? { answerText } : {}),
-      hasNote: !!answer?.note?.trim(),
+      ...(hasText(answerText) ? { answerText } : {}),
+      hasNote: Boolean(answer?.note?.trim()),
       ...(answer
         ? { annotationId: questionAnswerAnnotationId(question.key) }
         : {}),
@@ -210,23 +244,32 @@ export const buildQuestionPanelRows = (
     if (seen.has(answer.key)) {
       continue;
     }
-    const status: QuestionStatus = isQuestionAnswered(answer)
-      ? "answered"
-      : answer.skipped
-        ? "skipped"
-        : "open";
-    const answerText =
-      status === "answered"
-        ? answerSummary(answer)
-        : status === "skipped"
-          ? "Skipped"
-          : undefined;
+    const getStatus = () => {
+      if (isQuestionAnswered(answer)) {
+        return "answered";
+      }
+      if (answer.skipped === true) {
+        return "skipped";
+      }
+      return "open";
+    };
+    const status: QuestionStatus = getStatus();
+    const getAnswerText = (): string | undefined => {
+      if (status === "answered") {
+        return answerSummary(answer);
+      }
+      if (status === "skipped") {
+        return "Skipped";
+      }
+      return undefined;
+    };
+    const answerText = getAnswerText();
     rows.push({
       key: answer.key,
       prompt: answer.prompt,
       status,
-      ...(answerText ? { answerText } : {}),
-      hasNote: !!answer.note?.trim(),
+      ...(hasText(answerText) ? { answerText } : {}),
+      hasNote: Boolean(answer.note?.trim()),
       annotationId: questionAnswerAnnotationId(answer.key),
       orphaned: true,
     });
@@ -258,7 +301,9 @@ export const nextOpenQuestionKey = (
   afterKey?: string | null
 ): string | null => {
   const live = rows.filter((r) => !r.orphaned);
-  const start = afterKey ? live.findIndex((r) => r.key === afterKey) : -1;
+  const start = hasText(afterKey)
+    ? live.findIndex((r) => r.key === afterKey)
+    : -1;
   for (let step = 1; step <= live.length; step += 1) {
     const row = live[(start + step) % live.length];
     if (row && row.status === "open") {

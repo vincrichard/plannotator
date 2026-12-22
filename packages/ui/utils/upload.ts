@@ -1,3 +1,4 @@
+import { isRecord } from "@plannotator/core/project";
 /**
  * Host-overridable image upload transport.
  *
@@ -22,7 +23,7 @@ export interface UploadResult {
 
 export interface UploadTransport {
   /** Upload one image file and resolve to its stored reference. */
-  upload(file: File): Promise<UploadResult>;
+  upload: (file: File) => Promise<UploadResult>;
 }
 
 /** Default transport — Plannotator's `/api/upload` multipart POST, verbatim. */
@@ -31,8 +32,16 @@ const defaultUploadTransport: UploadTransport = {
     const formData = new FormData();
     formData.append("file", file);
     const res = await fetch("/api/upload", { method: "POST", body: formData });
-    const data = await res.json();
-    return { path: data.path, originalName: data.originalName };
+    const data: unknown = await res.json();
+    if (!isRecord(data) || typeof data.path !== "string") {
+      throw new TypeError("Upload response is missing a file path");
+    }
+    return {
+      path: data.path,
+      ...(typeof data.originalName === "string"
+        ? { originalName: data.originalName }
+        : {}),
+    };
   },
 };
 

@@ -15,9 +15,10 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { InlineMarkdown } from "./inline-markdown";
 
 const hasDom = typeof document !== "undefined";
@@ -32,11 +33,13 @@ const render = async (element: React.ReactElement): Promise<HTMLElement> => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(element);
   });
   return host;
 };
+
+const noop = () => {};
 
 describe("InlineMarkdown resolveLinkedDoc", () => {
   test.skipIf(!hasDom)(
@@ -62,7 +65,6 @@ describe("InlineMarkdown resolveLinkedDoc", () => {
     "callback returning null: byte-identical to absent callback",
     async () => {
       const text = "See [[doc_01XYZ|My Doc]] and [[plain-target]] please";
-      const noop = () => {};
       const without = await render(
         <InlineMarkdown text={text} onOpenLinkedDoc={noop} />
       );
@@ -112,7 +114,9 @@ describe("InlineMarkdown resolveLinkedDoc", () => {
       const host = await render(
         <InlineMarkdown
           text="[[doc_01XYZ|Stale Stored Title]]"
-          onOpenLinkedDoc={(path) => opened.push(path)}
+          onOpenLinkedDoc={(path) => {
+            opened.push(path);
+          }}
           resolveLinkedDoc={() => ({
             label: "Fresh Live Title",
             status: "active",
@@ -123,7 +127,7 @@ describe("InlineMarkdown resolveLinkedDoc", () => {
       expect(anchor).not.toBeNull();
       expect(anchor?.textContent).toBe("Fresh Live Title");
       // onOpenLinkedDoc still receives today's payload: the normalized path.
-      await act(async () => {
+      await actAndFlush(() => {
         anchor?.dispatchEvent(
           new MouseEvent("click", { bubbles: true, cancelable: true })
         );
@@ -179,7 +183,9 @@ describe("InlineMarkdown resolveLinkedDoc", () => {
       const host = await render(
         <InlineMarkdown
           text="[[doc_01XYZ|Old Doc]]"
-          onOpenLinkedDoc={(path) => opened.push(path)}
+          onOpenLinkedDoc={(path) => {
+            opened.push(path);
+          }}
           resolveLinkedDoc={() => ({ status: "deleted" })}
         />
       );
@@ -196,7 +202,7 @@ describe("InlineMarkdown resolveLinkedDoc", () => {
       expect(span?.className).not.toContain("cursor-pointer");
 
       // Clicking is inert: onOpenLinkedDoc is NOT wired on deleted links.
-      await act(async () => {
+      await actAndFlush(() => {
         span?.dispatchEvent(
           new MouseEvent("click", { bubbles: true, cancelable: true })
         );

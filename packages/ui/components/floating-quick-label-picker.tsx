@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import { getQuickLabels, quickLabelIndexForDigit } from "../utils/quick-labels";
 import type { QuickLabel } from "../utils/quick-labels";
+import { asInstance } from "../utils/values";
 import { QuickLabelDropdown } from "./quick-label-dropdown";
 
 interface FloatingQuickLabelPickerProps {
@@ -29,15 +30,7 @@ const computePosition = (
   const top = flipAbove ? rect.top - GAP : rect.bottom + GAP;
 
   // Horizontal: prefer cursor x, fallback to anchor right edge
-  let left: number;
-  if (cursorHint) {
-    // Anchor left edge of picker at cursor x, nudge left slightly so
-    // the first row's text is directly under the pointer
-    left = cursorHint.x - 28;
-  } else {
-    // Fallback: right edge of anchor (where selection likely ended)
-    left = rect.right - PICKER_WIDTH / 2;
-  }
+  let left = cursorHint ? cursorHint.x - 28 : rect.right - PICKER_WIDTH / 2;
 
   // Clamp to viewport
   left = Math.max(
@@ -86,7 +79,7 @@ export const FloatingQuickLabelPicker: React.FC<
         (e.code >= "Digit1" && e.code <= "Digit9") || e.code === "Digit0";
       if (isDigit && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        const digit = Number.parseInt(e.code.slice(5), 10);
+        const digit = Number(e.code.slice(5));
         const index = quickLabelIndexForDigit(digit);
         const label = quickLabels[index];
         if (label) {
@@ -106,7 +99,7 @@ export const FloatingQuickLabelPicker: React.FC<
   // the digit-key listener above.
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (ref.current && !ref.current.contains(asInstance(e.target, Node))) {
         onDismiss();
       }
     };
@@ -128,6 +121,7 @@ export const FloatingQuickLabelPicker: React.FC<
 
   return createPortal(
     <div
+      role="presentation"
       ref={ref}
       data-quick-label-picker
       data-floating-picker="true"

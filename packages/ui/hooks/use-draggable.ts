@@ -33,9 +33,9 @@ export const useDraggable = (
   }, []);
 
   // Document-level pointermove/pointerup while dragging
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!isDragging) {
-      return;
+      return undefined;
     }
 
     const onMove = (e: PointerEvent) => {
@@ -84,7 +84,10 @@ export const useDraggable = (
         return;
       }
       // Don't drag if clicking on an interactive element inside the handle
-      const target = e.target as HTMLElement;
+      const { target } = e;
+      if (!(target instanceof Element)) {
+        return;
+      }
       if (target.closest("button, a, input, textarea, select")) {
         return;
       }

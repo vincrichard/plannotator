@@ -1,3 +1,4 @@
+import React from "react";
 /**
  * MessagesBrowser — Sidebar list of recent assistant messages.
  *
@@ -6,7 +7,7 @@
  * (e.g., after `/rewind`).
  */
 
-import React from "react";
+import { hasText } from "../../utils/values";
 
 export interface PickerMessage {
   messageId: string;
@@ -32,7 +33,7 @@ const previewText = (text: string): string => {
 };
 
 const formatTimestamp = (ts?: string): string | null => {
-  if (!ts) {
+  if (!hasText(ts)) {
     return null;
   }
   const d = new Date(ts);
@@ -74,6 +75,7 @@ export const MessagesBrowser: React.FC<MessagesBrowserProps> = ({
           const annotationCount = annotationCounts?.get(msg.messageId) ?? 0;
           return (
             <button
+              type="button"
               key={msg.messageId}
               onClick={() => {
                 onSelect(msg.messageId);
@@ -92,7 +94,7 @@ export const MessagesBrowser: React.FC<MessagesBrowserProps> = ({
                 <span className="line-clamp-2 leading-snug">
                   {previewText(msg.text)}
                 </span>
-                {ts && (
+                {hasText(ts) && (
                   <span className="text-muted-foreground mt-0.5 block text-[10px]">
                     {ts}
                   </span>

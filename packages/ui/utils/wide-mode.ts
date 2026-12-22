@@ -63,7 +63,8 @@ export const resolveWideModeExitLayout = (
 
   return {
     sidebarOpen: restore ? (snapshot?.sidebarIsOpen ?? false) : false,
-    sidebarTab: restore && snapshot?.sidebarIsOpen ? snapshot.sidebarTab : null,
+    sidebarTab:
+      restore && snapshot?.sidebarIsOpen === true ? snapshot.sidebarTab : null,
     panelOpen:
       options?.panelOpen ??
       (restore ? (snapshot?.panelOpen ?? false) : undefined),

@@ -10,16 +10,17 @@
  */
 export interface RuntimeRetryEpoch {
   /** Ask every subscriber to re-attempt. */
-  bump(): void;
+  bump: () => void;
   /** Subscribe; returns the unsubscribe. */
-  subscribe(listener: () => void): () => void;
+  subscribe: (listener: () => void) => () => void;
 }
 
 export const createRuntimeRetryEpoch = (): RuntimeRetryEpoch => {
   const listeners = new Set<() => void>();
   return {
     bump() {
-      for (const listener of [...listeners]) {
+      const listenersSnapshot = [...listeners];
+      for (const listener of listenersSnapshot) {
         listener();
       }
     },

@@ -4,6 +4,7 @@ import { at, must } from "../test-setup/assert";
 import { parseMarkdownToBlocks } from "./parser";
 import { computePlanDiff, computeInlineDiff } from "./plan-diff-engine";
 import type { InlineDiffToken } from "./plan-diff-engine";
+import { hasText } from "./values";
 
 describe("computePlanDiff — block-level behavior", () => {
   test("pure unchanged produces a single unchanged block, no stats", () => {
@@ -41,6 +42,9 @@ describe("computePlanDiff — block-level behavior", () => {
   });
 });
 
+const fenceLines = (text: string) =>
+  text.split("\n").filter((line) => /^\s*(?:>\s?)+`{3,}/u.test(line)).length;
+
 describe("computePlanDiff — a quote holding a code fence diffs as one unit", () => {
   // Each diff chunk renders as its own quote. Line-level diffing split an
   // edit inside a quoted fence into chunks holding half a fence each, so one
@@ -49,8 +53,6 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
   const OLD =
     "# Plan\n\n> Steps:\n>\n> ```\n> step one\n> step two\n> ```\n>\n> Done.\n\nAfter.\n";
   const NEW = OLD.replace("step two", "step 2");
-  const fenceLines = (text: string) =>
-    text.split("\n").filter((line) => /^\s*(>\s?)+`{3,}/u.test(line)).length;
 
   test("the edit is one modified quote, both sides whole", () => {
     const { blocks } = computePlanDiff(OLD, NEW);
@@ -79,7 +81,7 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
     const { blocks } = computePlanDiff(OLD, NEW);
     for (const block of blocks) {
       expect(fenceLines(block.content) % 2).toBe(0);
-      if (block.oldContent) {
+      if (hasText(block.oldContent)) {
         expect(fenceLines(block.oldContent) % 2).toBe(0);
       }
     }
@@ -585,13 +587,15 @@ describe("computeInlineDiff — broader integration", () => {
     );
     const tokens = must(mod.inlineTokens, "inlineTokens");
     const u = tokens
-      .map((t) =>
-        t.type === "added"
-          ? `<ins>${t.value}</ins>`
-          : t.type === "removed"
-            ? `<del>${t.value}</del>`
-            : t.value
-      )
+      .map((t) => {
+        if (t.type === "added") {
+          return `<ins>${t.value}</ins>`;
+        }
+        if (t.type === "removed") {
+          return `<del>${t.value}</del>`;
+        }
+        return t.value;
+      })
       .join("");
     // Balanced bold pair on each side of the diff — no orphan delimiters.
     expect(u).toContain("<del>**preliminary analysis**</del>");

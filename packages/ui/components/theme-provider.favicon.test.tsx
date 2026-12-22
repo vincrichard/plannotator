@@ -4,11 +4,11 @@ import {
   CLASSIC_FAVICON_DATA_URL,
   FAVICON_PNG_DATA_URL,
 } from "@plannotator/core/favicon";
-import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { configStore } from "../config/config-store";
+import { actAndFlush } from "../test-setup/act";
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
 import { ThemeProvider } from "./theme-provider";
 
@@ -33,7 +33,7 @@ const mount = async (manageFavicon = true): Promise<void> => {
   document.body.append(host);
   const r = createRoot(host);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <ThemeProvider manageFavicon={manageFavicon}>
         <div>App</div>
@@ -45,7 +45,7 @@ const mount = async (manageFavicon = true): Promise<void> => {
 const unmount = async (): Promise<void> => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -99,7 +99,7 @@ describe("ThemeProvider favicon synchronization", () => {
       expect(link?.type).toBe("image/png");
       expect(link?.getAttribute("sizes")).toBe("64x64");
 
-      await act(async () => {
+      await actAndFlush(() => {
         configStore.set("faviconStyle", "classic");
       });
 
@@ -108,7 +108,7 @@ describe("ThemeProvider favicon synchronization", () => {
       expect(updatedLink?.type).toBe("image/svg+xml");
       expect(updatedLink?.hasAttribute("sizes")).toBe(false);
 
-      await act(async () => {
+      await actAndFlush(() => {
         configStore.set("faviconStyle", "totman");
       });
 
@@ -198,7 +198,7 @@ describe("ThemeProvider favicon ownership is opt-in", () => {
       expect(getFaviconLink()?.type).toBe("image/png");
 
       // And a later preference change is still ignored while ownership is off.
-      await act(async () => {
+      await actAndFlush(() => {
         configStore.set("faviconStyle", "totman");
       });
       expect(getFaviconLink()?.href).toBe("https://host.example/brand.png");

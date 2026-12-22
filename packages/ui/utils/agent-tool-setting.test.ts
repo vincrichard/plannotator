@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { stubFetch } from "../test-setup/assert";
 import {
   agentToolAnnouncementEligible,
   agentToolOfferApplies,
@@ -59,23 +60,28 @@ describe("parseAgentToolSetting", () => {
   });
 });
 
+const answer = (response: Response) =>
+  stubFetch(async () => await Promise.resolve(response));
+
 describe("saveAgentToolSetting", () => {
   test("posts { agentTool } and resolves on ok", async () => {
     const calls: { url: string; body: unknown }[] = [];
-    await saveAgentToolSetting(true, (async (
-      url: string,
-      init: RequestInit
-    ) => {
-      calls.push({ url, body: JSON.parse(String(init.body)) });
-      return Response.json({ ok: true });
-    }) as unknown as typeof fetch);
+    await saveAgentToolSetting(
+      true,
+      stubFetch(async (url, init) => {
+        if (typeof url !== "string" || typeof init?.body !== "string") {
+          throw new TypeError("Expected a JSON request");
+        }
+        const body: unknown = JSON.parse(init.body);
+        calls.push({ url, body });
+        return await Promise.resolve(Response.json({ ok: true }));
+      })
+    );
     expect(calls).toEqual([{ url: "/api/config", body: { agentTool: true } }]);
   });
 
-  test("rejects with the server reason, or a status line, or a network note", async () => {
-    const answer = (response: Response) =>
-      (async () => response) as unknown as typeof fetch;
-    await expect(
+  test("rejects with the server reason, or a status line, or a network note", () => {
+    expect(
       saveAgentToolSetting(
         true,
         answer(
@@ -86,13 +92,16 @@ describe("saveAgentToolSetting", () => {
         )
       )
     ).rejects.toThrow("config.json");
-    await expect(
+    expect(
       saveAgentToolSetting(true, answer(new Response("nope", { status: 403 })))
     ).rejects.toThrow("403");
-    await expect(
-      saveAgentToolSetting(true, (async () => {
-        throw new TypeError("fetch failed");
-      }) as unknown as typeof fetch)
+    expect(
+      saveAgentToolSetting(
+        true,
+        stubFetch(
+          async () => await Promise.reject(new TypeError("fetch failed"))
+        )
+      )
     ).rejects.toThrow("Nothing was changed");
   });
 });

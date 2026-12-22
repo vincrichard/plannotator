@@ -25,7 +25,8 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, must } from "../test-setup/assert";
 import {
   resetSkillCatalogCache,
   resetSkillCatalogTransport,
@@ -54,7 +55,7 @@ const mountPopover = async () => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -77,13 +78,13 @@ beforeEach(() => {
     return;
   }
   resetSkillCatalogCache();
-  setSkillCatalogTransport(async () => catalog);
+  setSkillCatalogTransport(async () => await Promise.resolve(catalog));
 });
 
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -138,17 +139,17 @@ const stubBox = (
 };
 
 const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
-  await act(async () => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
     if (setter) {
       setter.call(el, value);
     } else {
       el.value = value;
     }
-    el.selectionStart = el.selectionEnd = value.length;
+    el.selectionEnd = value.length;
+    el.selectionStart = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
@@ -217,14 +218,20 @@ describe("composer overlay gutter", () => {
       const observers: FakeResizeObserver[] = [];
       let disconnected = 0;
       class FakeResizeObserver {
-        readonly cb: ResizeObserverCallback;
-        constructor(cb: ResizeObserverCallback) {
-          this.cb = cb;
+        readonly notifyResize: ResizeObserverCallback;
+        constructor(notifyResize: ResizeObserverCallback) {
+          this.notifyResize = notifyResize;
           observers.push(this);
         }
-        observe() {}
-        unobserve() {}
+        readonly observed = new Set<Element>();
+        observe(element: Element) {
+          this.observed.add(element);
+        }
+        unobserve(element: Element) {
+          this.observed.delete(element);
+        }
         disconnect() {
+          this.observed.clear();
           disconnected += 1;
         }
       }
@@ -240,14 +247,14 @@ describe("composer overlay gutter", () => {
         // no scroll event; only the observer can notice.
         stubBox(el, 12);
         expect(observers.length).toBeGreaterThan(0);
-        await act(async () => {
+        await actAndFlush(() => {
           for (const obs of observers) {
-            obs.cb([], obs);
+            obs.notifyResize([], obs);
           }
         });
         expect(overlay().style.paddingRight).toBe("16px");
 
-        await act(async () => {
+        await actAndFlush(() => {
           must(root, "root").unmount();
           root = null;
         });

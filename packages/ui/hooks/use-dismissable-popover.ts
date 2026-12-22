@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { asInstance } from "../utils/values";
+
 /**
  * Outside-`pointerdown` + Escape dismissal for anchored popovers — the one
  * shared effect behind DecisionControl, ActionMenu, and ApproveDropdown.
@@ -25,13 +27,13 @@ export const useDismissablePopover = ({
   onDismiss: () => void;
   dismissOnIframeFocus?: boolean;
 }) => {
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled) {
-      return;
+      return undefined;
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
+      const target = asInstance(event.target, Node);
       if (target && ref.current && ref.current.contains(target)) {
         return;
       }
@@ -61,14 +63,14 @@ export const useDismissablePopover = ({
 
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
-    if (dismissOnIframeFocus) {
+    if (dismissOnIframeFocus === true) {
       window.addEventListener("blur", handleWindowBlur);
     }
 
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
-      if (dismissOnIframeFocus) {
+      if (dismissOnIframeFocus === true) {
         window.removeEventListener("blur", handleWindowBlur);
       }
       if (blurTimer !== undefined) {

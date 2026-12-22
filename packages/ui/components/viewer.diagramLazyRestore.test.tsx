@@ -29,15 +29,21 @@ import {
   expect,
   test,
 } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import {
+  capturedTransform,
+  capturedBounds,
+  fixtureMermaid,
+} from "../test-setup/diagram-fixture";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
@@ -50,36 +56,6 @@ const hasDom = typeof document !== "undefined";
 const viewerMod = hasDom ? await import("./viewer") : null;
 const panelMod = hasDom ? await import("./annotation-panel") : null;
 const mermaidMod = hasDom ? await import("./mermaid-block") : null;
-
-const FIXTURES = join(
-  import.meta.dir,
-  "..",
-  "test-setup",
-  "fixtures",
-  "diagrams"
-);
-const CAPTURE_ID = "diagram-fixture";
-const SVG = readFileSync(
-  join(FIXTURES, "06-flowchart-review-decision.svg"),
-  "utf-8"
-);
-const GEOMETRY = JSON.parse(
-  readFileSync(
-    join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
-    "utf-8"
-  )
-) as {
-  elements: Record<
-    string,
-    {
-      bbox: { x: number; y: number; width: number; height: number };
-      ctm: DOMMatrix;
-    }
-  >;
-};
-const CAPTURED = Object.entries(GEOMETRY.elements).map(
-  ([id, entry]) => [id.slice(CAPTURE_ID.length), entry] as const
-);
 
 const MARKDOWN = [
   "# Plan",
@@ -124,16 +100,15 @@ const RESTORED: Annotation = {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let restoreParser: (() => void) | null = null;
-const svgProto = (hasDom
-  ? (
-      (globalThis as { SVGGraphicsElement?: typeof SVGElement })
-        .SVGGraphicsElement ?? SVGElement
-    ).prototype
-  : {}) as unknown as Record<string, unknown>;
-const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
-  string,
-  unknown
->;
+const svgProto = requireRecord(
+  hasDom
+    ? (
+        (globalThis as { SVGGraphicsElement?: typeof SVGElement })
+          .SVGGraphicsElement ?? SVGElement
+      ).prototype
+    : {}
+);
+const elementProto = requireRecord(hasDom ? Element.prototype : {});
 const saved = {
   getBBox: svgProto.getBBox,
   getScreenCTM: svgProto.getScreenCTM,
@@ -148,24 +123,8 @@ beforeAll(() => {
   elementProto.setPointerCapture ??= noop;
   elementProto.releasePointerCapture ??= noop;
   elementProto.hasPointerCapture ??= () => false;
-  svgProto.getBBox = function getBBox(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { x: 0, y: 0, width: 452, height: 182 };
-    }
-    const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
-    if (found === undefined) {
-      throw new Error(`no captured geometry for ${this.id}`);
-    }
-    return { ...found[1].bbox };
-  };
-  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-    }
-    return (
-      CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
-    );
-  };
+  svgProto.getBBox = capturedBounds;
+  svgProto.getScreenCTM = capturedTransform;
 });
 
 afterAll(() => {
@@ -181,7 +140,7 @@ afterAll(() => {
 afterEach(async () => {
   if (root !== null) {
     const finished = root;
-    await act(async () => {
+    await actAndFlush(() => {
       finished.unmount();
     });
     root = null;
@@ -195,39 +154,28 @@ afterEach(async () => {
 
 const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await delay(ms);
   });
 };
 
 const waitFor = async (check: () => void, tries = 60): Promise<void> => {
-  let lastError: unknown;
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      check();
-      return;
-    } catch (error) {
-      lastError = error;
-      await settle();
+  try {
+    check();
+  } catch (error) {
+    await settle();
+    if (tries <= 1) {
+      throw error;
     }
+    await waitFor(check, tries - 1);
   }
-  throw lastError;
 };
 
 /** The engine, held until the test lets it arrive. */
-const gatedRuntime = (): {
-  arrive: () => void;
-  loader: () => Promise<unknown>;
-} => {
-  let release: (() => void) | null = null;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const runtime = {
-    initialize: noop,
-    render: (id: string) =>
-      Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
+const gatedRuntime = () => {
+  const { promise: gate, resolve: complete } =
+    Promise.withResolvers<undefined>();
+  const release = () => {
+    complete(undefined);
   };
   return {
     arrive: () => {
@@ -235,7 +183,7 @@ const gatedRuntime = (): {
     },
     loader: async () => {
       await gate;
-      return runtime;
+      return await fixtureMermaid();
     },
   };
 };
@@ -251,13 +199,13 @@ describe.if(hasDom)(
         "mermaidMod"
       );
       const engine = gatedRuntime();
-      setLoader(engine.loader as never);
+      setLoader(engine.loader);
       const reports: AnnotationRestoreReport[] = [];
 
       const el = document.createElement("div");
       host = el;
       document.body.append(el);
-      await act(async () => {
+      await actAndFlush(() => {
         const r = createRoot(el);
         root = r;
         r.render(
@@ -272,7 +220,9 @@ describe.if(hasDom)(
               mode="comment"
               taterMode={false}
               disableCodePathValidation
-              onRestoreReport={(report) => reports.push(report)}
+              onRestoreReport={(report) => {
+                reports.push(report);
+              }}
             />
             <AnnotationPanel
               isOpen

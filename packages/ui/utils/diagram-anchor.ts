@@ -28,6 +28,8 @@ import type {
   DiagramTarget,
 } from "@plannotator/core/diagram-anchor";
 
+import { unreachable, requireInstance, elementData } from "./values";
+
 export * from "@plannotator/core/diagram-anchor";
 
 /**
@@ -41,24 +43,24 @@ export interface DiagramFinder {
   readonly targetSelector: string;
   /** Describe the rendered element under the pointer, or null when it is
    * not one the engine addresses. */
-  targetFromElement(
+  targetFromElement: (
     svg: Element,
     el: Element,
     renderId: string
-  ): DiagramTarget | null;
+  ) => DiagramTarget | null;
   /** Restore steps (1) and (2): the element that names the target, else a
    * node whose label equals the stored label; null when neither holds. */
-  findTarget(
+  findTarget: (
     svg: Element,
     target: DiagramTarget,
     renderId: string
-  ): Element | null;
+  ) => Element | null;
   /** Restore step (3): the 1-based line range that declares the part in
    * the source text, or null when the part is not found as a token. */
-  sourceLine(
+  sourceLine: (
     source: string,
     target: DiagramTarget
-  ): readonly [number, number] | null;
+  ) => readonly [number, number] | null;
 }
 
 /** The family a rendered svg declares (`aria-roledescription`), mapped to the
@@ -95,7 +97,7 @@ const idSuffix = (elementId: string, renderId: string): string | null => {
 };
 
 const stripCounter = (suffix: string): string | null => {
-  const m = /^(.+)-(\d+)$/u.exec(suffix);
+  const m = /^(?<part1>.+)-(?<part2>\d+)$/u.exec(suffix);
   return m === null ? null : (m[1] ?? null);
 };
 
@@ -108,12 +110,16 @@ export const nodeIdsOf = (
   renderId: string
 ): ReadonlySet<string> => {
   const ids = new Set<string>();
-  const pattern =
-    family === "flowchart"
-      ? /^flowchart-(.+)-\d+$/u
-      : family === "class"
-        ? /^classId-(.+)-\d+$/u
-        : null;
+  const getPattern = () => {
+    if (family === "flowchart") {
+      return /^flowchart-(?<part1>.+)-\d+$/u;
+    }
+    if (family === "class") {
+      return /^classId-(?<part1>.+)-\d+$/u;
+    }
+    return null;
+  };
+  const pattern = getPattern();
   if (pattern === null) {
     return ids;
   }
@@ -126,6 +132,9 @@ export const nodeIdsOf = (
   }
   return ids;
 };
+
+const longestFrom = (a: { from: string }, b: { from: string }) =>
+  b.from.length - a.from.length;
 
 /**
  * Split an edge stem `{from}_{to}` where either end may itself carry
@@ -145,17 +154,15 @@ export const splitEdgeStem = (
       candidates.push({ from: stem.slice(0, at), to: stem.slice(at + 1) });
     }
   }
-  const longestFrom = (a: { from: string }, b: { from: string }) =>
-    b.from.length - a.from.length;
-  const both = candidates
+  const [both] = candidates
     .filter((c) => nodeIds.has(c.from) && nodeIds.has(c.to))
-    .sort(longestFrom)[0];
+    .toSorted(longestFrom);
   if (both !== undefined) {
     return both;
   }
-  const fromOnly = candidates
+  const [fromOnly] = candidates
     .filter((c) => nodeIds.has(c.from))
-    .sort(longestFrom)[0];
+    .toSorted(longestFrom);
   if (fromOnly !== undefined) {
     return fromOnly;
   }
@@ -181,9 +188,8 @@ const edgeLabel = (svg: Element, elementSuffix: string): string => {
     : (group.textContent ?? "").replaceAll(/\s+/gu, " ").trim();
 };
 
-function cssEscape(value: string): string {
-  return value.replaceAll(/["\\]/gu, "\\$&");
-}
+const cssEscape = (value: string): string =>
+  value.replaceAll(/["\\]/gu, "\\$&");
 
 /** The sequence family's addressable elements. Mermaid gives them classes,
  * never ids: actor boxes and lifelines carry the actor's `name`, a message
@@ -208,7 +214,7 @@ const sequenceMessageLines = (svg: Element): Element[] => [
  * `loopLine`s, in document order. */
 const sequenceFrames = (svg: Element): Element[] => {
   const frames: Element[] = [];
-  for (const line of [...svg.querySelectorAll("line.loopLine")]) {
+  for (const line of svg.querySelectorAll("line.loopLine")) {
     const group = line.parentElement;
     if (group !== null && !frames.includes(group)) {
       frames.push(group);
@@ -218,7 +224,7 @@ const sequenceFrames = (svg: Element): Element[] => {
 };
 
 const sequenceActorLabel = (svg: Element, name: string): string => {
-  for (const rect of [...svg.querySelectorAll("rect.actor")]) {
+  for (const rect of svg.querySelectorAll("rect.actor")) {
     if (rect.getAttribute("name") !== name) {
       continue;
     }
@@ -245,13 +251,13 @@ const sequenceMessageTarget = (
   // than guessed.
   const label =
     texts.length === lines.length ? cleanText(texts[index]?.textContent) : "";
-  const from = line.getAttribute("data-from");
-  const to = line.getAttribute("data-to");
+  const { from } = elementData(line);
+  const { to } = elementData(line);
   return {
     family: "sequence",
     kind: "edge",
     id: `msg-${index + 1}`,
-    ...(from !== null && to !== null ? { from, to } : {}),
+    ...(from !== undefined && to !== undefined ? { from, to } : {}),
     label,
   };
 };
@@ -304,28 +310,33 @@ const sequenceTargetFromElement = (
       label: cleanText(group?.querySelector("text.noteText")?.textContent),
     };
   }
-  if (
-    cl.contains("loopLine") ||
-    cl.contains("labelBox") ||
-    cl.contains("labelText") ||
-    cl.contains("loopText")
-  ) {
-    const index = sequenceFrames(svg).indexOf(el.parentElement as Element);
-    if (index === -1) {
-      return null;
+  const frameTarget = (): DiagramTarget | null => {
+    if (
+      cl.contains("loopLine") ||
+      cl.contains("labelBox") ||
+      cl.contains("labelText") ||
+      cl.contains("loopText")
+    ) {
+      const index = sequenceFrames(svg).indexOf(
+        requireInstance(el.parentElement, Element)
+      );
+      if (index === -1) {
+        return null;
+      }
+      const group = el.parentElement;
+      const label = cleanText(
+        `${group?.querySelector("text.labelText")?.textContent ?? ""} ${group?.querySelector("text.loopText")?.textContent ?? ""}`
+      );
+      return {
+        family: "sequence",
+        kind: "cluster",
+        id: `frame-${index + 1}`,
+        label,
+      };
     }
-    const group = el.parentElement;
-    const label = cleanText(
-      `${group?.querySelector("text.labelText")?.textContent ?? ""} ${group?.querySelector("text.loopText")?.textContent ?? ""}`
-    );
-    return {
-      family: "sequence",
-      kind: "cluster",
-      id: `frame-${index + 1}`,
-      label,
-    };
-  }
-  return null;
+    return null;
+  };
+  return frameTarget();
 };
 
 /** The element that stands for a sequence part by its id alone. */
@@ -336,7 +347,7 @@ const sequenceElementById = (
   if (target.id === undefined) {
     return null;
   }
-  const ordinal = /^(msg|note|frame)-(\d+)$/u.exec(target.id);
+  const ordinal = /^(?<part1>msg|note|frame)-(?<part2>\d+)$/u.exec(target.id);
   if (ordinal === null) {
     if (target.kind !== "node") {
       return null;
@@ -379,7 +390,7 @@ const findSequenceTarget = (
 ): Element | null => {
   const byId = sequenceElementById(svg, target);
   const isOrdinal =
-    target.id !== undefined && /^(msg|note|frame)-\d+$/u.test(target.id);
+    target.id !== undefined && /^(?:msg|note|frame)-\d+$/u.test(target.id);
   if (!isOrdinal) {
     if (byId !== null) {
       return byId;
@@ -413,12 +424,16 @@ const findSequenceTarget = (
     return byId;
   }
   if (target.label !== "") {
-    const pool =
-      target.kind === "edge"
-        ? sequenceMessageLines(svg)
-        : target.kind === "node"
-          ? [...svg.querySelectorAll("rect.note")]
-          : sequenceFrames(svg);
+    const getPool = () => {
+      if (target.kind === "edge") {
+        return sequenceMessageLines(svg);
+      }
+      if (target.kind === "node") {
+        return [...svg.querySelectorAll("rect.note")];
+      }
+      return sequenceFrames(svg);
+    };
+    const pool = getPool();
     const matches = pool.filter((el) => labelOf(el) === target.label);
     if (matches.length === 1) {
       return matches[0] ?? null;
@@ -433,14 +448,14 @@ const findSequenceTarget = (
  * pseudo-state, the background). The caller hands the nearest ancestor that
  * matches DIAGRAM_TARGET_SELECTOR.
  */
-export function targetFromElement(
+export const targetFromElement = (
   svg: Element,
   el: Element,
   renderId: string,
   /** The family's declared node ids, when the caller walks many elements
    * (findDiagramTarget); read from the svg otherwise. */
   nodeIds?: ReadonlySet<string>
-): DiagramTarget | null {
+): DiagramTarget | null => {
   const family = diagramFamilyOf(svg);
   if (family === "sequence") {
     return sequenceTargetFromElement(svg, el);
@@ -449,10 +464,8 @@ export function targetFromElement(
     // An edge label names its edge through `data-id` (the edge's element
     // id without the render prefix); it IS that edge to the pointer.
     const dataId =
-      (el.matches("[data-id]")
-        ? el
-        : el.querySelector("[data-id]")
-      )?.getAttribute("data-id") ?? null;
+      elementData(el.matches("[data-id]") ? el : el.querySelector("[data-id]"))
+        .id ?? null;
     if (dataId === null) {
       return null;
     }
@@ -471,81 +484,106 @@ export function targetFromElement(
   const declared = () => nodeIds ?? nodeIdsOf(svg, family, renderId);
   switch (family) {
     case "flowchart": {
-      if (isPath) {
-        const stem = /^(L_.+)_\d+$/u.exec(suffix)?.[1];
-        if (stem === undefined) {
+      const flowchartTarget = (): DiagramTarget | null => {
+        if (isPath) {
+          const stem = /^(?<part1>L_.+)_\d+$/u.exec(suffix)?.[1];
+          if (stem === undefined) {
+            return null;
+          }
+          const pair = splitEdgeStem(stem.slice(2), declared());
+          if (pair === null) {
+            return null;
+          }
+          return {
+            family,
+            kind: "edge",
+            ...pair,
+            label: edgeLabel(svg, suffix),
+          };
+        }
+        if (el.classList.contains("cluster")) {
+          return { family, kind: "cluster", id: suffix, label: partLabel(el) };
+        }
+        const node = /^flowchart-(?<part1>.+)-\d+$/u.exec(suffix)?.[1];
+        if (node === undefined) {
           return null;
         }
-        const pair = splitEdgeStem(stem.slice(2), declared());
-        if (pair === null) {
-          return null;
-        }
-        return { family, kind: "edge", ...pair, label: edgeLabel(svg, suffix) };
-      }
-      if (el.classList.contains("cluster")) {
-        return { family, kind: "cluster", id: suffix, label: partLabel(el) };
-      }
-      const node = /^flowchart-(.+)-\d+$/u.exec(suffix)?.[1];
-      if (node === undefined) {
-        return null;
-      }
-      return { family, kind: "node", id: node, label: partLabel(el) };
+        return { family, kind: "node", id: node, label: partLabel(el) };
+      };
+      return flowchartTarget();
     }
     case "state": {
-      if (isPath) {
-        if (!/^edge\d+$/u.test(suffix)) {
+      const stateTarget = (): DiagramTarget | null => {
+        if (isPath) {
+          if (!/^edge\d+$/u.test(suffix)) {
+            return null;
+          }
+          return {
+            family,
+            kind: "edge",
+            id: suffix,
+            label: edgeLabel(svg, suffix),
+          };
+        }
+        const state = /^state-(?<part1>.+)-\d+$/u.exec(suffix)?.[1];
+        if (state === undefined || /_(?:start|end)$/u.test(state)) {
           return null;
         }
-        return {
-          family,
-          kind: "edge",
-          id: suffix,
-          label: edgeLabel(svg, suffix),
-        };
-      }
-      const state = /^state-(.+)-\d+$/u.exec(suffix)?.[1];
-      if (state === undefined || /_(?:start|end)$/u.test(state)) {
-        return null;
-      }
-      return { family, kind: "node", id: state, label: partLabel(el) };
+        return { family, kind: "node", id: state, label: partLabel(el) };
+      };
+      return stateTarget();
     }
     case "class": {
-      if (isPath) {
-        const stem = /^id_(.+)_\d+$/u.exec(suffix)?.[1];
-        if (stem === undefined) {
+      const classTarget = (): DiagramTarget | null => {
+        if (isPath) {
+          const stem = /^id_(?<part1>.+)_\d+$/u.exec(suffix)?.[1];
+          if (stem === undefined) {
+            return null;
+          }
+          const pair = splitEdgeStem(stem, declared());
+          if (pair === null) {
+            return null;
+          }
+          return {
+            family,
+            kind: "edge",
+            ...pair,
+            label: edgeLabel(svg, suffix),
+          };
+        }
+        const name = /^classId-(?<part1>.+)-\d+$/u.exec(suffix)?.[1];
+        if (name === undefined) {
           return null;
         }
-        const pair = splitEdgeStem(stem, declared());
-        if (pair === null) {
-          return null;
-        }
-        return { family, kind: "edge", ...pair, label: edgeLabel(svg, suffix) };
-      }
-      const name = /^classId-(.+)-\d+$/u.exec(suffix)?.[1];
-      if (name === undefined) {
-        return null;
-      }
-      return { family, kind: "node", id: name, label: partLabel(el) };
+        return { family, kind: "node", id: name, label: partLabel(el) };
+      };
+      return classTarget();
     }
     case "er": {
-      if (isPath) {
-        const m = /^id_entity-(.+)-\d+_entity-(.+)-\d+_\d+$/u.exec(suffix);
-        if (m === null) {
+      const entityTarget = (): DiagramTarget | null => {
+        if (isPath) {
+          const m =
+            /^id_entity-(?<part1>.+)-\d+_entity-(?<part2>.+)-\d+_\d+$/u.exec(
+              suffix
+            );
+          if (m === null) {
+            return null;
+          }
+          return {
+            family,
+            kind: "edge",
+            from: m[1] ?? "",
+            to: m[2] ?? "",
+            label: edgeLabel(svg, suffix),
+          };
+        }
+        const entity = /^entity-(?<part1>.+)-\d+$/u.exec(suffix)?.[1];
+        if (entity === undefined) {
           return null;
         }
-        return {
-          family,
-          kind: "edge",
-          from: m[1] ?? "",
-          to: m[2] ?? "",
-          label: edgeLabel(svg, suffix),
-        };
-      }
-      const entity = /^entity-(.+)-\d+$/u.exec(suffix)?.[1];
-      if (entity === undefined) {
-        return null;
-      }
-      return { family, kind: "node", id: entity, label: partLabel(el) };
+        return { family, kind: "node", id: entity, label: partLabel(el) };
+      };
+      return entityTarget();
     }
     case "requirement": {
       if (isPath) {
@@ -566,14 +604,17 @@ export function targetFromElement(
       return { family, kind: "node", id: suffix, label: partLabel(el) };
     }
     // (`sequence` returned above: its parts carry classes, not ids.)
-    case "other":
     // A Graphviz svg never reaches this codec: its finder is
     // diagram-anchor-graphviz.ts, paired by the renderer slot.
+    case "other":
     case "graphviz": {
       return null;
     }
+    default: {
+      return unreachable(family);
+    }
   }
-}
+};
 
 /**
  * Step (1): the element whose id suffix names the target. Step (2): a node
@@ -594,7 +635,7 @@ export const findDiagramTarget = (
     return findSequenceTarget(svg, target);
   }
   const nodeIds = nodeIdsOf(svg, family, renderId);
-  for (const el of [...svg.querySelectorAll(DIAGRAM_TARGET_SELECTOR)]) {
+  for (const el of svg.querySelectorAll(DIAGRAM_TARGET_SELECTOR)) {
     // A label resolves to its edge; the edge itself is the element.
     if (el.classList.contains("edgeLabel")) {
       continue;

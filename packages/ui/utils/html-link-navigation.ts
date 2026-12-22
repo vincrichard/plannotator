@@ -1,3 +1,4 @@
+import { isReviewImagePath } from "@plannotator/core/diff-paths";
 /**
  * What a link click inside a raw-HTML annotate document means.
  *
@@ -12,9 +13,8 @@
  * server origin and the directories, so every branch is unit-testable.
  */
 
-import { isReviewImagePath } from "@plannotator/core/diff-paths";
-
 import { hasLinkedDocExtension } from "./markdown-extensions";
+import { hasText, nonEmpty } from "./values";
 
 /**
  * Route the servers serve a raw-HTML page's support assets from. Spelled here
@@ -94,7 +94,15 @@ export interface HtmlLinkContext {
 }
 
 /** Control characters never appear in a real href; they are how structure gets smuggled. */
-const CONTROL_CHARS = /[\u0000-\u001F\u007F]/u;
+export const hasControlChars = (value: string): boolean => {
+  for (const ch of value) {
+    const n = ch.codePointAt(0);
+    if (n !== undefined && (n < 32 || n === 127)) {
+      return true;
+    }
+  }
+  return false;
+};
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
 
 export const resolveHtmlLinkIntent = (
@@ -111,7 +119,7 @@ export const resolveHtmlLinkIntent = (
   if (raw.length > MAX_HTML_LINK_HREF_LENGTH) {
     return { kind: "ignored", reason: "too-long" };
   }
-  if (CONTROL_CHARS.test(raw)) {
+  if (hasControlChars(raw)) {
     return { kind: "ignored", reason: "invalid" };
   }
   // The bridge scrolls in-page fragments itself; one reaching here is a no-op.
@@ -130,10 +138,10 @@ export const resolveHtmlLinkIntent = (
   return resolveRelative(raw, base, context);
 };
 
-function resolveAbsolute(
+const resolveAbsolute = (
   raw: string,
   context: HtmlLinkContext
-): HtmlLinkIntent {
+): HtmlLinkIntent => {
   let url: URL;
   try {
     url = new URL(raw, context.serverOrigin);
@@ -156,26 +164,26 @@ function resolveAbsolute(
     context.rootDir,
     context
   );
-}
+};
 
-function resolveRelative(
+const resolveRelative = (
   raw: string,
   baseDir: string | null | undefined,
   context: HtmlLinkContext
-): HtmlLinkIntent {
+): HtmlLinkIntent => {
   const { path: pathPart, hash } = splitHash(stripQuery(raw));
   if (!pathPart) {
     return { kind: "ignored", reason: "fragment" };
   }
   const decoded = decodePath(pathPart);
-  if (decoded === null || CONTROL_CHARS.test(decoded)) {
+  if (decoded === null || hasControlChars(decoded)) {
     return { kind: "ignored", reason: "invalid" };
   }
-  if (!baseDir) {
+  if (!hasText(baseDir)) {
     return { kind: "ignored", reason: "no-base" };
   }
   const resolved = joinPath(baseDir, decoded);
-  if (!resolved) {
+  if (!hasText(resolved)) {
     return { kind: "ignored", reason: "invalid" };
   }
   const label = basename(resolved);
@@ -194,7 +202,7 @@ function resolveRelative(
     hash,
     rendersHtml: documentRendersHtml(resolved, context.convertHtml),
   };
-}
+};
 
 /**
  * An image link opens in the lightbox, read through the page's own asset
@@ -203,12 +211,12 @@ function resolveRelative(
  * instead of becoming a request the server would refuse. This check is
  * lexical and only decides the UI; the server's check is the one that holds.
  */
-function resolveImage(
+const resolveImage = (
   path: string,
   label: string,
   assetRoot: HtmlLinkContext["assetRoot"]
-): HtmlLinkIntent {
-  if (!assetRoot?.dir || !assetRoot.url) {
+): HtmlLinkIntent => {
+  if (!hasText(assetRoot?.dir) || !assetRoot.url) {
     return { kind: "unsupported", path, label, reason: "no-asset-root" };
   }
   const dir = assetRoot.dir.replaceAll("\\", "/").replace(/\/+$/u, "");
@@ -224,7 +232,7 @@ function resolveImage(
     ? assetRoot.url
     : `${assetRoot.url}/`;
   return { kind: "image", path, url: `${base}${relative}`, label };
-}
+};
 
 /**
  * The asset route a served raw-HTML page is anchored at. Both servers install
@@ -236,12 +244,12 @@ function resolveImage(
  * skipped: a page cannot name a different token in a comment or a later base
  * tag and have the lightbox read through it.
  */
-const HTML_COMMENT_PATTERN = new RegExp("<!--[\\s\\S]*?(?:-->|$)", "g");
+const HTML_COMMENT_PATTERN = /<!--[\s\S]*?(?:-->|$)/gu;
 
 export const htmlAssetRouteFromDocument = (
   rawHtml: string | null | undefined
 ): string | null => {
-  if (!rawHtml) {
+  if (!hasText(rawHtml)) {
     return null;
   }
   // RegExp constructor, not a literal: Semgrep's TS parser chokes on `<!--` in a regex literal.
@@ -251,7 +259,7 @@ export const htmlAssetRouteFromDocument = (
     return null;
   }
   const match =
-    /\bhref\s*=\s*["']?\/api\/html-assets\/([A-Za-z0-9_-]+)\//iu.exec(
+    /\bhref\s*=\s*["']?\/api\/html-assets\/(?<part1>[A-Za-z0-9_-]+)\//iu.exec(
       baseTag[0]
     );
   return match ? `${HTML_ASSET_ROUTE_PREFIX}/${match[1]}/` : null;
@@ -265,14 +273,12 @@ export const htmlAssetRouteFromDocument = (
  * whether to reveal the sidebar — so it lives here rather than being spelled
  * twice.
  */
-export function documentRendersHtml(
+export const documentRendersHtml = (
   path: string,
   convertHtml?: boolean
-): boolean {
-  return /\.html?$/iu.test(path) && !convertHtml;
-}
+): boolean => /\.html?$/iu.test(path) && !(convertHtml === true);
 
-function stripQuery(value: string): string {
+const stripQuery = (value: string): string => {
   const q = value.indexOf("?");
   if (q === -1) {
     return value;
@@ -280,35 +286,35 @@ function stripQuery(value: string): string {
   const h = value.indexOf("#");
   // `a.html?x=1#frag` — drop the query, keep the fragment.
   return h > q ? value.slice(0, q) + value.slice(h) : value.slice(0, q);
-}
+};
 
-function splitHash(value: string): { path: string; hash: string } {
+const splitHash = (value: string): { path: string; hash: string } => {
   const h = value.indexOf("#");
   if (h === -1) {
     return { path: value, hash: "" };
   }
   return { path: value.slice(0, h), hash: value.slice(h + 1) };
-}
+};
 
-function decodePath(value: string): string | null {
+const decodePath = (value: string): string | null => {
   try {
     return decodeURIComponent(value);
   } catch {
     return null;
   }
-}
+};
 
-function basename(path: string): string {
+const basename = (path: string): string => {
   const parts = path.split("/");
-  return parts[parts.length - 1] || path;
-}
+  return nonEmpty(parts.at(-1)) ?? path;
+};
 
 /**
  * Join a relative path onto a directory, resolving `.` and `..` lexically.
  * A root-relative input (`/x.html`) is taken as relative to `baseDir` too —
  * the caller has already chosen which directory plays the role of root.
  */
-function joinPath(baseDir: string, relative: string): string | null {
+const joinPath = (baseDir: string, relative: string): string | null => {
   const base = baseDir.replaceAll("\\", "/").replace(/\/+$/u, "");
   const rel = relative.replaceAll("\\", "/").replace(/^\/+/u, "");
   if (!rel) {
@@ -330,4 +336,4 @@ function joinPath(baseDir: string, relative: string): string | null {
   }
   const joined = segments.join("/");
   return joined || null;
-}
+};

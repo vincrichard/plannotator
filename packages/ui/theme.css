@@ -1899,3 +1899,12 @@ body:has([data-popout="true"]) [data-sidebar-tabs="true"] {
     animation: none;
   }
 }
+
+@keyframes pn-text-shimmer {
+  from {
+    background-position: 100% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}

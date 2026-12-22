@@ -12,11 +12,13 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, act } from "react";
+import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import { useAnnotationHighlighter } from "../test-setup/dom-hooks";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
@@ -24,7 +26,6 @@ const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time; import lazily (same
 // pattern as use-annotation-highlighter.test.tsx).
-const mod = hasDom ? await import("./use-annotation-highlighter") : null;
 type HookReturn =
   import("./use-annotation-highlighter").UseAnnotationHighlighterReturn;
 
@@ -52,14 +53,16 @@ const Harness = ({
   onMismatch?: ((ann: Annotation, restored: string) => void) | undefined;
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { useAnnotationHighlighter } = must(mod, "mod");
-  resultRef.current = useAnnotationHighlighter({
+  const result = useAnnotationHighlighter({
     containerRef,
     annotations: [],
     selectedAnnotationId: null,
     mode: "comment",
     verifyRestoredContent: verify,
     onRestoreMismatch: onMismatch,
+  });
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
   });
   return (
     <div ref={containerRef}>
@@ -84,7 +87,7 @@ const mountHarness = async (
   host = el;
   document.body.append(el);
   const resultRef: { current: HookReturn | null } = { current: null };
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -106,7 +109,7 @@ const paintedText = (hook: HookReturn, id: string): string => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -124,7 +127,7 @@ describe("content-verifying restore", () => {
     async () => {
       const hook = await mountHarness(false);
       const ann = driftedAnnotation("goodbye");
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.applyAnnotations([ann]);
       });
       // Today's behavior, preserved: positions win, wrong text gets painted.
@@ -136,11 +139,11 @@ describe("content-verifying restore", () => {
     "verify: mismatching restore is replaced by the text-search fallback",
     async () => {
       const mismatches: string[] = [];
-      const hook = await mountHarness(true, (_a, restored) =>
-        mismatches.push(restored)
-      );
+      const hook = await mountHarness(true, (_a, restored) => {
+        mismatches.push(restored);
+      });
       const ann = driftedAnnotation("goodbye");
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.applyAnnotations([ann]);
       });
       const painted = document.querySelectorAll(
@@ -159,11 +162,11 @@ describe("content-verifying restore", () => {
     "verify: reports mismatch when the original text no longer exists",
     async () => {
       const reported: { id: string; restored: string }[] = [];
-      const hook = await mountHarness(true, (a, restored) =>
-        reported.push({ id: a.id, restored })
-      );
+      const hook = await mountHarness(true, (a, restored) => {
+        reported.push({ id: a.id, restored });
+      });
       const ann = driftedAnnotation("vanished");
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.applyAnnotations([ann]);
       });
       expect(reported).toEqual([{ id: ann.id, restored: "hello w" }]);
@@ -185,7 +188,7 @@ describe("content-verifying restore", () => {
         originalText: "Comment",
         createdA: 1,
       };
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.applyAnnotations([ann]);
       });
 
@@ -212,7 +215,7 @@ describe("content-verifying restore", () => {
       range.setStart(text, 0);
       range.setEnd(text, text.textContent?.length ?? 0);
 
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.highlightRange(range);
       });
 

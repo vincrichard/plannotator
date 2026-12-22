@@ -18,8 +18,20 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 
+import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { useAnnotationHighlighter } from "../hooks/use-annotation-highlighter";
+import { useChanged } from "../hooks/use-changed";
 import { useFenceTheme } from "../hooks/use-fence-theme";
+import { usePinpoint } from "../hooks/use-pinpoint";
+import {
+  getScrollViewportIntersectionRoot,
+  getScrollViewportRect,
+  getScrollViewportTop,
+  scrollViewportTo,
+  useScrollViewport,
+} from "../hooks/use-scroll-viewport";
 import { useValidatedCodePaths } from "../hooks/use-validated-code-paths";
+import { useVimSelection } from "../hooks/use-vim-selection";
 import { AnnotationType } from "../types";
 import type {
   Block,
@@ -30,6 +42,7 @@ import type {
   ActionsLabelMode,
   HostDraft,
 } from "../types";
+import { decodeAnchorHash } from "../utils/anchors";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { paintCodeBlockMark } from "../utils/code-block-mark";
 import {
@@ -38,6 +51,8 @@ import {
   onCodeHighlightSwap,
 } from "../utils/code-highlight";
 import { generateId } from "../utils/generate-id";
+import { getIdentity } from "../utils/identity";
+import type { MentionSource } from "../utils/mentions";
 import {
   computeListIndices,
   groupBlocks,
@@ -45,8 +60,22 @@ import {
 } from "../utils/parser";
 import type { Frontmatter, FrontmatterValue } from "../utils/parser";
 import { resolveQuestionAnswers } from "../utils/question-answers";
+import type { QuickLabel } from "../utils/quick-labels";
+import type { SelectionAction } from "../utils/selection-actions";
 import { buildHeadingSlugMap } from "../utils/slugify";
+import type { CallbackResult } from "../utils/values";
+import {
+  requireInstance,
+  isPresent,
+  numericLength,
+  asInstance,
+  elementData,
+  hasText,
+  nonEmpty,
+} from "../utils/values";
 import { AnnotationToolbar } from "./annotation-toolbar";
+import { AnnotationToolstrip } from "./annotation-toolstrip";
+import { AttachmentsButton } from "./attachments-button";
 import { BlockRenderer } from "./block-renderer";
 import { CodeBlock } from "./blocks/code-block";
 import type { QuestionBlockProps } from "./blocks/question-block";
@@ -54,10 +83,28 @@ import { TableBlock } from "./blocks/table-block";
 import { TablePopout } from "./blocks/table-popout";
 import { TableToolbar } from "./blocks/table-toolbar";
 import { CodePathValidationContext } from "./code-path-validation-context";
+import type { CommentAskAIHandler } from "./comment-popover";
+import { CommentPopover } from "./comment-popover";
+import {
+  resolveCompactHeaderGeometry,
+  snapCompactHeaderWidth,
+} from "./compact-header-layout";
+import { isGraphvizLanguage, isMermaidLanguage } from "./diagram-languages";
+import {
+  DiagramAnchorClaims,
+  DiagramAnchorClaimsContext,
+} from "./diagram/anchor-claims";
+import { DiagramBlockPending } from "./diagram/diagram-pending";
+import type { DocBadgesProps, LinkedDocBadgeInfo } from "./doc-badges";
+import { DocBadges } from "./doc-badges";
 import { FloatingQuickLabelPicker } from "./floating-quick-label-picker";
+import { MessagesIcon } from "./icons/messages-icon";
 import { ImageLightbox } from "./image-lightbox";
 import { LocalLinkContext } from "./local-link-context";
 import type { LocalLinkResolver } from "./local-link-context";
+import { PinpointOverlay } from "./pinpoint-overlay";
+import { TaterSpriteSitting } from "./tater-sprite-sitting";
+import { VimModeOverlay } from "./vim-mode-overlay";
 
 /**
  * The diagram engine — the renderer slot, the canvas, the comment overlay,
@@ -70,26 +117,32 @@ import type { LocalLinkResolver } from "./local-link-context";
  * while its engine loads (`DiagramPending`), inside the same boxes, so the
  * source fence paints once and the two waits read as one.
  */
-const MermaidBlock = lazy(async () => ({
-  default: (await import("./mermaid-block")).MermaidBlock,
-}));
-const GraphvizBlock = lazy(async () => ({
-  default: (await import("./graphviz-block")).GraphvizBlock,
-}));
+const emptyGlobalAttachments: never[] = [];
+const MermaidBlock = lazy(async () => {
+  const module = await import("./mermaid-block");
+  return { default: module.MermaidBlock };
+});
+const GraphvizBlock = lazy(async () => {
+  const module = await import("./graphviz-block");
+  return { default: module.GraphvizBlock };
+});
 
 // Debug error boundary to catch silent toolbar crashes
 class ToolbarErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { error: Error | null }
 > {
-  state = { error: null as Error | null };
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
   componentDidCatch(error: Error) {
-    console.error("AnnotationToolbar crashed:", error);
+    console.error("AnnotationToolbar crashed:", this.state.error ?? error);
   }
-  render() {
+  render(): React.ReactNode {
     if (this.state.error) {
       return (
         <div
@@ -112,43 +165,6 @@ class ToolbarErrorBoundary extends React.Component<
     return this.props.children;
   }
 }
-
-import { useAnnotationHighlighter } from "../hooks/use-annotation-highlighter";
-import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
-import { usePinpoint } from "../hooks/use-pinpoint";
-import {
-  getScrollViewportIntersectionRoot,
-  getScrollViewportRect,
-  getScrollViewportTop,
-  scrollViewportTo,
-  useScrollViewport,
-} from "../hooks/use-scroll-viewport";
-import { useVimSelection } from "../hooks/use-vim-selection";
-import { decodeAnchorHash } from "../utils/anchors";
-import { getIdentity } from "../utils/identity";
-import type { MentionSource } from "../utils/mentions";
-import type { QuickLabel } from "../utils/quick-labels";
-import type { SelectionAction } from "../utils/selection-actions";
-import { AnnotationToolstrip } from "./annotation-toolstrip";
-import { AttachmentsButton } from "./attachments-button";
-import { CommentPopover } from "./comment-popover";
-import type { CommentAskAIHandler } from "./comment-popover";
-import {
-  resolveCompactHeaderGeometry,
-  snapCompactHeaderWidth,
-} from "./compact-header-layout";
-import { isGraphvizLanguage, isMermaidLanguage } from "./diagram-languages";
-import {
-  DiagramAnchorClaims,
-  DiagramAnchorClaimsContext,
-} from "./diagram/anchor-claims";
-import { DiagramBlockPending } from "./diagram/diagram-pending";
-import { DocBadges } from "./doc-badges";
-import type { DocBadgesProps, LinkedDocBadgeInfo } from "./doc-badges";
-import { MessagesIcon } from "./icons/messages-icon";
-import { PinpointOverlay } from "./pinpoint-overlay";
-import { TaterSpriteSitting } from "./tater-sprite-sitting";
-import { VimModeOverlay } from "./vim-mode-overlay";
 
 /** Typed controls required for Viewer's opt-in, in-flow annotation header. */
 export interface ViewerAnnotationHeaderConfig {
@@ -319,7 +335,10 @@ export interface ViewerProps {
    *  retry). Takes precedence over `onAnswerQuestion`. Ignored when
    *  `readOnly`. */
   onSaveQuestionAnswer?:
-    | ((key: string, answer: QuestionAnswer | null) => void | Promise<unknown>)
+    | ((
+        key: string,
+        answer: QuestionAnswer | null
+      ) => CallbackResult<Promise<unknown>>)
     | undefined;
   /** Label of the explicit-save-mode Save button, or a function of the
    *  question returning it. Default "Save answer"; never derived from
@@ -473,6 +492,15 @@ const isFrontmatterMap = (
 ): value is Record<string, FrontmatterValue> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const formatFrontmatter = (value: FrontmatterValue): string => {
+  if (Array.isArray(value)) {
+    return value.map(formatFrontmatter).join(",");
+  }
+  if (isFrontmatterMap(value)) {
+    return Object.prototype.toString.call(value);
+  }
+  return value;
+};
 /**
  * Renders a single frontmatter field or recursive sub-structure.
  */
@@ -514,7 +542,7 @@ const FrontmatterRow: React.FC<{ field: string; value: FrontmatterValue }> = ({
                   ))
                 ) : (
                   <span className="text-foreground">
-                    {typeof item === "string" ? item : String(item)}
+                    {formatFrontmatter(item)}
                   </span>
                 )}
               </div>
@@ -536,7 +564,7 @@ const FrontmatterRow: React.FC<{ field: string; value: FrontmatterValue }> = ({
                 key={i}
                 className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-xs"
               >
-                {typeof v === "string" ? v : String(v)}
+                {formatFrontmatter(v)}
               </span>
             ))}
           </span>
@@ -605,18 +633,18 @@ const StickyActionsLane: React.FC<{
   const actionsRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<StickyActionsBox | null>(null);
 
-  useLayoutEffect(() => {
+  useLayoutEffect((): (() => void) | undefined => {
     const el = actionsRef.current;
     if (!el) {
-      return;
+      return undefined;
     }
     const measure = () => {
       const style = window.getComputedStyle(el);
       const next: StickyActionsBox = {
         width: el.offsetWidth,
         height: el.offsetHeight,
-        marginTop: Number.parseFloat(style.marginTop) || 0,
-        marginRight: Number.parseFloat(style.marginRight) || 0,
+        marginTop: numericLength(style.marginTop) || 0,
+        marginRight: numericLength(style.marginRight) || 0,
       };
       setBox((prev) =>
         prev &&
@@ -710,10 +738,10 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
   const [headerWidth, setHeaderWidth] = useState(0);
   const [actionsWidth, setActionsWidth] = useState(0);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const header = headerRef.current;
     if (!header) {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) {
@@ -728,10 +756,10 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
     };
   }, []);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const actionCluster = actionsRef.current;
     if (!actionCluster) {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) {
@@ -754,6 +782,8 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
   const narrow = geometry.layout === "narrow";
   const iconOnly = geometry.layout !== "wide";
 
+  const handleConfigOnModeChange = config.onModeChange;
+  const handleConfigOnInputMethodChange = config.onInputMethodChange;
   return (
     <>
       {sticky && (
@@ -785,9 +815,9 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
             <div className="flex-shrink-0">
               <AnnotationToolstrip
                 inputMethod={inputMethod}
-                onInputMethodChange={config.onInputMethodChange}
+                onInputMethodChange={handleConfigOnInputMethodChange}
                 mode={mode}
-                onModeChange={config.onModeChange}
+                onModeChange={handleConfigOnModeChange}
                 taterMode={taterMode}
                 hideQuickLabel={config.hideQuickLabel}
                 compact
@@ -817,470 +847,463 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
  * Pointer and opt-in keyboard annotations share the same highlight callbacks;
  * the imperative handle mutates only highlights owned by this viewer.
  */
-export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
-  (
-    {
-      blocks,
-      markdown,
-      frontmatter,
-      annotations,
-      onAddAnnotation,
-      onSelectAnnotation,
-      selectedAnnotationId,
-      mode,
-      inputMethod = "drag",
-      taterMode,
-      selectionActions,
-      selectionActionsIcon,
-      quickLabels,
-      mentionSource,
-      globalAttachments = [],
-      onAddGlobalAttachment,
-      onRemoveGlobalAttachment,
-      repoInfo,
-      refRepo,
-      stickyActions = true,
-      annotationHeader,
-      gridEnabled = false,
-      planDiffStats,
-      isPlanDiffActive,
-      onPlanDiffToggle,
-      hasPreviousVersion,
-      planDiffBaselineLabel,
-      planDiffBaselineTooltip,
-      showDemoBadge,
-      maxWidth,
-      onOpenLinkedDoc,
-      onOpenCodeFile,
-      resolveLocalLink,
-      linkedDocInfo,
-      imageBaseDir,
-      codePathBaseDir,
-      disableCodePathValidation,
-      onRestoreReport,
-      copyLabel,
-      actionsLabelMode = "full",
-      archiveInfo,
-      sourceInfo,
-      openInAppPath,
-      messagePickerInfo,
-      onToggleCheckbox,
-      checkboxOverrides,
-      onAnswerQuestion,
-      questionAnswers: hostQuestionAnswers,
-      onSaveQuestionAnswer,
-      saveQuestionAnswerLabel,
-      renderQuestionFooter,
-      questionDecisionRecording,
-      questionDecisionScope,
-      onToggleQuestionDecisionRecording,
-      onOpenQuestionDecision,
-      questionDecisionLocked,
-      questionStatusTag,
-      questionStatusLabel,
-      renderQuestionCard,
-      renderQuestionBelowPrompt,
-      onAskAI,
-      allowImages = true,
-      readOnly = false,
-      answerOnly = false,
-      vimModeEnabled = false,
-      vimHudEnabled = false,
-      vimHudKeyPanelEnabled = true,
-      onVimHudKeyPanelChange,
-      onHostDraft,
-    },
-    ref
-  ) => {
-    // Annotation authoring is off when read-only, and when the host only wants
-    // answers (`answerOnly`); question cards and checkboxes follow `readOnly`.
-    const authoringOff = readOnly || answerOnly;
-    const hostComposes = onHostDraft !== undefined && !authoringOff;
-    const viewerAnnotationHeader = authoringOff ? undefined : annotationHeader;
-    const hasViewerAnnotationHeader = viewerAnnotationHeader !== undefined;
-    // Where `#123` / `@user` link: `refRepo` when the host gave one, else `repoInfo`.
-    const linkRepo = refRepo ?? repoInfo;
-    const [copied, setCopied] = useState(false);
-    const [lightbox, setLightbox] = useState<{
-      src: string;
-      alt: string;
-    } | null>(null);
-    const [locationHash, setLocationHash] = useState(
-      () => window.location.hash
-    );
-    const globalCommentButtonRef = useRef<HTMLButtonElement>(null);
-    // Read through a ref: only the imperative removeHighlight path below needs
-    // it, and CodeBlock re-highlights itself on palette change.
-    const fenceTheme = useFenceTheme();
-    const fenceThemeRef = useRef(fenceTheme);
+const viewerDefaults = ({
+  inputMethod = "drag",
+  globalAttachments = emptyGlobalAttachments,
+  stickyActions = true,
+  gridEnabled = false,
+  actionsLabelMode = "full",
+  allowImages = true,
+  readOnly = false,
+  answerOnly = false,
+  vimModeEnabled = false,
+  vimHudEnabled = false,
+  vimHudKeyPanelEnabled = true,
+  ...rest
+}: ViewerProps) => ({
+  ...rest,
+  inputMethod,
+  globalAttachments,
+  stickyActions,
+  gridEnabled,
+  actionsLabelMode,
+  allowImages,
+  readOnly,
+  answerOnly,
+  vimModeEnabled,
+  vimHudEnabled,
+  vimHudKeyPanelEnabled,
+});
+const ViewerContent = forwardRef<
+  ViewerHandle,
+  ReturnType<typeof viewerDefaults>
+>((props, ref) => {
+  const {
+    blocks,
+    markdown,
+    frontmatter,
+    annotations,
+    onAddAnnotation,
+    onSelectAnnotation,
+    selectedAnnotationId,
+    mode,
+    inputMethod,
+    taterMode,
+    selectionActions,
+    selectionActionsIcon,
+    quickLabels,
+    mentionSource,
+    globalAttachments,
+    onAddGlobalAttachment,
+    onRemoveGlobalAttachment,
+    repoInfo,
+    refRepo,
+    stickyActions,
+    annotationHeader,
+    gridEnabled,
+    planDiffStats,
+    isPlanDiffActive,
+    onPlanDiffToggle,
+    hasPreviousVersion,
+    planDiffBaselineLabel,
+    planDiffBaselineTooltip,
+    showDemoBadge,
+    maxWidth,
+    onOpenLinkedDoc,
+    onOpenCodeFile,
+    resolveLocalLink,
+    linkedDocInfo,
+    imageBaseDir,
+    codePathBaseDir,
+    disableCodePathValidation,
+    onRestoreReport,
+    copyLabel,
+    actionsLabelMode,
+    archiveInfo,
+    sourceInfo,
+    openInAppPath,
+    messagePickerInfo,
+    onToggleCheckbox,
+    checkboxOverrides,
+    onAnswerQuestion,
+    questionAnswers: hostQuestionAnswers,
+    onSaveQuestionAnswer,
+    saveQuestionAnswerLabel,
+    renderQuestionFooter,
+    questionDecisionRecording,
+    questionDecisionScope,
+    onToggleQuestionDecisionRecording,
+    onOpenQuestionDecision,
+    questionDecisionLocked,
+    questionStatusTag,
+    questionStatusLabel,
+    renderQuestionCard,
+    renderQuestionBelowPrompt,
+    onAskAI,
+    allowImages,
+    readOnly,
+    answerOnly,
+    vimModeEnabled,
+    vimHudEnabled,
+    vimHudKeyPanelEnabled,
+    onVimHudKeyPanelChange,
+    onHostDraft,
+  } = props;
+  // Annotation authoring is off when read-only, and when the host only wants
+  // answers (`answerOnly`); question cards and checkboxes follow `readOnly`.
+  const authoringOff = readOnly || answerOnly;
+  const hostComposes = onHostDraft !== undefined && !authoringOff;
+  const viewerAnnotationHeader = authoringOff ? undefined : annotationHeader;
+  const hasViewerAnnotationHeader = viewerAnnotationHeader !== undefined;
+  // Where `#123` / `@user` link: `refRepo` when the host gave one, else `repoInfo`.
+  const linkRepo = refRepo ?? repoInfo;
+  const [copied, setCopied] = useState(false);
+  const [lightbox, setLightbox] = useState<{
+    src: string;
+    alt: string;
+  } | null>(null);
+  const [locationHash, setLocationHash] = useState(() => window.location.hash);
+  const globalCommentButtonRef = useRef<HTMLButtonElement>(null);
+  // Read through a ref: only the imperative removeHighlight path below needs
+  // it, and CodeBlock re-highlights itself on palette change.
+  const fenceTheme = useFenceTheme();
+  const fenceThemeRef = useRef(fenceTheme);
+  React.useLayoutEffect(() => {
     fenceThemeRef.current = fenceTheme;
+  });
 
-    const handleCopyPlan = async () => {
-      if (await copyTextToClipboard(markdown)) {
-        setCopied(true);
-        setTimeout(() => {
-          setCopied(false);
-        }, 2000);
-      } else {
-        console.error("Failed to copy");
-      }
+  const handleCopyPlan = async () => {
+    if (await copyTextToClipboard(markdown)) {
+      setCopied(true);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
+    } else {
+      console.error("Failed to copy");
+    }
+  };
+  const containerRef = useRef<HTMLDivElement>(null);
+  // The element that actually scrolls; shared by the Vim scroll math, the
+  // sticky-header observer, and the reticle geometry.
+  const scrollViewport = useScrollViewport();
+  // The badge cluster (repo chips / diff badge) is absolutely positioned in the
+  // card's top padding. One row fits; a second row (diff badge) or mobile
+  // wrapping outgrows the padding and lands on the document's first heading.
+  // Measure the cluster and insert exactly the clearance it needs (0 when it fits).
+  const docBadgesRef = useRef<HTMLDivElement | null>(null);
+  const [badgeClearance, setBadgeClearance] = useState(0);
+  const hasBadges = () =>
+    !hasViewerAnnotationHeader &&
+    (Boolean(repoInfo) ||
+      hasPreviousVersion === true ||
+      showDemoBadge === true ||
+      Boolean(linkedDocInfo) ||
+      Boolean(archiveInfo) ||
+      hasText(sourceInfo) ||
+      hasText(openInAppPath));
+  const showBadges = hasBadges();
+  if (useChanged(showBadges)) {
+    setBadgeClearance(0);
+  }
+  useEffect((): (() => void) | undefined => {
+    if (!showBadges) {
+      return undefined;
+    }
+    const el = docBadgesRef.current;
+    const article = containerRef.current;
+    if (!el || !article) {
+      return undefined;
+    }
+    const measure = () => {
+      const pad = numericLength(getComputedStyle(article).paddingTop) || 0;
+      const overflow = el.offsetTop + el.offsetHeight - pad;
+      setBadgeClearance(overflow > 1 ? overflow + 4 : 0);
     };
-    const containerRef = useRef<HTMLDivElement>(null);
-    // The element that actually scrolls; shared by the Vim scroll math, the
-    // sticky-header observer, and the reticle geometry.
-    const scrollViewport = useScrollViewport();
-    // The badge cluster (repo chips / diff badge) is absolutely positioned in the
-    // card's top padding. One row fits; a second row (diff badge) or mobile
-    // wrapping outgrows the padding and lands on the document's first heading.
-    // Measure the cluster and insert exactly the clearance it needs (0 when it fits).
-    const docBadgesRef = useRef<HTMLDivElement | null>(null);
-    const [badgeClearance, setBadgeClearance] = useState(0);
-    useEffect(() => {
-      if (hasViewerAnnotationHeader) {
-        setBadgeClearance(0);
-        return;
-      }
-      const el = docBadgesRef.current;
-      const article = containerRef.current;
-      if (!el || !article) {
-        setBadgeClearance(0);
-        return;
-      }
-      const measure = () => {
-        const pad =
-          Number.parseFloat(getComputedStyle(article).paddingTop) || 0;
-        const overflow = el.offsetTop + el.offsetHeight - pad;
-        setBadgeClearance(overflow > 1 ? overflow + 4 : 0);
-      };
-      measure();
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      window.addEventListener("resize", measure);
-      return () => {
-        ro.disconnect();
-        window.removeEventListener("resize", measure);
-      };
-    }, [
-      hasViewerAnnotationHeader,
-      repoInfo,
-      hasPreviousVersion,
-      showDemoBadge,
-      linkedDocInfo,
-      archiveInfo,
-      sourceInfo,
-      planDiffStats,
-      openInAppPath,
-    ]);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [showBadges]);
 
-    // Per-doc heading slug map with dedup — computed once per blocks array so
-    // anchor ids stay stable across re-renders and duplicate heading texts get
-    // `-1`/`-2`/... suffixes rather than colliding on the same id.
-    const headingSlugMap = useMemo(() => buildHeadingSlugMap(blocks), [blocks]);
-    // `:::question` blocks: numbered in document order, answers drawn from the
-    // annotations that carry `questionAnswer` (matched by question key, so an
-    // answer follows its question across re-parses).
-    const questionIndex = useMemo(() => {
-      const list = indexQuestionBlocks(blocks);
-      return {
-        byBlock: new Map(list.map((q) => [q.blockId, q])),
-        total: list.length,
-      };
-    }, [blocks]);
-    // A host that keeps answers itself (`questionAnswers`) replaces the
-    // annotation-derived map; each entry is validated like any other reader.
-    const answersByKey = useMemo(
-      () => resolveQuestionAnswers(annotations, hostQuestionAnswers),
-      [annotations, hostQuestionAnswers]
-    );
-    const isTouchDevice = useMemo(
-      () => window.matchMedia("(pointer: coarse)").matches,
-      []
-    );
-    const [codeBlockToolbar, setCodeBlockToolbar] =
-      useState<CodeBlockToolbarTarget | null>(null);
-    const [isCodeBlockToolbarExiting, setIsCodeBlockToolbarExiting] =
-      useState(false);
-    const [hoveredTable, setHoveredTable] = useState<{
-      block: Block;
-      element: HTMLElement;
-    } | null>(null);
-    const [isTableToolbarExiting, setIsTableToolbarExiting] = useState(false);
-    const tableHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-      null
-    );
-    const [popoutTable, setPopoutTable] = useState<Block | null>(null);
-    // Viewer-specific comment popover state (global comments + code blocks)
-    const [viewerCommentPopover, setViewerCommentPopover] = useState<{
-      anchorEl: HTMLElement;
-      contextText: string;
-      selectedText?: string;
-      initialText?: string;
-      isGlobal: boolean;
-      codeBlock?: { block: Block; element: HTMLElement };
-    } | null>(null);
-    // Viewer-specific quick label state (code blocks)
-    const [codeBlockQuickLabelPicker, setCodeBlockQuickLabelPicker] = useState<{
-      anchorEl: HTMLElement;
-      codeBlock: { block: Block; element: HTMLElement };
-    } | null>(null);
-    const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const readOnlyRef = useRef(authoringOff);
+  // Per-doc heading slug map with dedup — computed once per blocks array so
+  // anchor ids stay stable across re-renders and duplicate heading texts get
+  // `-1`/`-2`/... suffixes rather than colliding on the same id.
+  const headingSlugMap = useMemo(() => buildHeadingSlugMap(blocks), [blocks]);
+  // `:::question` blocks: numbered in document order, answers drawn from the
+  // annotations that carry `questionAnswer` (matched by question key, so an
+  // answer follows its question across re-parses).
+  const questionIndex = useMemo(() => {
+    const list = indexQuestionBlocks(blocks);
+    return {
+      byBlock: new Map(list.map((q) => [q.blockId, q])),
+      total: list.length,
+    };
+  }, [blocks]);
+  // A host that keeps answers itself (`questionAnswers`) replaces the
+  // annotation-derived map; each entry is validated like any other reader.
+  const answersByKey = useMemo(
+    () => resolveQuestionAnswers(annotations, hostQuestionAnswers),
+    [annotations, hostQuestionAnswers]
+  );
+  const isTouchDevice = useMemo(
+    () => window.matchMedia("(pointer: coarse)").matches,
+    []
+  );
+  const [codeBlockToolbar, setCodeBlockToolbar] =
+    useState<CodeBlockToolbarTarget | null>(null);
+  const [isCodeBlockToolbarExiting, setIsCodeBlockToolbarExiting] =
+    useState(false);
+  const [hoveredTable, setHoveredTable] = useState<{
+    block: Block;
+    element: HTMLElement;
+  } | null>(null);
+  const [isTableToolbarExiting, setIsTableToolbarExiting] = useState(false);
+  const tableHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const [popoutTable, setPopoutTable] = useState<{
+    block: Block;
+    container: HTMLDivElement | null;
+  } | null>(null);
+  // Viewer-specific comment popover state (global comments + code blocks)
+  const [viewerCommentPopover, setViewerCommentPopover] = useState<{
+    anchorEl: HTMLElement;
+    contextText: string;
+    selectedText?: string;
+    initialText?: string;
+    isGlobal: boolean;
+    codeBlock?: { block: Block; element: HTMLElement };
+  } | null>(null);
+  // Viewer-specific quick label state (code blocks)
+  const [codeBlockQuickLabelPicker, setCodeBlockQuickLabelPicker] = useState<{
+    anchorEl: HTMLElement;
+    codeBlock: { block: Block; element: HTMLElement };
+  } | null>(null);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readOnlyRef = useRef(authoringOff);
+  React.useLayoutEffect(() => {
     readOnlyRef.current = authoringOff;
-    const stickySentinelRef = useRef<HTMLDivElement>(null);
-    const lastAutoScrolledHashRef = useRef<string | null>(null);
-    const [isStuck, setIsStuck] = useState(false);
+  });
+  const legacySentinelRef = useRef<HTMLDivElement>(null);
+  const headerSentinelRef = useRef<HTMLDivElement>(null);
+  const stickySentinelRef = hasViewerAnnotationHeader
+    ? headerSentinelRef
+    : legacySentinelRef;
+  const lastAutoScrolledHashRef = useRef<string | null>(null);
+  const [isStuck, setIsStuck] = useState(false);
 
-    // Reported only when the text-search rescue could not re-anchor either, so
-    // the annotation is listed in the panel with no highlight in the document.
-    const handleRestoreMismatch = useCallback(
-      (annotation: Annotation, restoredText: string) => {
-        console.warn(
-          `Annotation ${annotation.id} could not be re-anchored: stored positions resolved onto ` +
-            `"${restoredText.slice(0, 50)}" and its text "${annotation.originalText.slice(0, 50)}" is no longer in the document.`
-        );
-      },
-      []
-    );
+  // Reported only when the text-search rescue could not re-anchor either, so
+  // the annotation is listed in the panel with no highlight in the document.
+  const handleRestoreMismatch = useCallback(
+    (annotation: Annotation, restoredText: string) => {
+      console.warn(
+        `Annotation ${annotation.id} could not be re-anchored: stored positions resolved onto ` +
+          `"${restoredText.slice(0, 50)}" and its text "${annotation.originalText.slice(0, 50)}" is no longer in the document.`
+      );
+    },
+    []
+  );
 
-    // Shared annotation infrastructure via hook
-    const {
-      toolbarState,
-      commentPopover: hookCommentPopover,
-      quickLabelPicker: hookQuickLabelPicker,
-      handleAnnotate,
-      handleQuickLabel,
-      handleToolbarClose,
-      handleRequestComment,
-      handleCommentSubmit: hookCommentSubmit,
-      handleCommentClose: hookCommentClose,
-      handleFloatingQuickLabel: hookFloatingQuickLabel,
-      handleQuickLabelPickerDismiss: hookQuickLabelPickerDismiss,
-      highlightRange,
-      highlightMathElement,
-      removeHighlight: hookRemoveHighlight,
-      clearAllHighlights,
-      applyAnnotations,
-      takeSelection,
-    } = useAnnotationHighlighter({
-      containerRef,
-      annotations,
-      onAddAnnotation,
-      onSelectAnnotation,
-      selectedAnnotationId,
-      mode,
-      enabled: !authoringOff,
-      // Markdown documents drift between the moment a draft/share is written and
-      // the moment it is restored (a plan revision, a re-rendered block, a
-      // renderer change that adds or drops elements — #1509 hoisted an alert's
-      // bold first line onto the icon row, which renumbers every later
-      // `parentIndex`). web-highlighter's stored metas are positional, so a
-      // drifted anchor resolves onto the WRONG text and paints silently. Verify
-      // the painted text against the annotation's own quote so a bad resolve is
-      // dropped and the text-search rescue runs instead of a wrong highlight.
-      verifyRestoredContent: true,
-      onRestoreMismatch: handleRestoreMismatch,
-      onRestoreReport,
-      onHostDraft: hostComposes ? onHostDraft : undefined,
-    });
+  // Shared annotation infrastructure via hook
+  const {
+    toolbarState,
+    commentPopover: hookCommentPopover,
+    quickLabelPicker: hookQuickLabelPicker,
+    handleAnnotate,
+    handleQuickLabel,
+    handleToolbarClose,
+    handleRequestComment,
+    handleCommentSubmit: hookCommentSubmit,
+    handleCommentClose: hookCommentClose,
+    handleFloatingQuickLabel: hookFloatingQuickLabel,
+    handleQuickLabelPickerDismiss: hookQuickLabelPickerDismiss,
+    highlightRange,
+    highlightMathElement,
+    removeHighlight: hookRemoveHighlight,
+    clearAllHighlights,
+    applyAnnotations,
+    takeSelection,
+  } = useAnnotationHighlighter({
+    containerRef,
+    annotations,
+    onAddAnnotation,
+    onSelectAnnotation,
+    selectedAnnotationId,
+    mode,
+    enabled: !authoringOff,
+    // Markdown documents drift between the moment a draft/share is written and
+    // the moment it is restored (a plan revision, a re-rendered block, a
+    // renderer change that adds or drops elements — #1509 hoisted an alert's
+    // bold first line onto the icon row, which renumbers every later
+    // `parentIndex`). web-highlighter's stored metas are positional, so a
+    // drifted anchor resolves onto the WRONG text and paints silently. Verify
+    // the painted text against the annotation's own quote so a bad resolve is
+    // dropped and the text-search rescue runs instead of a wrong highlight.
+    verifyRestoredContent: true,
+    onRestoreMismatch: handleRestoreMismatch,
+    onRestoreReport,
+    onHostDraft: hostComposes ? onHostDraft : undefined,
+  });
 
-    // Refs for code block annotation path
-    const onAddAnnotationRef = useRef(onAddAnnotation);
-    useEffect(() => {
-      onAddAnnotationRef.current = onAddAnnotation;
-    }, [onAddAnnotation]);
-    const modeRef = useRef<EditorMode>(mode);
-    useEffect(() => {
-      modeRef.current = mode;
-    }, [mode]);
+  // Refs for code block annotation path
+  const onAddAnnotationRef = useRef(onAddAnnotation);
+  useEffect(() => {
+    onAddAnnotationRef.current = onAddAnnotation;
+  }, [onAddAnnotation]);
+  const modeRef = useRef<EditorMode>(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
 
-    const applyCodeBlockAnnotation = useCallback(
-      (
-        blockId: string,
-        codeEl: Element,
-        type: AnnotationType,
-        text?: string,
-        images?: ImageAttachment[],
-        isQuickLabel?: boolean,
-        quickLabelTip?: string,
-        mentions?: readonly string[]
-      ) => {
-        if (readOnlyRef.current) {
-          return;
-        }
+  const applyCodeBlockAnnotation = useCallback(
+    (
+      blockId: string,
+      codeEl: Element,
+      type: AnnotationType,
+      text?: string,
+      images?: ImageAttachment[],
+      isQuickLabel?: boolean,
+      quickLabelTip?: string,
+      mentions?: readonly string[]
+    ) => {
+      if (readOnlyRef.current) {
+        return;
+      }
 
-        const id = `codeblock-${Date.now()}`;
-        const codeText = codeEl.textContent || "";
+      const id = `codeblock-${Date.now()}`;
+      const codeText = codeEl.textContent || "";
 
-        paintCodeBlockMark(codeEl, id, type);
+      paintCodeBlockMark(codeEl, id, type);
 
-        const newAnnotation: Annotation = {
-          id,
-          blockId,
-          startOffset: 0,
-          endOffset: codeText.length,
-          type,
-          ...(text === undefined ? {} : { text }),
-          originalText: codeText,
-          createdA: Date.now(),
-          author: getIdentity(),
-          ...(images === undefined ? {} : { images }),
-          // Host capability: present only when a mentionSource was supplied AND a
-          // token survived, so a code-block comment without one is unchanged.
-          ...(mentions && mentions.length > 0 ? { mentions } : {}),
-          ...(isQuickLabel ? { isQuickLabel: true } : {}),
-          ...(quickLabelTip ? { quickLabelTip } : {}),
-        };
+      const newAnnotation: Annotation = {
+        id,
+        blockId,
+        startOffset: 0,
+        endOffset: codeText.length,
+        type,
+        ...(text === undefined ? {} : { text }),
+        originalText: codeText,
+        createdA: Date.now(),
+        author: getIdentity(),
+        ...(images === undefined ? {} : { images }),
+        // Host capability: present only when a mentionSource was supplied AND a
+        // token survived, so a code-block comment without one is unchanged.
+        ...(mentions && mentions.length > 0 ? { mentions } : {}),
+        ...(isQuickLabel === true ? { isQuickLabel: true } : {}),
+        ...(hasText(quickLabelTip) ? { quickLabelTip } : {}),
+      };
 
-        onAddAnnotationRef.current(newAnnotation);
-        window.getSelection()?.removeAllRanges();
-      },
-      []
-    );
+      onAddAnnotationRef.current(newAnnotation);
+      window.getSelection()?.removeAllRanges();
+    },
+    []
+  );
 
-    // Live annotation list for the imperative DOM paths below, which run outside
-    // React's render (highlight swaps, the imperative handle).
-    const annotationsRef = useRef(annotations);
+  // Live annotation list for the imperative DOM paths below, which run outside
+  // React's render (highlight swaps, the imperative handle).
+  const annotationsRef = useRef(annotations);
+  React.useLayoutEffect(() => {
     annotationsRef.current = annotations;
+  });
 
-    // `removeHighlight` runs BEFORE the host drops the annotation from state and
-    // re-highlights the block on the way out, so for one tick `annotationsRef`
-    // still lists an annotation whose mark is deliberately gone. Remember those
-    // ids so the swap listener below never paints a removed annotation back in,
-    // whichever tick that block's re-highlight lands in.
-    const removedAnnotationIdsRef = useRef<Set<string>>(new Set());
-    // Retire a tombstone as soon as the host's list agrees the annotation is
-    // gone: the window it guards is only the tick between removeHighlight and
-    // the state update, and keeping it would block a later restore that brings
-    // the same annotation (same id) back from a draft.
+  // `removeHighlight` runs BEFORE the host drops the annotation from state and
+  // re-highlights the block on the way out, so for one tick `annotationsRef`
+  // still lists an annotation whose mark is deliberately gone. Remember those
+  // ids so the swap listener below never paints a removed annotation back in,
+  // whichever tick that block's re-highlight lands in.
+  const removedAnnotationIdsRef = useRef<Set<string>>(new Set());
+  // Retire a tombstone as soon as the host's list agrees the annotation is
+  // gone: the window it guards is only the tick between removeHighlight and
+  // the state update, and keeping it would block a later restore that brings
+  // the same annotation (same id) back from a draft.
+  useLayoutEffect(() => {
     for (const id of removedAnnotationIdsRef.current) {
       if (!annotations.some((a) => a.id === id)) {
         removedAnnotationIdsRef.current.delete(id);
       }
     }
+  });
 
-    // A highlight swap replaces a `<code>` element's children — that is how the
-    // palette/mode change repaints tokens, and how the first async grammar
-    // attach lands after load. It also destroys any annotation mark inside the
-    // fence. Re-paint it here, SYNCHRONOUSLY after the write, so the block ends
-    // up with both the new theme's tokens and its mark.
-    //
-    // Being driven by the swap is also what makes the restore race safe without
-    // timing: a share/draft restore that painted before the swap is
-    // re-established in the same task the swap ran in, and one that runs after
-    // it finds the mark already present and leaves it alone.
-    useEffect(
-      () =>
-        onCodeHighlightSwap((codeEl) => {
-          const container = containerRef.current;
-          if (!container || !container.contains(codeEl)) {
-            return;
-          }
-          // The swap always clears the element, so a surviving mark means this write
-          // was not the one that owns this block's contents.
-          if (codeEl.querySelector("[data-bind-id]")) {
-            return;
-          }
+  // A highlight swap replaces a `<code>` element's children — that is how the
+  // palette/mode change repaints tokens, and how the first async grammar
+  // attach lands after load. It also destroys any annotation mark inside the
+  // fence. Re-paint it here, SYNCHRONOUSLY after the write, so the block ends
+  // up with both the new theme's tokens and its mark.
+  //
+  // Being driven by the swap is also what makes the restore race safe without
+  // timing: a share/draft restore that painted before the swap is
+  // re-established in the same task the swap ran in, and one that runs after
+  // it finds the mark already present and leaves it alone.
+  useEffect(
+    () =>
+      onCodeHighlightSwap((codeEl) => {
+        const container = containerRef.current;
+        if (!container || !container.contains(codeEl)) {
+          return;
+        }
+        // The swap always clears the element, so a surviving mark means this write
+        // was not the one that owns this block's contents.
+        if (codeEl.querySelector("[data-bind-id]")) {
+          return;
+        }
 
-          const codeText = codeEl.textContent ?? "";
-          if (!codeText) {
-            return;
-          }
-          const blockId =
-            codeEl.closest("[data-block-id]")?.getAttribute("data-block-id") ??
-            "";
+        const codeText = codeEl.textContent ?? "";
+        if (!codeText) {
+          return;
+        }
+        const blockId =
+          elementData(codeEl.closest("[data-block-id]")).blockId ?? "";
 
-          // Fenced code is annotated all-or-nothing, so this block's annotations are
-          // exactly the ones whose originalText is its full text. Share-restored
-          // annotations arrive with an empty blockId (it is filled in during restore),
-          // so an unset blockId still counts. The last one wins, matching what
-          // annotating the same block twice does.
-          const owner = annotationsRef.current
-            .filter(
-              (a) =>
-                a.type !== AnnotationType.GLOBAL_COMMENT &&
-                !a.diffContext &&
-                a.originalText === codeText &&
-                (a.blockId === blockId || !a.blockId) &&
-                !removedAnnotationIdsRef.current.has(a.id) &&
-                !container.querySelector(
-                  `[data-bind-id="${a.id}"], [data-highlight-id="${a.id}"]`
-                )
+        // Fenced code is annotated all-or-nothing, so this block's annotations are
+        // exactly the ones whose originalText is its full text. Share-restored
+        // annotations arrive with an empty blockId (it is filled in during restore),
+        // so an unset blockId still counts. The last one wins, matching what
+        // annotating the same block twice does.
+        const owner = annotationsRef.current.findLast(
+          (a) =>
+            a.type !== AnnotationType.GLOBAL_COMMENT &&
+            !a.diffContext &&
+            a.originalText === codeText &&
+            (a.blockId === blockId || !a.blockId) &&
+            !removedAnnotationIdsRef.current.has(a.id) &&
+            !container.querySelector(
+              `[data-bind-id="${a.id}"], [data-highlight-id="${a.id}"]`
             )
-            .at(-1);
+        );
 
-          if (owner) {
-            paintCodeBlockMark(codeEl, owner.id, owner.type);
-          }
-        }),
-      []
-    );
+        if (owner) {
+          paintCodeBlockMark(codeEl, owner.id, owner.type);
+        }
+      }),
+    []
+  );
 
-    // Pinpoint mode: hover + click to select elements
-    const handlePinpointCodeBlockClick = useCallback(
-      (blockId: string, element: HTMLElement) => {
-        if (readOnlyRef.current) {
-          return;
-        }
+  // Pinpoint mode: hover + click to select elements
+  const handlePinpointCodeBlockClick = useCallback(
+    (blockId: string, element: HTMLElement) => {
+      if (readOnlyRef.current) {
+        return;
+      }
 
-        const block = blocks.find((candidate) => candidate.id === blockId);
-        const codeEl = element.querySelector("code");
-        if (!block || !codeEl) {
-          return;
-        }
-        // In pinpoint mode, apply code block annotation based on current editor mode
-        if (modeRef.current === "redline") {
-          applyCodeBlockAnnotation(blockId, codeEl, AnnotationType.DELETION);
-        } else if (modeRef.current === "quickLabel") {
-          setCodeBlockQuickLabelPicker({
-            anchorEl: element,
-            codeBlock: { block, element },
-          });
-        } else {
-          // Show comment popover anchored to the code block
-          setViewerCommentPopover({
-            anchorEl: element,
-            contextText: (codeEl.textContent || "").slice(0, 80),
-            selectedText: codeEl.textContent || "",
-            isGlobal: false,
-            codeBlock: { block, element },
-          });
-        }
-      },
-      [applyCodeBlockAnnotation, blocks]
-    );
-
-    const handleKeyboardCodeBlockAction = useCallback(
-      (blockId: string, element: HTMLElement, modeOverride?: EditorMode) => {
-        if (readOnlyRef.current) {
-          return;
-        }
-
-        const block = blocks.find((candidate) => candidate.id === blockId);
-        const codeEl = element.querySelector("code");
-        if (!block || !codeEl) {
-          return;
-        }
-
-        const effectiveMode = modeOverride ?? modeRef.current;
-        if (effectiveMode === "redline") {
-          applyCodeBlockAnnotation(blockId, codeEl, AnnotationType.DELETION);
-          return;
-        }
-        if (effectiveMode === "quickLabel") {
-          setCodeBlockQuickLabelPicker({
-            anchorEl: element,
-            codeBlock: { block, element },
-          });
-          return;
-        }
-        if (effectiveMode === "selection") {
-          if (hoverTimeoutRef.current) {
-            clearTimeout(hoverTimeoutRef.current);
-            hoverTimeoutRef.current = null;
-          }
-          setCodeBlockToolbar({ block, element, activation: "keyboard" });
-          return;
-        }
+      const block = blocks.find((candidate) => candidate.id === blockId);
+      const codeEl = element.querySelector("code");
+      if (!block || !codeEl) {
+        return;
+      }
+      // In pinpoint mode, apply code block annotation based on current editor mode
+      if (modeRef.current === "redline") {
+        applyCodeBlockAnnotation(blockId, codeEl, AnnotationType.DELETION);
+      } else if (modeRef.current === "quickLabel") {
+        setCodeBlockQuickLabelPicker({
+          anchorEl: element,
+          codeBlock: { block, element },
+        });
+      } else {
+        // Show comment popover anchored to the code block
         setViewerCommentPopover({
           anchorEl: element,
           contextText: (codeEl.textContent || "").slice(0, 80),
@@ -1288,67 +1311,121 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
           isGlobal: false,
           codeBlock: { block, element },
         });
-      },
-      [applyCodeBlockAnnotation, blocks]
-    );
+      }
+    },
+    [applyCodeBlockAnnotation, blocks]
+  );
 
-    const vimModeActive = vimModeEnabled && !authoringOff;
-    const keyboardCodeBlockToolbarOpen =
-      codeBlockToolbar?.activation === "keyboard";
-    const vimBlocked =
-      !!toolbarState ||
-      !!hookCommentPopover ||
-      !!viewerCommentPopover ||
-      !!hookQuickLabelPicker ||
-      !!codeBlockQuickLabelPicker ||
-      keyboardCodeBlockToolbarOpen ||
-      !!isPlanDiffActive ||
-      !!popoutTable ||
-      !!lightbox;
-    const clearPinpointHoverRef = useRef<() => void>(() => {});
-    const handleVimCommand = useCallback(() => {
-      clearPinpointHoverRef.current();
-    }, []);
-    const vim = useVimSelection({
-      containerRef,
-      scrollViewport,
-      enabled: vimModeActive,
-      hudEnabled: vimHudEnabled,
-      blocked: vimBlocked,
-      activeMode: mode,
-      contentVersion: blocks,
-      onHighlightRange: highlightRange,
-      onCodeBlockAction: handleKeyboardCodeBlockAction,
-      onMathAction: highlightMathElement,
-      onHandledCommand: handleVimCommand,
-    });
+  const handleKeyboardCodeBlockAction = useCallback(
+    (blockId: string, element: HTMLElement, modeOverride?: EditorMode) => {
+      if (readOnlyRef.current) {
+        return;
+      }
 
-    // With the composer handed to the host, a pinpoint tap opens it at once.
-    const hostPinpointRange = useCallback(
-      (range: Range) => {
-        highlightRange(range, "comment");
-      },
-      [highlightRange]
-    );
-    const noHostCodeBlockClick = useCallback(() => {}, []);
-    const { hoverTarget, clearHover: clearPinpointHover } = usePinpoint({
-      containerRef,
-      inputMethod,
-      // A host composer's draft stays open while the host composes; the next tap replaces it.
-      enabled:
-        !authoringOff &&
-        (hostComposes || (!toolbarState && !hookCommentPopover)) &&
-        !viewerCommentPopover &&
-        !hookQuickLabelPicker &&
-        !codeBlockQuickLabelPicker &&
-        !(isPlanDiffActive ?? false) &&
-        !vim.helpOpen,
-      onSelectRange: hostComposes ? hostPinpointRange : highlightRange,
-      onCodeBlockClick: hostComposes
-        ? noHostCodeBlockClick
-        : handlePinpointCodeBlockClick,
-    });
+      const block = blocks.find((candidate) => candidate.id === blockId);
+      const codeEl = element.querySelector("code");
+      if (!block || !codeEl) {
+        return;
+      }
+
+      const effectiveMode = modeOverride ?? modeRef.current;
+      if (effectiveMode === "redline") {
+        applyCodeBlockAnnotation(blockId, codeEl, AnnotationType.DELETION);
+        return;
+      }
+      if (effectiveMode === "quickLabel") {
+        setCodeBlockQuickLabelPicker({
+          anchorEl: element,
+          codeBlock: { block, element },
+        });
+        return;
+      }
+      if (effectiveMode === "selection") {
+        if (hoverTimeoutRef.current) {
+          clearTimeout(hoverTimeoutRef.current);
+          hoverTimeoutRef.current = null;
+        }
+        setCodeBlockToolbar({ block, element, activation: "keyboard" });
+        return;
+      }
+      setViewerCommentPopover({
+        anchorEl: element,
+        contextText: (codeEl.textContent || "").slice(0, 80),
+        selectedText: codeEl.textContent || "",
+        isGlobal: false,
+        codeBlock: { block, element },
+      });
+    },
+    [applyCodeBlockAnnotation, blocks]
+  );
+
+  const vimModeActive = vimModeEnabled && !authoringOff;
+  const keyboardCodeBlockToolbarOpen =
+    codeBlockToolbar?.activation === "keyboard";
+  const vimBlocked = [
+    toolbarState,
+    hookCommentPopover,
+    viewerCommentPopover,
+    hookQuickLabelPicker,
+    codeBlockQuickLabelPicker,
+    keyboardCodeBlockToolbarOpen,
+    isPlanDiffActive,
+    popoutTable,
+    lightbox,
+  ].some(Boolean);
+  const clearPinpointHoverRef = useRef<() => void>(() => {
+    /* No action required. */
+  });
+  const handleVimCommand = useCallback(() => {
+    clearPinpointHoverRef.current();
+  }, []);
+  const vim = useVimSelection({
+    containerRef,
+    scrollViewport,
+    enabled: vimModeActive,
+    hudEnabled: vimHudEnabled,
+    blocked: vimBlocked,
+    activeMode: mode,
+    contentVersion: blocks,
+    onHighlightRange: highlightRange,
+    onCodeBlockAction: handleKeyboardCodeBlockAction,
+    onMathAction: highlightMathElement,
+    onHandledCommand: handleVimCommand,
+  });
+
+  // With the composer handed to the host, a pinpoint tap opens it at once.
+  const hostPinpointRange = useCallback(
+    (range: Range) => {
+      highlightRange(range, "comment");
+    },
+    [highlightRange]
+  );
+  const noHostCodeBlockClick = useCallback(() => {
+    /* No action required. */
+  }, []);
+  const pinpointOptions = () => ({
+    containerRef,
+    inputMethod,
+    // A host composer's draft stays open while the host composes; the next tap replaces it.
+    enabled:
+      !authoringOff &&
+      (hostComposes || (!toolbarState && !hookCommentPopover)) &&
+      !viewerCommentPopover &&
+      !hookQuickLabelPicker &&
+      !codeBlockQuickLabelPicker &&
+      !(isPlanDiffActive ?? false) &&
+      !vim.helpOpen,
+    onSelectRange: hostComposes ? hostPinpointRange : highlightRange,
+    onCodeBlockClick: hostComposes
+      ? noHostCodeBlockClick
+      : handlePinpointCodeBlockClick,
+  });
+  const { hoverTarget, clearHover: clearPinpointHover } =
+    usePinpoint(pinpointOptions());
+  React.useLayoutEffect(() => {
     clearPinpointHoverRef.current = clearPinpointHover;
+  });
+  const navigationTargets = () => {
     const vimOwnsHudTarget =
       vimHudEnabled &&
       vim.state.phase !== "inactive" &&
@@ -1365,677 +1442,979 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     const pinpointOverlayTarget = vimOwnsHudTarget
       ? null
       : ((inputMethod === "pinpoint" ? hoverTarget : null) ?? legacyVimTarget);
+    return {
+      vimOwnsDocumentNavigation,
+      pinpointOverlayTarget,
+    };
+  };
+  const { vimOwnsDocumentNavigation, pinpointOverlayTarget } =
+    navigationTargets();
 
-    useEffect(() => {
-      if (!authoringOff) {
-        return;
-      }
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-        hoverTimeoutRef.current = null;
-      }
-      setCodeBlockToolbar(null);
-      setIsCodeBlockToolbarExiting(false);
-      setViewerCommentPopover(null);
-      setCodeBlockQuickLabelPicker(null);
-    }, [authoringOff]);
+  if (useChanged(authoringOff) && authoringOff) {
+    setCodeBlockToolbar(null);
+    setIsCodeBlockToolbarExiting(false);
+    setViewerCommentPopover(null);
+    setCodeBlockQuickLabelPicker(null);
+  }
+  useEffect(() => {
+    if (!authoringOff) {
+      return;
+    }
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+  }, [authoringOff]);
 
-    useEffect(() => {
-      if (!vimOwnsDocumentNavigation) {
-        return;
-      }
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-        hoverTimeoutRef.current = null;
-      }
-      setCodeBlockToolbar((current) =>
-        current?.activation === "pointer" ? null : current
-      );
-      setIsCodeBlockToolbarExiting(false);
-    }, [vimOwnsDocumentNavigation]);
+  if (useChanged(vimOwnsDocumentNavigation) && vimOwnsDocumentNavigation) {
+    setCodeBlockToolbar((current) =>
+      current?.activation === "pointer" ? null : current
+    );
+    setIsCodeBlockToolbarExiting(false);
+  }
+  useEffect(() => {
+    if (!vimOwnsDocumentNavigation) {
+      return;
+    }
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+  }, [vimOwnsDocumentNavigation]);
 
-    // Suppress native context menu on touch devices (prevents cut/copy/paste overlay on mobile)
-    useEffect(() => {
+  // Suppress native context menu on touch devices (prevents cut/copy/paste overlay on mobile)
+  useEffect((): (() => void) | undefined => {
+    const container = containerRef.current;
+    if (!container || !isTouchDevice) {
+      return undefined;
+    }
+
+    const handleContextMenu = (e: Event) => {
+      e.preventDefault();
+    };
+
+    container.addEventListener("contextmenu", handleContextMenu);
+    return () => {
+      container.removeEventListener("contextmenu", handleContextMenu);
+    };
+  }, [isTouchDevice]);
+
+  // Detect when sticky action bar is "stuck" to show card background.
+  // The IntersectionObserver root must be the actual scroll element — the
+  // OverlayScrollArea viewport — not the <main> host, which doesn't scroll.
+  if (useChanged(stickyActions) && !stickyActions) {
+    setIsStuck(false);
+  }
+  useEffect((): (() => void) | undefined => {
+    if (!stickyActions) {
+      return undefined;
+    }
+    if (!stickySentinelRef.current || !scrollViewport) {
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) {
+          setIsStuck(!entry.isIntersecting);
+        }
+      },
+      {
+        root: getScrollViewportIntersectionRoot(scrollViewport),
+        threshold: 0,
+      }
+    );
+    observer.observe(stickySentinelRef.current);
+    return () => {
+      observer.disconnect();
+    };
+  }, [stickySentinelRef, stickyActions, scrollViewport]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      lastAutoScrolledHashRef.current = null;
+      setLocationHash(window.location.hash);
+    };
+
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, []);
+
+  const scrollToAnchor = useCallback(
+    (hash: string) => {
+      const anchor = decodeAnchorHash(hash);
+      if (!hasText(anchor)) {
+        return false;
+      }
+
       const container = containerRef.current;
-      if (!container || !isTouchDevice) {
-        return;
+      if (!container || !scrollViewport) {
+        return false;
       }
 
-      const handleContextMenu = (e: Event) => {
-        e.preventDefault();
-      };
-
-      container.addEventListener("contextmenu", handleContextMenu);
-      return () => {
-        container.removeEventListener("contextmenu", handleContextMenu);
-      };
-    }, []);
-
-    // Detect when sticky action bar is "stuck" to show card background.
-    // The IntersectionObserver root must be the actual scroll element — the
-    // OverlayScrollArea viewport — not the <main> host, which doesn't scroll.
-    useEffect(() => {
-      if (!stickyActions) {
-        setIsStuck(false);
-        return;
+      const target = document.querySelector(`#${anchor}`);
+      if (!target || !container.contains(target)) {
+        return false;
       }
-      if (!stickySentinelRef.current || !scrollViewport) {
-        return;
-      }
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry) {
-            setIsStuck(!entry.isIntersecting);
-          }
-        },
-        {
-          root: getScrollViewportIntersectionRoot(scrollViewport),
-          threshold: 0,
-        }
-      );
-      observer.observe(stickySentinelRef.current);
-      return () => {
-        observer.disconnect();
-      };
-    }, [hasViewerAnnotationHeader, stickyActions, scrollViewport]);
 
-    useEffect(() => {
-      const handleHashChange = () => {
-        lastAutoScrolledHashRef.current = null;
-        setLocationHash(window.location.hash);
-      };
-
-      window.addEventListener("hashchange", handleHashChange);
-      return () => {
-        window.removeEventListener("hashchange", handleHashChange);
-      };
-    }, []);
-
-    const scrollToAnchor = useCallback(
-      (hash: string) => {
-        const anchor = decodeAnchorHash(hash);
-        if (!anchor) {
-          return false;
-        }
-
-        const container = containerRef.current;
-        if (!container || !scrollViewport) {
-          return false;
-        }
-
-        const target = document.querySelector(`#${anchor}`);
-        if (!target || !container.contains(target)) {
-          return false;
-        }
-
-        const documentHeader = stickyActions
-          ? (container.querySelector<HTMLElement>(
-              "[data-viewer-document-header]"
-            ) ?? container.querySelector<HTMLElement>("[data-sticky-actions]"))
-          : null;
-        // The legacy cluster sticks via its lane, so its own `top` is `auto`.
-        const stickyTop = documentHeader
-          ? documentHeader.hasAttribute("data-viewer-document-header")
-            ? Number.parseFloat(
+      const documentHeader = stickyActions
+        ? (container.querySelector<HTMLElement>(
+            "[data-viewer-document-header]"
+          ) ?? container.querySelector<HTMLElement>("[data-sticky-actions]"))
+        : null;
+      // The legacy cluster sticks via its lane, so its own `top` is `auto`.
+      const getStickyTop = () => {
+        if (documentHeader) {
+          if (documentHeader.dataset.viewerDocumentHeader !== undefined) {
+            return (
+              numericLength(
                 window.getComputedStyle(documentHeader).top || "0"
               ) || 0
-            : STICKY_ACTIONS_TOP_PX
-          : 0;
-        const headerOffset = documentHeader
-          ? documentHeader.getBoundingClientRect().height + stickyTop
-          : 0;
-        const containerRect = getScrollViewportRect(scrollViewport);
-        const targetRect = target.getBoundingClientRect();
-        const relativeTop = targetRect.top - containerRect.top;
-        const offsetPosition =
-          getScrollViewportTop(scrollViewport) + relativeTop - headerOffset;
-
-        scrollViewportTo(scrollViewport, {
-          top: Math.max(0, offsetPosition),
-          behavior: "smooth",
-        });
-        return true;
-      },
-      [scrollViewport, stickyActions]
-    );
-
-    useEffect(() => {
-      if (
-        !scrollViewport ||
-        !locationHash ||
-        lastAutoScrolledHashRef.current === locationHash
-      ) {
-        return;
-      }
-      const timer = window.setTimeout(() => {
-        if (scrollToAnchor(locationHash)) {
-          lastAutoScrolledHashRef.current = locationHash;
-        }
-      }, 0);
-      return () => {
-        window.clearTimeout(timer);
-      };
-    }, [blocks, locationHash, scrollToAnchor, scrollViewport]);
-
-    // Use the native copy event so clipboard writes are synchronous (Safari
-    // rejects the async navigator.clipboard API outside the user-gesture window).
-    // web-highlighter clears the DOM selection on mouseup, so the browser has
-    // nothing to copy by the time Cmd+C fires — we inject the captured text here.
-    useEffect(() => {
-      const handleCopy = (e: ClipboardEvent) => {
-        const tag = (e.target as HTMLElement)?.tagName;
-        if (tag === "INPUT" || tag === "TEXTAREA") {
-          return;
-        }
-
-        if (toolbarState?.selectionText) {
-          e.preventDefault();
-          e.clipboardData?.setData("text/plain", toolbarState.selectionText);
-        }
-      };
-
-      document.addEventListener("copy", handleCopy);
-      return () => {
-        document.removeEventListener("copy", handleCopy);
-      };
-    }, [toolbarState]);
-
-    // Imperative handle — delegates to hook, extends removeHighlight for code blocks
-    useImperativeHandle(
-      ref,
-      () => ({
-        removeHighlight: (id: string) => {
-          // The re-highlight below notifies the swap listener, which would happily
-          // paint this annotation's mark straight back in — the host has not
-          // dropped it from state yet. Tombstone the id first.
-          removedAnnotationIdsRef.current.add(id);
-          // Code block annotations need syntax re-highlighting after removal.
-          // Must run BEFORE hookRemoveHighlight, which removes the <mark> elements.
-          const manualHighlights = containerRef.current?.querySelectorAll(
-            `[data-bind-id="${id}"]`
-          );
-          manualHighlights?.forEach((el) => {
-            const parent = el.parentNode;
-            if (parent && parent.nodeName === "CODE") {
-              const codeEl = parent as HTMLElement;
-              const plainText = el.textContent || "";
-              el.remove();
-              codeEl.textContent = plainText;
-              const block = blocks.find(
-                (b) =>
-                  b.id ===
-                  codeEl
-                    .closest("[data-block-id]")
-                    ?.getAttribute("data-block-id")
-              );
-              codeEl.className = codeBlockClassName(block?.language);
-              // Language-less fences stay plain (#1212) — applyHighlight never guesses.
-              applyHighlight(
-                codeEl,
-                plainText,
-                block?.language,
-                fenceThemeRef.current
-              );
-            }
-          });
-
-          hookRemoveHighlight(id);
-        },
-        clearAllHighlights,
-        applySharedAnnotations: applyAnnotations,
-        ...(takeSelection === undefined ? {} : { takeSelection }),
-      }),
-      [
-        hookRemoveHighlight,
-        clearAllHighlights,
-        applyAnnotations,
-        blocks,
-        takeSelection,
-      ]
-    );
-
-    // --- Viewer-specific: code block annotation ---
-
-    const handleCodeBlockAnnotate = (type: AnnotationType) => {
-      if (readOnlyRef.current || !codeBlockToolbar) {
-        return;
-      }
-      const codeEl = codeBlockToolbar.element.querySelector("code");
-      if (!codeEl) {
-        return;
-      }
-      applyCodeBlockAnnotation(codeBlockToolbar.block.id, codeEl, type);
-      setCodeBlockToolbar(null);
-    };
-
-    const handleCodeBlockQuickLabel = (label: QuickLabel) => {
-      if (readOnlyRef.current || !codeBlockToolbar) {
-        return;
-      }
-      const codeEl = codeBlockToolbar.element.querySelector("code");
-      if (!codeEl) {
-        return;
-      }
-      applyCodeBlockAnnotation(
-        codeBlockToolbar.block.id,
-        codeEl,
-        AnnotationType.COMMENT,
-        `${label.emoji} ${label.text}`,
-        undefined,
-        true,
-        label.tip
-      );
-      setCodeBlockToolbar(null);
-    };
-
-    const handleCodeBlockToolbarClose = () => {
-      setCodeBlockToolbar(null);
-    };
-
-    // Viewer-specific comment popover handlers (code blocks + global comments)
-
-    const handleCodeBlockRequestComment = (initialChar?: string) => {
-      if (readOnlyRef.current || !codeBlockToolbar) {
-        return;
-      }
-      const codeText =
-        codeBlockToolbar.element.querySelector("code")?.textContent || "";
-      setViewerCommentPopover({
-        anchorEl: codeBlockToolbar.element,
-        contextText: codeText.slice(0, 80),
-        selectedText: codeText,
-        ...(initialChar === undefined ? {} : { initialText: initialChar }),
-        isGlobal: false,
-        codeBlock: codeBlockToolbar,
-      });
-      setCodeBlockToolbar(null);
-    };
-
-    const handleViewerCommentSubmit = (
-      text: string,
-      images?: ImageAttachment[],
-      mentions?: readonly string[]
-    ) => {
-      if (readOnlyRef.current || !viewerCommentPopover) {
-        return;
-      }
-
-      if (viewerCommentPopover.isGlobal) {
-        const newAnnotation: Annotation = {
-          // randomUUID, not Date.now(): two comments minted in the same
-          // millisecond (paste + submit, or a concurrent external write)
-          // would collide on a timestamp id.
-          id: generateId("global"),
-          blockId: "",
-          startOffset: 0,
-          endOffset: 0,
-          type: AnnotationType.GLOBAL_COMMENT,
-          text: text.trim(),
-          originalText: "",
-          createdA: Date.now(),
-          author: getIdentity(),
-          ...(images === undefined ? {} : { images }),
-          ...(mentions && mentions.length > 0 ? { mentions } : {}),
-        };
-        onAddAnnotation(newAnnotation);
-      } else if (viewerCommentPopover.codeBlock) {
-        const codeEl =
-          viewerCommentPopover.codeBlock.element.querySelector("code");
-        if (codeEl) {
-          applyCodeBlockAnnotation(
-            viewerCommentPopover.codeBlock.block.id,
-            codeEl,
-            AnnotationType.COMMENT,
-            text,
-            images,
-            undefined,
-            undefined,
-            mentions
-          );
-        }
-      }
-
-      setViewerCommentPopover(null);
-    };
-
-    const handleViewerCommentClose = useCallback(() => {
-      setViewerCommentPopover(null);
-    }, []);
-
-    const commentDraftScope =
-      linkedDocInfo?.filepath ?? sourceInfo ?? markdown.slice(0, 120);
-
-    const codePathValidation = useValidatedCodePaths(
-      markdown,
-      codePathBaseDir,
-      disableCodePathValidation
-    );
-
-    const documentActions = (
-      <>
-        {messagePickerInfo && (
-          <button
-            onClick={messagePickerInfo.onOpen}
-            className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
-            title="Pick a different message to annotate"
-          >
-            <MessagesIcon />
-            {actionsLabelMode === "full" && (
-              <span>
-                Message {messagePickerInfo.current} of {messagePickerInfo.total}
-              </span>
-            )}
-            {actionsLabelMode === "short" && (
-              <span>
-                {messagePickerInfo.current}/{messagePickerInfo.total}
-              </span>
-            )}
-          </button>
-        )}
-
-        {!authoringOff && onAddGlobalAttachment && onRemoveGlobalAttachment && (
-          <AttachmentsButton
-            images={globalAttachments}
-            onAdd={onAddGlobalAttachment}
-            onRemove={onRemoveGlobalAttachment}
-            variant="toolbar"
-            hideLabel={actionsLabelMode === "icon"}
-          />
-        )}
-
-        {!authoringOff && (
-          <button
-            ref={globalCommentButtonRef}
-            onClick={() => {
-              const anchorEl = globalCommentButtonRef.current;
-              if (!anchorEl) {
-                return;
-              }
-              setViewerCommentPopover({
-                anchorEl,
-                contextText: "",
-                isGlobal: true,
-              });
-            }}
-            className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
-            title="Add global comment"
-          >
-            <svg
-              className="h-3.5 w-3.5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"
-              />
-            </svg>
-            {actionsLabelMode === "full" && <span>Global comment</span>}
-            {actionsLabelMode === "short" && <span>Comment</span>}
-          </button>
-        )}
-
-        <button
-          onClick={handleCopyPlan}
-          className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
-          title={
-            copied
-              ? "Copied!"
-              : copyLabel || (linkedDocInfo ? "Copy file" : "Copy plan")
+            );
           }
+          return STICKY_ACTIONS_TOP_PX;
+        }
+        return 0;
+      };
+      const stickyTop = getStickyTop();
+      const headerOffset = documentHeader
+        ? documentHeader.getBoundingClientRect().height + stickyTop
+        : 0;
+      const containerRect = getScrollViewportRect(scrollViewport);
+      const targetRect = target.getBoundingClientRect();
+      const relativeTop = targetRect.top - containerRect.top;
+      const offsetPosition =
+        getScrollViewportTop(scrollViewport) + relativeTop - headerOffset;
+
+      scrollViewportTo(scrollViewport, {
+        top: Math.max(0, offsetPosition),
+        behavior: "smooth",
+      });
+      return true;
+    },
+    [scrollViewport, stickyActions]
+  );
+
+  useEffect((): (() => void) | undefined => {
+    if (
+      blocks.length === 0 ||
+      !scrollViewport ||
+      !locationHash ||
+      lastAutoScrolledHashRef.current === locationHash
+    ) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      if (scrollToAnchor(locationHash)) {
+        lastAutoScrolledHashRef.current = locationHash;
+      }
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [blocks, locationHash, scrollToAnchor, scrollViewport]);
+
+  // Use the native copy event so clipboard writes are synchronous (Safari
+  // rejects the async navigator.clipboard API outside the user-gesture window).
+  // web-highlighter clears the DOM selection on mouseup, so the browser has
+  // nothing to copy by the time Cmd+C fires — we inject the captured text here.
+  useEffect(() => {
+    const handleCopy = (e: ClipboardEvent) => {
+      const tag = asInstance(e.target, Element)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        return;
+      }
+
+      if (hasText(toolbarState?.selectionText)) {
+        e.preventDefault();
+        e.clipboardData?.setData("text/plain", toolbarState.selectionText);
+      }
+    };
+
+    document.addEventListener("copy", handleCopy);
+    return () => {
+      document.removeEventListener("copy", handleCopy);
+    };
+  }, [toolbarState]);
+
+  // Imperative handle — delegates to hook, extends removeHighlight for code blocks
+  useImperativeHandle(
+    ref,
+    () => ({
+      removeHighlight: (id: string) => {
+        // The re-highlight below notifies the swap listener, which would happily
+        // paint this annotation's mark straight back in — the host has not
+        // dropped it from state yet. Tombstone the id first.
+        removedAnnotationIdsRef.current.add(id);
+        // Code block annotations need syntax re-highlighting after removal.
+        // Must run BEFORE hookRemoveHighlight, which removes the <mark> elements.
+        const manualHighlights = containerRef.current?.querySelectorAll(
+          `[data-bind-id="${id}"]`
+        );
+        for (const el of manualHighlights ?? []) {
+          const parent = el.parentNode;
+          if (parent && parent.nodeName === "CODE") {
+            const codeEl = requireInstance(parent, HTMLElement);
+            const plainText = el.textContent || "";
+            el.remove();
+            codeEl.textContent = plainText;
+            const block = blocks.find(
+              (b) =>
+                b.id === elementData(codeEl.closest("[data-block-id]")).blockId
+            );
+            codeEl.className = codeBlockClassName(block?.language);
+            // Language-less fences stay plain (#1212) — applyHighlight never guesses.
+            applyHighlight(
+              codeEl,
+              plainText,
+              block?.language,
+              fenceThemeRef.current
+            );
+          }
+        }
+
+        hookRemoveHighlight(id);
+      },
+      clearAllHighlights,
+      applySharedAnnotations: applyAnnotations,
+      ...(takeSelection === undefined ? {} : { takeSelection }),
+    }),
+    [
+      hookRemoveHighlight,
+      clearAllHighlights,
+      applyAnnotations,
+      blocks,
+      takeSelection,
+    ]
+  );
+
+  // --- Viewer-specific: code block annotation ---
+
+  const handleCodeBlockAnnotate = (type: AnnotationType) => {
+    if (readOnlyRef.current || !codeBlockToolbar) {
+      return;
+    }
+    const codeEl = codeBlockToolbar.element.querySelector("code");
+    if (!codeEl) {
+      return;
+    }
+    applyCodeBlockAnnotation(codeBlockToolbar.block.id, codeEl, type);
+    setCodeBlockToolbar(null);
+  };
+
+  const handleCodeBlockQuickLabel = (label: QuickLabel) => {
+    if (readOnlyRef.current || !codeBlockToolbar) {
+      return;
+    }
+    const codeEl = codeBlockToolbar.element.querySelector("code");
+    if (!codeEl) {
+      return;
+    }
+    applyCodeBlockAnnotation(
+      codeBlockToolbar.block.id,
+      codeEl,
+      AnnotationType.COMMENT,
+      `${label.emoji} ${label.text}`,
+      undefined,
+      true,
+      label.tip
+    );
+    setCodeBlockToolbar(null);
+  };
+
+  const handleCodeBlockToolbarClose = () => {
+    setCodeBlockToolbar(null);
+  };
+
+  // Viewer-specific comment popover handlers (code blocks + global comments)
+
+  const handleCodeBlockRequestComment = (initialChar?: string) => {
+    if (readOnlyRef.current || !codeBlockToolbar) {
+      return;
+    }
+    const codeText =
+      codeBlockToolbar.element.querySelector("code")?.textContent ?? "";
+    setViewerCommentPopover({
+      anchorEl: codeBlockToolbar.element,
+      contextText: codeText.slice(0, 80),
+      selectedText: codeText,
+      ...(initialChar === undefined ? {} : { initialText: initialChar }),
+      isGlobal: false,
+      codeBlock: codeBlockToolbar,
+    });
+    setCodeBlockToolbar(null);
+  };
+
+  const handleViewerCommentSubmit = (
+    text: string,
+    images?: ImageAttachment[],
+    mentions?: readonly string[]
+  ) => {
+    if (readOnlyRef.current || !viewerCommentPopover) {
+      return;
+    }
+
+    if (viewerCommentPopover.isGlobal) {
+      const newAnnotation: Annotation = {
+        // randomUUID, not Date.now(): two comments minted in the same
+        // millisecond (paste + submit, or a concurrent external write)
+        // would collide on a timestamp id.
+        id: generateId("global"),
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: AnnotationType.GLOBAL_COMMENT,
+        text: text.trim(),
+        originalText: "",
+        createdA: Date.now(),
+        author: getIdentity(),
+        ...(images === undefined ? {} : { images }),
+        ...(mentions && mentions.length > 0 ? { mentions } : {}),
+      };
+      onAddAnnotation(newAnnotation);
+    } else if (viewerCommentPopover.codeBlock) {
+      const codeEl =
+        viewerCommentPopover.codeBlock.element.querySelector("code");
+      if (codeEl) {
+        applyCodeBlockAnnotation(
+          viewerCommentPopover.codeBlock.block.id,
+          codeEl,
+          AnnotationType.COMMENT,
+          text,
+          images,
+          undefined,
+          undefined,
+          mentions
+        );
+      }
+    }
+
+    setViewerCommentPopover(null);
+  };
+
+  const handleViewerCommentClose = useCallback(() => {
+    setViewerCommentPopover(null);
+  }, []);
+
+  const commentDraftScope =
+    linkedDocInfo?.filepath ?? sourceInfo ?? markdown.slice(0, 120);
+
+  const codePathValidation = useValidatedCodePaths(
+    markdown,
+    codePathBaseDir,
+    disableCodePathValidation
+  );
+
+  const handleMessagePickerInfoOnOpen = messagePickerInfo?.onOpen;
+  const renderCopyLabel = () =>
+    copied ? (
+      <>
+        <svg
+          className="text-success h-3.5 w-3.5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
         >
-          {copied ? (
-            <>
-              <svg
-                className="text-success h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-              Copied!
-            </>
-          ) : (
-            <>
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                />
-              </svg>
-              {actionsLabelMode === "full" && (
-                <span>
-                  {copyLabel || (linkedDocInfo ? "Copy file" : "Copy plan")}
-                </span>
-              )}
-              {actionsLabelMode === "short" && <span>Copy</span>}
-            </>
-          )}
-        </button>
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M5 13l4 4L19 7"
+          />
+        </svg>
+        Copied!
+      </>
+    ) : (
+      <>
+        <svg
+          className="h-3.5 w-3.5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+          />
+        </svg>
+        {actionsLabelMode === "full" && (
+          <span>
+            {nonEmpty(copyLabel) ?? (linkedDocInfo ? "Copy file" : "Copy plan")}
+          </span>
+        )}
+        {actionsLabelMode === "short" && <span>Copy</span>}
       </>
     );
-
-    // The document's diagram blocks, in order: a diagram comment that names
-    // none of them (an external POST, a deleted fence) is resolved by anchor
-    // against each, first resolver wins (see diagram/anchor-claims).
-    const diagramBlockKey = blocks
-      .filter(
-        (b) =>
-          b.type === "code" &&
-          (isMermaidLanguage(b.language) || isGraphvizLanguage(b.language))
-      )
-      .map((b) => b.id)
-      .join("\n");
-    const diagramClaims = useMemo(
-      () =>
-        new DiagramAnchorClaims(
-          diagramBlockKey === "" ? [] : diagramBlockKey.split("\n")
-        ),
-      [diagramBlockKey]
+  const renderGlobalCommentAction = () =>
+    !authoringOff && (
+      <button
+        type="button"
+        ref={globalCommentButtonRef}
+        onClick={() => {
+          const anchorEl = globalCommentButtonRef.current;
+          if (!anchorEl) {
+            return;
+          }
+          setViewerCommentPopover({
+            anchorEl,
+            contextText: "",
+            isGlobal: true,
+          });
+        }}
+        className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+        title="Add global comment"
+      >
+        <svg
+          className="h-3.5 w-3.5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"
+          />
+        </svg>
+        {actionsLabelMode === "full" && <span>Global comment</span>}
+        {actionsLabelMode === "short" && <span>Comment</span>}
+      </button>
     );
-    // With no diagram in the document nobody can resolve a diagram comment:
-    // it is unanchored, and the highlighter (which skips it) will not say so.
-    useEffect(() => {
-      if (diagramBlockKey !== "" || onRestoreReport === undefined) {
-        return;
-      }
-      // `!= null`, not `!== undefined`: a nullish anchor is no anchor at all —
-      // the highlighter restores such a row by text, so it must not be counted
-      // here as a diagram comment nothing could resolve.
-      const ids = annotations
-        .filter((ann) => ann.diagramAnchor != null)
-        .map((ann) => ann.id);
-      if (ids.length > 0) {
-        onRestoreReport({ attempted: ids, unanchored: ids });
-      }
-    }, [annotations, diagramBlockKey, onRestoreReport]);
+  const renderAttachAction = () =>
+    !authoringOff &&
+    onAddGlobalAttachment &&
+    onRemoveGlobalAttachment && (
+      <AttachmentsButton
+        images={globalAttachments}
+        onAdd={onAddGlobalAttachment}
+        onRemove={onRemoveGlobalAttachment}
+        variant="toolbar"
+        hideLabel={actionsLabelMode === "icon"}
+      />
+    );
+  const renderMessagePicker = () =>
+    messagePickerInfo && (
+      <button
+        type="button"
+        onClick={handleMessagePickerInfoOnOpen}
+        className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+        title="Pick a different message to annotate"
+      >
+        <MessagesIcon />
+        {actionsLabelMode === "full" && (
+          <span>
+            Message {messagePickerInfo.current} of {messagePickerInfo.total}
+          </span>
+        )}
+        {actionsLabelMode === "short" && (
+          <span>
+            {messagePickerInfo.current}/{messagePickerInfo.total}
+          </span>
+        )}
+      </button>
+    );
+  const renderDocumentActions = () => (
+    <>
+      {renderMessagePicker()}
 
+      {renderAttachAction()}
+
+      {renderGlobalCommentAction()}
+
+      <button
+        type="button"
+        onClick={() => {
+          void handleCopyPlan();
+        }}
+        className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+        title={
+          copied
+            ? "Copied!"
+            : (nonEmpty(copyLabel) ??
+              (linkedDocInfo ? "Copy file" : "Copy plan"))
+        }
+      >
+        {renderCopyLabel()}
+      </button>
+    </>
+  );
+  const documentActions = renderDocumentActions();
+
+  // The document's diagram blocks, in order: a diagram comment that names
+  // none of them (an external POST, a deleted fence) is resolved by anchor
+  // against each, first resolver wins (see diagram/anchor-claims).
+  const diagramBlockKey = blocks
+    .filter(
+      (b) =>
+        b.type === "code" &&
+        (isMermaidLanguage(b.language) || isGraphvizLanguage(b.language))
+    )
+    .map((b) => b.id)
+    .join("\n");
+  const diagramClaims = useMemo(
+    () =>
+      new DiagramAnchorClaims(
+        diagramBlockKey === "" ? [] : diagramBlockKey.split("\n")
+      ),
+    [diagramBlockKey]
+  );
+  // With no diagram in the document nobody can resolve a diagram comment:
+  // it is unanchored, and the highlighter (which skips it) will not say so.
+  useEffect(() => {
+    if (diagramBlockKey !== "" || onRestoreReport === undefined) {
+      return;
+    }
+    // `!= null`, not `!== undefined`: a nullish anchor is no anchor at all —
+    // the highlighter restores such a row by text, so it must not be counted
+    // here as a diagram comment nothing could resolve.
+    const ids = annotations
+      .filter(
+        (ann) => ann.diagramAnchor !== null && ann.diagramAnchor !== undefined
+      )
+      .map((ann) => ann.id);
+    if (ids.length > 0) {
+      onRestoreReport({ attempted: ids, unanchored: ids });
+    }
+  }, [annotations, diagramBlockKey, onRestoreReport]);
+
+  const handleVimOnHudFocusLeave = vim.onHudFocusLeave;
+  const handleVimOnHelpOpenChange = vim.onHelpOpenChange;
+  const handleVimOnMouseDown = vim.onMouseDown;
+  const handleVimOnBlur = vim.onBlur;
+  const handleVimOnFocus = vim.onFocus;
+  const renderHeaderActions = () => {
+    if (answerOnly || hostComposes) {
+      return null;
+    }
+    if (stickyActions) {
+      return (
+        <StickyActionsLane
+          className={`flex items-start gap-1 rounded-lg p-1 transition-colors duration-150 md:gap-2 md:p-2 ${isStuck ? "bg-card/95 shadow-sm backdrop-blur-sm" : ""} ${gridEnabled ? "-mr-3 md:-mr-5 lg:-mr-7 xl:-mr-9" : "-mr-1 md:-mr-2"} mt-6 md:-mt-5 lg:-mt-7 xl:-mt-9`}
+        >
+          {documentActions}
+        </StickyActionsLane>
+      );
+    }
     return (
-      <CodePathValidationContext.Provider value={codePathValidation}>
-        <LocalLinkContext.Provider value={resolveLocalLink ?? null}>
-          <DiagramAnchorClaimsContext.Provider value={diagramClaims}>
-            <div
-              className="relative z-50 w-full"
-              style={
-                maxWidth === null ? undefined : { maxWidth: maxWidth ?? 832 }
+      <div
+        data-print-hide
+        data-sticky-actions
+        className={`z-30 float-right flex items-start gap-1 rounded-lg p-1 transition-colors duration-150 md:gap-2 md:p-2 ${gridEnabled ? "-mr-3 md:-mr-5 lg:-mr-7 xl:-mr-9" : "-mr-1 md:-mr-2"} mt-6 md:-mt-5 lg:-mt-7 xl:-mt-9`}
+      >
+        {documentActions}
+      </div>
+    );
+  };
+  const renderCodeLabels = () =>
+    !authoringOff &&
+    codeBlockQuickLabelPicker && (
+      <FloatingQuickLabelPicker
+        anchorEl={codeBlockQuickLabelPicker.anchorEl}
+        onSelect={(label: QuickLabel) => {
+          const codeEl =
+            codeBlockQuickLabelPicker.codeBlock.element.querySelector("code");
+          if (codeEl) {
+            applyCodeBlockAnnotation(
+              codeBlockQuickLabelPicker.codeBlock.block.id,
+              codeEl,
+              AnnotationType.COMMENT,
+              `${label.emoji} ${label.text}`,
+              undefined,
+              true,
+              label.tip
+            );
+          }
+          setCodeBlockQuickLabelPicker(null);
+          window.getSelection()?.removeAllRanges();
+        }}
+        onDismiss={() => {
+          setCodeBlockQuickLabelPicker(null);
+          window.getSelection()?.removeAllRanges();
+        }}
+      />
+    );
+  const renderGlobalComposer = () =>
+    !authoringOff &&
+    !hostComposes &&
+    hookQuickLabelPicker && (
+      <FloatingQuickLabelPicker
+        anchorEl={hookQuickLabelPicker.anchorEl}
+        cursorHint={hookQuickLabelPicker.cursorHint}
+        onSelect={hookFloatingQuickLabel}
+        onDismiss={hookQuickLabelPickerDismiss}
+      />
+    );
+  const renderCommentComposer = () =>
+    !authoringOff &&
+    viewerCommentPopover && (
+      <CommentPopover
+        anchorEl={viewerCommentPopover.anchorEl}
+        contextText={viewerCommentPopover.contextText}
+        isGlobal={viewerCommentPopover.isGlobal}
+        initialText={viewerCommentPopover.initialText}
+        draftKey={`plan:${commentDraftScope}:${
+          viewerCommentPopover.isGlobal
+            ? "global"
+            : `code-block:${viewerCommentPopover.codeBlock?.block.id ?? viewerCommentPopover.contextText}`
+        }`}
+        onSubmit={handleViewerCommentSubmit}
+        onClose={handleViewerCommentClose}
+        mentionSource={mentionSource}
+        allowImages={allowImages}
+        skillReferences
+        onAskAI={onAskAI}
+        askAIContext={{
+          kind: viewerCommentPopover.isGlobal ? "general" : "selection",
+          label: viewerCommentPopover.isGlobal ? "Document" : "Code block",
+          text: viewerCommentPopover.selectedText,
+          sourcePath: linkedDocInfo?.filepath ?? sourceInfo,
+          ...(!viewerCommentPopover.isGlobal && viewerCommentPopover.codeBlock
+            ? selectionSourceLines(blocks, [
+                viewerCommentPopover.codeBlock.block.id,
+              ])
+            : null),
+        }}
+      />
+    );
+  const renderQuickLabels = () =>
+    !authoringOff &&
+    !hostComposes &&
+    hookCommentPopover && (
+      <CommentPopover
+        anchorEl={hookCommentPopover.anchorEl}
+        contextText={hookCommentPopover.contextText}
+        isGlobal={false}
+        initialText={hookCommentPopover.initialText}
+        draftKey={`plan:${commentDraftScope}:${hookCommentPopover.draftKey}`}
+        onSubmit={hookCommentSubmit}
+        onClose={hookCommentClose}
+        mentionSource={mentionSource}
+        allowImages={allowImages}
+        skillReferences
+        onAskAI={onAskAI}
+        askAIContext={{
+          kind: "selection",
+          label: "Selected text",
+          text:
+            hookCommentPopover.selectedText ?? hookCommentPopover.contextText,
+          sourcePath: linkedDocInfo?.filepath ?? sourceInfo,
+          ...selectionSourceLines(blocks, hookCommentPopover.blockIds ?? []),
+        }}
+      />
+    );
+  const renderVimOverlay = () =>
+    vimModeActive && (
+      <VimModeOverlay
+        containerRef={containerRef}
+        inputMethod={inputMethod}
+        state={vim.state}
+        focused={vim.focused}
+        hudEnabled={vimHudEnabled}
+        keyPanelEnabled={vimHudKeyPanelEnabled}
+        hudCommand={vim.hudCommand}
+        activeTarget={vim.activeTarget}
+        helpOpen={vim.helpOpen}
+        onHelpOpenChange={handleVimOnHelpOpenChange}
+        onKeyPanelHide={
+          onVimHudKeyPanelChange
+            ? () => {
+                onVimHudKeyPanelChange(false);
               }
+            : undefined
+        }
+        onHudFocusLeave={handleVimOnHudFocusLeave}
+      />
+    );
+  const renderPinpointOverlay = () =>
+    (inputMethod === "pinpoint" || vim.activeTarget) && (
+      <PinpointOverlay
+        target={pinpointOverlayTarget}
+        containerRef={containerRef}
+      />
+    );
+  const renderTableDialog = () =>
+    popoutTable && (
+      <TablePopout
+        block={popoutTable.block}
+        open={isPresent(popoutTable)}
+        onClose={() => {
+          setPopoutTable(null);
+        }}
+        container={popoutTable.container}
+        imageBaseDir={imageBaseDir}
+        onImageClick={(src, alt) => {
+          setLightbox({ src, alt });
+        }}
+        onOpenLinkedDoc={onOpenLinkedDoc}
+        onOpenCodeFile={onOpenCodeFile}
+        githubRepo={linkRepo?.display}
+        repoHost={linkRepo?.host}
+        onNavigateAnchor={(...args) => {
+          void scrollToAnchor(...args);
+        }}
+      />
+    );
+  const renderCodeTools = () =>
+    !authoringOff &&
+    codeBlockToolbar &&
+    !toolbarState &&
+    !(
+      vimOwnsDocumentNavigation && codeBlockToolbar.activation === "pointer"
+    ) && (
+      <ToolbarErrorBoundary>
+        <AnnotationToolbar
+          element={codeBlockToolbar.element}
+          positionMode="top-right"
+          onAnnotate={handleCodeBlockAnnotate}
+          onClose={handleCodeBlockToolbarClose}
+          onRequestComment={handleCodeBlockRequestComment}
+          onQuickLabel={handleCodeBlockQuickLabel}
+          selectionActions={selectionActions}
+          selectionActionsIcon={selectionActionsIcon}
+          quickLabels={quickLabels}
+          isExiting={isCodeBlockToolbarExiting}
+          onMouseEnter={() => {
+            if (hoverTimeoutRef.current) {
+              clearTimeout(hoverTimeoutRef.current);
+              hoverTimeoutRef.current = null;
+            }
+            setIsCodeBlockToolbarExiting(false);
+          }}
+          onMouseLeave={() => {
+            if (codeBlockToolbar.activation === "keyboard") {
+              return;
+            }
+            hoverTimeoutRef.current = setTimeout(() => {
+              setIsCodeBlockToolbarExiting(true);
+              setTimeout(() => {
+                setCodeBlockToolbar(null);
+                setIsCodeBlockToolbarExiting(false);
+              }, 150);
+            }, 100);
+          }}
+        />
+      </ToolbarErrorBoundary>
+    );
+  const renderTableTools = () =>
+    hoveredTable &&
+    !toolbarState && (
+      <TableToolbar
+        element={hoveredTable.element}
+        markdown={hoveredTable.block.content}
+        isExiting={isTableToolbarExiting}
+        onExpand={() => {
+          setPopoutTable({
+            block: hoveredTable.block,
+            container: containerRef.current,
+          });
+          setHoveredTable(null);
+          setIsTableToolbarExiting(false);
+          if (tableHoverTimeoutRef.current) {
+            clearTimeout(tableHoverTimeoutRef.current);
+            tableHoverTimeoutRef.current = null;
+          }
+        }}
+        onMouseEnter={() => {
+          if (tableHoverTimeoutRef.current) {
+            clearTimeout(tableHoverTimeoutRef.current);
+            tableHoverTimeoutRef.current = null;
+          }
+          setIsTableToolbarExiting(false);
+        }}
+        onMouseLeave={() => {
+          tableHoverTimeoutRef.current = setTimeout(() => {
+            setIsTableToolbarExiting(true);
+            setTimeout(() => {
+              setHoveredTable(null);
+              setIsTableToolbarExiting(false);
+            }, 150);
+          }, 100);
+        }}
+      />
+    );
+  const renderSelectionTools = () =>
+    !authoringOff &&
+    !hostComposes &&
+    toolbarState && (
+      <ToolbarErrorBoundary>
+        <AnnotationToolbar
+          element={toolbarState.element}
+          positionMode="center-above"
+          onAnnotate={handleAnnotate}
+          onClose={handleToolbarClose}
+          onRequestComment={handleRequestComment}
+          onQuickLabel={handleQuickLabel}
+          selectionActions={selectionActions}
+          selectionActionsIcon={selectionActionsIcon}
+          quickLabels={quickLabels}
+          copyText={toolbarState.selectionText}
+          hideCopyButton={!isTouchDevice}
+          closeOnScrollOut
+        />
+      </ToolbarErrorBoundary>
+    );
+  const renderTitleFallback = () =>
+    !frontmatter &&
+    blocks[0] !== undefined &&
+    blocks[0].type !== "heading" && <div className="mt-4" />;
+  const renderAnnotationHeader = () =>
+    viewerAnnotationHeader ? (
+      <ViewerDocumentHeader
+        config={viewerAnnotationHeader}
+        inputMethod={inputMethod}
+        mode={mode}
+        taterMode={taterMode}
+        sticky={stickyActions}
+        stuck={isStuck}
+        sentinelRef={stickySentinelRef}
+        badges={{
+          repoInfo,
+          planDiffStats,
+          isPlanDiffActive,
+          hasPreviousVersion,
+          onPlanDiffToggle,
+          planDiffBaselineLabel,
+          planDiffBaselineTooltip,
+          showDemoBadge,
+          archiveInfo,
+          linkedDocInfo,
+          sourceInfo,
+          openInAppPath,
+        }}
+        actions={documentActions}
+      />
+    ) : (
+      <>
+        {badgeClearance > 0 && (
+          <div
+            data-print-hide
+            style={{ height: badgeClearance }}
+            aria-hidden="true"
+          />
+        )}
+        {stickyActions && (
+          <div
+            ref={stickySentinelRef}
+            className="float-right h-0 w-0"
+            aria-hidden="true"
+          />
+        )}
+        {renderHeaderActions()}
+      </>
+    );
+  const renderStandaloneActions = () =>
+    showBadges && (
+      <div
+        ref={docBadgesRef}
+        data-print-hide
+        className={`absolute top-3 md:top-4 ${gridEnabled ? "left-3 md:left-5" : "left-0"}`}
+      >
+        <DocBadges
+          layout="column"
+          repoInfo={repoInfo}
+          planDiffStats={planDiffStats}
+          isPlanDiffActive={isPlanDiffActive}
+          hasPreviousVersion={hasPreviousVersion}
+          onPlanDiffToggle={onPlanDiffToggle}
+          planDiffBaselineLabel={planDiffBaselineLabel}
+          planDiffBaselineTooltip={planDiffBaselineTooltip}
+          showDemoBadge={showDemoBadge}
+          archiveInfo={archiveInfo}
+          linkedDocInfo={linkedDocInfo}
+          sourceInfo={sourceInfo}
+          openInAppPath={openInAppPath}
+        />
+      </div>
+    );
+  const renderDocument = () => (
+    <CodePathValidationContext.Provider value={codePathValidation}>
+      <LocalLinkContext.Provider value={resolveLocalLink ?? null}>
+        <DiagramAnchorClaimsContext.Provider value={diagramClaims}>
+          <div
+            className="relative z-50 w-full"
+            style={
+              maxWidth === null ? undefined : { maxWidth: maxWidth ?? 832 }
+            }
+          >
+            {taterMode && <TaterSpriteSitting />}
+            <article
+              role={vimModeActive ? "application" : undefined}
+              ref={containerRef}
+              data-print-region="article"
+              data-vim-mode={vimModeActive ? "enabled" : undefined}
+              data-vim-phase={vimModeActive ? vim.state.phase : undefined}
+              data-vim-focused={vimModeActive ? String(vim.focused) : undefined}
+              data-vim-blocked={vimModeActive ? String(vimBlocked) : undefined}
+              data-vim-target-key={
+                vimModeActive ? vim.activeTarget?.key : undefined
+              }
+              tabIndex={vimModeActive ? 0 : undefined}
+              onFocusCapture={handleVimOnFocus}
+              onBlurCapture={handleVimOnBlur}
+              onMouseDownCapture={handleVimOnMouseDown}
+              className={`bg-card relative w-full rounded-xl py-5 md:py-8 lg:py-10 xl:py-12 ${gridEnabled ? "border-border/50 border px-5 shadow-xl md:px-8 lg:px-10 xl:px-12" : ""} ${inputMethod === "pinpoint" ? "cursor-pointer" : ""}`}
+              style={{
+                WebkitTouchCallout: "none",
+                ...(vimModeActive ? { outline: "none" } : {}),
+              }}
             >
-              {taterMode && <TaterSpriteSitting />}
-              <article
-                ref={containerRef}
-                data-print-region="article"
-                data-vim-mode={vimModeActive ? "enabled" : undefined}
-                data-vim-phase={vimModeActive ? vim.state.phase : undefined}
-                data-vim-focused={
-                  vimModeActive ? String(vim.focused) : undefined
-                }
-                data-vim-blocked={
-                  vimModeActive ? String(vimBlocked) : undefined
-                }
-                data-vim-target-key={
-                  vimModeActive ? vim.activeTarget?.key : undefined
-                }
-                tabIndex={vimModeActive ? 0 : undefined}
-                onFocus={vim.onFocus}
-                onBlur={vim.onBlur}
-                onMouseDown={vim.onMouseDown}
-                className={`bg-card relative w-full rounded-xl py-5 md:py-8 lg:py-10 xl:py-12 ${gridEnabled ? "border-border/50 border px-5 shadow-xl md:px-8 lg:px-10 xl:px-12" : ""} ${inputMethod === "pinpoint" ? "cursor-pointer" : ""}`}
-                style={{
-                  WebkitTouchCallout: "none",
-                  ...(vimModeActive ? { outline: "none" } : {}),
-                }}
-              >
-                {/* Legacy badge placement remains byte-for-byte opt-out behavior. */}
-                {!viewerAnnotationHeader &&
-                  (repoInfo ||
-                    hasPreviousVersion ||
-                    showDemoBadge ||
-                    linkedDocInfo ||
-                    archiveInfo ||
-                    sourceInfo ||
-                    openInAppPath) && (
-                    <div
-                      ref={docBadgesRef}
-                      data-print-hide
-                      className={`absolute top-3 md:top-4 ${gridEnabled ? "left-3 md:left-5" : "left-0"}`}
-                    >
-                      <DocBadges
-                        layout="column"
-                        repoInfo={repoInfo}
-                        planDiffStats={planDiffStats}
-                        isPlanDiffActive={isPlanDiffActive}
-                        hasPreviousVersion={hasPreviousVersion}
-                        onPlanDiffToggle={onPlanDiffToggle}
-                        planDiffBaselineLabel={planDiffBaselineLabel}
-                        planDiffBaselineTooltip={planDiffBaselineTooltip}
-                        showDemoBadge={showDemoBadge}
-                        archiveInfo={archiveInfo}
-                        linkedDocInfo={linkedDocInfo}
-                        sourceInfo={sourceInfo}
-                        openInAppPath={openInAppPath}
-                      />
-                    </div>
-                  )}
+              {/* Legacy badge placement remains byte-for-byte opt-out behavior. */}
+              {renderStandaloneActions()}
 
-                {viewerAnnotationHeader ? (
-                  <ViewerDocumentHeader
-                    config={viewerAnnotationHeader}
-                    inputMethod={inputMethod}
-                    mode={mode}
-                    taterMode={taterMode}
-                    sticky={stickyActions}
-                    stuck={isStuck}
-                    sentinelRef={stickySentinelRef}
-                    badges={{
-                      repoInfo,
-                      planDiffStats,
-                      isPlanDiffActive,
-                      hasPreviousVersion,
-                      onPlanDiffToggle,
-                      planDiffBaselineLabel,
-                      planDiffBaselineTooltip,
-                      showDemoBadge,
-                      archiveInfo,
-                      linkedDocInfo,
-                      sourceInfo,
-                      openInAppPath,
-                    }}
-                    actions={documentActions}
-                  />
-                ) : (
-                  <>
-                    {badgeClearance > 0 && (
+              {renderAnnotationHeader()}
+              {frontmatter && (
+                <>
+                  <div className="clear-right md:hidden" />
+                  <FrontmatterCard frontmatter={frontmatter} />
+                </>
+              )}
+              {renderTitleFallback()}
+              {groupBlocks(blocks).map((group) => {
+                if (group.type === "list-group") {
+                  return (() => {
+                    const indices = computeListIndices(group.blocks);
+                    return (
                       <div
-                        data-print-hide
-                        style={{ height: badgeClearance }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {stickyActions && (
-                      <div
-                        ref={stickySentinelRef}
-                        className="float-right h-0 w-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {answerOnly || hostComposes ? null : stickyActions ? (
-                      <StickyActionsLane
-                        className={`flex items-start gap-1 rounded-lg p-1 transition-colors duration-150 md:gap-2 md:p-2 ${isStuck ? "bg-card/95 shadow-sm backdrop-blur-sm" : ""} ${gridEnabled ? "-mr-3 md:-mr-5 lg:-mr-7 xl:-mr-9" : "-mr-1 md:-mr-2"} mt-6 md:-mt-5 lg:-mt-7 xl:-mt-9`}
+                        key={group.key}
+                        data-pinpoint-group="list"
+                        className="-mx-2 px-2 py-1"
                       >
-                        {documentActions}
-                      </StickyActionsLane>
-                    ) : (
-                      <div
-                        data-print-hide
-                        data-sticky-actions
-                        className={`z-30 float-right flex items-start gap-1 rounded-lg p-1 transition-colors duration-150 md:gap-2 md:p-2 ${gridEnabled ? "-mr-3 md:-mr-5 lg:-mr-7 xl:-mr-9" : "-mr-1 md:-mr-2"} mt-6 md:-mt-5 lg:-mt-7 xl:-mt-9`}
-                      >
-                        {documentActions}
+                        {group.blocks.map((block, i) => (
+                          <BlockRenderer
+                            imageBaseDir={imageBaseDir}
+                            onImageClick={(src, alt) => {
+                              setLightbox({ src, alt });
+                            }}
+                            key={block.id}
+                            block={block}
+                            orderedIndex={indices[i]}
+                            onOpenLinkedDoc={onOpenLinkedDoc}
+                            onOpenCodeFile={onOpenCodeFile}
+                            onToggleCheckbox={
+                              readOnly ? undefined : onToggleCheckbox
+                            }
+                            checkboxOverrides={checkboxOverrides}
+                            githubRepo={linkRepo?.display}
+                            repoHost={linkRepo?.host}
+                            headingAnchorId={headingSlugMap.get(block.id)}
+                            onNavigateAnchor={(...args) => {
+                              void scrollToAnchor(...args);
+                            }}
+                          />
+                        ))}
                       </div>
-                    )}
-                  </>
-                )}
-                {frontmatter && (
-                  <>
-                    <div className="clear-right md:hidden" />
-                    <FrontmatterCard frontmatter={frontmatter} />
-                  </>
-                )}
-                {!frontmatter &&
-                  blocks[0] !== undefined &&
-                  blocks[0].type !== "heading" && <div className="mt-4" />}
-                {groupBlocks(blocks).map((group) =>
-                  group.type === "list-group" ? (
-                    (() => {
-                      const indices = computeListIndices(group.blocks);
-                      return (
-                        <div
-                          key={group.key}
-                          data-pinpoint-group="list"
-                          className="-mx-2 px-2 py-1"
-                        >
-                          {group.blocks.map((block, i) => (
-                            <BlockRenderer
-                              imageBaseDir={imageBaseDir}
-                              onImageClick={(src, alt) => {
-                                setLightbox({ src, alt });
-                              }}
-                              key={block.id}
-                              block={block}
-                              orderedIndex={indices[i]}
-                              onOpenLinkedDoc={onOpenLinkedDoc}
-                              onOpenCodeFile={onOpenCodeFile}
-                              onToggleCheckbox={
-                                readOnly ? undefined : onToggleCheckbox
-                              }
-                              checkboxOverrides={checkboxOverrides}
-                              githubRepo={linkRepo?.display}
-                              repoHost={linkRepo?.host}
-                              headingAnchorId={headingSlugMap.get(block.id)}
-                              onNavigateAnchor={scrollToAnchor}
-                            />
-                          ))}
-                        </div>
-                      );
-                    })()
-                  ) : group.block.type === "code" &&
-                    isMermaidLanguage(group.block.language) ? (
+                    );
+                  })();
+                }
+                if (
+                  group.block.type === "code" &&
+                  isMermaidLanguage(group.block.language)
+                ) {
+                  return (
                     <Suspense
                       key={group.block.id}
                       fallback={
@@ -2059,8 +2438,13 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                         askAISourcePath={linkedDocInfo?.filepath ?? sourceInfo}
                       />
                     </Suspense>
-                  ) : group.block.type === "code" &&
-                    isGraphvizLanguage(group.block.language) ? (
+                  );
+                }
+                if (
+                  group.block.type === "code" &&
+                  isGraphvizLanguage(group.block.language)
+                ) {
+                  return (
                     <Suspense
                       key={group.block.id}
                       fallback={
@@ -2084,7 +2468,10 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                         askAISourcePath={linkedDocInfo?.filepath ?? sourceInfo}
                       />
                     </Suspense>
-                  ) : group.block.type === "table" ? (
+                  );
+                }
+                if (group.block.type === "table") {
+                  return (
                     <TableBlock
                       key={group.block.id}
                       block={group.block}
@@ -2096,7 +2483,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                       onOpenCodeFile={onOpenCodeFile}
                       githubRepo={linkRepo?.display}
                       repoHost={linkRepo?.host}
-                      onNavigateAnchor={scrollToAnchor}
+                      onNavigateAnchor={(...args) => {
+                        void scrollToAnchor(...args);
+                      }}
                       onHover={(element) => {
                         if (tableHoverTimeoutRef.current) {
                           clearTimeout(tableHoverTimeoutRef.current);
@@ -2117,7 +2506,10 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                         }, 100);
                       }}
                     />
-                  ) : group.block.type === "code" ? (
+                  );
+                }
+                if (group.block.type === "code") {
+                  const renderCodeBlock = () => (
                     <CodeBlock
                       key={group.block.id}
                       block={group.block}
@@ -2175,357 +2567,135 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                         codeBlockToolbar?.block.id === group.block.id
                       }
                     />
-                  ) : (
-                    (() => {
-                      const question = questionIndex.byBlock.get(
-                        group.block.id
-                      );
-                      const hostCard =
-                        question && renderQuestionCard
-                          ? renderQuestionCard(
-                              question,
-                              answersByKey.get(question.question.key)
-                            )
-                          : undefined;
-                      if (hostCard !== undefined) {
-                        return (
-                          <div
-                            key={group.block.id}
-                            data-block-id={group.block.id}
-                            data-block-type="directive"
-                          >
-                            {hostCard}
-                          </div>
-                        );
+                  );
+                  return renderCodeBlock();
+                }
+                return (() => {
+                  const question = questionIndex.byBlock.get(group.block.id);
+                  const hostCard =
+                    question && renderQuestionCard
+                      ? renderQuestionCard(
+                          question,
+                          answersByKey.get(question.question.key)
+                        )
+                      : undefined;
+                  if (hostCard !== undefined) {
+                    return (
+                      <div
+                        key={group.block.id}
+                        data-block-id={group.block.id}
+                        data-block-type="directive"
+                      >
+                        {hostCard}
+                      </div>
+                    );
+                  }
+                  return (
+                    <BlockRenderer
+                      imageBaseDir={imageBaseDir}
+                      onImageClick={(src, alt) => {
+                        setLightbox({ src, alt });
+                      }}
+                      key={group.block.id}
+                      block={group.block}
+                      onOpenLinkedDoc={onOpenLinkedDoc}
+                      onOpenCodeFile={onOpenCodeFile}
+                      onNavigateAnchor={(...args) => {
+                        void scrollToAnchor(...args);
+                      }}
+                      onToggleCheckbox={readOnly ? undefined : onToggleCheckbox}
+                      checkboxOverrides={checkboxOverrides}
+                      githubRepo={linkRepo?.display}
+                      repoHost={linkRepo?.host}
+                      headingAnchorId={headingSlugMap.get(group.block.id)}
+                      question={question}
+                      questionTotal={questionIndex.total}
+                      questionAnswer={
+                        question
+                          ? answersByKey.get(question.question.key)
+                          : undefined
                       }
-                      return (
-                        <BlockRenderer
-                          imageBaseDir={imageBaseDir}
-                          onImageClick={(src, alt) => {
-                            setLightbox({ src, alt });
-                          }}
-                          key={group.block.id}
-                          block={group.block}
-                          onOpenLinkedDoc={onOpenLinkedDoc}
-                          onOpenCodeFile={onOpenCodeFile}
-                          onNavigateAnchor={scrollToAnchor}
-                          onToggleCheckbox={
-                            readOnly ? undefined : onToggleCheckbox
-                          }
-                          checkboxOverrides={checkboxOverrides}
-                          githubRepo={linkRepo?.display}
-                          repoHost={linkRepo?.host}
-                          headingAnchorId={headingSlugMap.get(group.block.id)}
-                          question={question}
-                          questionTotal={questionIndex.total}
-                          questionAnswer={
-                            question
-                              ? answersByKey.get(question.question.key)
-                              : undefined
-                          }
-                          onAnswerQuestion={
-                            readOnly ? undefined : onAnswerQuestion
-                          }
-                          onSaveQuestionAnswer={
-                            readOnly ? undefined : onSaveQuestionAnswer
-                          }
-                          saveQuestionAnswerLabel={saveQuestionAnswerLabel}
-                          renderQuestionFooter={renderQuestionFooter}
-                          questionDecisionRecording={
-                            question
-                              ? questionDecisionRecording?.(question)
-                              : undefined
-                          }
-                          questionDecisionScope={questionDecisionScope}
-                          onToggleQuestionDecisionRecording={
-                            readOnly ||
-                            (question && questionDecisionLocked?.(question))
-                              ? undefined
-                              : onToggleQuestionDecisionRecording
-                          }
-                          onOpenQuestionDecision={
-                            readOnly ||
-                            (question && questionDecisionLocked?.(question))
-                              ? undefined
-                              : onOpenQuestionDecision
-                          }
-                          questionStatusTag={questionStatusTag}
-                          questionStatusLabel={questionStatusLabel}
-                          renderQuestionBelowPrompt={renderQuestionBelowPrompt}
-                        />
-                      );
-                    })()
-                  )
-                )}
-
-                {/* Text selection toolbar */}
-                {!authoringOff && !hostComposes && toolbarState && (
-                  <ToolbarErrorBoundary>
-                    <AnnotationToolbar
-                      element={toolbarState.element}
-                      positionMode="center-above"
-                      onAnnotate={handleAnnotate}
-                      onClose={handleToolbarClose}
-                      onRequestComment={handleRequestComment}
-                      onQuickLabel={handleQuickLabel}
-                      selectionActions={selectionActions}
-                      selectionActionsIcon={selectionActionsIcon}
-                      quickLabels={quickLabels}
-                      copyText={toolbarState.selectionText}
-                      hideCopyButton={!isTouchDevice}
-                      closeOnScrollOut
+                      onAnswerQuestion={readOnly ? undefined : onAnswerQuestion}
+                      onSaveQuestionAnswer={
+                        readOnly ? undefined : onSaveQuestionAnswer
+                      }
+                      saveQuestionAnswerLabel={saveQuestionAnswerLabel}
+                      renderQuestionFooter={renderQuestionFooter}
+                      questionDecisionRecording={
+                        question
+                          ? questionDecisionRecording?.(question)
+                          : undefined
+                      }
+                      questionDecisionScope={questionDecisionScope}
+                      onToggleQuestionDecisionRecording={
+                        readOnly ||
+                        (question &&
+                          questionDecisionLocked?.(question) === true)
+                          ? undefined
+                          : onToggleQuestionDecisionRecording
+                      }
+                      onOpenQuestionDecision={
+                        readOnly ||
+                        (question &&
+                          questionDecisionLocked?.(question) === true)
+                          ? undefined
+                          : onOpenQuestionDecision
+                      }
+                      questionStatusTag={questionStatusTag}
+                      questionStatusLabel={questionStatusLabel}
+                      renderQuestionBelowPrompt={renderQuestionBelowPrompt}
                     />
-                  </ToolbarErrorBoundary>
-                )}
+                  );
+                })();
+              })}
 
-                {/* Table hover toolbar */}
-                {hoveredTable && !toolbarState && (
-                  <TableToolbar
-                    element={hoveredTable.element}
-                    markdown={hoveredTable.block.content}
-                    isExiting={isTableToolbarExiting}
-                    onExpand={() => {
-                      setPopoutTable(hoveredTable.block);
-                      setHoveredTable(null);
-                      setIsTableToolbarExiting(false);
-                      if (tableHoverTimeoutRef.current) {
-                        clearTimeout(tableHoverTimeoutRef.current);
-                        tableHoverTimeoutRef.current = null;
-                      }
-                    }}
-                    onMouseEnter={() => {
-                      if (tableHoverTimeoutRef.current) {
-                        clearTimeout(tableHoverTimeoutRef.current);
-                        tableHoverTimeoutRef.current = null;
-                      }
-                      setIsTableToolbarExiting(false);
-                    }}
-                    onMouseLeave={() => {
-                      tableHoverTimeoutRef.current = setTimeout(() => {
-                        setIsTableToolbarExiting(true);
-                        setTimeout(() => {
-                          setHoveredTable(null);
-                          setIsTableToolbarExiting(false);
-                        }, 150);
-                      }, 100);
-                    }}
-                  />
-                )}
+              {/* Text selection toolbar */}
+              {renderSelectionTools()}
 
-                {/* Code block hover toolbar */}
-                {!authoringOff &&
-                  codeBlockToolbar &&
-                  !toolbarState &&
-                  !(
-                    vimOwnsDocumentNavigation &&
-                    codeBlockToolbar.activation === "pointer"
-                  ) && (
-                    <ToolbarErrorBoundary>
-                      <AnnotationToolbar
-                        element={codeBlockToolbar.element}
-                        positionMode="top-right"
-                        onAnnotate={handleCodeBlockAnnotate}
-                        onClose={handleCodeBlockToolbarClose}
-                        onRequestComment={handleCodeBlockRequestComment}
-                        onQuickLabel={handleCodeBlockQuickLabel}
-                        selectionActions={selectionActions}
-                        selectionActionsIcon={selectionActionsIcon}
-                        quickLabels={quickLabels}
-                        isExiting={isCodeBlockToolbarExiting}
-                        onMouseEnter={() => {
-                          if (hoverTimeoutRef.current) {
-                            clearTimeout(hoverTimeoutRef.current);
-                            hoverTimeoutRef.current = null;
-                          }
-                          setIsCodeBlockToolbarExiting(false);
-                        }}
-                        onMouseLeave={() => {
-                          if (codeBlockToolbar.activation === "keyboard") {
-                            return;
-                          }
-                          hoverTimeoutRef.current = setTimeout(() => {
-                            setIsCodeBlockToolbarExiting(true);
-                            setTimeout(() => {
-                              setCodeBlockToolbar(null);
-                              setIsCodeBlockToolbarExiting(false);
-                            }, 150);
-                          }, 100);
-                        }}
-                      />
-                    </ToolbarErrorBoundary>
-                  )}
+              {/* Table hover toolbar */}
+              {renderTableTools()}
 
-                {/* Table popout dialog — portaled into containerRef so annotations */}
-                {/* can walk into its text nodes the same way they do the inline table. */}
-                {popoutTable && (
-                  <TablePopout
-                    block={popoutTable}
-                    open={!!popoutTable}
-                    onClose={() => {
-                      setPopoutTable(null);
-                    }}
-                    container={containerRef.current}
-                    imageBaseDir={imageBaseDir}
-                    onImageClick={(src, alt) => {
-                      setLightbox({ src, alt });
-                    }}
-                    onOpenLinkedDoc={onOpenLinkedDoc}
-                    onOpenCodeFile={onOpenCodeFile}
-                    githubRepo={linkRepo?.display}
-                    repoHost={linkRepo?.host}
-                    onNavigateAnchor={scrollToAnchor}
-                  />
-                )}
+              {/* Code block hover toolbar */}
+              {renderCodeTools()}
 
-                {/* Pinpoint hover overlay */}
-                {(inputMethod === "pinpoint" || vim.activeTarget) && (
-                  <PinpointOverlay
-                    target={pinpointOverlayTarget}
-                    containerRef={containerRef}
-                  />
-                )}
-                {vimModeActive && (
-                  <VimModeOverlay
-                    containerRef={containerRef}
-                    inputMethod={inputMethod}
-                    state={vim.state}
-                    focused={vim.focused}
-                    hudEnabled={vimHudEnabled}
-                    keyPanelEnabled={vimHudKeyPanelEnabled}
-                    hudCommand={vim.hudCommand}
-                    activeTarget={vim.activeTarget}
-                    helpOpen={vim.helpOpen}
-                    onHelpOpenChange={vim.onHelpOpenChange}
-                    onKeyPanelHide={
-                      onVimHudKeyPanelChange
-                        ? () => {
-                            onVimHudKeyPanelChange(false);
-                          }
-                        : undefined
-                    }
-                    onHudFocusLeave={vim.onHudFocusLeave}
-                  />
-                )}
+              {/* Table popout dialog — portaled into containerRef so annotations */}
+              {/* can walk into its text nodes the same way they do the inline table. */}
+              {renderTableDialog()}
 
-                {/* Comment popover — hook handles text selection, Viewer handles global + code block */}
-                {!authoringOff && !hostComposes && hookCommentPopover && (
-                  <CommentPopover
-                    anchorEl={hookCommentPopover.anchorEl}
-                    contextText={hookCommentPopover.contextText}
-                    isGlobal={false}
-                    initialText={hookCommentPopover.initialText}
-                    draftKey={`plan:${commentDraftScope}:${hookCommentPopover.draftKey}`}
-                    onSubmit={hookCommentSubmit}
-                    onClose={hookCommentClose}
-                    mentionSource={mentionSource}
-                    allowImages={allowImages}
-                    skillReferences
-                    onAskAI={onAskAI}
-                    askAIContext={{
-                      kind: "selection",
-                      label: "Selected text",
-                      text:
-                        hookCommentPopover.selectedText ??
-                        hookCommentPopover.contextText,
-                      sourcePath: linkedDocInfo?.filepath ?? sourceInfo,
-                      ...selectionSourceLines(
-                        blocks,
-                        hookCommentPopover.blockIds ?? []
-                      ),
-                    }}
-                  />
-                )}
-                {!authoringOff && viewerCommentPopover && (
-                  <CommentPopover
-                    anchorEl={viewerCommentPopover.anchorEl}
-                    contextText={viewerCommentPopover.contextText}
-                    isGlobal={viewerCommentPopover.isGlobal}
-                    initialText={viewerCommentPopover.initialText}
-                    draftKey={`plan:${commentDraftScope}:${
-                      viewerCommentPopover.isGlobal
-                        ? "global"
-                        : `code-block:${viewerCommentPopover.codeBlock?.block.id ?? viewerCommentPopover.contextText}`
-                    }`}
-                    onSubmit={handleViewerCommentSubmit}
-                    onClose={handleViewerCommentClose}
-                    mentionSource={mentionSource}
-                    allowImages={allowImages}
-                    skillReferences
-                    onAskAI={onAskAI}
-                    askAIContext={{
-                      kind: viewerCommentPopover.isGlobal
-                        ? "general"
-                        : "selection",
-                      label: viewerCommentPopover.isGlobal
-                        ? "Document"
-                        : "Code block",
-                      text: viewerCommentPopover.selectedText,
-                      sourcePath: linkedDocInfo?.filepath ?? sourceInfo,
-                      ...(!viewerCommentPopover.isGlobal &&
-                      viewerCommentPopover.codeBlock
-                        ? selectionSourceLines(blocks, [
-                            viewerCommentPopover.codeBlock.block.id,
-                          ])
-                        : null),
-                    }}
-                  />
-                )}
+              {/* Pinpoint hover overlay */}
+              {renderPinpointOverlay()}
+              {renderVimOverlay()}
 
-                {/* Quick Label floating picker — hook handles text selection, Viewer handles code blocks */}
-                {!authoringOff && !hostComposes && hookQuickLabelPicker && (
-                  <FloatingQuickLabelPicker
-                    anchorEl={hookQuickLabelPicker.anchorEl}
-                    cursorHint={hookQuickLabelPicker.cursorHint}
-                    onSelect={hookFloatingQuickLabel}
-                    onDismiss={hookQuickLabelPickerDismiss}
-                  />
-                )}
-                {!authoringOff && codeBlockQuickLabelPicker && (
-                  <FloatingQuickLabelPicker
-                    anchorEl={codeBlockQuickLabelPicker.anchorEl}
-                    onSelect={(label: QuickLabel) => {
-                      const codeEl =
-                        codeBlockQuickLabelPicker.codeBlock.element.querySelector(
-                          "code"
-                        );
-                      if (codeEl) {
-                        applyCodeBlockAnnotation(
-                          codeBlockQuickLabelPicker.codeBlock.block.id,
-                          codeEl,
-                          AnnotationType.COMMENT,
-                          `${label.emoji} ${label.text}`,
-                          undefined,
-                          true,
-                          label.tip
-                        );
-                      }
-                      setCodeBlockQuickLabelPicker(null);
-                      window.getSelection()?.removeAllRanges();
-                    }}
-                    onDismiss={() => {
-                      setCodeBlockQuickLabelPicker(null);
-                      window.getSelection()?.removeAllRanges();
-                    }}
-                  />
-                )}
-              </article>
+              {/* Comment popover — hook handles text selection, Viewer handles global + code block */}
+              {renderQuickLabels()}
+              {renderCommentComposer()}
 
-              {/* Image lightbox */}
-              {lightbox &&
-                createPortal(
-                  <ImageLightbox
-                    src={lightbox.src}
-                    alt={lightbox.alt}
-                    onClose={() => {
-                      setLightbox(null);
-                    }}
-                  />,
-                  document.body
-                )}
-            </div>
-          </DiagramAnchorClaimsContext.Provider>
-        </LocalLinkContext.Provider>
-      </CodePathValidationContext.Provider>
-    );
-  }
-);
+              {/* Quick Label floating picker — hook handles text selection, Viewer handles code blocks */}
+              {renderGlobalComposer()}
+              {renderCodeLabels()}
+            </article>
+
+            {/* Image lightbox */}
+            {lightbox &&
+              createPortal(
+                <ImageLightbox
+                  src={lightbox.src}
+                  alt={lightbox.alt}
+                  onClose={() => {
+                    setLightbox(null);
+                  }}
+                />,
+                document.body
+              )}
+          </div>
+        </DiagramAnchorClaimsContext.Provider>
+      </LocalLinkContext.Provider>
+    </CodePathValidationContext.Provider>
+  );
+  return renderDocument();
+});
+ViewerContent.displayName = "ViewerContent";
+export const Viewer = forwardRef<ViewerHandle, ViewerProps>((props, ref) => (
+  <ViewerContent {...viewerDefaults(props)} ref={ref} />
+));
+Viewer.displayName = "Viewer";

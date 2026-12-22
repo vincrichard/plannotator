@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AnnotationType } from "../types";
-import type { Annotation, CodeAnnotation } from "../types";
+import type { Annotation } from "../types";
 import { formatDraftAnnotationsForAsk, parseMarkdownToBlocks } from "./parser";
 
 const BLOCKS = parseMarkdownToBlocks("# Plan\n\nStep one.\n\nStep two.\n");
@@ -77,7 +77,8 @@ describe("formatDraftAnnotationsForAsk", () => {
           side: "new",
           text: "rename",
           originalCode: "let x = 1;",
-        } as CodeAnnotation,
+          createdAt: 1,
+        },
       ],
     });
 

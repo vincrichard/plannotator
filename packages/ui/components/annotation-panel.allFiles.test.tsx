@@ -15,14 +15,16 @@
  */
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import type { AnnotationDocumentGroup } from "../utils/annotation-scope";
+import { elementData } from "../utils/values";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -68,7 +70,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(ui);
@@ -78,7 +80,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -125,7 +127,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     const sections = [
       ...document.querySelectorAll("[data-annotation-group]"),
-    ].map((el) => el.getAttribute("data-annotation-group"));
+    ].map((el) => elementData(el).annotationGroup);
     expect(sections).toEqual([OPEN_PATH, OTHER_PATH]);
   });
 
@@ -147,7 +149,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       />
     );
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(deleteButtonOf("other-1"), "delete other-1").click();
     });
     expect(onDeleteInDocument).toHaveBeenCalledTimes(1);
@@ -155,7 +157,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
     expect(onDelete).not.toHaveBeenCalled();
 
     // A card in the open document keeps the incumbent path.
-    await act(async () => {
+    await actAndFlush(() => {
       must(deleteButtonOf("open-1"), "delete open-1").click();
     });
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -180,13 +182,13 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       />
     );
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(card("other-2"), "card other-2").click();
     });
     expect(onSelectInDocument.mock.calls[0]).toEqual([OTHER_PATH, "other-2"]);
     expect(onSelect).not.toHaveBeenCalled();
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(card("open-1"), "card open-1").click();
     });
     expect(onSelect.mock.calls[0]).toEqual(["open-1"]);
@@ -214,7 +216,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       "group header"
     );
     expect(header.getAttribute("aria-expanded")).toBe("true");
-    await act(async () => {
+    await actAndFlush(() => {
       header.click();
     });
     expect(card("other-1")).toBeNull();
@@ -243,7 +245,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     // "This file" is the live view: only the open document's card is rendered.
     expect(card("other-1")).toBeNull();
-    await act(async () => {
+    await actAndFlush(() => {
       must(scopeButton("all"), "scope all").click();
     });
     expect(onAnnotationScopeChange.mock.calls).toEqual([["all"]]);
@@ -280,7 +282,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       ),
       "viewAll button"
     );
-    await act(async () => {
+    await actAndFlush(() => {
       viewAll.click();
     });
     expect(onAnnotationScopeChange.mock.calls).toEqual([["all"]]);
@@ -309,7 +311,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       ),
       "legacy button"
     );
-    await act(async () => {
+    await actAndFlush(() => {
       legacy.click();
     });
     expect(onOtherFileAnnotationsClick).toHaveBeenCalledTimes(1);

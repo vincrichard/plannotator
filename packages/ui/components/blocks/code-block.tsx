@@ -8,6 +8,7 @@ import {
   codeBlockClassName,
   codeBlockKeepsLayout,
 } from "../../utils/code-highlight";
+import { renderedId } from "../../utils/render-block";
 
 interface CodeBlockProps {
   block: Block;
@@ -64,12 +65,15 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
     <div
       ref={containerRef}
       className="group relative my-5"
-      data-block-id={block.id}
+      data-block-id={renderedId(block)}
       onMouseEnter={onHover ? handleMouseEnter : undefined}
       onMouseLeave={onLeave}
     >
       <button
-        onClick={handleCopy}
+        type="button"
+        onClick={() => {
+          void handleCopy();
+        }}
         className="bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground absolute top-2 right-2 z-10 rounded-md p-1.5 opacity-0 transition-opacity group-hover:opacity-100"
         title={copied ? "Copied!" : "Copy code"}
       >

@@ -1,11 +1,3 @@
-/**
- * PlanCleanDiffView — Rendered/clean diff mode
- *
- * Shows the new plan content rendered as markdown, with colored left borders
- * indicating what changed. Annotation uses block-level hover (like code block
- * hover in Viewer) — no text selection, no web-highlighter.
- */
-
 import React, {
   useEffect,
   useRef,
@@ -15,6 +7,13 @@ import React, {
   useContext,
   useMemo,
 } from "react";
+/**
+ * PlanCleanDiffView — Rendered/clean diff mode
+ *
+ * Shows the new plan content rendered as markdown, with colored left borders
+ * indicating what changed. Annotation uses block-level hover (like code block
+ * hover in Viewer) — no text selection, no web-highlighter.
+ */
 
 import { useFenceTheme } from "../../hooks/use-fence-theme";
 import type {
@@ -39,6 +38,7 @@ import type {
   InlineDiffWrap,
 } from "../../utils/plan-diff-engine";
 import type { QuickLabel } from "../../utils/quick-labels";
+import { headingTag, hasText, nonEmpty } from "../../utils/values";
 import { AnnotationToolbar } from "../annotation-toolbar";
 import {
   BlockquoteBlock,
@@ -52,6 +52,7 @@ import { ListItemBody } from "../list-item-body";
  * Which version a rendered chunk comes from: 'old' for a removed block and
  * the old half of a modified block, 'new' for everything else.
  */
+const emptyAnnotations: never[] = [];
 export type PlanDiffSide = "old" | "new";
 
 /** Host renderer for one parsed markdown block (see `renderBlock`). */
@@ -108,9 +109,9 @@ const DEFAULT_UNCHANGED_CLASS =
 
 export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   blocks,
-  annotations = [],
+  annotations = emptyAnnotations,
   onAddAnnotation,
-  onSelectAnnotation,
+
   selectedAnnotationId = null,
   mode = "selection",
   wordLevel = true,
@@ -171,24 +172,26 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   // Scroll to selected annotation's diff block
   // Only depends on selectedAnnotationId — annotations ref is read but not a trigger
   const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
+  React.useLayoutEffect(() => {
+    annotationsRef.current = annotations;
+  });
 
-  useEffect(() => {
-    if (!selectedAnnotationId) {
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (!hasText(selectedAnnotationId)) {
+      return undefined;
     }
 
     const ann = annotationsRef.current.find(
       (a) => a.id === selectedAnnotationId
     );
-    if (!ann?.blockId?.startsWith("diff-block-")) {
-      return;
+    if (!(ann?.blockId?.startsWith("diff-block-") === true)) {
+      return undefined;
     }
 
     const idx = ann.blockId.replace("diff-block-", "");
     const el = document.querySelector(`[data-diff-block-index="${idx}"]`);
     if (!el) {
-      return;
+      return undefined;
     }
 
     el.classList.add("annotation-highlight", "focused");
@@ -205,11 +208,11 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
   // Build set of annotated block IDs for highlight rings
   const annotatedBlockIds = React.useMemo(() => {
     const set = new Set<string>();
-    annotations.forEach((ann) => {
+    for (const ann of annotations) {
       if (ann.diffContext && ann.blockId) {
         set.add(ann.blockId);
       }
-    });
+    }
     return set;
   }, [annotations]);
 
@@ -224,11 +227,11 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     (block: PlanDiffBlock, diffContext: Annotation["diffContext"]) => {
       if (block.type === "modified") {
         if (diffContext === "removed") {
-          return block.oldContent || block.content;
+          return nonEmpty(block.oldContent) ?? block.content;
         }
         if (
           diffContext === "modified" &&
-          block.oldContent &&
+          hasText(block.oldContent) &&
           block.oldContent !== block.content
         ) {
           return `- ${block.oldContent.trimEnd()}\n+ ${block.content.trimEnd()}`;
@@ -265,8 +268,8 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
         author: getIdentity(),
         ...(images === undefined ? {} : { images }),
         ...(diffContext === undefined ? {} : { diffContext }),
-        ...(isQuickLabel ? { isQuickLabel: true } : {}),
-        ...(quickLabelTip ? { quickLabelTip } : {}),
+        ...(isQuickLabel === true ? { isQuickLabel: true } : {}),
+        ...(hasText(quickLabelTip) ? { quickLabelTip } : {}),
       };
 
       onAddAnnotationRef.current?.(newAnnotation);
@@ -630,31 +633,35 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
 // --- Line gutter + fold row (optional seams) ---
 
 /** "11–12", or "14" for one line; null when the side has no lines. */
-function rangeLabel(start?: number, end?: number): string | null {
+const rangeLabel = (start?: number, end?: number): string | null => {
   if (start === undefined) {
     return null;
   }
   return end !== undefined && end !== start ? `${start}–${end}` : `${start}`;
-}
+};
 
 /** The gutter lines for one rendered diff block. */
-function blockGutterLabels(block: PlanDiffBlock): string[] {
+const blockGutterLabels = (block: PlanDiffBlock): string[] => {
   const newLabel = rangeLabel(block.newStart, block.newEnd);
   const oldLabel = rangeLabel(block.oldStart, block.oldEnd);
   switch (block.type) {
     case "removed": {
-      return oldLabel ? [`old ${oldLabel}`] : [];
+      return hasText(oldLabel) ? [`old ${oldLabel}`] : [];
     }
     case "modified": {
-      return [newLabel, oldLabel ? `old ${oldLabel}` : null].filter(
-        (l): l is string => !!l
+      return [newLabel, hasText(oldLabel) ? `old ${oldLabel}` : null].filter(
+        (l): l is string => Boolean(l)
       );
     }
+    case "added":
+    case "unchanged": {
+      return hasText(newLabel) ? [newLabel] : [];
+    }
     default: {
-      return newLabel ? [newLabel] : [];
+      return [];
     }
   }
-}
+};
 
 /** A block beside its source-line gutter. The gutter is never selectable or part of a quote. */
 // Baseline alignment puts the label beside the first line of text, past a
@@ -842,13 +849,13 @@ const HEADING_STYLE_BY_LEVEL: Record<number, string> = {
 };
 const HEADING_STYLE_FALLBACK = "text-base font-semibold mb-2 mt-4";
 const headingStyleFor = (level: number): string =>
-  HEADING_STYLE_BY_LEVEL[level] || HEADING_STYLE_FALLBACK;
+  nonEmpty(HEADING_STYLE_BY_LEVEL[level]) ?? HEADING_STYLE_FALLBACK;
 
 const PARAGRAPH_CLASS = "mb-4 leading-relaxed text-foreground/90 text-[15px]";
 const LIST_ITEM_ROW_CLASS = "flex items-start gap-3 my-1.5";
 const listItemIndentRem = (level: number): string => `${level * 1.25}rem`;
 const listItemTextClass = (isCheckbox: boolean, checked?: boolean): string =>
-  `text-sm leading-relaxed ${isCheckbox && checked ? "text-muted-foreground line-through" : "text-foreground/90"}`;
+  `text-sm leading-relaxed ${isCheckbox && checked === true ? "text-muted-foreground line-through" : "text-foreground/90"}`;
 
 // --- Inline word-diff renderer for modified blocks ---
 
@@ -898,22 +905,21 @@ const InlineModifiedBlock: React.FC<InlineModifiedBlockProps> = ({
   const { style: hoverStyle, ...hoverRest } = hoverProps;
 
   if (wrap.type === "heading") {
-    const level = wrap.level || 1;
-    const Tag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-    return (
-      <Tag
-        data-diff-block-index={index}
-        className={`${headingStyleFor(level)} ${wrapperBase}`}
-        style={hoverStyle}
-        {...hoverRest}
-      >
-        <InlineMarkdown text={unified} />
-      </Tag>
+    const level = nonEmpty(wrap.level) ?? 1;
+    return React.createElement(
+      headingTag(level),
+      {
+        "data-diff-block-index": index,
+        className: [headingStyleFor(level), wrapperBase].join(" "),
+        style: hoverStyle,
+        ...hoverRest,
+      },
+      <InlineMarkdown text={unified} />
     );
   }
 
   if (wrap.type === "list-item") {
-    const listLevel = wrap.listLevel || 0;
+    const listLevel = wrap.listLevel ?? 0;
     const isCheckbox = wrap.checked !== undefined;
     return (
       <div
@@ -990,18 +996,24 @@ const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({
   );
 };
 
+const parseRow = (line: string): string[] =>
+  line
+    .replace(/^\|/u, "")
+    .replace(/\|$/u, "")
+    .split(/(?<!\\)\|/u)
+    .map((cell) => cell.trim().replaceAll("\\|", "|"));
+
 const SimpleBlockRenderer: React.FC<{
   block: Block;
   orderedIndex?: number | null | undefined;
 }> = ({ block, orderedIndex }) => {
   switch (block.type) {
     case "heading": {
-      const level = block.level || 1;
-      const Tag = `h${level}` as keyof React.JSX.IntrinsicElements;
-      return (
-        <Tag className={headingStyleFor(level)}>
-          <InlineMarkdown text={block.content} />
-        </Tag>
+      const level = nonEmpty(block.level) ?? 1;
+      return React.createElement(
+        headingTag(level),
+        { className: headingStyleFor(level) },
+        <InlineMarkdown text={block.content} />
       );
     }
 
@@ -1026,7 +1038,7 @@ const SimpleBlockRenderer: React.FC<{
     }
 
     case "list-item": {
-      const listLevel = block.level || 0;
+      const listLevel = block.level ?? 0;
       const isCheckbox = block.checked !== undefined;
       return (
         <div
@@ -1056,16 +1068,10 @@ const SimpleBlockRenderer: React.FC<{
 
     case "table": {
       const lines = block.content.split("\n").filter((line) => line.trim());
-      const firstLine = lines[0];
+      const [firstLine] = lines;
       if (firstLine === undefined) {
         return null;
       }
-      const parseRow = (line: string): string[] =>
-        line
-          .replace(/^\|/u, "")
-          .replace(/\|$/u, "")
-          .split(/(?<!\\)\|/u)
-          .map((cell) => cell.trim().replaceAll("\\|", "|"));
       const headers = parseRow(firstLine);
       const rows: string[][] = [];
       for (let i = 1; i < lines.length; i += 1) {
@@ -1074,7 +1080,7 @@ const SimpleBlockRenderer: React.FC<{
           continue;
         }
         const line = rawLine.trim();
-        if (/^[\|\-:\s]+$/u.test(line)) {
+        if (/^[|\-:\s]+$/u.test(line)) {
           continue;
         }
         rows.push(parseRow(line));
@@ -1110,12 +1116,18 @@ const SimpleBlockRenderer: React.FC<{
       );
     }
 
-    default: {
+    case "paragraph":
+    case "directive":
+    case "html":
+    case "math": {
       return (
         <p className={PARAGRAPH_CLASS}>
           <InlineMarkdown text={block.content} />
         </p>
       );
+    }
+    default: {
+      return null;
     }
   }
 };
@@ -1150,7 +1162,7 @@ const SimpleCodeBlock: React.FC<{ block: Block }> = ({ block }) => {
           {block.content}
         </code>
       </pre>
-      {block.language && (
+      {hasText(block.language) && (
         <span className="text-muted-foreground/50 absolute top-2 right-2 font-mono text-[9px]">
           {block.language}
         </span>
@@ -1168,7 +1180,7 @@ const SimpleCodeBlock: React.FC<{ block: Block }> = ({ block }) => {
  * for blocked schemes so the caller can render the anchor text as plain
  * text instead of a clickable link.
  */
-const DANGEROUS_PROTOCOL = /^\s*(javascript|data|vbscript|file)\s*:/iu;
+const DANGEROUS_PROTOCOL = /^\s*(?<part1>javascript|data|vbscript|file)\s*:/iu;
 const sanitizeLinkUrl = (url: string): string | null => {
   if (DANGEROUS_PROTOCOL.test(url)) {
     return null;
@@ -1176,97 +1188,110 @@ const sanitizeLinkUrl = (url: string): string | null => {
   return url;
 };
 
-const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
+const parseInline = (text: string): React.ReactNode[] => {
   const parts: React.ReactNode[] = [];
   let remaining = text;
   let key = 0;
+  const nextKey = () => {
+    const value = key;
+    key += 1;
+    return value;
+  };
   let previousChar = "";
 
-  while (remaining.length > 0) {
+  const consumeDiffMarker = (): boolean => {
     // Plan-diff word markers: <ins>...</ins> and <del>...</del>. These are
     // emitted by PlanCleanDiffView's modified-block renderer when the
     // diff engine populates `inlineTokens`. Content is recursively parsed
     // so inline formatting inside a diff token (e.g., **bold** on an
     // added word) still renders.
-    let match = /^<(ins|del)>([\s\S]+?)<\/\1>/u.exec(remaining);
+    const match = /^<(?<part1>ins|del)>(?<part2>[\s\S]+?)<\/\1>/u.exec(
+      remaining
+    );
     if (match && match[1] !== undefined && match[2] !== undefined) {
-      const tag = match[1] as "ins" | "del";
+      const [, tag] = match;
       const className =
         tag === "ins" ? "plan-diff-word-added" : "plan-diff-word-removed";
       if (tag === "ins") {
         parts.push(
-          <ins key={key++} className={className}>
+          <ins key={nextKey()} className={className}>
             <InlineMarkdown text={match[2]} />
           </ins>
         );
       } else {
         parts.push(
-          <del key={key++} className={className}>
+          <del key={nextKey()} className={className}>
             <InlineMarkdown text={match[2]} />
           </del>
         );
       }
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
+  const consumeEmphasis = (): boolean => {
     // Bold: **text** ([\s\S]+? allows matching across hard line breaks)
-    match = /^\*\*([\s\S]+?)\*\*/u.exec(remaining);
+    let match = /^\*\*(?<part1>[\s\S]+?)\*\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <strong key={key++} className="font-semibold">
+        <strong key={nextKey()} className="font-semibold">
           <InlineMarkdown text={match[1]} />
         </strong>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     // Italic: *text* or _text_ (avoid intraword underscores)
-    match = /^\*([\s\S]+?)\*/u.exec(remaining);
+    match = /^\*(?<part1>[\s\S]+?)\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <em key={key++}>
+        <em key={nextKey()}>
           <InlineMarkdown text={match[1]} />
         </em>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     match = /\w/u.test(previousChar)
       ? null
-      : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/u.exec(remaining);
+      : /^_(?<part1>[^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <em key={key++}>
+        <em key={nextKey()}>
           <InlineMarkdown text={match[1]} />
         </em>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
-    match = /^`([^`]+)`/u.exec(remaining);
+  const consumeCodeOrLink = (): boolean => {
+    let match = /^`(?<part1>[^`]+)`/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <code
-          key={key++}
+          key={nextKey()}
           className="bg-muted rounded px-1.5 py-0.5 font-mono text-sm"
         >
           {match[1]}
         </code>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
-    match = /^\[([^\]]+)\]\(([^)]+)\)/u.exec(remaining);
+    match = /^\[(?<part1>[^\]]+)\]\((?<part2>[^)]+)\)/u.exec(remaining);
     if (match && match[1] !== undefined && match[2] !== undefined) {
       // Recursively parse the anchor text so <ins>/<del> diff tags (and
       // other inline markdown) inside the link render correctly instead of
@@ -1276,14 +1301,14 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
       const safeHref = sanitizeLinkUrl(match[2]);
       if (safeHref === null) {
         parts.push(
-          <span key={key++}>
+          <span key={nextKey()}>
             <InlineMarkdown text={match[1]} />
           </span>
         );
       } else {
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
@@ -1294,37 +1319,53 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
         );
       }
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
+  const consumeBreak = (): boolean => {
     // Hard line break: two+ trailing spaces + newline, or backslash + newline
-    match = / {2,}\n|\\\n/u.exec(remaining);
+    const match = / {2,}\n|\\\n/u.exec(remaining);
     if (match && match.index !== undefined) {
       const before = remaining.slice(0, match.index);
       if (before) {
-        parts.push(<InlineMarkdown key={key++} text={before} />);
+        parts.push(<InlineMarkdown key={nextKey()} text={before} />);
       }
-      parts.push(<br key={key++} />);
+      parts.push(<br key={nextKey()} />);
       remaining = remaining.slice(match.index + match[0].length);
       previousChar = "\n";
+      return true;
+    }
+    return false;
+  };
+
+  while (remaining.length > 0) {
+    if (
+      consumeDiffMarker() ||
+      consumeEmphasis() ||
+      consumeCodeOrLink() ||
+      consumeBreak()
+    ) {
       continue;
     }
-
     // Include '<' so the loop re-enters when an <ins>/<del> tag is next,
     // rather than swallowing it as plain text.
-    const nextSpecial = remaining.slice(1).search(/[\*_`\[!<]/u);
+    const nextSpecial = remaining.slice(1).search(/[*_`[!<]/u);
     if (nextSpecial === -1) {
       parts.push(remaining);
-      previousChar = remaining[remaining.length - 1] || previousChar;
+      previousChar = nonEmpty(remaining.at(-1)) ?? previousChar;
       break;
     } else {
       const plainText = remaining.slice(0, nextSpecial + 1);
       parts.push(plainText);
       remaining = remaining.slice(nextSpecial + 1);
-      previousChar = plainText[plainText.length - 1] || previousChar;
+      previousChar = nonEmpty(plainText.at(-1)) ?? previousChar;
     }
   }
 
-  return <>{parts}</>;
+  return parts;
 };
+const InlineMarkdown: React.FC<{ text: string }> = ({ text }) =>
+  parseInline(text);

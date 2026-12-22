@@ -8,7 +8,7 @@
 import type { ArchivedPlan } from "@plannotator/core/storage-types";
 import React from "react";
 
-export type { ArchivedPlan };
+export type { ArchivedPlan } from "@plannotator/core/storage-types";
 
 interface ArchiveBrowserProps {
   plans: ArchivedPlan[];
@@ -70,6 +70,15 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
 
           const isSelected = selectedFile === plan.filename;
 
+          const getPlanStatusClassName = () => {
+            if (plan.status === "approved") {
+              return "bg-green-500";
+            }
+            if (plan.status === "denied") {
+              return "bg-red-500";
+            }
+            return "bg-muted-foreground";
+          };
           return (
             <React.Fragment key={plan.filename}>
               {showDateHeader && (
@@ -78,6 +87,8 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
                 </div>
               )}
               <button
+                aria-label={plan.filename}
+                type="button"
                 onClick={() => {
                   onSelect(plan.filename);
                 }}
@@ -89,13 +100,7 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
               >
                 <div className="flex items-center gap-1.5">
                   <span
-                    className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-                      plan.status === "approved"
-                        ? "bg-green-500"
-                        : plan.status === "denied"
-                          ? "bg-red-500"
-                          : "bg-muted-foreground"
-                    }`}
+                    className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${getPlanStatusClassName()}`}
                     title={plan.status}
                   />
                   <span className="truncate font-medium">{plan.title}</span>

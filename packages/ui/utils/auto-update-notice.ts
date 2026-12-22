@@ -1,3 +1,6 @@
+import { isRecord } from "@plannotator/core/project";
+
+import { getItem, setItem } from "./storage";
 /**
  * One-time notice after a background auto-update (#1634).
  *
@@ -8,8 +11,7 @@
  * which is shared across the random ports sessions run on, so the toast shows
  * once whichever app (plan, annotate, review) loads first.
  */
-
-import { getItem, setItem } from "./storage";
+import { hasText } from "./values";
 
 export interface AutoUpdateNotice {
   id: string;
@@ -24,10 +26,10 @@ const SEEN_KEY = "plannotator-auto-update-notice-seen";
 export const parseAutoUpdateNotice = (
   value: unknown
 ): AutoUpdateNotice | undefined => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return undefined;
   }
-  const v = value as Record<string, unknown>;
+  const v = value;
   if (typeof v.id !== "string" || !v.id) {
     return undefined;
   }
@@ -76,7 +78,7 @@ export const describeAutoUpdateNotice = (
   }
   return {
     title: "Auto-update failed",
-    description: notice.logPath
+    description: hasText(notice.logPath)
       ? `See ${notice.logPath}`
       : `Could not install v${notice.version}.`,
   };

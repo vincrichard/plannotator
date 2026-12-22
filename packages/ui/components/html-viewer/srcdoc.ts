@@ -1,3 +1,4 @@
+import { hasText } from "../../utils/values";
 /**
  * Srcdoc injection builder for the HTML viewer.
  *
@@ -150,7 +151,7 @@ const escapeAttribute = (value: string): string =>
  * the opt-in for hosts that serve the generated `bridge-script.asset.js`.
  */
 export const buildBridgeScriptTag = (bridgeScriptUrl?: string): string => {
-  if (bridgeScriptUrl) {
+  if (hasText(bridgeScriptUrl)) {
     return `<script src="${escapeAttribute(bridgeScriptUrl)}"></script>`;
   }
   if (!BRIDGE_SCRIPT) {

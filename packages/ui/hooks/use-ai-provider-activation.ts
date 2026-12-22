@@ -1,6 +1,8 @@
-import { useCallback, useRef } from "react";
+import { isRecord } from "@plannotator/core/project";
+import { useLayoutEffect, useCallback, useRef } from "react";
 
 import type { AIProviderOption } from "../utils/ai-provider";
+import { hasText } from "../utils/values";
 
 /**
  * Explicit AI provider activation for lazily-initialized providers.
@@ -22,6 +24,22 @@ export interface ActivatedAIProvider extends AIProviderOption {
   capabilities: Record<string, boolean>;
 }
 
+const isActivatedProvider = (value: unknown): value is ActivatedAIProvider =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.name === "string" &&
+  isRecord(value.capabilities) &&
+  Object.values(value.capabilities).every(
+    (flag) => typeof flag === "boolean"
+  ) &&
+  (value.models === undefined ||
+    (Array.isArray(value.models) &&
+      value.models.every(
+        (model: unknown) =>
+          isRecord(model) &&
+          typeof model.id === "string" &&
+          typeof model.label === "string"
+      )));
 export const useAIProviderActivation = (options: {
   onCapabilities: (
     providers: ActivatedAIProvider[],
@@ -39,12 +57,16 @@ export const useAIProviderActivation = (options: {
 }) => {
   const activatedRef = useRef<Set<string>>(new Set());
   const onCapabilitiesRef = useRef(options.onCapabilities);
-  onCapabilitiesRef.current = options.onCapabilities;
+  useLayoutEffect(() => {
+    onCapabilitiesRef.current = options.onCapabilities;
+  });
   const providersRef = useRef(options.providers);
-  providersRef.current = options.providers;
+  useLayoutEffect(() => {
+    providersRef.current = options.providers;
+  });
 
   return useCallback((providerId: string | null | undefined) => {
-    if (!providerId || activatedRef.current.has(providerId)) {
+    if (!hasText(providerId) || activatedRef.current.has(providerId)) {
       return;
     }
     const listed = providersRef.current;
@@ -52,20 +74,24 @@ export const useAIProviderActivation = (options: {
       return;
     }
     activatedRef.current.add(providerId);
-    fetch(`/api/ai/capabilities?activate=${encodeURIComponent(providerId)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data?.available) {
-          activatedRef.current.delete(providerId);
-          return;
-        }
-        onCapabilitiesRef.current(
-          data.providers ?? [],
-          data.defaultProvider ?? null
-        );
-      })
-      .catch(() => {
+    (async () => {
+      const response = await fetch(
+        `/api/ai/capabilities?activate=${encodeURIComponent(providerId)}`
+      );
+      const data: unknown = response.ok ? await response.json() : null;
+
+      if (!isRecord(data) || data.available !== true) {
         activatedRef.current.delete(providerId);
-      });
+        return;
+      }
+      onCapabilitiesRef.current(
+        Array.isArray(data.providers)
+          ? data.providers.filter(isActivatedProvider)
+          : [],
+        typeof data.defaultProvider === "string" ? data.defaultProvider : null
+      );
+    })().catch(() => {
+      activatedRef.current.delete(providerId);
+    });
   }, []);
 };

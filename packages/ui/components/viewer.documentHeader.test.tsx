@@ -1,60 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { ScrollViewportProvider } from "../hooks/use-scroll-viewport";
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import { FakeResizeObserver } from "../test-setup/resize-observer";
 import type { Block, EditorMode, InputMethod } from "../types";
 
 const hasDom = typeof document !== "undefined";
 const viewerModule = hasDom ? await import("./viewer") : null;
-
-class FakeResizeObserver implements ResizeObserver {
-  static readonly instances: FakeResizeObserver[] = [];
-  private readonly observed = new Set<Element>();
-
-  constructor(private readonly callback: ResizeObserverCallback) {
-    FakeResizeObserver.instances.push(this);
-  }
-
-  observe(target: Element): void {
-    this.observed.add(target);
-  }
-
-  unobserve(target: Element): void {
-    this.observed.delete(target);
-  }
-
-  disconnect(): void {
-    this.observed.clear();
-  }
-
-  emit(target: Element, width: number): void {
-    if (!this.observed.has(target)) {
-      return;
-    }
-    this.callback(
-      [
-        {
-          target,
-          contentRect: new DOMRectReadOnly(0, 0, width, 0),
-          borderBoxSize: [],
-          contentBoxSize: [],
-          devicePixelContentBoxSize: [],
-        },
-      ],
-      this
-    );
-  }
-
-  static emitWidth(target: Element, width: number): void {
-    for (const observer of FakeResizeObserver.instances) {
-      observer.emit(target, width);
-    }
-  }
-}
 
 class FakeIntersectionObserver implements IntersectionObserver {
   static readonly instances: FakeIntersectionObserver[] = [];
@@ -64,10 +22,12 @@ class FakeIntersectionObserver implements IntersectionObserver {
   readonly thresholds: readonly number[];
   private readonly observed = new Set<Element>();
 
+  private readonly callback: IntersectionObserverCallback;
   constructor(
-    private readonly callback: IntersectionObserverCallback,
+    callback: IntersectionObserverCallback,
     options: IntersectionObserverInit = {}
   ) {
+    this.callback = callback;
     this.root = options.root ?? null;
     this.rootMargin = options.rootMargin ?? "0px";
     this.thresholds = Array.isArray(options.threshold)
@@ -88,9 +48,8 @@ class FakeIntersectionObserver implements IntersectionObserver {
     this.observed.clear();
   }
 
-  takeRecords(): IntersectionObserverEntry[] {
-    return [];
-  }
+  private readonly records: IntersectionObserverEntry[] = [];
+  takeRecords = () => this.records.splice(0);
 
   get observedCount(): number {
     return this.observed.size;
@@ -167,13 +126,13 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   await render(ui);
 };
 
-async function render(ui: React.ReactElement): Promise<void> {
-  await act(async () => {
+const render = async (ui: React.ReactElement): Promise<void> => {
+  await actAndFlush(() => {
     root?.render(
       <ScrollViewportProvider viewport={viewport}>{ui}</ScrollViewportProvider>
     );
   });
-}
+};
 
 const header = (): HTMLElement => {
   const element = host?.querySelector<HTMLElement>(
@@ -217,7 +176,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -286,10 +245,10 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
       />
     );
 
-    const actions = host?.querySelector<HTMLElement>("[data-sticky-actions]");
-    const lane = actions?.closest<HTMLElement>("[data-sticky-actions-lane]");
+    const actionBar = host?.querySelector<HTMLElement>("[data-sticky-actions]");
+    const lane = actionBar?.closest<HTMLElement>("[data-sticky-actions-lane]");
     expect(lane?.classList.contains("sticky")).toBe(true);
-    expect(actions?.classList.contains("mt-6")).toBe(true);
+    expect(actionBar?.classList.contains("mt-6")).toBe(true);
     const stickyFloats = [
       ...(host?.querySelectorAll<HTMLElement>(".sticky") ?? []),
     ].filter(
@@ -304,7 +263,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     await mount(<ControlledViewer />);
 
     const sharedHeader = header();
-    expect(sharedHeader.hasAttribute("data-print-hide")).toBe(true);
+    expect(sharedHeader.dataset.printHide !== undefined).toBe(true);
     expect(sharedHeader.classList.contains("absolute")).toBe(false);
     expect(sharedHeader.classList.contains("mb-3")).toBe(true);
     expect(
@@ -322,7 +281,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     if (!pinpoint) {
       throw new Error("Expected Pinpoint control");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       pinpoint.click();
     });
     expect(buttonFor("Pinpoint")?.getAttribute("aria-pressed")).toBe("true");
@@ -333,7 +292,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     if (!globalComment) {
       throw new Error("Expected global comment action");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       globalComment.click();
     });
     expect(document.querySelector("textarea")).not.toBeNull();
@@ -342,7 +301,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
   test("measures wide, tight, and narrow wrapped layouts without overlay clearance", async () => {
     await mount(<ControlledViewer />);
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(header(), 900);
       FakeResizeObserver.emitWidth(actions(), 300);
     });
@@ -352,7 +311,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
         ?.style.opacity
     ).toBe("1");
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(header(), 720);
     });
     expect(header().dataset.headerLayout).toBe("tight");
@@ -361,7 +320,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
         ?.style.opacity
     ).toBe("0");
 
-    await act(async () => {
+    await actAndFlush(() => {
       FakeResizeObserver.emitWidth(header(), 560);
     });
     expect(header().dataset.headerLayout).toBe("narrow");
@@ -378,18 +337,18 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     expect(header().classList.contains("bg-card/95")).toBe(false);
     expect(FakeIntersectionObserver.instances).toHaveLength(1);
 
-    const observer = FakeIntersectionObserver.instances[0];
+    const [observer] = FakeIntersectionObserver.instances;
     if (!observer) {
       throw new Error("Expected sticky intersection observer");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       observer.emit(false);
     });
     expect(header().classList.contains("bg-card/95")).toBe(true);
     expect(header().classList.contains("backdrop-blur-sm")).toBe(true);
     expect(header().classList.contains("shadow-sm")).toBe(true);
 
-    await act(async () => {
+    await actAndFlush(() => {
       observer.emit(true);
     });
     expect(header().classList.contains("bg-card/95")).toBe(false);
@@ -407,7 +366,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
   test("reattaches sticky observation when the header branch changes at runtime", async () => {
     const { Viewer } = must(viewerModule, "viewerModule");
     await mount(<ControlledViewer />);
-    const firstObserver = FakeIntersectionObserver.instances[0];
+    const [firstObserver] = FakeIntersectionObserver.instances;
     expect(firstObserver?.observedCount).toBe(1);
 
     await render(
@@ -451,11 +410,11 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     };
 
     window.history.replaceState(null, "", "#document-title");
-    await act(async () => {
+    await actAndFlush(() => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     await act(async () => {
-      await Bun.sleep(5);
+      await delay(5);
     });
 
     expect(requestedTop).toBe(400);

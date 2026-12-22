@@ -3,7 +3,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { AnnotationType } from "../../types";
+import { elementData } from "../../utils/values";
 import { BRIDGE_PROTOCOL_VERSION } from "./bridge-script";
 
 const hasDom = typeof document !== "undefined";
@@ -29,7 +31,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     const root = createRoot(host);
     const reports: string[][] = [];
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <htmlViewerModule.HtmlViewer
           rawHtml="<html><body><p>Updated document</p></body></html>"
@@ -58,7 +60,9 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
           selectedAnnotationId={null}
           mode="selection"
           inputMethod="drag"
-          onUnanchoredChange={(missingIds) => reports.push(missingIds)}
+          onUnanchoredChange={(missingIds) => {
+            reports.push(missingIds);
+          }}
         />
       );
     });
@@ -109,6 +113,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       value: {
         writeText: async (text: string) => {
           writes.push(text);
+          await Promise.resolve();
         },
       },
     });
@@ -119,7 +124,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     const root = createRoot(host);
 
     try {
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
           <htmlViewerModule.HtmlViewer
             rawHtml="<html><body><p>Raw copy target</p></body></html>"
@@ -190,7 +195,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       });
       expect(writes).toEqual(["Raw copy target"]);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
           <htmlViewerModule.HtmlViewer
             rawHtml="<html><body><p>Raw copy target</p></body></html>"
@@ -232,7 +237,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <htmlViewerModule.HtmlViewer
           rawHtml="<html><body><p>First</p><p>Second</p></body></html>"
@@ -311,9 +316,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     });
     expect(document.querySelector("[data-vim-key-map]")).not.toBeNull();
     expect(
-      document
-        .querySelector("[data-vim-key-hud]")
-        ?.getAttribute("data-expanded")
+      elementData(document.querySelector("[data-vim-key-hud]")).expanded
     ).toBe("true");
 
     act(() => {
@@ -346,7 +349,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       document.querySelector('[data-vim-hud-active-key="j"]')
     ).not.toBeNull();
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <htmlViewerModule.HtmlViewer
           rawHtml="<html><body><p>First</p><p>Second</p></body></html>"
@@ -394,7 +397,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     });
     expect(document.querySelector("[data-vim-key-hud]")).toBeNull();
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <htmlViewerModule.HtmlViewer
           rawHtml="<html><body><p>First</p><p>Second</p></body></html>"

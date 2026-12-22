@@ -24,7 +24,8 @@ describe("MarkdownEditor module: embed picker re-exports", () => {
       getTargets: () => [target],
       buildInsertLine: (entry) =>
         `[${entry.title ?? entry.path}](${entry.path}#embed)`,
-      uploadTarget: async (uploadKind) => (uploadKind === kind ? target : null),
+      uploadTarget: async (uploadKind) =>
+        await Promise.resolve(uploadKind === kind ? target : null),
       getNotice: () => null,
     };
     const plan: EmbedInsertPlan = planEmbedInsert(

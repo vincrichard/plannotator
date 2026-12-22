@@ -13,13 +13,9 @@ describe("resolveModelContext", () => {
   });
 
   test("null when the property is absent, not an object, or lacks registerTool", () => {
-    expect(resolveModelContext({} as Document)).toBeNull();
-    expect(
-      resolveModelContext({ modelContext: "yes" } as unknown as Document)
-    ).toBeNull();
-    expect(
-      resolveModelContext({ modelContext: {} } as unknown as Document)
-    ).toBeNull();
+    expect(resolveModelContext({})).toBeNull();
+    expect(resolveModelContext({ modelContext: "yes" })).toBeNull();
+    expect(resolveModelContext({ modelContext: {} })).toBeNull();
   });
 
   test("null, not a throw, when the property access itself throws (restricted contexts)", () => {
@@ -29,13 +25,11 @@ describe("resolveModelContext", () => {
         throw new Error("denied");
       },
     });
-    expect(resolveModelContext(hostile as Document)).toBeNull();
+    expect(resolveModelContext(hostile)).toBeNull();
   });
 
   test("returns the context when registerTool is callable", () => {
     const ctx = { registerTool: async () => {} };
-    expect(
-      resolveModelContext({ modelContext: ctx } as unknown as Document)
-    ).toBe(ctx);
+    expect(resolveModelContext({ modelContext: ctx })).toBe(ctx);
   });
 });

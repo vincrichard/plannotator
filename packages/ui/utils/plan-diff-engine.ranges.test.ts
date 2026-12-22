@@ -218,13 +218,16 @@ describe("computePlanDiff line ranges", () => {
   });
 });
 
-describe("foldUnchangedPlanDiff", () => {
-  const sections = (n: number, prefix = "S") =>
-    Array.from(
-      { length: n },
-      (_, i) => `## ${prefix}${i + 1}\n\nText ${prefix}${i + 1}.\n`
-    ).join("\n");
+const sections = (n: number, prefix = "S") =>
+  Array.from(
+    { length: n },
+    (_, i) => `## ${prefix}${i + 1}\n\nText ${prefix}${i + 1}.\n`
+  ).join("\n");
 
+const keys = (s: ReturnType<typeof foldUnchangedPlanDiff>) =>
+  s.filter((x) => x.kind === "fold").map((x) => x.key);
+
+describe("foldUnchangedPlanDiff", () => {
   test("keeps one section of context next to a change and folds the rest", () => {
     const oldText = `${sections(6)}\nOld end.\n`;
     const newText = `${sections(6)}\nNew end.\n`;
@@ -348,8 +351,6 @@ describe("foldUnchangedPlanDiff", () => {
       `${sections(5)}\nA\n`,
       `${sections(5)}\nB\n`
     );
-    const keys = (s: ReturnType<typeof foldUnchangedPlanDiff>) =>
-      s.filter((x) => x.kind === "fold").map((x) => (x as { key: string }).key);
     expect(keys(foldUnchangedPlanDiff(blocks))).toEqual(
       keys(foldUnchangedPlanDiff(blocks))
     );

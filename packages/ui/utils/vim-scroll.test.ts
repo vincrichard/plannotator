@@ -108,71 +108,71 @@ describe("resolveVimScrollMargin", () => {
   });
 });
 
+const buildViewport = (
+  clientHeight: number
+): {
+  viewport: HTMLElement;
+  target: HTMLElement;
+} => {
+  const viewportEl = document.createElement("div");
+  // The real app scrolls a native <div> the caller passes in explicitly via
+  // ScrollViewportContext; no rediscovery attribute exists on it.
+  Object.defineProperty(viewportEl, "clientHeight", {
+    configurable: true,
+    value: clientHeight,
+  });
+  viewportEl.scrollTop = 0;
+  const target = document.createElement("p");
+  viewportEl.append(target);
+  document.body.append(viewportEl);
+  return { viewport: viewportEl, target };
+};
+
+const stubRect = (element: HTMLElement, rect: Partial<DOMRect>): void => {
+  const full = {
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    width: 0,
+    height: 0,
+    x: 0,
+    y: 0,
+  };
+  const merged = { ...full, ...rect };
+  // Keep the rect internally consistent like a real getBoundingClientRect:
+  // deriving bottom/right from top/left + height/width when only those are
+  // stubbed.
+  if (rect.bottom === undefined && rect.height !== undefined) {
+    merged.bottom = merged.top + merged.height;
+  }
+  if (rect.right === undefined && rect.width !== undefined) {
+    merged.right = merged.left + merged.width;
+  }
+  element.getBoundingClientRect = () => ({ ...merged, toJSON: () => merged });
+};
+
+// The HUD widgets are portaled to document.body, so tests mount them there.
+const addHud = (
+  attribute: string,
+  rect: Partial<DOMRect>,
+  expanded = false
+): void => {
+  const hud = document.createElement("div");
+  hud.setAttribute(attribute, "");
+  if (attribute === "data-vim-key-hud") {
+    hud.dataset.expanded = expanded ? "true" : "false";
+  }
+  stubRect(hud, rect);
+  document.body.append(hud);
+};
+
 describe.if(hasDom)("scrollVimTargetIntoView", () => {
   // Clean even when an assertion fires before a test's own teardown, so a
   // failure never leaks stub HUDs into the next test.
   beforeEach(() => {
     document.body.replaceChildren();
   });
-
-  const stubRect = (element: HTMLElement, rect: Partial<DOMRect>): void => {
-    const full = {
-      top: 0,
-      bottom: 0,
-      left: 0,
-      right: 0,
-      width: 0,
-      height: 0,
-      x: 0,
-      y: 0,
-    };
-    const merged = { ...full, ...rect };
-    // Keep the rect internally consistent like a real getBoundingClientRect:
-    // deriving bottom/right from top/left + height/width when only those are
-    // stubbed.
-    if (rect.bottom === undefined && rect.height !== undefined) {
-      merged.bottom = merged.top + merged.height;
-    }
-    if (rect.right === undefined && rect.width !== undefined) {
-      merged.right = merged.left + merged.width;
-    }
-    element.getBoundingClientRect = () => merged as DOMRect;
-  };
-
-  const buildViewport = (
-    clientHeight: number
-  ): {
-    viewport: HTMLElement;
-    target: HTMLElement;
-  } => {
-    const viewportEl = document.createElement("div");
-    // The real app scrolls a native <div> the caller passes in explicitly via
-    // ScrollViewportContext; no rediscovery attribute exists on it.
-    Object.defineProperty(viewportEl, "clientHeight", {
-      configurable: true,
-      value: clientHeight,
-    });
-    viewportEl.scrollTop = 0;
-    const target = document.createElement("p");
-    viewportEl.append(target);
-    document.body.append(viewportEl);
-    return { viewport: viewportEl, target };
-  };
-
-  // The HUD widgets are portaled to document.body, so tests mount them there.
-  const addHud = (
-    attribute: string,
-    rect: Partial<DOMRect>,
-    expanded = false
-  ): void => {
-    const hud = document.createElement("div");
-    hud.setAttribute(attribute, "");
-    if (attribute === "data-vim-key-hud") {
-      hud.setAttribute("data-expanded", expanded ? "true" : "false");
-    }
-    stubRect(hud, rect);
-    document.body.append(hud);
-  };
 
   test("falls back to the ratio band when no HUD is mounted yet", () => {
     const { viewport: viewportEl, target } = buildViewport(1000);
@@ -259,7 +259,7 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
     const { viewport: viewportEl, target } = buildViewport(200);
     stubRect(viewportEl, { top: 0, height: 200 });
     const sticky = document.createElement("div");
-    sticky.setAttribute("data-sticky-actions", "");
+    sticky.dataset.stickyActions = "";
     viewportEl.append(sticky);
     stubRect(sticky, { top: 0, bottom: 44, height: 44 });
     // Target at 46..66 sits under the sticky-derived margin (44 + 8 = 52) but

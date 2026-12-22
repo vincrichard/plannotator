@@ -2,6 +2,8 @@ import type { DiagramRenderKind } from "@plannotator/core/annotatable";
 import type { DiagramAnchor } from "@plannotator/core/diagram-anchor";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import type { ImageAttachment } from "./utils/image-attachment";
+
 export type { DiagramAnchor } from "@plannotator/core/diagram-anchor";
 export type { QuestionAnswer } from "@plannotator/core/question-block";
 export type { DiagramRenderKind } from "@plannotator/core/annotatable";
@@ -36,10 +38,7 @@ export type ActionsLabelMode = "full" | "short" | "icon";
 
 export type WideModeType = "wide" | "focus";
 
-export interface ImageAttachment {
-  path: string;
-  name: string;
-}
+export type { ImageAttachment } from "./utils/image-attachment";
 
 /** DOM-relative text position used to restore a document annotation selection. */
 export interface AnnotationTextMeta {
@@ -339,7 +338,7 @@ export type ConventionalLabel =
   | "typo"
   | "polish"
   // Allow custom labels while preserving autocomplete for built-ins
-  | (string & {});
+  | (string & Record<never, never>);
 
 /** Conventional Comments decoration (parenthesized modifier) */
 export type ConventionalDecoration = "blocking" | "non-blocking" | "if-minor";

@@ -3,10 +3,7 @@ import type { AlertIconRenderer } from "./components/blocks/alert-block";
 import { setImageSrcResolver } from "./components/image-thumbnail";
 import type { ImageSrcResolver } from "./components/image-thumbnail";
 import { setDocPreviewFetcher } from "./components/inline-markdown";
-import type {
-  DocPreviewFetcher,
-  DocPreviewResult,
-} from "./components/inline-markdown";
+import type { DocPreviewFetcher } from "./components/inline-markdown";
 import { configStore } from "./config";
 import type { ServerSyncFn } from "./config/config-store";
 import { setAITransport } from "./hooks/use-ai-chat";
@@ -17,13 +14,12 @@ import { setExternalAnnotationTransport } from "./hooks/use-external-annotations
 import type { ExternalAnnotationTransport } from "./hooks/use-external-annotations";
 import { setFileTreeBackend } from "./hooks/use-file-browser";
 import type { FileTreeBackend } from "./hooks/use-file-browser";
-import type { ExternalAnnotationEvent, VaultNode } from "./types";
 import { setIdentityGenerator } from "./utils/generate-identity";
 import type { IdentityGenerator } from "./utils/generate-identity";
 import { setIdentityProvider } from "./utils/identity";
 import type { IdentityProvider } from "./utils/identity";
 import { setMathRendererLoader } from "./utils/math";
-import type { MathRenderer, MathRendererLoader } from "./utils/math";
+import type { MathRendererLoader } from "./utils/math";
 import {
   setSkillCatalogTransport,
   setSkillContentTransport,
@@ -37,36 +33,35 @@ import type { StorageBackend } from "./utils/storage";
 import { setFenceThemeResolver } from "./utils/syntax-theme";
 import type { FenceThemeResolver } from "./utils/syntax-theme";
 import { setUploadTransport } from "./utils/upload";
-import type { UploadTransport, UploadResult } from "./utils/upload";
+import type { UploadTransport } from "./utils/upload";
 import { setWebMcpPolicy } from "./webmcp/policy";
 import type { WebMcpPolicy } from "./webmcp/policy";
 
 // One-stop type barrel: every seam contract a host implements is importable
 // from this module, next to configurePlannotatorUI itself.
+export type { AlertIconRenderer } from "./components/blocks/alert-block";
+export type { ImageSrcResolver } from "./components/image-thumbnail";
 export type {
-  ImageSrcResolver,
   DocPreviewFetcher,
   DocPreviewResult,
-  StorageBackend,
-  UploadTransport,
-  UploadResult,
-  IdentityProvider,
-  FileTreeBackend,
-  VaultNode,
-  DraftTransport,
-  ExternalAnnotationTransport,
-  ExternalAnnotationEvent,
-  AITransport,
+} from "./components/inline-markdown";
+export type { ServerSyncFn } from "./config/config-store";
+export type { AITransport } from "./hooks/use-ai-chat";
+export type { DraftTransport } from "./hooks/use-annotation-draft";
+export type { ExternalAnnotationTransport } from "./hooks/use-external-annotations";
+export type { FileTreeBackend } from "./hooks/use-file-browser";
+export type { ExternalAnnotationEvent, VaultNode } from "./types";
+export type { IdentityGenerator } from "./utils/generate-identity";
+export type { IdentityProvider } from "./utils/identity";
+export type { MathRenderer, MathRendererLoader } from "./utils/math";
+export type {
   SkillCatalogTransport,
   SkillContentTransport,
-  ServerSyncFn,
-  WebMcpPolicy,
-  MathRenderer,
-  MathRendererLoader,
-  IdentityGenerator,
-  AlertIconRenderer,
-  FenceThemeResolver,
-};
+} from "./utils/skill-catalog";
+export type { StorageBackend } from "./utils/storage";
+export type { FenceThemeResolver } from "./utils/syntax-theme";
+export type { UploadTransport, UploadResult } from "./utils/upload";
+export type { WebMcpPolicy } from "./webmcp/policy";
 
 interface ExternalAnnotationBase {
   id: string;
@@ -188,7 +183,7 @@ export const configurePlannotatorUI = (config: PlannotatorUIConfig): void => {
     setFenceThemeResolver(config.fenceTheme);
   }
   // Re-hydrate AFTER storageBackend is installed (load-bearing order — gated last).
-  if (config.loadSettingsFromBackend) {
+  if (config.loadSettingsFromBackend === true) {
     configStore.loadFromBackend();
   }
 };

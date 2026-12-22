@@ -45,32 +45,21 @@ describe("Vim HUD command projection", () => {
       groups.flatMap((group) => group.items.map((item) => item.actionId))
     );
 
-    expect([...legendActionIds].sort().join(",")).toBe(
-      Object.keys(vimSelectionShortcuts.shortcuts).sort().join(",")
+    expect([...legendActionIds].toSorted().join(",")).toBe(
+      Object.keys(vimSelectionShortcuts.shortcuts).toSorted().join(",")
     );
-    expect(
-      groups.find((group) => group.id === "structure")?.items
-    ).toContainEqual(
-      expect.objectContaining({
-        actionId: "documentStart",
-        key: "gg",
-      })
-    );
-    expect(groups.find((group) => group.id === "text")?.items).toContainEqual(
-      expect.objectContaining({
-        actionId: "moveDown",
-        key: "j",
-        description: "Next line",
-      })
-    );
-    expect(
-      groups.find((group) => group.id === "annotation")?.items
-    ).toContainEqual(
-      expect.objectContaining({
-        actionId: "annotationMenu",
-        key: "space",
-      })
-    );
+    const item = (groupId: string, action: string) =>
+      groups
+        .find((group) => group.id === groupId)
+        ?.items.find((entry) => entry.actionId === action);
+    expect(item("structure", "documentStart")).toMatchObject({ key: "gg" });
+    expect(item("text", "moveDown")).toMatchObject({
+      key: "j",
+      description: "Next line",
+    });
+    expect(item("annotation", "annotationMenu")).toMatchObject({
+      key: "space",
+    });
   });
 
   test("highlights the legend group for the current navigation level", () => {

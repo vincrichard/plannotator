@@ -254,18 +254,17 @@ describe("InlineMarkdown math", () => {
   });
 });
 
+const renderIssueMention = (repoHost?: string) =>
+  renderToStaticMarkup(
+    createElement(InlineMarkdown, {
+      text: "Fixes #123, thanks @alice",
+      githubRepo: "group/sub/project",
+      repoHost,
+    })
+  );
 describe("issue and mention refs (#1596)", () => {
-  const render = (repoHost?: string) =>
-    renderToStaticMarkup(
-      createElement(InlineMarkdown, {
-        text: "Fixes #123, thanks @alice",
-        githubRepo: "group/sub/project",
-        repoHost,
-      })
-    );
-
   test("GitLab host links to its own issues and users", () => {
-    const html = render("gitlab.com");
+    const html = renderIssueMention("gitlab.com");
     expect(html).toContain(
       'href="https://gitlab.com/group/sub/project/-/issues/123"'
     );
@@ -274,7 +273,7 @@ describe("issue and mention refs (#1596)", () => {
   });
 
   test("unrecognized host renders the refs as unlinked spans", () => {
-    const html = render("git.internal.example");
+    const html = renderIssueMention("git.internal.example");
     expect(html).not.toContain("<a");
     expect(html).toContain("#123</span>");
     expect(html).toContain("@alice</span>");

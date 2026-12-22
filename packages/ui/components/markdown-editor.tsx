@@ -6,7 +6,7 @@ import React from "react";
 import "@plannotator/markdown-editor/themes/plannotator.css";
 import { useTheme } from "./theme-provider";
 
-export type { MarkdownEditorHandle };
+export type { MarkdownEditorHandle } from "@plannotator/markdown-editor";
 
 /* Wiki-links, re-exported through the ui surface. @plannotator/ui is the single
    supported contract for hosts — do NOT import @plannotator/atomic-editor
@@ -78,7 +78,7 @@ interface MarkdownEditorProps {
   markdown: string;
   /** Identity key; change to remount with new content. */
   documentId: string;
-  editorHandleRef: React.MutableRefObject<MarkdownEditorHandle | null>;
+  editorHandleRef: React.RefObject<MarkdownEditorHandle | null>;
   onMarkdownChange?: (markdown: string) => void;
   onLinkClick?: (url: string) => void;
   /** Mirrors the Viewer card's outer maxWidth so toggling view<->edit doesn't jump. */
@@ -122,7 +122,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     <PackagedMarkdownEditor
       {...props}
       mode={mode ?? resolvedMode}
-      {...(gridEnabled ? { cardClassName: GRID_CARD_CLASSES } : {})}
+      {...(gridEnabled === true ? { cardClassName: GRID_CARD_CLASSES } : {})}
     />
   );
 };

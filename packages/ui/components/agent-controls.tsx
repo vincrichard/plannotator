@@ -2,6 +2,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import React, { useState } from "react";
 
 import { cn } from "../lib/utils";
+import { hasText } from "../utils/values";
 
 // --- Launch-control primitives (ported from the prototype's sidebar) ---
 
@@ -17,7 +18,7 @@ export const ConfigRow = ({
   stacked?: boolean;
   children: React.ReactNode;
 }) => {
-  if (stacked) {
+  if (stacked === true) {
     return (
       <div className="space-y-1">
         <span className="text-muted-foreground/50 block text-[10px]">
@@ -77,6 +78,9 @@ export const Toggle = ({
   onChange: (v: boolean) => void;
 }) => (
   <button
+    aria-label="Fast mode"
+    role="switch"
+    aria-checked={checked}
     type="button"
     onClick={() => {
       onChange(!checked);
@@ -142,7 +146,7 @@ export const labelWithinGroup = (
   label: string,
   group: string | null
 ): string => {
-  if (group && label.startsWith(`${group}/`)) {
+  if (hasText(group) && label.startsWith(`${group}/`)) {
     return label.slice(group.length + 1);
   }
   return label;
@@ -195,7 +199,11 @@ export const SelectMenu = ({
       <button
         type="button"
         onClick={() => {
-          open ? close() : setOpen(true);
+          if (open) {
+            close();
+          } else {
+            setOpen(true);
+          }
         }}
         className="border-border/30 bg-surface-1/30 hover:bg-surface-1/50 flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors"
       >
@@ -213,7 +221,12 @@ export const SelectMenu = ({
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-10" onClick={close} />
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className="fixed inset-0 z-10"
+            onClick={close}
+          />
           <div
             className={cn(
               "bg-card ring-border/20 absolute top-full right-0 left-0 z-20 mt-1 rounded-xl shadow-[var(--card-shadow)] ring-1",
@@ -255,7 +268,7 @@ export const SelectMenu = ({
               )}
               {grouped.map((group) => (
                 <React.Fragment key={group.label ?? "__flat"}>
-                  {group.label && (
+                  {hasText(group.label) && (
                     <div className="text-muted-foreground/40 px-2.5 pt-1.5 pb-0.5 text-[9px] font-medium tracking-wider uppercase">
                       {group.label}
                     </div>

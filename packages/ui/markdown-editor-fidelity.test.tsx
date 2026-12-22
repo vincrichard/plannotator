@@ -20,19 +20,23 @@
 import { describe, test, expect } from "bun:test";
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { AtomicCodeMirrorEditor } from "@plannotator/atomic-editor";
 import type { AtomicCodeMirrorEditorHandle } from "@plannotator/atomic-editor";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
+
+import { actAndFlush } from "./test-setup/act";
+import { forEachInOrder } from "./test-setup/assert";
+import { nonEmpty } from "./utils/values";
 
 const hasDom = typeof document !== "undefined";
 // Opt-in only: a test run never reads the person's data dir by itself. Point
 // PLANNOTATOR_FIDELITY_CORPUS at a folder of plans (a copy of a history/ folder).
 const CORPUS_DIR =
-  process.env.PLANNOTATOR_FIDELITY_CORPUS?.trim() ||
-  join(tmpdir(), "plannotator-fidelity-corpus-unset");
+  nonEmpty(process.env.PLANNOTATOR_FIDELITY_CORPUS?.trim()) ??
+  nodePath.join(tmpdir(), "plannotator-fidelity-corpus-unset");
 const CORPUS_SAMPLE_SIZE = 150;
 const MAX_FILE_BYTES = 64 * 1024;
 
@@ -117,7 +121,7 @@ const mountAndRead = async (markdown: string): Promise<string> => {
     current: null,
   };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(
       <AtomicCodeMirrorEditor
         markdownSource={markdown}
@@ -126,11 +130,20 @@ const mountAndRead = async (markdown: string): Promise<string> => {
     );
   });
   const out = handleRef.current?.getMarkdown() ?? "<<no handle>>";
-  await act(async () => {
+  await actAndFlush(() => {
     root.unmount();
   });
   host.remove();
   return out;
+};
+
+const hash = (s: string): number => {
+  const hashWord = new Uint32Array([2_166_136_261]);
+  for (const unit of s.split("")) {
+    Atomics.xor(hashWord, 0, unit.codePointAt(0) ?? 0);
+    hashWord[0] = Math.imul(Atomics.load(hashWord, 0), 16_777_619);
+  }
+  return Atomics.load(hashWord, 0);
 };
 
 /** Deterministic sample: stable hash over the path, take the N smallest. */
@@ -147,7 +160,7 @@ const sampleCorpus = (): string[] => {
       return;
     }
     for (const entry of entries) {
-      const full = join(dir, entry);
+      const full = nodePath.join(dir, entry);
       try {
         const st = statSync(full);
         if (st.isDirectory()) {
@@ -165,18 +178,9 @@ const sampleCorpus = (): string[] => {
     }
   };
   walk(CORPUS_DIR);
-
-  const hash = (s: string): number => {
-    let h = 2_166_136_261;
-    for (let i = 0; i < s.length; i += 1) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16_777_619);
-    }
-    return h >>> 0;
-  };
   return files
     .map((f) => ({ f, h: hash(f) }))
-    .sort((a, b) => a.h - b.h)
+    .toSorted((a, b) => a.h - b.h)
     .slice(0, CORPUS_SAMPLE_SIZE)
     .map((x) => x.f);
 };
@@ -201,20 +205,20 @@ describe("markdown edit mode fidelity", () => {
       const failures: string[] = [];
       let tested = 0;
       let skippedCrlf = 0;
-      for (const file of sample) {
+      await forEachInOrder(sample, async (file) => {
         const content = readFileSync(file, "utf-8");
         // CM6's Text model joins lines with \n; CRLF input cannot round-trip.
         // The corpus is verified \r-free today — guard rather than fail noisily.
         if (content.includes("\r")) {
           skippedCrlf += 1;
-          continue;
+          return;
         }
         const out = await mountAndRead(content);
         tested += 1;
         if (out !== content) {
           failures.push(file);
         }
-      }
+      });
 
       console.log(
         `[fidelity] tested=${tested} skippedCrlf=${skippedCrlf} failures=${failures.length}`

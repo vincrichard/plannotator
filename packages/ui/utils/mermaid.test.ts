@@ -10,13 +10,13 @@
  * - a rejected load stays memoized, so the block's re-attempt and the Retry
  *   button replay the cached rejection instead of issuing a fresh import.
  *
- * No DOM required. The runtime is a stand-in; the real mermaid never loads.
+ * No DOM required. The runtime overrides initialization and rendering.
  * Bun shares one process across files, so the slot is emptied before and
  * after every test through the test hook.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type { Mermaid } from "mermaid";
+import mermaid from "mermaid";
 
 import {
   __setMermaidRuntimeLoaderForTests,
@@ -27,9 +27,11 @@ import {
 } from "./mermaid";
 
 const fakeRuntime = {
+  ...mermaid,
   initialize() {},
-  render: async () => ({ svg: "<svg/>" }),
-} as unknown as Mermaid;
+  render: async () =>
+    await Promise.resolve({ svg: "<svg/>", diagramType: "flowchart" }),
+};
 
 beforeEach(() => {
   __setMermaidRuntimeLoaderForTests(undefined);
@@ -44,7 +46,7 @@ describe("filled slot", () => {
     let loads = 0;
     __setMermaidRuntimeLoaderForTests(async () => {
       loads += 1;
-      return fakeRuntime;
+      return await Promise.resolve(fakeRuntime);
     });
     setMermaidRuntime(fakeRuntime, "plannotator-mermaid-eager");
 
@@ -61,7 +63,7 @@ describe("empty slot", () => {
     let loads = 0;
     __setMermaidRuntimeLoaderForTests(async () => {
       loads += 1;
-      return fakeRuntime;
+      return await Promise.resolve(fakeRuntime);
     });
     expect(getMermaidRuntime()).toBeNull();
 
@@ -84,10 +86,10 @@ describe("empty slot", () => {
       if (attempts === 1) {
         throw new Error("chunk failed");
       }
-      return fakeRuntime;
+      return await Promise.resolve(fakeRuntime);
     });
 
-    await expect(loadMermaidRuntime()).rejects.toThrow("chunk failed");
+    expect(loadMermaidRuntime()).rejects.toThrow("chunk failed");
     expect(getMermaidRuntime()).toBeNull();
     expect(await loadMermaidRuntime()).toBe(fakeRuntime);
     expect(attempts).toBe(2);

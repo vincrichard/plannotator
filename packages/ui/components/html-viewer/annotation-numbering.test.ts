@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import type { Annotation } from "../../types";
 import { AnnotationType } from "../../types";
 import { exportAnnotations } from "../../utils/parser";
+import { decimalPrefix, hasText } from "../../utils/values";
 import {
   MAX_SYNC_ANNOTATIONS,
   buildSyncNumbering,
@@ -50,10 +51,10 @@ const globalComment = (
 const exportNumberOf = (output: string, needle: string): number => {
   const sections = output.split(/^## /mu).slice(1);
   const section = sections.find((s) => s.includes(needle));
-  if (!section) {
+  if (!hasText(section)) {
     throw new Error(`no export section contains: ${needle}`);
   }
-  return Number.parseInt(section, 10);
+  return decimalPrefix(section);
 };
 
 describe("buildSyncNumbering", () => {

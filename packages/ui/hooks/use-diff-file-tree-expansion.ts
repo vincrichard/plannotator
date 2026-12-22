@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { getAllFolderPaths, getAncestorPaths } from "../utils/diff-file-tree";
 import type {
   DiffFileTreeFile,
   DiffFileTreeNode,
 } from "../utils/diff-file-tree";
+import { hasText } from "../utils/values";
 
 /** Which folders start open: every folder (the review's behavior), none, or
  * an explicit list of folder paths (`DiffFileTreeNode.path`). */
@@ -23,6 +24,14 @@ const initialSet = (
   return new Set(defaultExpanded);
 };
 
+const revealPath = (folders: Set<string>, path: string | null | undefined) => {
+  if (hasText(path)) {
+    for (const parent of getAncestorPaths(path)) {
+      folders.add(parent);
+    }
+  }
+  return folders;
+};
 /**
  * Folder open/closed state for a diff file tree, shared by the review's
  * FileTree and the embeddable DiffFileTree:
@@ -37,34 +46,18 @@ export const useDiffFileTreeExpansion = <F extends DiffFileTreeFile>(
   defaultExpanded: DiffFileTreeDefaultExpanded = "all"
 ) => {
   const allFolderPaths = useMemo(() => getAllFolderPaths(tree), [tree]);
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() =>
-    initialSet(allFolderPaths, defaultExpanded)
+  const [expandedFolders, setExpandedFolders] = useState(() =>
+    revealPath(initialSet(allFolderPaths, defaultExpanded), activePath)
   );
-  const [prevTree, setPrevTree] = useState(tree);
-
-  // Reset when the tree changes (initial render + diff switch).
-  if (tree !== prevTree) {
-    setPrevTree(tree);
-    setExpandedFolders(initialSet(allFolderPaths, defaultExpanded));
+  const [previous, setPrevious] = useState({ tree, activePath });
+  if (tree !== previous.tree || activePath !== previous.activePath) {
+    setPrevious({ tree, activePath });
+    const folders =
+      tree === previous.tree
+        ? new Set(expandedFolders)
+        : initialSet(allFolderPaths, defaultExpanded);
+    setExpandedFolders(revealPath(folders, activePath));
   }
-
-  // Auto-expand ancestors of the active file so keyboard nav always reveals the target.
-  useEffect(() => {
-    if (activePath) {
-      const ancestors = getAncestorPaths(activePath);
-      setExpandedFolders((prev) => {
-        const missing = ancestors.filter((p) => !prev.has(p));
-        if (missing.length === 0) {
-          return prev;
-        }
-        const next = new Set(prev);
-        for (const p of missing) {
-          next.add(p);
-        }
-        return next;
-      });
-    }
-  }, [activePath, tree]);
 
   const toggleFolder = useCallback((path: string) => {
     setExpandedFolders((prev) => {

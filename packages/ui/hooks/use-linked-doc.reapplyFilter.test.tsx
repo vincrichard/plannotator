@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { useRef, useState, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { ViewerHandle } from "../components/viewer";
+import { actAndFlush } from "../test-setup/act";
 import { AnnotationType } from "../types";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 import { useLinkedDoc } from "./use-linked-doc";
@@ -112,7 +114,7 @@ let host: HTMLElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -122,12 +124,11 @@ afterEach(async () => {
   applied.length = 0;
 });
 
-const waitForReapply = () =>
-  act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, 150);
-    });
+const waitForReapply = async () => {
+  await act(async () => {
+    await delay(150);
   });
+};
 
 describe("useLinkedDoc re-applies only text highlights", () => {
   test.skipIf(!hasDom)(
@@ -139,7 +140,7 @@ describe("useLinkedDoc re-applies only text highlights", () => {
       const r = createRoot(el);
       root = r;
       let latest: UseLinkedDocReturn | null = null;
-      await act(async () => {
+      await actAndFlush(() => {
         r.render(
           <Harness
             onLatest={(v) => {
@@ -155,7 +156,7 @@ describe("useLinkedDoc re-applies only text highlights", () => {
         return latest;
       };
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/linked.md",
@@ -169,7 +170,7 @@ describe("useLinkedDoc re-applies only text highlights", () => {
       await waitForReapply();
       applied.length = 0;
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().back();
       });
       await waitForReapply();

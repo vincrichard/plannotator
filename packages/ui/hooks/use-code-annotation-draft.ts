@@ -1,13 +1,28 @@
+/// <reference lib="es2024.promise" />
+
+import { isRecord } from "@plannotator/core/project";
+import {
+  useLayoutEffect,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
+
+import type { CodeAnnotation, Annotation, CommentAnnotation } from "../types";
 /**
  * Auto-save code review annotation drafts to the server.
  *
  * Similar to useAnnotationDraft but stores CodeAnnotation[] directly
  * (they're already compact — no tuple conversion needed).
  */
-
-import { useState, useEffect, useCallback, useRef } from "react";
-
-import type { CodeAnnotation, Annotation, CommentAnnotation } from "../types";
+import {
+  isAnnotation,
+  isCodeAnnotation,
+  isCommentAnnotation,
+  readList,
+} from "../utils/draft-payload";
+import { hasText } from "../utils/values";
 import {
   getDraftTransport,
   stageCodeDraftRecovery,
@@ -17,23 +32,17 @@ const DEBOUNCE_MS = 500;
 /** Bound on one read of a switched-onto target's draft (#1590). */
 export const TARGET_LOAD_TIMEOUT_MS = 5000;
 
-const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error("draft load timed out"));
-    }, ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      }
-    );
-  });
-
+const withTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
+  const expiry = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    expiry.reject(new Error("draft load timed out"));
+  }, ms);
+  try {
+    return await Promise.race([promise, expiry.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 interface DraftData {
   codeAnnotations: CodeAnnotation[];
   descriptionAnnotations?: Annotation[];
@@ -167,7 +176,9 @@ export const useCodeAnnotationDraft = ({
   const hasMountedRef = useRef(false);
   const draftGenerationRef = useRef(0);
   const persistViewedRef = useRef(persistViewedFiles);
-  persistViewedRef.current = persistViewedFiles;
+  useLayoutEffect(() => {
+    persistViewedRef.current = persistViewedFiles;
+  });
   // True once the user has actually had annotations this session. Used to decide
   // whether an empty state is a real "cleared everything" edit (persist it) vs a
   // fresh/unengaged session (leave the server alone). Keyed on annotations only —
@@ -189,26 +200,33 @@ export const useCodeAnnotationDraft = ({
   // Kicks a read of the current target's draft; set by adoptDraftTarget.
   const retryTargetLoadRef = useRef<(() => void) | null>(null);
   const [saveNudge, setSaveNudge] = useState(0);
+  const latestNudge = useRef(0);
   const loadTimeoutRef = useRef(targetLoadTimeoutMs);
-  loadTimeoutRef.current = targetLoadTimeoutMs;
+  useLayoutEffect(() => {
+    loadTimeoutRef.current = targetLoadTimeoutMs;
+  });
   const onMergeRef = useRef(onDraftTargetMerge);
-  onMergeRef.current = onDraftTargetMerge;
+  useLayoutEffect(() => {
+    onMergeRef.current = onDraftTargetMerge;
+  });
   const latestRef = useRef({
     annotations,
     descriptionAnnotations,
     commentAnnotations,
   });
-  latestRef.current = {
-    annotations,
-    descriptionAnnotations,
-    commentAnnotations,
-  };
+  useLayoutEffect(() => {
+    latestRef.current = {
+      annotations,
+      descriptionAnnotations,
+      commentAnnotations,
+    };
+  });
   // Ids the reviewer removed during this session, so a later merge offer
   // (switching back onto a target saved before the removal) never brings a
   // deleted comment back. Re-adding an id (undo) clears it again.
   const removedIdsRef = useRef(new Set<string>());
   const seenIdsRef = useRef(new Set<string>());
-  {
+  useLayoutEffect(() => {
     const nowIds = new Set<string>([
       ...annotations.map((a) => a.id),
       ...descriptionAnnotations.map((a) => a.id),
@@ -223,7 +241,7 @@ export const useCodeAnnotationDraft = ({
       removedIdsRef.current.delete(id);
     }
     seenIdsRef.current = nowIds;
-  }
+  });
 
   // Load draft on mount
   useEffect(() => {
@@ -231,56 +249,56 @@ export const useCodeAnnotationDraft = ({
       return;
     }
 
-    getDraftTransport()
-      .load()
-      .then(({ data, generation }) => {
-        if (generation !== null) {
-          draftGenerationRef.current = Math.max(
-            draftGenerationRef.current,
-            generation
-          );
-        }
-        return data as DraftData | null;
-      })
-      .then((data: DraftData | null) => {
-        // Keep even a viewed-only draft while independent progress support is
-        // unresolved; a failed/unsupported load may need to offer it later.
+    (async () => {
+      const data: DraftData | null = await getDraftTransport()
+        .load()
+        .then(({ data: storedDraft, generation }) => {
+          if (generation !== null) {
+            draftGenerationRef.current = Math.max(
+              draftGenerationRef.current,
+              generation
+            );
+          }
+          return readCodeDraft(storedDraft);
+        });
+
+      // Keep even a viewed-only draft while independent progress support is
+      // unresolved; a failed/unsupported load may need to offer it later.
+      draftDataRef.current = data;
+      const generation = readDraftGeneration(data?.draftGeneration);
+      if (generation !== null) {
+        draftGenerationRef.current = Math.max(
+          draftGenerationRef.current,
+          generation
+        );
+      }
+      const annotationCount =
+        (Array.isArray(data?.codeAnnotations)
+          ? data.codeAnnotations.length
+          : 0) +
+        (Array.isArray(data?.descriptionAnnotations)
+          ? data.descriptionAnnotations.length
+          : 0) +
+        (Array.isArray(data?.commentAnnotations)
+          ? data.commentAnnotations.length
+          : 0);
+      const viewedCount =
+        persistViewedRef.current && Array.isArray(data?.viewedFiles)
+          ? data.viewedFiles.length
+          : 0;
+      if (annotationCount > 0 || viewedCount > 0) {
         draftDataRef.current = data;
-        const generation = readDraftGeneration(data?.draftGeneration);
-        if (generation !== null) {
-          draftGenerationRef.current = Math.max(
-            draftGenerationRef.current,
-            generation
-          );
-        }
-        const annotationCount =
-          (Array.isArray(data?.codeAnnotations)
-            ? data.codeAnnotations.length
-            : 0) +
-          (Array.isArray(data?.descriptionAnnotations)
-            ? data.descriptionAnnotations.length
-            : 0) +
-          (Array.isArray(data?.commentAnnotations)
-            ? data.commentAnnotations.length
-            : 0);
-        const viewedCount =
-          persistViewedRef.current && Array.isArray(data?.viewedFiles)
-            ? data.viewedFiles.length
-            : 0;
-        if (annotationCount > 0 || viewedCount > 0) {
-          draftDataRef.current = data;
-          setDraftBanner({
-            count: annotationCount,
-            viewedCount,
-            timeAgo: formatTimeAgo(data?.ts || 0),
-          });
-        }
-        hasMountedRef.current = true;
-        setInitialDraftChecked(true);
-      })
-      .catch(() => {
-        hasMountedRef.current = true;
-      });
+        setDraftBanner({
+          count: annotationCount,
+          viewedCount,
+          timeAgo: formatTimeAgo(data?.ts ?? 0),
+        });
+      }
+      hasMountedRef.current = true;
+      setInitialDraftChecked(true);
+    })().catch(() => {
+      hasMountedRef.current = true;
+    });
   }, [isApiMode]);
 
   useEffect(() => {
@@ -303,12 +321,12 @@ export const useCodeAnnotationDraft = ({
   }, [persistViewedFiles]);
 
   // Debounced auto-save on annotation/viewed changes
-  useEffect(() => {
-    if (!isApiMode || submitted) {
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (!isApiMode || submitted || saveNudge !== latestNudge.current) {
+      return undefined;
     }
     if (!hasMountedRef.current) {
-      return;
+      return undefined;
     }
 
     // Track engagement on USER-AUTHORED annotations only. Two things that arrive
@@ -319,7 +337,7 @@ export const useCodeAnnotationDraft = ({
     //   - external/SSE annotations (source-tagged, e.g. an eslint plugin) arrive
     //     via `allAnnotations` and have their own lifecycle, separate from the draft.
     if (
-      annotations.some((a) => !a.source) ||
+      annotations.some((a) => !hasText(a.source)) ||
       descriptionAnnotations.length > 0 ||
       commentAnnotations.length > 0
     ) {
@@ -335,26 +353,30 @@ export const useCodeAnnotationDraft = ({
     // annotations this session. This preserves an unrestored draft sitting on disk
     // at mount (the draft-recovery banner can still offer it).
     if (isEmpty && !hasHadAnnotationsRef.current) {
-      return;
+      return undefined;
     }
 
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
 
-    const payload: DraftData = {
-      codeAnnotations: annotations,
-      descriptionAnnotations,
-      commentAnnotations,
-      ...(persistViewedFiles ? { viewedFiles: [...viewedFiles] } : {}),
-      ...(persistViewedFiles &&
-      autoViewSuppressed &&
-      autoViewSuppressed.size > 0
-        ? { autoViewSuppressed: [...autoViewSuppressed] }
-        : {}),
-      draftGeneration: draftGenerationRef.current + 1,
-      ts: Date.now(),
+    const buildPayload = () => {
+      const payload: DraftData = {
+        codeAnnotations: annotations,
+        descriptionAnnotations,
+        commentAnnotations,
+        ...(persistViewedFiles ? { viewedFiles: [...viewedFiles] } : {}),
+        ...(persistViewedFiles &&
+        autoViewSuppressed &&
+        autoViewSuppressed.size > 0
+          ? { autoViewSuppressed: [...autoViewSuppressed] }
+          : {}),
+        draftGeneration: draftGenerationRef.current + 1,
+        ts: Date.now(),
+      };
+      return payload;
     };
+    const payload = buildPayload();
 
     if (!awaitingTargetLoadRef.current && !targetUnreadableRef.current) {
       stageCodeDraftRecovery(payload);
@@ -383,13 +405,17 @@ export const useCodeAnnotationDraft = ({
         // transport seam so a host backend tombstones its own stored draft too.
         getDraftTransport()
           .remove(draftGeneration, { keepalive: false })
-          .catch(() => {});
+          .catch(() => {
+            /* No action required. */
+          });
         return;
       }
 
       getDraftTransport()
         .save(payload, { keepalive: false })
-        .catch(() => {});
+        .catch(() => {
+          /* No action required. */
+        });
     }, DEBOUNCE_MS);
 
     return () => {
@@ -447,7 +473,9 @@ export const useCodeAnnotationDraft = ({
     draftDataRef.current = null;
     getDraftTransport()
       .remove(deletedGeneration, { keepalive: false })
-      .catch(() => {});
+      .catch(() => {
+        /* No action required. */
+      });
   }, []);
 
   // Unmount supersedes any in-flight target read, so a retry never fires
@@ -467,11 +495,13 @@ export const useCodeAnnotationDraft = ({
       // Every switch starts clean: a previous switch's load (if still in
       // flight) is superseded, an unreadable-target block is lifted, and any
       // write either of them held back resumes (under the new target).
-      const seq = ++switchSeqRef.current;
+      switchSeqRef.current += 1;
+      const seq = switchSeqRef.current;
       const resumeHeldWrite = () => {
         if (skippedWhileAwaitingRef.current) {
           skippedWhileAwaitingRef.current = false;
-          setSaveNudge((n) => n + 1);
+          latestNudge.current += 1;
+          setSaveNudge(latestNudge.current);
         }
       };
       awaitingTargetLoadRef.current = false;
@@ -500,7 +530,7 @@ export const useCodeAnnotationDraft = ({
             generation
           );
         }
-        const draft = data as DraftData | null;
+        const draft = readCodeDraft(data);
         if (!draft) {
           return;
         }
@@ -552,38 +582,41 @@ export const useCodeAnnotationDraft = ({
             return;
             // superseded or unmounted
           }
-          withTimeout(getDraftTransport().load(), loadTimeoutRef.current)
-            .then(({ data, generation }) => {
-              if (switchSeqRef.current !== seq) {
-                return;
-                // a newer switch owns the keys now
-              }
-              // A debounced save armed before the read settled captured the
-              // pre-merge state; drop it and save again from the merged render.
-              if (timerRef.current) {
-                clearTimeout(timerRef.current);
-                timerRef.current = null;
-                skippedWhileAwaitingRef.current = true;
-              }
-              applyDraft(data, generation);
-              awaitingTargetLoadRef.current = false;
-              targetUnreadableRef.current = false;
-              resumeHeldWrite();
-            })
-            .catch(() => {
-              if (switchSeqRef.current !== seq) {
-                return;
-              }
-              if (remaining > 0) {
-                attempt(remaining - 1);
-                return;
-              }
-              // Still unreadable: never overwrite it blind. Autosave keeps
-              // running for the session and retries this read on its next
-              // save attempt; the next switch lifts the block.
-              awaitingTargetLoadRef.current = false;
-              targetUnreadableRef.current = true;
-            });
+          (async () => {
+            const { data, generation } = await withTimeout(
+              getDraftTransport().load(),
+              loadTimeoutRef.current
+            );
+
+            if (switchSeqRef.current !== seq) {
+              return;
+              // a newer switch owns the keys now
+            }
+            // A debounced save armed before the read settled captured the
+            // pre-merge state; drop it and save again from the merged render.
+            if (timerRef.current) {
+              clearTimeout(timerRef.current);
+              timerRef.current = null;
+              skippedWhileAwaitingRef.current = true;
+            }
+            applyDraft(data, generation);
+            awaitingTargetLoadRef.current = false;
+            targetUnreadableRef.current = false;
+            resumeHeldWrite();
+          })().catch(() => {
+            if (switchSeqRef.current !== seq) {
+              return;
+            }
+            if (remaining > 0) {
+              attempt(remaining - 1);
+              return;
+            }
+            // Still unreadable: never overwrite it blind. Autosave keeps
+            // running for the session and retries this read on its next
+            // save attempt; the next switch lifts the block.
+            awaitingTargetLoadRef.current = false;
+            targetUnreadableRef.current = true;
+          });
         };
         attempt(1);
       };
@@ -600,5 +633,30 @@ export const useCodeAnnotationDraft = ({
     getDraftGeneration,
     dismissDraft,
     adoptDraftTarget,
+  };
+};
+
+const isFilename = (value: unknown): value is string =>
+  typeof value === "string";
+const readCodeDraft = (value: unknown): DraftData | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  return {
+    codeAnnotations: readList(value.codeAnnotations, isCodeAnnotation),
+    descriptionAnnotations: readList(
+      value.descriptionAnnotations,
+      isAnnotation
+    ),
+    commentAnnotations: readList(value.commentAnnotations, isCommentAnnotation),
+    viewedFiles: readList(value.viewedFiles, isFilename),
+    autoViewSuppressed: readList(value.autoViewSuppressed, isFilename),
+    ts: typeof value.ts === "number" ? value.ts : 0,
+    ...(typeof value.draftGeneration === "number"
+      ? { draftGeneration: value.draftGeneration }
+      : {}),
+    ...(typeof value.patchChanged === "boolean"
+      ? { patchChanged: value.patchChanged }
+      : {}),
   };
 };

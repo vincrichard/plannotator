@@ -81,7 +81,7 @@ export const AISettingsTab: React.FC<AISettingsTabProps> = ({
           </svg>
           <span>
             No AI providers detected. Install the <strong>claude</strong> or{" "}
-            <strong>codex</strong> CLI and make sure you're authenticated.{" "}
+            <strong>codex</strong> CLI and make sure you&apos;re authenticated.{" "}
             <a
               href="https://plannotator.ai/docs/guides/ai-features/"
               target="_blank"
@@ -143,7 +143,8 @@ export const AISettingsTab: React.FC<AISettingsTabProps> = ({
           const Icon = meta.icon;
           const isSelected = effectiveSelection === p.id;
           const models = p.models ?? [];
-          const defaultModel = models.find((m) => m.default) ?? models[0];
+          const defaultModel =
+            models.find((m) => Boolean(m.default)) ?? models[0];
           const selectedModel =
             preferredModels[p.id] ?? defaultModel?.id ?? null;
 
@@ -237,7 +238,7 @@ export const AISettingsTab: React.FC<AISettingsTabProps> = ({
           rel="noopener noreferrer"
           className="text-primary hover:underline"
         >
-          Learn more
+          Learn more about AI providers
         </a>
       </div>
     </>

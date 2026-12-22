@@ -1,3 +1,4 @@
+import { hasText } from "./values";
 /**
  * The title-line grammar for GitHub alerts (`> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`).
  *
@@ -57,7 +58,7 @@ export const parseAlertTitleLine = (body: string): AlertTitleLine | null => {
     return null;
   }
   const [, emoji, title, icon] = match;
-  if (!emoji && !title && !icon) {
+  if (!hasText(emoji) && !hasText(title) && !hasText(icon)) {
     return null;
   }
 

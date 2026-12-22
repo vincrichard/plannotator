@@ -13,6 +13,7 @@ import {
   saveQuickLabels,
 } from "../../utils/quick-labels";
 import type { QuickLabel } from "../../utils/quick-labels";
+import { hasText } from "../../utils/values";
 
 /** Most labels the tab lets a person keep (only the first ten get a key). */
 const MAX_QUICK_LABELS = 12;
@@ -31,7 +32,7 @@ interface QuickLabelRow {
 }
 
 let rowKeySeq = 0;
-const nextRowKey = () => `quick-label-row-${++rowKeySeq}`;
+const nextRowKey = () => `quick-label-row-${(rowKeySeq += 1)}`;
 const toRows = (labels: readonly QuickLabel[]): QuickLabelRow[] =>
   labels.map((label) => ({ key: nextRowKey(), label }));
 
@@ -39,11 +40,16 @@ const shortcutHint = (digit: string) => `${altKey}${isMac ? "" : "+"}${digit}`;
 const shortcutWords = (digit: string) => `${isMac ? "Option" : "Alt"}+${digit}`;
 const labelName = (label: QuickLabel) => label.text.trim() || "label";
 
-const EMOJI_HINT = isMac
-  ? "Enter one emoji. Control-Command-Space opens the emoji picker."
-  : isWindows
-    ? "Enter one emoji. Windows+period opens the emoji picker."
-    : "Enter one emoji.";
+const getEMOJI_HINT = () => {
+  if (isMac) {
+    return "Enter one emoji. Control-Command-Space opens the emoji picker.";
+  }
+  if (isWindows) {
+    return "Enter one emoji. Windows+period opens the emoji picker.";
+  }
+  return "Enter one emoji.";
+};
+const EMOJI_HINT = getEMOJI_HINT();
 
 const ChevronIcon: React.FC<{ up: boolean }> = ({ up }) => (
   <svg
@@ -97,7 +103,8 @@ export const QuickLabelsTab: React.FC = () => {
         if (!(key in drafts)) {
           return drafts;
         }
-        const { [key]: _dropped, ...rest } = drafts;
+        const rest = { ...drafts };
+        Reflect.deleteProperty(rest, key);
         return rest;
       }
       return { ...drafts, [key]: value };
@@ -117,7 +124,7 @@ export const QuickLabelsTab: React.FC = () => {
     pendingFocus.current = { key: row.key, target: delta < 0 ? "up" : "down" };
     const digit = quickLabelShortcutDigit(to);
     setAnnouncement(
-      `Moved ${labelName(row.label)} to position ${to + 1} of ${rows.length}, ${digit ? shortcutWords(digit) : "no shortcut key"}.`
+      `Moved ${labelName(row.label)} to position ${to + 1} of ${rows.length}, ${hasText(digit) ? shortcutWords(digit) : "no shortcut key"}.`
     );
   };
 
@@ -127,7 +134,7 @@ export const QuickLabelsTab: React.FC = () => {
   // disabled, so focus goes to the other direction instead.
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
-    if (!pending) {
+    if (!pending || !rows.some((row) => row.key === pending.key)) {
       return;
     }
     pendingFocus.current = null;
@@ -153,7 +160,7 @@ export const QuickLabelsTab: React.FC = () => {
       `[data-quick-label-move="${other}"]`
     );
     (wanted && !wanted.disabled ? wanted : fallback)?.focus();
-  }, [rows]);
+  }, [pendingFocus, rows]);
 
   const saveTip = (key: string) => {
     const trimmedTip = editingTipValue;
@@ -184,6 +191,7 @@ export const QuickLabelsTab: React.FC = () => {
           </div>
         </div>
         <button
+          type="button"
           onClick={() => {
             resetQuickLabels();
             setRows(toRows(DEFAULT_QUICK_LABELS));
@@ -206,7 +214,7 @@ export const QuickLabelsTab: React.FC = () => {
         {rows.map((row, index) => {
           const { key, label } = row;
           const colors = getLabelColors(label.color);
-          const hasTip = !!label.tip;
+          const hasTip = Boolean(label.tip);
           const isEditingTip = editingTipKey === key;
           const digit = quickLabelShortcutDigit(index);
           const name = labelName(label);
@@ -242,7 +250,7 @@ export const QuickLabelsTab: React.FC = () => {
                       e.target.value,
                       label.emoji
                     );
-                    if (!picked) {
+                    if (!hasText(picked)) {
                       setEmojiDraft(key, e.target.value);
                       return;
                     }
@@ -290,13 +298,14 @@ export const QuickLabelsTab: React.FC = () => {
                 <div className="ml-auto flex items-center gap-2">
                   {/* Tip indicator button */}
                   <button
+                    type="button"
                     data-quick-label-tip-toggle
                     onClick={() => {
                       if (isEditingTip) {
                         setEditingTipKey(null);
                       } else {
                         setEditingTipKey(key);
-                        setEditingTipValue(label.tip || "");
+                        setEditingTipValue(label.tip ?? "");
                       }
                     }}
                     className={`relative flex-shrink-0 rounded p-1 transition-all ${
@@ -344,7 +353,7 @@ export const QuickLabelsTab: React.FC = () => {
                     // Hidden below sm: touch devices that narrow rarely have an Alt key.
                     className="text-muted-foreground/50 hidden w-8 flex-shrink-0 text-center font-mono text-[10px] sm:block"
                   >
-                    {digit ? shortcutHint(digit) : ""}
+                    {hasText(digit) ? shortcutHint(digit) : ""}
                   </span>
                   {/* Reorder: position decides which Alt/⌥ digit applies the label. */}
                   <button
@@ -374,6 +383,7 @@ export const QuickLabelsTab: React.FC = () => {
                     <ChevronIcon up={false} />
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       commit(rows.filter((r) => r.key !== key));
                       setEmojiDraft(key, null);
@@ -455,10 +465,12 @@ export const QuickLabelsTab: React.FC = () => {
                     }}
                   />
                   <button
+                    type="button"
                     onClick={() => {
                       saveTip(key);
                     }}
                     className="text-muted-foreground/50 flex-shrink-0 rounded p-1 transition-colors hover:bg-green-500/10 hover:text-green-500"
+                    aria-label="Save tip"
                     title="Save tip"
                   >
                     <svg
@@ -481,12 +493,13 @@ export const QuickLabelsTab: React.FC = () => {
           );
         })}
       </div>
-      <div role="status" aria-live="polite" className="sr-only">
+      <output aria-live="polite" className="sr-only">
         {announcement}
-      </div>
+      </output>
 
       {rows.length < MAX_QUICK_LABELS && (
         <button
+          type="button"
           onClick={() => {
             const row: QuickLabelRow = {
               key: nextRowKey(),

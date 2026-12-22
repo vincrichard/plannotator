@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, forEachInOrder, at, must } from "../test-setup/assert";
 import { buildDecisionSpec } from "../utils/decision-spec";
 import type {
   DecisionActionId,
   DecisionSpecInput,
 } from "../utils/decision-spec";
+import { asInstance } from "../utils/values";
 import { DecisionControl } from "./decision-control";
 import type { DecisionHandler } from "./decision-control";
 
@@ -52,7 +55,7 @@ const mountControl = async (
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <DecisionControl
         spec={buildDecisionSpec(input)}
@@ -75,7 +78,7 @@ const openMenu = async (): Promise<void> => {
   if (!caret) {
     throw new Error("caret did not render");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     caret.click();
   });
 };
@@ -89,7 +92,7 @@ const clickItem = async (labelPart: string): Promise<void> => {
   if (!item) {
     throw new Error(`menu item containing "${labelPart}" not found`);
   }
-  await act(async () => {
+  await actAndFlush(() => {
     item.click();
   });
 };
@@ -106,12 +109,11 @@ const noteInput = (): HTMLTextAreaElement => {
 
 const typeNote = async (value: string): Promise<void> => {
   const el = noteInput();
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
   setter?.call(el, value);
-  await act(async () => {
+  await actAndFlush(() => {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
@@ -125,7 +127,7 @@ const pressKey = async (
     cancelable: true,
     ...init,
   });
-  await act(async () => {
+  await actAndFlush(() => {
     target.dispatchEvent(event);
   });
   return event;
@@ -134,7 +136,7 @@ const pressKey = async (
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -146,32 +148,40 @@ afterEach(async () => {
   }
 });
 
+const confirmButton = () =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (el) => el.textContent === "Discard & approve"
+  );
+
+const dialog = () =>
+  document.querySelector<HTMLElement>("[data-plannotator-confirm-dialog]");
+
 describe("DecisionControl", () => {
   // Guards the in-flight branches' zero-state flip coming back: the left
   // segment fires the primary and NEVER opens the popover, in both states.
   test.skipIf(!hasDom)(
     "left segment calls handlers.primary and never opens the popover",
     async () => {
-      for (const input of [ANNOTATE_EMPTY, REVIEW_FEEDBACK]) {
+      await forEachInOrder([ANNOTATE_EMPTY, REVIEW_FEEDBACK], async (input) => {
         const handlers = makeHandlers();
         await mountControl(input, handlers);
         const primary = must(
           document.querySelector<HTMLButtonElement>("[data-decision-primary]"),
           "primary button"
         );
-        await act(async () => {
+        await actAndFlush(() => {
           primary.click();
         });
         expect(handlers.primary).toHaveBeenCalledTimes(1);
         expect(popover()).toBeNull();
-        await act(async () => {
+        await actAndFlush(() => {
           must(root, "root").unmount();
         });
         root = null;
         host?.remove();
         host = null;
         document.body.replaceChildren();
-      }
+      });
     }
   );
 
@@ -180,30 +190,35 @@ describe("DecisionControl", () => {
   test.skipIf(!hasDom)(
     "Mod+Enter submits the trimmed note; plain Enter does not submit",
     async () => {
-      for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
-        const handlers = makeHandlers();
-        await mountControl(REVIEW_FEEDBACK, handlers);
-        await openMenu();
-        await clickItem("Send with a note…");
-        await typeNote("  ship it  ");
+      await forEachInOrder(
+        [{ metaKey: true }, { ctrlKey: true }],
+        async (modifier) => {
+          const handlers = makeHandlers();
+          await mountControl(REVIEW_FEEDBACK, handlers);
+          await openMenu();
+          await clickItem("Send with a note…");
+          await typeNote("  ship it  ");
 
-        await pressKey(noteInput(), { key: "Enter" });
-        expect(handlers["note-with-feedback"]).not.toHaveBeenCalled();
-        expect(popover()?.dataset.decisionPopover).toBe("composer");
+          await pressKey(noteInput(), { key: "Enter" });
+          expect(handlers["note-with-feedback"]).not.toHaveBeenCalled();
+          expect(popover()?.dataset.decisionPopover).toBe("composer");
 
-        await pressKey(noteInput(), { key: "Enter", ...modifier });
-        expect(handlers["note-with-feedback"]).toHaveBeenCalledTimes(1);
-        expect(handlers["note-with-feedback"]).toHaveBeenCalledWith("ship it");
-        expect(popover()).toBeNull();
+          await pressKey(noteInput(), { key: "Enter", ...modifier });
+          expect(handlers["note-with-feedback"]).toHaveBeenCalledTimes(1);
+          expect(handlers["note-with-feedback"]).toHaveBeenCalledWith(
+            "ship it"
+          );
+          expect(popover()).toBeNull();
 
-        await act(async () => {
-          must(root, "root").unmount();
-        });
-        root = null;
-        host?.remove();
-        host = null;
-        document.body.replaceChildren();
-      }
+          await actAndFlush(() => {
+            must(root, "root").unmount();
+          });
+          root = null;
+          host?.remove();
+          host = null;
+          document.body.replaceChildren();
+        }
+      );
     }
   );
 
@@ -271,7 +286,7 @@ describe("DecisionControl", () => {
         "send button"
       );
       expect(send.disabled).toBe(false);
-      await act(async () => {
+      await actAndFlush(() => {
         send.click();
       });
 
@@ -290,11 +305,6 @@ describe("DecisionControl", () => {
       await mountControl(REVIEW_FEEDBACK, handlers);
       await openMenu();
       await clickItem("Approve, discard 3 annotations…");
-
-      const dialog = () =>
-        document.querySelector<HTMLElement>(
-          "[data-plannotator-confirm-dialog]"
-        );
       expect(dialog()).not.toBeNull();
       expect(handlers["discard-and-finish"]).not.toHaveBeenCalled();
 
@@ -305,7 +315,7 @@ describe("DecisionControl", () => {
         ),
         "Cancel button"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         cancel.click();
       });
       expect(dialog()).toBeNull();
@@ -321,7 +331,7 @@ describe("DecisionControl", () => {
         ),
         "Discard & approve button"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         go.click();
       });
       expect(handlers["discard-and-finish"]).toHaveBeenCalledTimes(1);
@@ -350,7 +360,7 @@ describe("DecisionControl", () => {
       try {
         // Menu open, focus outside: Escape closes and never reaches window.
         await openMenu();
-        (document.activeElement as HTMLElement | null)?.blur?.();
+        asInstance(document.activeElement, HTMLElement)?.blur?.();
         const consumed = await pressKey(document.body, { key: "Escape" });
         expect(popover()).toBeNull();
         expect(consumed.defaultPrevented).toBe(true);
@@ -362,7 +372,7 @@ describe("DecisionControl", () => {
         await openMenu();
         await clickItem("Send with a note…");
         await typeNote("kept across dismissal");
-        (document.activeElement as HTMLElement | null)?.blur?.();
+        asInstance(document.activeElement, HTMLElement)?.blur?.();
         await pressKey(document.body, { key: "Escape" });
         expect(popover()).toBeNull();
         expect(windowEscapes.length).toBe(0);
@@ -392,7 +402,7 @@ describe("DecisionControl", () => {
   test.skipIf(!hasDom)(
     "blur to an iframe dismisses only with dismissOnIframeFocus",
     async () => {
-      for (const framed of [true, false]) {
+      await forEachInOrder([true, false], async (framed) => {
         const handlers = makeHandlers();
         await mountControl(REVIEW_FEEDBACK, handlers, {
           dismissOnIframeFocus: framed,
@@ -405,9 +415,7 @@ describe("DecisionControl", () => {
         iframe.focus();
         await act(async () => {
           window.dispatchEvent(new Event("blur"));
-          await new Promise((resolve) => {
-            setTimeout(resolve, 0);
-          });
+          await delay(0);
         });
 
         if (framed) {
@@ -417,14 +425,14 @@ describe("DecisionControl", () => {
         }
 
         iframe.remove();
-        await act(async () => {
+        await actAndFlush(() => {
           must(root, "root").unmount();
         });
         root = null;
         host?.remove();
         host = null;
         document.body.replaceChildren();
-      }
+      });
     }
   );
 
@@ -472,7 +480,7 @@ describe("DecisionControl", () => {
 
       // The last annotation is deleted elsewhere: the state flips to empty and
       // `note-with-feedback` leaves the spec while the composer is open.
-      await act(async () => {
+      await actAndFlush(() => {
         must(root, "root").render(
           <DecisionControl
             spec={buildDecisionSpec({
@@ -499,7 +507,7 @@ describe("DecisionControl", () => {
       // Same rule for an OPEN CONFIRM (L2): the dialog resolves from the live
       // spec, so when its item leaves the spec it closes back to the menu
       // instead of confirming a stale decision.
-      await act(async () => {
+      await actAndFlush(() => {
         must(root, "root").render(
           <DecisionControl
             spec={buildDecisionSpec(REVIEW_FEEDBACK)}
@@ -510,12 +518,8 @@ describe("DecisionControl", () => {
         );
       });
       await clickItem("discard 3");
-      const confirmButton = () =>
-        [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-          (el) => el.textContent === "Discard & approve"
-        );
       expect(confirmButton()).toBeDefined();
-      await act(async () => {
+      await actAndFlush(() => {
         must(root, "root").render(
           <DecisionControl
             spec={buildDecisionSpec({

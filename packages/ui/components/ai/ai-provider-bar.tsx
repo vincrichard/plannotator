@@ -64,19 +64,38 @@ export const AIProviderBar: React.FC<AIProviderBarProps> = ({
     );
   }
 
-  const currentProvider =
-    providers.find((p) => p.id === selectedProviderId) ?? providers[0];
-  const effectiveProviderId = currentProvider?.id ?? "";
-  const models = currentProvider?.models ?? [];
-  const defaultModel = models.find((m) => m.default) ?? models[0];
-  const effectiveModel = selectedModel ?? defaultModel?.id ?? "";
-  const currentModel =
-    models.find((m) => m.id === effectiveModel) ?? defaultModel;
-  const reasoningEfforts = currentModel?.reasoningEfforts ?? [];
-  const meta = getProviderMeta(
-    currentProvider?.name ?? "AI",
-    currentProvider?.label
-  );
+  const resolveSelection = () => {
+    const currentProvider =
+      providers.find((p) => p.id === selectedProviderId) ?? providers[0];
+    const effectiveProviderId = currentProvider?.id ?? "";
+    const models = currentProvider?.models ?? [];
+    const defaultModel = models.find((m) => Boolean(m.default)) ?? models[0];
+    const effectiveModel = selectedModel ?? defaultModel?.id ?? "";
+    const currentModel =
+      models.find((m) => m.id === effectiveModel) ?? defaultModel;
+    const reasoningEfforts = currentModel?.reasoningEfforts ?? [];
+    const meta = getProviderMeta(
+      currentProvider?.name ?? "AI",
+      currentProvider?.label
+    );
+    return {
+      currentProvider,
+      effectiveProviderId,
+      models,
+      effectiveModel,
+      currentModel,
+      reasoningEfforts,
+      meta,
+    };
+  };
+  const {
+    currentProvider,
+    effectiveProviderId,
+    models,
+    effectiveModel,
+    reasoningEfforts,
+    meta,
+  } = resolveSelection();
   const Icon = meta.icon;
   // Show only when the selected model actually reports reasoning efforts.
   const showReasoningEffort =

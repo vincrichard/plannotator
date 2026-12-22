@@ -20,7 +20,10 @@ export class DiagramAnchorClaims {
   private version = 0;
 
   /** The diagram blocks of the document, in document order. */
-  constructor(readonly blockIds: readonly string[]) {}
+  readonly blockIds: readonly string[];
+  constructor(blockIds: readonly string[]) {
+    this.blockIds = blockIds;
+  }
 
   /** A block's verdicts for the unowned comments it tried. Verdicts for ids
    * it no longer tries are kept: a block stops trying a comment once another
@@ -43,7 +46,8 @@ export class DiagramAnchorClaims {
       return;
     }
     this.version += 1;
-    for (const listener of [...this.listeners]) {
+    const listenersSnapshot = [...this.listeners];
+    for (const listener of listenersSnapshot) {
       listener();
     }
   }

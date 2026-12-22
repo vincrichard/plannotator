@@ -1,4 +1,5 @@
 import type { SemanticTarget } from "./block-targeting";
+import { unreachable, nonEmpty } from "./values";
 import type { VimHudCommand } from "./vim-hud";
 import type { VimRestorableState } from "./vim-navigation";
 
@@ -55,7 +56,12 @@ const semanticDescriptor = (target: VimReticleSemanticTarget): string => {
     }
     case "inline":
     case "block": {
-      return (target.label.split(":")[0] || target.kind).toUpperCase();
+      return (
+        nonEmpty(target.label.split(":")[0]) ?? target.kind
+      ).toUpperCase();
+    }
+    default: {
+      return unreachable(target.kind);
     }
   }
 };

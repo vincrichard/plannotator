@@ -5,6 +5,7 @@ import type {
   DiagramTarget,
 } from "@plannotator/core/diagram-anchor";
 import {
+  useLayoutEffect,
   lazy,
   Suspense,
   useCallback,
@@ -19,6 +20,7 @@ import { cn } from "../../lib/utils";
 import { diagramFamilyOf } from "../../utils/diagram-anchor";
 import { diagramFinder } from "../../utils/diagram-render";
 import type { DiagramTheme } from "../../utils/diagram-render";
+import type { CallbackResult } from "../../utils/values";
 import { DiagramCanvas } from "./diagram-canvas";
 import type {
   DiagramCanvasHandle,
@@ -52,9 +54,10 @@ import type { SaveResult } from "./use-diagram-source-draft";
  * carry it. It loads on the first open of the pane and never before, so the
  * editor stays out of the document-read closure of a chunked host.
  */
-const DiagramSourcePane = lazy(async () => ({
-  default: (await import("./diagram-source-pane")).DiagramSourcePane,
-}));
+const DiagramSourcePane = lazy(async () => {
+  const module = await import("./diagram-source-pane");
+  return { default: module.DiagramSourcePane };
+});
 
 /** The pane's box while its chunk loads: same class list, so the split it
  * opens into is already the right size and nothing jumps when it lands.
@@ -70,7 +73,7 @@ export type DiagramAskAI = (
   question: string,
   anchor: DiagramAnchor,
   additionalTargets: readonly DiagramTarget[]
-) => boolean | void | Promise<boolean | void>;
+) => CallbackResult<boolean | Promise<CallbackResult<boolean>>>;
 
 /** A part chosen for a comment the host composes (`onHostDraft`). */
 export interface DiagramHostDraft {
@@ -264,14 +267,18 @@ export const DiagramViewer = ({
   // The composer handed to the host: the draft's part goes out, and the
   // host's cancel closes it only while it is still the open one.
   const onHostDraftRef = useRef(onHostDraft);
-  onHostDraftRef.current = onHostDraft;
+  useLayoutEffect(() => {
+    onHostDraftRef.current = onHostDraft;
+  });
   const openComposer = commentsState.composer;
   const openComposerRef = useRef(openComposer);
-  openComposerRef.current = openComposer;
+  useLayoutEffect(() => {
+    openComposerRef.current = openComposer;
+  });
   const hostComposes = onHostDraft !== undefined;
   useEffect(() => {
     const report = onHostDraftRef.current;
-    if (!report) {
+    if (!hostComposes || !report) {
       return;
     }
     if (openComposer === null) {
@@ -295,13 +302,15 @@ export const DiagramViewer = ({
   // whether the question was taken, and a taken question closes the draft
   // exactly as the markdown composer closes.
   const composerDraft = commentsState.composer;
-  const askFromComposer = useMemo(() => {
+  const askFromComposer = useMemo(():
+    | ((question: string) => Promise<boolean>)
+    | undefined => {
     if (
       onAskAI === undefined ||
       composerDraft === null ||
       onCreateComment === undefined
     ) {
-      return;
+      return undefined;
     }
     return async (question: string): Promise<boolean> => {
       const anchor = buildDiagramAnchorValue(
@@ -345,8 +354,10 @@ export const DiagramViewer = ({
               {...(commentingDisabledReason === undefined
                 ? {}
                 : { disabledReason: commentingDisabledReason })}
-              onSubmit={(text) => void commentsState.submit(text)}
-              onCancel={commentsState.cancel}
+              onSubmit={(text) => {
+                void commentsState.submit(text);
+              }}
+              onCancel={cancelComposer}
               {...(askFromComposer === undefined
                 ? {}
                 : { onAskAI: askFromComposer })}
@@ -356,6 +367,7 @@ export const DiagramViewer = ({
       />
     ),
     [
+      cancelComposer,
       askFromComposer,
       commentingDisabledReason,
       commentsState,
@@ -368,6 +380,80 @@ export const DiagramViewer = ({
 
   const showFallback = render.svgNode === null;
 
+  const renderRenderContent = () => {
+    if (render.error === null) {
+      if (render.pending) {
+        return "Rendering diagram…";
+      }
+      return "Nothing to render yet.";
+    }
+    return `The diagram does not parse${render.error.line === null ? "" : ` (line ${render.error.line})`}: ${render.error.message}`;
+  };
+  const handleCommentsStateClickElement = commentsState.clickElement;
+  const handleCommentsStateSetHoverElement = commentsState.setHoverElement;
+  const renderDiagram = () => (
+    <div className="relative min-h-0 min-w-0 flex-1">
+      {showFallback ? (
+        <div data-diagram-fallback="" className="h-full min-h-0 w-full">
+          {renderFallback === undefined ? (
+            <div
+              className="text-muted-foreground flex h-full items-center justify-center p-4 text-xs"
+              aria-live="polite"
+            >
+              {renderRenderContent()}
+            </div>
+          ) : (
+            renderFallback(render)
+          )}
+        </div>
+      ) : (
+        <DiagramCanvas
+          svgNode={render.svgNode}
+          targetSelector={finder.targetSelector}
+          pickTarget={commentsState.pickTarget}
+          {...(canvasClassName === undefined
+            ? {}
+            : { className: canvasClassName })}
+          dimmed={render.error !== null}
+          onSvgRoot={onSvgRoot}
+          onHoverElement={handleCommentsStateSetHoverElement}
+          onClickElement={handleCommentsStateClickElement}
+          onEscape={onEscape}
+          overlay={overlay}
+          {...(autoFocus === undefined ? {} : { autoFocus })}
+        >
+          {render.error !== null && (
+            <div
+              data-diagram-parse-error=""
+              role="alert"
+              className="border-warning/40 bg-card/95 absolute inset-x-3 top-3 z-10 rounded-md border px-3 py-2 text-xs shadow-lg backdrop-blur"
+            >
+              <div className="text-foreground font-medium">
+                {render.error.line === null
+                  ? "The diagram does not parse"
+                  : `The diagram does not parse (line ${render.error.line})`}
+              </div>
+              <div className="text-muted-foreground mt-0.5">
+                {render.error.message}
+                {" The last good render stays below."}
+              </div>
+            </div>
+          )}
+          {/* The chip earns its place only while the pane is closed (the
+                draft survives a close); with the pane open its header carries
+                the one "Draft · unsaved". */}
+          {editable && draft.dirty && !sourceOpen && (
+            <span
+              data-diagram-preview-state=""
+              className="border-border bg-card/85 text-muted-foreground absolute top-3 left-3 z-10 rounded-sm border px-1.5 py-0.5 text-[10px] backdrop-blur"
+            >
+              Draft preview · unsaved
+            </span>
+          )}
+        </DiagramCanvas>
+      )}
+    </div>
+  );
   return (
     // `annotation-exclude`: the document's text highlighter never enters a
     // diagram, so a text restore can never wrap a <mark> inside the svg.
@@ -400,71 +486,7 @@ export const DiagramViewer = ({
           />
         </Suspense>
       )}
-      <div className="relative min-h-0 min-w-0 flex-1">
-        {showFallback ? (
-          <div data-diagram-fallback="" className="h-full min-h-0 w-full">
-            {renderFallback === undefined ? (
-              <div
-                className="text-muted-foreground flex h-full items-center justify-center p-4 text-xs"
-                aria-live="polite"
-              >
-                {render.error === null
-                  ? render.pending
-                    ? "Rendering diagram…"
-                    : "Nothing to render yet."
-                  : `The diagram does not parse${render.error.line === null ? "" : ` (line ${render.error.line})`}: ${render.error.message}`}
-              </div>
-            ) : (
-              renderFallback(render)
-            )}
-          </div>
-        ) : (
-          <DiagramCanvas
-            svgNode={render.svgNode}
-            targetSelector={finder.targetSelector}
-            pickTarget={commentsState.pickTarget}
-            {...(canvasClassName === undefined
-              ? {}
-              : { className: canvasClassName })}
-            dimmed={render.error !== null}
-            onSvgRoot={onSvgRoot}
-            onHoverElement={commentsState.setHoverElement}
-            onClickElement={commentsState.clickElement}
-            onEscape={onEscape}
-            overlay={overlay}
-            {...(autoFocus === undefined ? {} : { autoFocus })}
-          >
-            {render.error !== null && (
-              <div
-                data-diagram-parse-error=""
-                role="alert"
-                className="border-warning/40 bg-card/95 absolute inset-x-3 top-3 z-10 rounded-md border px-3 py-2 text-xs shadow-lg backdrop-blur"
-              >
-                <div className="text-foreground font-medium">
-                  {render.error.line === null
-                    ? "The diagram does not parse"
-                    : `The diagram does not parse (line ${render.error.line})`}
-                </div>
-                <div className="text-muted-foreground mt-0.5">
-                  {render.error.message}
-                  {" The last good render stays below."}
-                </div>
-              </div>
-            )}
-            {/* The chip earns its place only while the pane is closed (the
-                draft survives a close); with the pane open its header carries
-                the one "Draft · unsaved". */}
-            {editable && draft.dirty && !sourceOpen && (
-              <span
-                data-diagram-preview-state=""
-                className="border-border bg-card/85 text-muted-foreground absolute top-3 left-3 z-10 rounded-sm border px-1.5 py-0.5 text-[10px] backdrop-blur"
-              >
-                Draft preview · unsaved
-              </span>
-            )}
-          </DiagramCanvas>
-        )}
-      </div>
+      {renderDiagram()}
     </div>
   );
 };

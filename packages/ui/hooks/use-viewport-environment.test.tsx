@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { forEachInOrder } from "../test-setup/assert";
 import {
   calculateVisibleViewportBounds,
   calculateViewportEnvironment,
@@ -34,7 +36,7 @@ const mountHarness = async (): Promise<Root> => {
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(<Harness />);
   });
   return root;
@@ -197,11 +199,11 @@ describe("calculateVisibleViewportBounds", () => {
 
 describe("useViewportEnvironment", () => {
   afterEach(async () => {
-    for (const root of roots.splice(0)) {
-      await act(async () => {
+    await forEachInOrder(roots.splice(0), async (root) => {
+      await actAndFlush(() => {
         root.unmount();
       });
-    }
+    });
     for (const host of hosts.splice(0)) {
       host.remove();
     }
@@ -229,7 +231,7 @@ describe("useViewportEnvironment", () => {
         document.documentElement.style.getPropertyValue("--pn-viewport-height")
       ).toBe(`${window.innerHeight}px`);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       roots = roots.filter((candidate) => candidate !== root);
@@ -248,7 +250,7 @@ describe("useViewportEnvironment", () => {
       const first = await mountHarness();
       const second = await mountHarness();
 
-      await act(async () => {
+      await actAndFlush(() => {
         first.unmount();
       });
       roots = roots.filter((candidate) => candidate !== first);
@@ -256,7 +258,7 @@ describe("useViewportEnvironment", () => {
         document.documentElement.style.getPropertyValue("--pn-viewport-height")
       ).toBe(`${window.innerHeight}px`);
 
-      await act(async () => {
+      await actAndFlush(() => {
         second.unmount();
       });
       roots = roots.filter((candidate) => candidate !== second);
@@ -290,8 +292,8 @@ describe("useViewportEnvironment", () => {
         configurable: true,
         value: fakeViewport,
       });
-      window.requestAnimationFrame = (callback: FrameRequestCallback) => {
-        frames.push(callback);
+      window.requestAnimationFrame = (onFrame: FrameRequestCallback) => {
+        frames.push(onFrame);
         return frames.length;
       };
       window.cancelAnimationFrame = () => {};
@@ -313,7 +315,7 @@ describe("useViewportEnvironment", () => {
           document.documentElement.style.getPropertyValue("--pn-keyboard-inset")
         ).toBe("120px");
 
-        await act(async () => {
+        await actAndFlush(() => {
           root.unmount();
         });
         roots = roots.filter((candidate) => candidate !== root);

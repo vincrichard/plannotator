@@ -63,7 +63,9 @@ export const AgentToolAnnouncementDialog = ({
   const onDismissRef = useRef(onDismiss);
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const saveRef = useRef(save);
-  saveRef.current = save;
+  React.useLayoutEffect(() => {
+    saveRef.current = save;
+  });
   const mountedRef = useRef(true);
   const agent = agentToolHostName(host);
 
@@ -117,9 +119,9 @@ export const AgentToolAnnouncementDialog = ({
     }
   }, [save.kind]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
 
     previousFocusRef.current =
@@ -160,8 +162,8 @@ export const AgentToolAnnouncementDialog = ({
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const [first] = focusable;
+      const last = focusable.at(-1);
       if (!first || !last) {
         return;
       }
@@ -187,8 +189,50 @@ export const AgentToolAnnouncementDialog = ({
   }
 
   const saving = save.kind === "saving";
+  const renderSavingContent = () => {
+    if (saving) {
+      return "Turning on…";
+    }
+    if (save.kind === "failed") {
+      return "Try again";
+    }
+    return "Yes, turn it on";
+  };
+  const renderSaveContent = () => {
+    if (save.kind === "saved") {
+      return (
+        <output
+          data-agent-tool-status="saved"
+          className="text-foreground inline-flex min-w-0 items-center gap-2 text-sm"
+        >
+          <span
+            className="bg-success size-2 shrink-0 rounded-full"
+            aria-hidden="true"
+          />
+          Turned on. {startsLine(host)}
+        </output>
+      );
+    }
+    if (save.kind === "failed") {
+      return (
+        <p
+          role="alert"
+          data-agent-tool-status="failed"
+          className="text-destructive inline-flex min-w-0 items-center gap-2 text-sm"
+        >
+          <span
+            className="bg-destructive size-2 shrink-0 rounded-full"
+            aria-hidden="true"
+          />
+          {save.message}
+        </p>
+      );
+    }
+    return null;
+  };
   return createPortal(
     <div
+      role="presentation"
       className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -196,14 +240,15 @@ export const AgentToolAnnouncementDialog = ({
         }
       }}
     >
-      <div
+      <dialog
+        open
         data-agent-tool-announcement-dialog
         data-agent-tool-host={host}
-        role="dialog"
+
         aria-modal="true"
         aria-labelledby="agent-tool-announcement-title"
         aria-describedby="agent-tool-announcement-description"
-        className="border-border bg-card flex max-h-[calc(100dvh-2rem)] w-full max-w-lg min-w-0 flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="border-border bg-card static m-0 flex max-h-[calc(100dvh-2rem)] w-full max-w-lg min-w-0 flex-col overflow-hidden rounded-xl border text-inherit shadow-2xl"
       >
         <style>{DIALOG_LAYOUT_CSS}</style>
         <div
@@ -239,31 +284,7 @@ export const AgentToolAnnouncementDialog = ({
           </p>
 
           <div className="mt-5 flex flex-col gap-3">
-            {save.kind === "saved" ? (
-              <p
-                role="status"
-                data-agent-tool-status="saved"
-                className="text-foreground inline-flex min-w-0 items-center gap-2 text-sm"
-              >
-                <span
-                  className="bg-success size-2 shrink-0 rounded-full"
-                  aria-hidden="true"
-                />
-                Turned on. {startsLine(host)}
-              </p>
-            ) : save.kind === "failed" ? (
-              <p
-                role="alert"
-                data-agent-tool-status="failed"
-                className="text-destructive inline-flex min-w-0 items-center gap-2 text-sm"
-              >
-                <span
-                  className="bg-destructive size-2 shrink-0 rounded-full"
-                  aria-hidden="true"
-                />
-                {save.message}
-              </p>
-            ) : null}
+            {renderSaveContent()}
 
             {/* Stacks full-width below sm (secondary first, so focus order matches reading order); one row from sm. */}
             <div className="pn-ato-actions">
@@ -292,24 +313,22 @@ export const AgentToolAnnouncementDialog = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void turnOn()}
+                    onClick={() => {
+                      void turnOn();
+                    }}
                     disabled={saving}
                     aria-busy={saving}
                     data-agent-tool-turn-on
                     className={`${PRIMARY_BUTTON_CLASS} w-full sm:w-auto`}
                   >
-                    {saving
-                      ? "Turning on…"
-                      : save.kind === "failed"
-                        ? "Try again"
-                        : "Yes, turn it on"}
+                    {renderSavingContent()}
                   </button>
                 </>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </dialog>
     </div>,
     document.body
   );
@@ -334,11 +353,10 @@ const DIALOG_LAYOUT_CSS = `
 `;
 
 /** When the change applies on each host; part of the small print and the saved status. */
-function startsLine(host: AgentToolOfferHost): string {
-  return host === "opencode"
+const startsLine = (host: AgentToolOfferHost): string =>
+  host === "opencode"
     ? "Starts the next time OpenCode starts."
     : "Starts with your next Pi session.";
-}
 
 /*
  * The round trip, as inline SVG painted only from theme tokens (var(--token)
@@ -361,193 +379,191 @@ const ROUND_TRIP_MOTION_CSS = `
 }
 `;
 
-function RoundTripGraphic({ agent }: { agent: string }) {
-  return (
-    <svg
-      viewBox="0 0 480 176"
-      className="mx-auto block h-auto w-full font-sans"
-      style={{ maxWidth: 460 }}
-      focusable="false"
-    >
-      <style>{ROUND_TRIP_MOTION_CSS}</style>
+const RoundTripGraphic = ({ agent }: { agent: string }) => (
+  <svg
+    viewBox="0 0 480 176"
+    className="mx-auto block h-auto w-full font-sans"
+    style={{ maxWidth: 460 }}
+    focusable="false"
+  >
+    <style>{ROUND_TRIP_MOTION_CSS}</style>
 
-      {/* The agent: a terminal tile */}
-      <g transform="translate(92 52)">
-        <rect
-          x="0.75"
-          y="0.75"
-          width="54.5"
-          height="54.5"
-          rx="12"
-          style={{ fill: "var(--card)", stroke: "var(--border)" }}
-          strokeWidth="1.5"
-        />
-        <path
-          d="M17 21 L25 28 L17 35"
-          style={{ fill: "none", stroke: "var(--primary)" }}
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <rect
-          x="29"
-          y="33"
-          width="11"
-          height="3"
-          rx="1.5"
-          style={{ fill: "var(--primary)" }}
-        />
-      </g>
-      <text
-        x={120}
-        y={140}
-        textAnchor="middle"
-        fontSize="13"
-        fontWeight="600"
-        style={{ fill: "var(--foreground)" }}
-      >
-        {agent}{" "}
-        <tspan fontWeight="400" style={{ fill: "var(--muted-foreground)" }}>
-          keeps working
-        </tspan>
-      </text>
-
-      {/* Plannotator: a document with one highlighted, commented line */}
-      <g transform="translate(318 38)">
-        <rect
-          x="0.75"
-          y="0.75"
-          width="66.5"
-          height="82.5"
-          rx="10"
-          style={{ fill: "var(--card)", stroke: "var(--border)" }}
-          strokeWidth="1.5"
-        />
-        <rect
-          x="12"
-          y="15"
-          width="30.8"
-          height="4"
-          rx="2"
-          style={{ fill: "var(--foreground)" }}
-          fillOpacity="0.55"
-        />
-        <rect
-          x="12"
-          y="29"
-          width="44"
-          height="3"
-          rx="1.5"
-          style={{ fill: "var(--muted-foreground)" }}
-          fillOpacity="0.45"
-        />
-        <rect
-          x="9"
-          y="38"
-          width="50"
-          height="11"
-          rx="3"
-          style={{ fill: "var(--accent)" }}
-          fillOpacity="0.28"
-        />
-        <rect
-          x="12"
-          y="42"
-          width="36.1"
-          height="3"
-          rx="1.5"
-          style={{ fill: "var(--foreground)" }}
-          fillOpacity="0.6"
-        />
-        <rect
-          x="12"
-          y="56"
-          width="39.6"
-          height="3"
-          rx="1.5"
-          style={{ fill: "var(--muted-foreground)" }}
-          fillOpacity="0.45"
-        />
-        <rect
-          x="12"
-          y="66"
-          width="24.2"
-          height="3"
-          rx="1.5"
-          style={{ fill: "var(--muted-foreground)" }}
-          fillOpacity="0.45"
-        />
-        <circle
-          cx="64"
-          cy="43"
-          r="7"
-          style={{ fill: "var(--accent)", stroke: "var(--card)" }}
-          strokeWidth="2"
-        />
-      </g>
-      <text
-        x={352}
-        y={140}
-        textAnchor="middle"
-        fontSize="13"
-        fontWeight="600"
-        style={{ fill: "var(--foreground)" }}
-      >
-        Plannotator
-      </text>
-
-      {/* opens right away */}
-      <path
-        d="M152 64 Q 236 16 310 56"
-        style={{ fill: "none", stroke: "var(--muted-foreground)" }}
-        strokeWidth="1.75"
-        strokeLinecap="round"
+    {/* The agent: a terminal tile */}
+    <g transform="translate(92 52)">
+      <rect
+        x="0.75"
+        y="0.75"
+        width="54.5"
+        height="54.5"
+        rx="12"
+        style={{ fill: "var(--card)", stroke: "var(--border)" }}
+        strokeWidth="1.5"
       />
       <path
-        d="M302.5 47.5 L311 56.5 L299 59"
-        style={{ fill: "none", stroke: "var(--muted-foreground)" }}
-        strokeWidth="1.75"
+        d="M17 21 L25 28 L17 35"
+        style={{ fill: "none", stroke: "var(--primary)" }}
+        strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <text
-        x={232}
-        y={28}
-        textAnchor="middle"
-        fontSize="12"
-        style={{ fill: "var(--muted-foreground)" }}
-      >
-        opens right away
-      </text>
-
-      {/* your feedback comes back */}
-      <path
-        d="M310 106 Q 236 150 152 98"
-        pathLength={1}
-        className="pn-ato-return"
-        style={{ fill: "none", stroke: "var(--primary)" }}
-        strokeWidth="2.25"
-        strokeLinecap="round"
-      />
-      <path
-        d="M153 112 L151.5 98.5 L164.5 100"
-        className="pn-ato-return-head"
-        style={{ fill: "none", stroke: "var(--primary)" }}
-        strokeWidth="2.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <text
-        x={236}
-        y={166}
-        textAnchor="middle"
-        fontSize="12"
-        fontWeight="600"
-        className="pn-ato-return-label"
+      <rect
+        x="29"
+        y="33"
+        width="11"
+        height="3"
+        rx="1.5"
         style={{ fill: "var(--primary)" }}
-      >
-        your feedback, as a message
-      </text>
-    </svg>
-  );
-}
+      />
+    </g>
+    <text
+      x={120}
+      y={140}
+      textAnchor="middle"
+      fontSize="13"
+      fontWeight="600"
+      style={{ fill: "var(--foreground)" }}
+    >
+      {agent}{" "}
+      <tspan fontWeight="400" style={{ fill: "var(--muted-foreground)" }}>
+        keeps working
+      </tspan>
+    </text>
+
+    {/* Plannotator: a document with one highlighted, commented line */}
+    <g transform="translate(318 38)">
+      <rect
+        x="0.75"
+        y="0.75"
+        width="66.5"
+        height="82.5"
+        rx="10"
+        style={{ fill: "var(--card)", stroke: "var(--border)" }}
+        strokeWidth="1.5"
+      />
+      <rect
+        x="12"
+        y="15"
+        width="30.8"
+        height="4"
+        rx="2"
+        style={{ fill: "var(--foreground)" }}
+        fillOpacity="0.55"
+      />
+      <rect
+        x="12"
+        y="29"
+        width="44"
+        height="3"
+        rx="1.5"
+        style={{ fill: "var(--muted-foreground)" }}
+        fillOpacity="0.45"
+      />
+      <rect
+        x="9"
+        y="38"
+        width="50"
+        height="11"
+        rx="3"
+        style={{ fill: "var(--accent)" }}
+        fillOpacity="0.28"
+      />
+      <rect
+        x="12"
+        y="42"
+        width="36.1"
+        height="3"
+        rx="1.5"
+        style={{ fill: "var(--foreground)" }}
+        fillOpacity="0.6"
+      />
+      <rect
+        x="12"
+        y="56"
+        width="39.6"
+        height="3"
+        rx="1.5"
+        style={{ fill: "var(--muted-foreground)" }}
+        fillOpacity="0.45"
+      />
+      <rect
+        x="12"
+        y="66"
+        width="24.2"
+        height="3"
+        rx="1.5"
+        style={{ fill: "var(--muted-foreground)" }}
+        fillOpacity="0.45"
+      />
+      <circle
+        cx="64"
+        cy="43"
+        r="7"
+        style={{ fill: "var(--accent)", stroke: "var(--card)" }}
+        strokeWidth="2"
+      />
+    </g>
+    <text
+      x={352}
+      y={140}
+      textAnchor="middle"
+      fontSize="13"
+      fontWeight="600"
+      style={{ fill: "var(--foreground)" }}
+    >
+      Plannotator
+    </text>
+
+    {/* opens right away */}
+    <path
+      d="M152 64 Q 236 16 310 56"
+      style={{ fill: "none", stroke: "var(--muted-foreground)" }}
+      strokeWidth="1.75"
+      strokeLinecap="round"
+    />
+    <path
+      d="M302.5 47.5 L311 56.5 L299 59"
+      style={{ fill: "none", stroke: "var(--muted-foreground)" }}
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <text
+      x={232}
+      y={28}
+      textAnchor="middle"
+      fontSize="12"
+      style={{ fill: "var(--muted-foreground)" }}
+    >
+      opens right away
+    </text>
+
+    {/* your feedback comes back */}
+    <path
+      d="M310 106 Q 236 150 152 98"
+      pathLength={1}
+      className="pn-ato-return"
+      style={{ fill: "none", stroke: "var(--primary)" }}
+      strokeWidth="2.25"
+      strokeLinecap="round"
+    />
+    <path
+      d="M153 112 L151.5 98.5 L164.5 100"
+      className="pn-ato-return-head"
+      style={{ fill: "none", stroke: "var(--primary)" }}
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <text
+      x={236}
+      y={166}
+      textAnchor="middle"
+      fontSize="12"
+      fontWeight="600"
+      className="pn-ato-return-label"
+      style={{ fill: "var(--primary)" }}
+    >
+      your feedback, as a message
+    </text>
+  </svg>
+);

@@ -6,9 +6,10 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import type { Block } from "../types";
 
 const hasDom = typeof document !== "undefined";
@@ -20,7 +21,7 @@ afterEach(async () => {
   if (!hasDom) {
     return;
   }
-  await act(async () => {
+  await actAndFlush(() => {
     for (const root of mountedRoots.splice(0)) {
       root.unmount();
     }
@@ -37,7 +38,7 @@ const mount = async (props: Record<string, unknown>) => {
   document.body.append(host);
   const root = createRoot(host);
   mountedRoots.push(root);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(
       <TableOfContents
         blocks={[]}
@@ -73,7 +74,7 @@ describe.if(hasDom)("TableOfContents linked-document header", () => {
     const button = host.querySelector<HTMLButtonElement>("nav button");
     expect(button).not.toBeNull();
     expect(host.textContent).toContain("01-entry-point.html");
-    await act(async () => {
+    await actAndFlush(() => {
       button?.click();
     });
     expect(backs).toBe(1);

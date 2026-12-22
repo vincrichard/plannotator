@@ -1,3 +1,7 @@
+import { requireRecord } from "@plannotator/core/project";
+import React, { useState } from "react";
+
+import type { Annotation, EditorMode } from "../../types";
 /**
  * PlanDiffViewer — Orchestrator for plan diff views
  *
@@ -5,14 +9,12 @@
  * Renders the document card with the same styling, but shows
  * diff content instead of the annotatable plan.
  */
-
-import React, { useState } from "react";
-
-import type { Annotation, EditorMode } from "../../types";
+import { runWithCleanup } from "../../utils/async";
 import type {
   PlanDiffBlock,
   PlanDiffStats,
 } from "../../utils/plan-diff-engine";
+import { hasText, nonEmpty } from "../../utils/values";
 import { PlanCleanDiffView } from "./plan-clean-diff-view";
 import { PlanDiffBadge } from "./plan-diff-badge";
 import { PlanDiffModeSwitcher } from "./plan-diff-mode-switcher";
@@ -53,9 +55,10 @@ const defaultOpenVscodeDiff = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ baseVersion }),
     });
-    const data = (await res.json()) as { ok?: boolean; error?: string };
-    if (!res.ok || data.error) {
-      return { error: data.error || "Failed to open VS Code diff" };
+    const { error } = requireRecord(await res.json());
+    const data = { error: typeof error === "string" ? error : undefined };
+    if (!res.ok || hasText(data.error)) {
+      return { error: nonEmpty(data.error) ?? "Failed to open VS Code diff" };
     }
     return { ok: true };
   } catch {
@@ -83,34 +86,43 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
   const [vscodeDiffLoading, setVscodeDiffLoading] = useState(false);
   const [vscodeDiffError, setVscodeDiffError] = useState<string | null>(null);
 
-  const canOpenVscodeDiff = baseVersion != null;
+  const canOpenVscodeDiff = baseVersion !== null && baseVersion !== undefined;
 
   const handleOpenVscodeDiff = async () => {
-    if (!canOpenVscodeDiff || baseVersion == null) {
+    if (
+      !canOpenVscodeDiff ||
+      baseVersion === null ||
+      baseVersion === undefined
+    ) {
       return;
     }
     setVscodeDiffLoading(true);
     setVscodeDiffError(null);
-    try {
-      const result = await (onOpenVscodeDiff ?? defaultOpenVscodeDiff)(
-        baseVersion
-      );
-      if (result.error) {
-        setVscodeDiffError(result.error);
+    await runWithCleanup(
+      async () => {
+        try {
+          const result = await (onOpenVscodeDiff ?? defaultOpenVscodeDiff)(
+            baseVersion
+          );
+          if (hasText(result.error)) {
+            setVscodeDiffError(result.error);
+          }
+        } catch {
+          // A host-supplied opener that throws (instead of returning { error }) must
+          // not wedge the button in a permanent loading state.
+          setVscodeDiffError("Failed to open VS Code diff");
+        }
+      },
+      () => {
+        setVscodeDiffLoading(false);
       }
-    } catch {
-      // A host-supplied opener that throws (instead of returning { error }) must
-      // not wedge the button in a permanent loading state.
-      setVscodeDiffError("Failed to open VS Code diff");
-    } finally {
-      setVscodeDiffLoading(false);
-    }
+    );
   };
 
   return (
     <div
       className="relative z-50 w-full"
-      style={maxWidth ? { maxWidth } : { maxWidth: 832 }}
+      style={(maxWidth ?? 0) === 0 ? { maxWidth: 832 } : { maxWidth }}
     >
       <article className="bg-card border-border/50 relative w-full rounded-xl border p-5 shadow-xl md:p-8 lg:p-10 xl:p-12">
         {/* Top-left: repo info + diff badge — matches Viewer layout (flex-col) so badge doesn't jump position */}
@@ -123,7 +135,7 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
               >
                 {repoInfo.display}
               </span>
-              {repoInfo.branch && (
+              {hasText(repoInfo.branch) && (
                 <span
                   className="bg-muted/30 flex max-w-[120px] items-center gap-1 overflow-hidden rounded px-1.5 py-0.5"
                   title={repoInfo.branch}
@@ -151,6 +163,7 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
         {/* Top-right: back to plan view button */}
         <div className="float-right -mt-4 -mr-4 p-2 md:-mt-5 md:-mr-5 lg:-mt-7 lg:-mr-7 xl:-mt-9 xl:-mr-9">
           <button
+            type="button"
             onClick={onPlanDiffToggle}
             className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-colors"
             title="Back to plan view"
@@ -177,14 +190,17 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
         {/* Diff mode switcher + version label + VS Code button */}
         <div className="mt-6 mb-6 flex items-center gap-3">
           <PlanDiffModeSwitcher mode={diffMode} onChange={onDiffModeChange} />
-          {baseVersionLabel && (
+          {hasText(baseVersionLabel) && (
             <span className="text-muted-foreground text-[10px]">
               vs {baseVersionLabel}
             </span>
           )}
           {canOpenVscodeDiff && (
             <button
-              onClick={handleOpenVscodeDiff}
+              type="button"
+              onClick={() => {
+                void handleOpenVscodeDiff();
+              }}
               disabled={vscodeDiffLoading}
               className="text-muted-foreground hover:text-foreground hover:bg-muted/50 border-border/30 ml-auto flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
               title="Open diff in VS Code"
@@ -198,10 +214,11 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
         </div>
 
         {/* VS Code diff error message */}
-        {vscodeDiffError && (
+        {hasText(vscodeDiffError) && (
           <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 rounded-md border px-3 py-2 text-xs">
             {vscodeDiffError}
             <button
+              type="button"
               onClick={() => {
                 setVscodeDiffError(null);
               }}

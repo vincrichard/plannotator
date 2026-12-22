@@ -1,3 +1,4 @@
+import { storage } from "./storage";
 /**
  * Agent Switch Settings Utility
  *
@@ -12,8 +13,7 @@
  * Uses cookies (not localStorage) because each hook invocation runs on a
  * random port, and localStorage is scoped by origin including port.
  */
-
-import { storage } from "./storage";
+import { nonEmpty, hasText } from "./values";
 
 const STORAGE_KEY = "plannotator-agent-switch";
 const CUSTOM_NAME_KEY = "plannotator-agent-custom";
@@ -79,10 +79,10 @@ export const getAgentSwitchSettings = (
   surface: AgentSwitchSurface = "plan"
 ): AgentSwitchSettings => {
   const stored = storage.getItem(STORAGE_KEY);
-  const customName = storage.getItem(CUSTOM_NAME_KEY) || undefined;
+  const customName = nonEmpty(storage.getItem(CUSTOM_NAME_KEY)) ?? undefined;
 
   // Accept any non-empty string (supports dynamic agent names from OpenCode)
-  if (stored) {
+  if (hasText(stored)) {
     return { switchTo: stored, customName };
   }
   return getAgentSwitchDefaults(surface);
@@ -95,7 +95,7 @@ export const saveAgentSwitchSettings = (
   settings: AgentSwitchSettings
 ): void => {
   storage.setItem(STORAGE_KEY, settings.switchTo);
-  if (settings.customName) {
+  if (hasText(settings.customName)) {
     storage.setItem(CUSTOM_NAME_KEY, settings.customName);
   }
 };
@@ -110,7 +110,7 @@ export const getEffectiveAgentName = (
   if (settings.switchTo === "disabled") {
     return undefined;
   }
-  if (settings.switchTo === "custom" && settings.customName) {
+  if (settings.switchTo === "custom" && hasText(settings.customName)) {
     return settings.customName;
   }
   if (settings.switchTo === "custom") {

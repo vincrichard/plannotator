@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type React from "react";
 
 import {
@@ -17,6 +17,7 @@ import type {
   SkillReferenceToken,
   SkillTriggerContext,
 } from "../utils/skill-references";
+import { useChanged } from "./use-changed";
 
 export interface SkillReferenceMenuState {
   items: SkillCatalogEntry[];
@@ -84,16 +85,18 @@ export const useSkillReferenceAutocomplete = (options: {
   // does not reopen until the user leaves it (new trigger start clears this).
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled) {
-      return;
+      return undefined;
     }
     let cancelled = false;
-    fetchSkillCatalog().then((skills) => {
+    void (async () => {
+      const skills = await fetchSkillCatalog();
+
       if (!cancelled) {
         setCatalog(skills);
       }
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -114,24 +117,18 @@ export const useSkillReferenceAutocomplete = (options: {
   const open =
     trigger !== null && items.length > 0 && trigger.start !== dismissedStart;
 
-  // A new trigger start clears the dismissal memory.
-  const lastTriggerStart = useRef<number | null>(null);
-  useEffect(() => {
-    const start = trigger?.start ?? null;
-    if (start !== lastTriggerStart.current) {
-      lastTriggerStart.current = start;
-      setDismissedStart(null);
-    }
-  }, [trigger]);
+  if (useChanged(trigger?.start)) {
+    setDismissedStart(null);
+  }
 
   // Any trigger change — a new trigger OR more typing re-filtering the same
   // one — disarms the active row. An activation must always refer to the
   // exact list the user was looking at when they pressed the arrow key.
   const triggerStart = trigger?.start ?? null;
   const triggerQuery = trigger?.query ?? null;
-  useEffect(() => {
+  if (useChanged(triggerStart, triggerQuery)) {
     setActiveIndex(null);
-  }, [triggerStart, triggerQuery]);
+  }
 
   // Never let a stale activation point past the list (catalog refreshes can
   // shrink it without a query change). Out of range reads as "nothing active".

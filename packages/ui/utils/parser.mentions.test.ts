@@ -47,6 +47,11 @@ const comment = (
 
 const MENTIONS = ["user_2", "user_7"] as const;
 
+const entry = (
+  annotations: Annotation[]
+): Map<string, LinkedDocAnnotationEntry> =>
+  new Map([["docs/keys.md", { annotations, globalAttachments: [], blocks }]]);
+
 describe("exported feedback ignores Annotation.mentions", () => {
   test("exportAnnotations is byte-identical with and without the field", () => {
     const plain = comment("Rotate the key");
@@ -68,12 +73,6 @@ describe("exported feedback ignores Annotation.mentions", () => {
   });
 
   test("exportLinkedDocAnnotations is byte-identical with and without the field", () => {
-    const entry = (
-      annotations: Annotation[]
-    ): Map<string, LinkedDocAnnotationEntry> =>
-      new Map([
-        ["docs/keys.md", { annotations, globalAttachments: [], blocks }],
-      ]);
     const withField = exportLinkedDocAnnotations(
       entry([comment("Rotate the key", { mentions: MENTIONS })])
     );

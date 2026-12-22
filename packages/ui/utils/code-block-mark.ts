@@ -15,14 +15,18 @@
  */
 import { AnnotationType } from "../types";
 
-export const codeBlockMarkClassName = (type: AnnotationType): string =>
-  `annotation-highlight ${
-    type === AnnotationType.DELETION
-      ? "deletion"
-      : type === AnnotationType.COMMENT
-        ? "comment"
-        : ""
-  }`.trim();
+export const codeBlockMarkClassName = (type: AnnotationType): string => {
+  const markKind = () => {
+    if (type === AnnotationType.DELETION) {
+      return "deletion";
+    }
+    if (type === AnnotationType.COMMENT) {
+      return "comment";
+    }
+    return "";
+  };
+  return `annotation-highlight ${markKind()}`.trim();
+};
 
 /**
  * Wrap everything inside `codeEl` in a single annotation mark and return it.
@@ -36,16 +40,16 @@ export const paintCodeBlockMark = (
   id: string,
   type: AnnotationType
 ): HTMLElement => {
-  codeEl.querySelectorAll("mark[data-bind-id]").forEach((existing) => {
+  for (const existing of codeEl.querySelectorAll("mark[data-bind-id]")) {
     const parent = existing.parentNode;
     if (!parent) {
-      return;
+      continue;
     }
     while (existing.firstChild) {
-      parent.insertBefore(existing.firstChild, existing);
+      existing.before(existing.firstChild);
     }
     existing.remove();
-  });
+  }
 
   const doc = codeEl.ownerDocument ?? document;
   const wrapper = doc.createElement("mark");

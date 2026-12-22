@@ -7,10 +7,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at } from "../test-setup/assert";
 import { scrollKeyAction, useScrollKeyRouting } from "./use-scroll-key-routing";
 import type { ScrollKeyInput } from "./use-scroll-key-routing";
@@ -33,12 +34,12 @@ const makeViewport = (): { el: HTMLElement; calls: ScrollCall[] } => {
   });
   Object.defineProperty(el, "clientHeight", { configurable: true, value: 800 });
   const calls: ScrollCall[] = [];
-  el.scrollBy = ((options: ScrollToOptions) => {
-    calls.push(options.top === undefined ? {} : { top: options.top });
-  }) as HTMLElement["scrollBy"];
-  el.scrollTo = ((options: ScrollToOptions) => {
-    calls.push(options.top === undefined ? {} : { top: options.top });
-  }) as HTMLElement["scrollTo"];
+  const scroll = (options: ScrollToOptions | number = {}, y?: number) => {
+    const top = typeof options === "number" ? y : options.top;
+    calls.push(top === undefined ? {} : { top });
+  };
+  el.scrollBy = scroll;
+  el.scrollTo = scroll;
   const paragraph = document.createElement("p");
   paragraph.textContent = "Document text";
   el.append(paragraph);
@@ -61,7 +62,7 @@ const mount = async (viewport: HTMLElement, enabled = true): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<Harness viewport={viewport} enabled={enabled} />);
   });
 };
@@ -120,11 +121,15 @@ describe("scrollKeyAction", () => {
   });
 });
 
+const consume = (event: KeyboardEvent) => {
+  event.preventDefault();
+};
+
 describe("useScrollKeyRouting", () => {
   afterEach(async () => {
     const mounted = root;
     if (mounted) {
-      await act(async () => {
+      await actAndFlush(() => {
         mounted.unmount();
       });
     }
@@ -177,9 +182,6 @@ describe("useScrollKeyRouting", () => {
     async () => {
       const { el, calls } = makeViewport();
       await mount(el);
-      const consume = (event: KeyboardEvent) => {
-        event.preventDefault();
-      };
       window.addEventListener("keydown", consume, true);
       try {
         key(document.body, { key: "ArrowDown" });

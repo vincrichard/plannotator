@@ -25,9 +25,9 @@
  * break every diagram.
  */
 import { beforeAll, describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
-const uiRoot = resolve(import.meta.dir, "..");
+const uiRoot = nodePath.resolve(import.meta.dir, "..");
 
 /** One marker per edge of the chain, so a partial fix cannot pass. */
 const FORBIDDEN: readonly (readonly [string, string])[] = [
@@ -47,7 +47,7 @@ let offEntry = "";
 
 beforeAll(async () => {
   const { build } = await import("vite");
-  const result = (await build({
+  const result = await build({
     root: uiRoot,
     configFile: false,
     logLevel: "silent",
@@ -57,7 +57,7 @@ beforeAll(async () => {
       // Unminified: the markers above are read back out of the chunk text.
       minify: false,
       lib: {
-        entry: resolve(uiRoot, "components/viewer.tsx"),
+        entry: nodePath.resolve(uiRoot, "components/viewer.tsx"),
         formats: ["es"],
         fileName: "viewer",
       },
@@ -72,9 +72,13 @@ beforeAll(async () => {
         output: { inlineDynamicImports: false },
       },
     },
-  })) as unknown as { output: readonly Record<string, unknown>[] };
+  });
 
-  const outputs = (Array.isArray(result) ? result[0] : result).output;
+  const bundle = Array.isArray(result) ? result[0] : result;
+  if (!bundle || !("output" in bundle)) {
+    throw new Error("No output from Vite build");
+  }
+  const outputs = bundle.output;
   const chunks = new Map<
     string,
     { code: string; imports: readonly string[] }
@@ -83,17 +87,16 @@ beforeAll(async () => {
     if (output.type !== "chunk") {
       continue;
     }
-    chunks.set(output.fileName as string, {
-      code: output.code as string,
-      imports: output.imports as readonly string[],
+    chunks.set(output.fileName, {
+      code: output.code,
+      imports: output.imports,
     });
   }
   const entry = outputs.find(
-    (output: Record<string, unknown>) =>
-      output.type === "chunk" && output.isEntry === true
+    (output) => output.type === "chunk" && output.isEntry
   );
   expect(entry).toBeDefined();
-  if (!entry || typeof entry.fileName !== "string") {
+  if (!entry) {
     throw new Error("entry chunk not found");
   }
 

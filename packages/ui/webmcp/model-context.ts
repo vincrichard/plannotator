@@ -1,3 +1,4 @@
+import { isRecord } from "@plannotator/core/project";
 /**
  * The ONLY file in the repo that spells the WebMCP surface.
  *
@@ -46,7 +47,7 @@ export interface ModelContextExecuteContext {
 export type ModelContextExecute = (
   input: unknown,
   context: ModelContextExecuteContext
-) => unknown | Promise<unknown>;
+) => unknown;
 
 /** `ModelContextTool` dictionary, structural subset. */
 export interface ModelContextToolDescriptor {
@@ -73,20 +74,23 @@ export interface ModelContextRegisteredTool {
 
 /** The nine lines of the API the engine actually uses. */
 export interface ModelContextLike {
-  registerTool(
+  registerTool: (
     tool: ModelContextToolDescriptor,
     options?: ModelContextRegisterOptions
-  ): Promise<unknown>;
-  getTools?(
+  ) => Promise<unknown>;
+  getTools?: (
     options?: Record<string, unknown>
-  ): Promise<ModelContextRegisteredTool[]>;
-  executeTool?(
+  ) => Promise<ModelContextRegisteredTool[]>;
+  executeTool?: (
     tool: ModelContextRegisteredTool,
     input?: object,
     options?: Record<string, unknown>
-  ): Promise<string>;
-  addEventListener?(type: string, listener: (event: Event) => void): void;
-  removeEventListener?(type: string, listener: (event: Event) => void): void;
+  ) => Promise<string>;
+  addEventListener?: (type: string, listener: (event: Event) => void) => void;
+  removeEventListener?: (
+    type: string,
+    listener: (event: Event) => void
+  ) => void;
 }
 
 /**
@@ -99,24 +103,22 @@ export interface ModelContextLike {
  * property access.
  */
 export const resolveModelContext = (
-  doc?: Document | null
+  doc?: object | null
 ): ModelContextLike | null => {
   try {
     const target = doc ?? (typeof document === "undefined" ? null : document);
     if (!target) {
       return null;
     }
-    const ctx = (target as unknown as Record<string, unknown>)[
-      MODEL_CONTEXT_PROPERTY
-    ];
-    if (!ctx || typeof ctx !== "object") {
+    if (!isRecord(target)) {
       return null;
     }
-    if (typeof (ctx as ModelContextLike).registerTool !== "function") {
-      return null;
-    }
-    return ctx as ModelContextLike;
+    const ctx = target[MODEL_CONTEXT_PROPERTY];
+    return isModelContext(ctx) ? ctx : null;
   } catch {
     return null;
   }
 };
+
+const isModelContext = (value: unknown): value is ModelContextLike =>
+  isRecord(value) && typeof value.registerTool === "function";

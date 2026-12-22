@@ -1,7 +1,5 @@
-import { motion, useReducedMotion } from "motion/react";
-import type { MotionStyle } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import React, { useMemo } from "react";
-import type { JSX } from "react";
 
 export interface TextShimmerProps {
   children: string;
@@ -19,24 +17,26 @@ const TextShimmerComponent = ({
   spread = 2,
 }: TextShimmerProps) => {
   const shouldReduceMotion = useReducedMotion();
-  const MotionComponent = motion.create(
-    Component as keyof JSX.IntrinsicElements
-  );
 
   const dynamicSpread = useMemo(
     () => children.length * spread,
     [children, spread]
   );
 
-  const shimmerStyle: MotionStyle & { "--spread": string } = {
+  const shimmerStyle: React.CSSProperties & { "--spread": string } = {
     "--spread": `${dynamicSpread}px`,
-    backgroundImage: shouldReduceMotion
-      ? "linear-gradient(var(--base-color), var(--base-color))"
-      : "var(--bg), linear-gradient(var(--base-color), var(--base-color))",
+    animation:
+      shouldReduceMotion === true
+        ? undefined
+        : `pn-text-shimmer ${duration}s linear infinite`,
+    backgroundImage:
+      shouldReduceMotion === true
+        ? "linear-gradient(var(--base-color), var(--base-color))"
+        : "var(--bg), linear-gradient(var(--base-color), var(--base-color))",
   };
 
   return (
-    <MotionComponent
+    <Component
       className={[
         "relative inline-block bg-[length:250%_100%,auto] bg-clip-text",
         "text-transparent [--base-color:#a1a1aa] [--base-gradient-color:#000]",
@@ -46,21 +46,10 @@ const TextShimmerComponent = ({
       ]
         .filter(Boolean)
         .join(" ")}
-      {...(shouldReduceMotion
-        ? { initial: false }
-        : {
-            initial: { backgroundPosition: "100% center" },
-            animate: { backgroundPosition: "0% center" },
-            transition: {
-              repeat: Infinity,
-              duration,
-              ease: "linear",
-            },
-          })}
       style={shimmerStyle}
     >
       {children}
-    </MotionComponent>
+    </Component>
   );
 };
 

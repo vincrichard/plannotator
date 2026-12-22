@@ -1,4 +1,4 @@
-import getStroke from "perfect-freehand";
+import { getStroke } from "perfect-freehand";
 
 import type { Point, Stroke } from "./types";
 
@@ -13,28 +13,25 @@ const STROKE_OPTIONS = {
  * Convert perfect-freehand output to SVG path data
  */
 const getSvgPathFromStroke = (stroke: number[][]): string => {
-  const first = stroke[0];
+  const [first] = stroke;
   if (!first) {
     return "";
   }
 
-  const d: (string | number)[] = stroke.reduce<(string | number)[]>(
-    (acc, point, i, arr) => {
-      const next = arr[(i + 1) % arr.length];
-      const [x0, y0] = point;
-      const [x1, y1] = next ?? [];
-      if (
-        x0 !== undefined &&
-        y0 !== undefined &&
-        x1 !== undefined &&
-        y1 !== undefined
-      ) {
-        acc.push(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
-      }
-      return acc;
-    },
-    ["M", ...first, "Q"]
-  );
+  const d: (string | number)[] = ["M", ...first, "Q"];
+  for (const [i, point] of stroke.entries()) {
+    const next = stroke[(i + 1) % stroke.length];
+    const [x0, y0] = point;
+    const [x1, y1] = next ?? [];
+    if (
+      x0 !== undefined &&
+      y0 !== undefined &&
+      x1 !== undefined &&
+      y1 !== undefined
+    ) {
+      d.push(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+    }
+  }
 
   d.push("Z");
   return d.join(" ");
@@ -64,9 +61,11 @@ export const renderPenStroke = (
     size: size * scale,
   });
 
-  const path = new Path2D(getSvgPathFromStroke(stroke));
+  const pathData = getSvgPathFromStroke(stroke);
   ctx.fillStyle = color;
-  ctx.fill(path);
+  const path = new Path2D(pathData);
+  const fillPath = ctx.fill.bind(ctx);
+  fillPath(path);
 };
 
 /**
@@ -153,8 +152,8 @@ export const renderStroke = (
   stroke: Stroke,
   scale = 1
 ) => {
-  const first = stroke.points[0];
-  const last = stroke.points[stroke.points.length - 1];
+  const [first] = stroke.points;
+  const last = stroke.points.at(-1);
   if (stroke.points.length < 2 || !first || !last) {
     return;
   }
@@ -170,6 +169,9 @@ export const renderStroke = (
     }
     case "circle": {
       renderCircle(ctx, first, last, stroke.color, stroke.size, scale);
+      break;
+    }
+    default: {
       break;
     }
   }

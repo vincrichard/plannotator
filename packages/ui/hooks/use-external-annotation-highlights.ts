@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { ViewerHandle } from "../components/viewer";
 import type { Annotation } from "../types";
@@ -36,35 +36,32 @@ export const useExternalAnnotationHighlights = (params: {
 
   // Tracks annotation IDs currently materialized as DOM highlights, along
   // with a fingerprint so updates trigger remove+reapply.
-  const appliedRef = useRef<Map<string, string>>(new Map());
+  const [ledger, setLedger] = useState(() => ({
+    planKey,
+    applied: new Map<string, string>(),
+  }));
+  if (ledger.planKey !== planKey) {
+    setLedger({ planKey, applied: new Map() });
+  }
 
-  // Bumped to force the main effect to treat every current external as a
-  // fresh application target — used by `reset()` below.
-  const [resetCount, setResetCount] = useState(0);
-
-  // Clear tracking when plan content changes — the Viewer re-parses blocks
-  // and wipes marks, so our bookkeeping is stale.
-  useEffect(() => {
-    appliedRef.current.clear();
-  }, [planKey]);
-
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled) {
-      return;
+      return undefined;
     }
 
     const viewer = viewerRef.current;
     if (!viewer) {
-      return;
+      return undefined;
     }
 
-    const eligible = externalAnnotations.filter(
-      (a) =>
+    const eligible = externalAnnotations.filter((a) =>
+      Boolean(
         a.type !== AnnotationType.GLOBAL_COMMENT &&
         !a.diffContext &&
         a.originalText
+      )
     );
-    const applied = appliedRef.current;
+    const { applied } = ledger;
 
     // Removals: previously applied but no longer present, or fingerprint changed.
     const toRemove: string[] = [];
@@ -74,15 +71,15 @@ export const useExternalAnnotationHighlights = (params: {
         toRemove.push(id);
       }
     }
-    toRemove.forEach((id) => {
+    for (const id of toRemove) {
       viewer.removeHighlight(id);
       applied.delete(id);
-    });
+    }
 
     // Additions: eligible but not yet applied (includes re-adds from updates).
     const toAdd = eligible.filter((a) => !applied.has(a.id));
     if (toAdd.length === 0) {
-      return;
+      return undefined;
     }
 
     // Paint delay matches the existing draft/share restore pattern —
@@ -93,27 +90,26 @@ export const useExternalAnnotationHighlights = (params: {
         return;
       }
       v.applySharedAnnotations(toAdd);
-      toAdd.forEach((a) => applied.set(a.id, fingerprint(a)));
+      for (const a of toAdd) {
+        applied.set(a.id, fingerprint(a));
+      }
     }, 100);
 
     return () => {
       clearTimeout(timer);
     };
-    // viewerRef is a stable ref object and intentionally omitted from deps.
-  }, [externalAnnotations, enabled, planKey, resetCount]);
+  }, [externalAnnotations, enabled, viewerRef, ledger]);
 
   // Forget everything we've tracked and force a full re-apply on the next
   // effect run. Callers invoke this after an external action has wiped the
   // Viewer DOM out from under us (e.g. `clearAllHighlights()` during share
   // import) so live externals get repainted.
   const reset = useCallback(() => {
-    appliedRef.current.clear();
-    setResetCount((c) => c + 1);
-  }, []);
+    setLedger({ planKey, applied: new Map() });
+  }, [planKey]);
 
   return { reset };
 };
 
-function fingerprint(a: Annotation): string {
-  return `${a.type}\u0000${a.originalText}`;
-}
+const fingerprint = (a: Annotation): string =>
+  `${a.type}\u0000${a.originalText}`;

@@ -414,19 +414,19 @@ describe("buildDecisionSpec invariants", () => {
   });
 });
 
-describe("buildDecisionSpec platform arm (PR6, §3.4)", () => {
-  const platformInput = (
-    count: number,
-    selfAuthored: boolean
-  ): DecisionSpecInput => ({
-    app: "review",
-    gate: true,
-    count,
-    hasFeedback: count > 0,
-    approvalNotesSupported: false,
-    platform: { label: "GitHub", mrLabel: "PR", selfAuthored },
-  });
+const platformInput = (
+  count: number,
+  selfAuthored: boolean
+): DecisionSpecInput => ({
+  app: "review",
+  gate: true,
+  count,
+  hasFeedback: count > 0,
+  approvalNotesSupported: false,
+  platform: { label: "GitHub", mrLabel: "PR", selfAuthored },
+});
 
+describe("buildDecisionSpec platform arm (PR6, §3.4)", () => {
   // §3.4's hard rule: platform mode NEVER gets the note composer — the
   // submission dialog's general-comment field is the only note field on that
   // side, and a second composer would double-post via buildFileScopedBody —
@@ -454,9 +454,9 @@ describe("buildDecisionSpec platform arm (PR6, §3.4)", () => {
       // nothing removed
       expect(itemIds(muted)).toEqual(itemIds(open));
       for (const item of muted.items) {
-        expect(!!item.muted).toBe(item.tone === "success");
+        expect(Boolean(item.muted)).toBe(item.tone === "success");
       }
-      expect(muted.items.some((item) => !item.muted)).toBe(true);
+      expect(muted.items.some((item) => !(item.muted === true))).toBe(true);
       if (count === 0) {
         // The empty-state primary IS the approve: muted, reason in the tooltip.
         expect(muted.primary.muted).toBe(true);
@@ -491,7 +491,7 @@ describe("buildDecisionSpec platform arm (PR6, §3.4)", () => {
     const comment = own.items.find((item) => item.id === "note-with-feedback");
     expect(comment).toBeDefined();
     expect(comment?.muted).toBeUndefined();
-    expect(own.items.some((item) => !item.muted)).toBe(true);
+    expect(own.items.some((item) => !(item.muted === true))).toBe(true);
 
     const other = buildDecisionSpec({
       ...platformInput(0, false),

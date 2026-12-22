@@ -3,7 +3,7 @@ import React from "react";
 import { renderProseBody } from "./prose-body";
 
 interface CalloutProps {
-  blockId: string;
+  blockId: string | undefined;
   kind: string;
   body: string;
   containerClassName: string;

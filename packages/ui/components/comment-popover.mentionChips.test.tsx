@@ -11,12 +11,14 @@
  * overlay element existing at all when no host supplied a source.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, at, must } from "../test-setup/assert";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
 import type { SkillCatalogEntry } from "../utils/skill-references";
 import type { CommentPopoverProps } from "./comment-popover";
@@ -55,12 +57,12 @@ beforeEach(() => {
   }
   const cat = must(catalogMod, "catalogMod");
   cat.resetSkillCatalogCache();
-  cat.setSkillCatalogTransport(async () => CATALOG);
+  cat.setSkillCatalogTransport(async () => await Promise.resolve(CATALOG));
 });
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -77,7 +79,7 @@ const mountPopover = async (props: Partial<CommentPopoverProps> = {}) => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -113,17 +115,17 @@ const chips = (): HTMLElement[] => [
 ];
 
 const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
-  await act(async () => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
     if (setter) {
       setter.call(el, value);
     } else {
       el.value = value;
     }
-    el.selectionStart = el.selectionEnd = value.length;
+    el.selectionEnd = value.length;
+    el.selectionStart = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
@@ -139,7 +141,7 @@ const press = async (
     cancelable: true,
     ...init,
   });
-  await act(async () => {
+  await actAndFlush(() => {
     el.dispatchEvent(event);
   });
   return event;
@@ -153,9 +155,7 @@ const pick = async (el: HTMLTextAreaElement, typed: string) => {
   // The pick restores focus and the caret in a macrotask; let it land so a
   // following keystroke reads the caret the composer actually has.
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await delay(0);
   });
 };
 
@@ -175,7 +175,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     expect(chips()).toEqual([]);
     // It is presentation only and names no skill-reference layer.
     expect(ov.getAttribute("aria-hidden")).toBe("true");
-    expect(ov.getAttribute("data-skill-ref-overlay")).toBeNull();
+    expect(ov.dataset.skillRefOverlay).toBeUndefined();
   });
 
   test("a pick renders ONE chip whose text is exactly the inserted token", async () => {
@@ -186,8 +186,8 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
 
     const painted = chips();
     expect(painted.length).toBe(1);
-    expect(at(painted, 0).getAttribute("data-mention-token")).toBe("user_1");
-    expect(at(painted, 0).getAttribute("data-mention-kind")).toBe("user");
+    expect(at(painted, 0).dataset.mentionToken).toBe("user_1");
+    expect(at(painted, 0).dataset.mentionKind).toBe("user");
     // Exactly the token — not the trailing space, not the words before it.
     expect(at(painted, 0).textContent).toBe("@Marcus Chen");
     // And the overlay still paints the whole value, chip included.
@@ -204,7 +204,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
       "@Marcus Chen",
       "@Dana Ruiz",
     ]);
-    expect(chips().map((c) => c.getAttribute("data-mention-token"))).toEqual([
+    expect(chips().map((c) => c.dataset.mentionToken)).toEqual([
       "user_1",
       "user_2",
     ]);
@@ -215,7 +215,9 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     await mountPopover({
       mentionSource: {
         people: PEOPLE,
-        onMentionsChange: (ids) => seen.push([...ids]),
+        onMentionsChange: (ids) => {
+          seen.push([...ids]);
+        },
       },
     });
     const el = textarea();
@@ -275,7 +277,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     expect(must(overlay(), "overlay").style.visibility).toBe("");
     expect(el.className).not.toContain("pn-ref-composing");
 
-    await act(async () => {
+    await actAndFlush(() => {
       el.dispatchEvent(
         new CompositionEvent("compositionstart", { bubbles: true })
       );
@@ -283,7 +285,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     expect(must(overlay(), "overlay").style.visibility).toBe("hidden");
     expect(el.className).toContain("pn-ref-composing");
 
-    await act(async () => {
+    await actAndFlush(() => {
       el.dispatchEvent(
         new CompositionEvent("compositionend", { bubbles: true })
       );
@@ -300,7 +302,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
       ),
       "Expand button"
     );
-    await act(async () => {
+    await actAndFlush(() => {
       expand.click();
     });
     await act(async () => {});
@@ -309,9 +311,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
       document.querySelectorAll("[data-comment-popover] textarea").length
     ).toBe(1);
     await pick(textarea(), "ping @dan");
-    expect(chips().map((c) => c.getAttribute("data-mention-token"))).toEqual([
-      "user_2",
-    ]);
+    expect(chips().map((c) => c.dataset.mentionToken)).toEqual(["user_2"]);
     expect(at(chips(), 0).textContent).toBe("@Dana Ruiz");
   });
 
@@ -319,7 +319,9 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     const submitted: unknown[][] = [];
     await mountPopover({
       mentionSource: { people: PEOPLE },
-      onSubmit: (...args: unknown[]) => submitted.push(args),
+      onSubmit: (...args: unknown[]) => {
+        submitted.push(args);
+      },
     });
     const el = textarea();
     await pick(el, "ping @ma");
@@ -340,7 +342,7 @@ describe.if(hasDom)(
       const source: MentionSource = { people: PEOPLE, heading: "People here" };
       await mountPopover({ mentionSource: source, isGlobal: true });
       await pick(textarea(), "ping @dan");
-      expect(at(chips(), 0).getAttribute("data-mention-token")).toBe("user_2");
+      expect(at(chips(), 0).dataset.mentionToken).toBe("user_2");
     });
   }
 );

@@ -16,16 +16,18 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
 import type { QuickLabel } from "../utils/quick-labels";
 import type {
   SelectionAction,
   SelectionActionContext,
 } from "../utils/selection-actions";
+import { elementData } from "../utils/values";
 import { AnnotationToolbar } from "./annotation-toolbar";
 
 const hasDom = typeof document !== "undefined";
@@ -35,7 +37,7 @@ let block: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -70,7 +72,7 @@ const mount = async (options: MountOptions = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <AnnotationToolbar
         element={anchor}
@@ -110,7 +112,7 @@ const wand = (): HTMLButtonElement | null =>
   toolbar().querySelector<HTMLButtonElement>("[data-selection-actions]");
 
 const click = async (el: Element) => {
-  await act(async () => {
+  await actAndFlush(() => {
     el.dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true })
     );
@@ -118,7 +120,7 @@ const click = async (el: Element) => {
 };
 
 const press = async (key: string, init: KeyboardEventInit = {}) => {
-  await act(async () => {
+  await actAndFlush(() => {
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
         key,
@@ -157,11 +159,12 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       ),
       "Quick label button"
     );
-    expect(zap.getAttributeNames().sort()).toEqual([
+    expect(zap.getAttributeNames().toSorted()).toEqual([
       "class",
       "data-pn-touch-target",
       "data-pn-touch-target-icon",
       "title",
+      "type",
     ]);
   });
 
@@ -206,7 +209,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     expect(button.querySelector("[data-host-icon]")).not.toBeNull();
     expect(button.querySelector("svg")).toBeNull();
     expect(button.title).toBe("Actions");
-    expect(button.getAttribute("data-selection-actions")).toBe("true");
+    expect(button.dataset.selectionActions).toBe("true");
   });
 
   test("without selectionActionsIcon the wand button carries the package svg", async () => {
@@ -254,8 +257,8 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       "picker"
     );
     expect(
-      [...picker.querySelectorAll("[data-selection-action]")].map((b) =>
-        b.getAttribute("data-selection-action")
+      [...picker.querySelectorAll("[data-selection-action]")].map(
+        (b) => elementData(b).selectionAction
       )
     ).toEqual(["first", "second"]);
     // Nothing is preselected until the first arrow.
@@ -285,7 +288,9 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
         {
           id: "only",
           label: "Explain",
-          onSelect: (ctx) => seen.push(ctx.text),
+          onSelect: (ctx) => {
+            seen.push(ctx.text);
+          },
         },
       ],
     });
@@ -336,7 +341,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     ).not.toBeNull();
 
     // The host recomputes its actions for this selection and has none.
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <AnnotationToolbar
           element={anchor}
@@ -362,11 +367,15 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
 
   test("Alt+digit applies a quick label by default and is dead with quickLabels:false", async () => {
     const applied: string[] = [];
-    await mount({ onQuickLabel: (label) => applied.push(label.id) });
+    await mount({
+      onQuickLabel: (label) => {
+        applied.push(label.id);
+      },
+    });
     await press("1", { code: "Digit1", altKey: true });
     expect(applied).toHaveLength(1);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
     root = null;
@@ -376,7 +385,9 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     const off: string[] = [];
     await mount({
       quickLabels: false,
-      onQuickLabel: (label) => off.push(label.id),
+      onQuickLabel: (label) => {
+        off.push(label.id);
+      },
     });
     await press("1", { code: "Digit1", altKey: true });
     expect(off).toEqual([]);

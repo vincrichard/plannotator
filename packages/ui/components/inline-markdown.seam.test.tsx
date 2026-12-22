@@ -12,12 +12,14 @@
  * the module exports later during test execution.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { requestUrl, stubFetch, at } from "../test-setup/assert";
 import * as InlineMarkdownModule from "./inline-markdown";
 
 // Capture real function references at import time (before configure.test.ts's
@@ -46,7 +48,10 @@ describe("DocPreviewFetcher seam", () => {
       const calls: { path: string; base?: string | undefined }[] = [];
       const fakeFetcher = async (path: string, base?: string) => {
         calls.push({ path, base });
-        return { contents: "// fake content", filepath: path };
+        return await Promise.resolve({
+          contents: "// fake content",
+          filepath: path,
+        });
       };
 
       setDocPreviewFetcher(fakeFetcher);
@@ -54,7 +59,7 @@ describe("DocPreviewFetcher seam", () => {
       const host = document.createElement("div");
       document.body.append(host);
       let root: Root;
-      await act(async () => {
+      await actAndFlush(() => {
         root = createRoot(host);
         root.render(
           <InlineMarkdown
@@ -65,11 +70,11 @@ describe("DocPreviewFetcher seam", () => {
       });
 
       // Find the rendered code-file link and fire the hover event.
-      // CodeFileLink renders a <code role="button"> element with onMouseEnter.
+      // CodeFileLink renders a <button> element with onMouseEnter.
       // React 19 in happy-dom triggers onMouseEnter via mouseover (not mouseenter).
-      const codeLink = host.querySelector(
-        'code[role="button"]'
-      ) as HTMLElement | null;
+      const codeLink = host.querySelector<HTMLButtonElement>(
+        "button.code-file-link"
+      );
       if (codeLink) {
         await act(async () => {
           // mouseover triggers React's onMouseEnter in happy-dom/React 19.
@@ -77,9 +82,7 @@ describe("DocPreviewFetcher seam", () => {
             new MouseEvent("mouseover", { bubbles: true })
           );
           // The hover delay is 150 ms; wait for it.
-          await new Promise<void>((resolve) => {
-            setTimeout(resolve, 250);
-          });
+          await delay(250);
         });
       }
 
@@ -95,7 +98,7 @@ describe("DocPreviewFetcher seam", () => {
       const calls: string[] = [];
       const fake = async (path: string) => {
         calls.push(path);
-        return null;
+        return await Promise.resolve(null);
       };
 
       setDocPreviewFetcher(fake);
@@ -104,15 +107,15 @@ describe("DocPreviewFetcher seam", () => {
       // After reset, install a fetch spy so the default hits /api/doc
       const fetchCalls: string[] = [];
       const realFetch = globalThis.fetch;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        fetchCalls.push(String(input));
-        return new Response(JSON.stringify(null), { status: 200 });
-      }) as typeof fetch;
+      globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+        fetchCalls.push(requestUrl(input));
+        return await Promise.resolve(Response.json(null, { status: 200 }));
+      });
 
       const host = document.createElement("div");
       document.body.append(host);
       let root: Root;
-      await act(async () => {
+      await actAndFlush(() => {
         root = createRoot(host);
         root.render(
           <InlineMarkdown
@@ -122,18 +125,16 @@ describe("DocPreviewFetcher seam", () => {
         );
       });
 
-      const codeLink = host.querySelector(
-        'code[role="button"]'
-      ) as HTMLElement | null;
+      const codeLink = host.querySelector<HTMLButtonElement>(
+        "button.code-file-link"
+      );
       if (codeLink) {
         await act(async () => {
           // Use mouseover — triggers React's onMouseEnter in happy-dom/React 19.
           codeLink.dispatchEvent(
             new MouseEvent("mouseover", { bubbles: true })
           );
-          await new Promise<void>((resolve) => {
-            setTimeout(resolve, 250);
-          });
+          await delay(250);
         });
       }
 

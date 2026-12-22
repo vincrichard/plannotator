@@ -1,3 +1,4 @@
+import { Button as CardButton } from "@base-ui/react/button";
 import type {
   SelectedLineRange as PierreSelectedLineRange,
   LineEventBaseProps,
@@ -12,13 +13,16 @@ import React, {
   useCallback,
 } from "react";
 
+import { useChanged } from "../hooks/use-changed";
 import type { CodeAnnotation, ImageAttachment } from "../types";
 import { copyTextToClipboard } from "../utils/clipboard";
+import { elementData, hasText, nonEmpty } from "../utils/values";
 import { CommentPopover } from "./comment-popover";
 import { ImageThumbnail } from "./image-thumbnail";
 import { PopoutDialog } from "./popout-dialog";
 import { useTheme } from "./theme-provider";
 
+const emptyAnnotations: never[] = [];
 export interface CodeFileAnnotationInput {
   filePath: string;
   lineStart: number;
@@ -133,8 +137,8 @@ const getLineNumberFromSelectionNode = (node: Node | null): number | null => {
 
   while (current) {
     if (current instanceof HTMLElement) {
-      const line = current.closest("[data-line]")?.getAttribute("data-line");
-      if (line) {
+      const { line } = elementData(current.closest("[data-line]"));
+      if (hasText(line)) {
         const parsed = Number(line);
         return Number.isFinite(parsed) ? parsed : null;
       }
@@ -147,11 +151,10 @@ const getLineNumberFromSelectionNode = (node: Node | null): number | null => {
 
 const getPierreSelection = (root: HTMLElement | null): Selection | null => {
   const shadowRoot = root?.querySelector("diffs-container")?.shadowRoot;
-  const shadowSelection = (
-    shadowRoot as
-      | (ShadowRoot & { getSelection?: () => Selection | null })
-      | null
-  )?.getSelection?.();
+  const shadowSelection =
+    shadowRoot && supportsSelection(shadowRoot)
+      ? shadowRoot.getSelection()
+      : null;
   return shadowSelection && !shadowSelection.isCollapsed
     ? shadowSelection
     : window.getSelection();
@@ -168,11 +171,9 @@ const CodeInlineAnnotation: React.FC<{
   const [editText, setEditText] = useState(annotation.text ?? "");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
-    if (!isEditing) {
-      setEditText(annotation.text ?? "");
-    }
-  }, [annotation.text, isEditing]);
+  if (!isEditing && editText !== (annotation.text ?? "")) {
+    setEditText(annotation.text ?? "");
+  }
 
   useEffect(() => {
     if (isEditing) {
@@ -187,7 +188,9 @@ const CodeInlineAnnotation: React.FC<{
   };
 
   return (
-    <div
+    <CardButton
+      nativeButton={false}
+      render={<div />}
       data-code-annotation-id={annotation.id}
       onClick={() => {
         onSelect?.(annotation.id);
@@ -210,7 +213,7 @@ const CodeInlineAnnotation: React.FC<{
         <span className="bg-muted text-foreground rounded px-1.5 py-0.5 font-mono normal-case">
           {lineLabel(annotation.lineStart, annotation.lineEnd)}
         </span>
-        {annotation.author && (
+        {hasText(annotation.author) && (
           <span className="truncate normal-case">by {annotation.author}</span>
         )}
         <div className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
@@ -222,6 +225,7 @@ const CodeInlineAnnotation: React.FC<{
                 setIsEditing(true);
               }}
               className="text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1"
+              aria-label="Edit comment"
               title="Edit comment"
             >
               <svg
@@ -247,6 +251,7 @@ const CodeInlineAnnotation: React.FC<{
                 onDelete(annotation.id);
               }}
               className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded p-1"
+              aria-label="Delete comment"
               title="Delete comment"
             >
               <svg
@@ -320,7 +325,7 @@ const CodeInlineAnnotation: React.FC<{
           </div>
         </div>
       ) : (
-        annotation.text && (
+        hasText(annotation.text) && (
           <div className="border-primary/50 text-foreground/90 mt-1.5 border-l-2 pl-2 whitespace-pre-wrap">
             {annotation.text}
           </div>
@@ -342,7 +347,7 @@ const CodeInlineAnnotation: React.FC<{
           ))}
         </div>
       )}
-    </div>
+    </CardButton>
   );
 };
 
@@ -376,7 +381,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   filepath,
   contents,
   prerenderedHTML,
-  annotations = [],
+  annotations = emptyAnnotations,
   selectedAnnotationId,
   onAddAnnotation,
   onEditAnnotation,
@@ -411,18 +416,18 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
     });
   }, [mode]);
 
-  useEffect(() => {
+  if (useChanged(filepath)) {
     setPendingComment(null);
-  }, [filepath]);
+  }
 
-  const displayName = filepath.split("/").pop() || filepath;
+  const displayName = nonEmpty(filepath.split("/").pop()) ?? filepath;
   const relativePath = filepath.replace(/.*\/(?=.*\/)/u, "");
   const selectedCodeAnnotation = useMemo(
     () => annotations.find((ann) => ann.id === selectedAnnotationId),
     [annotations, selectedAnnotationId]
   );
 
-  // TODO: add token-level annotation support (charStart/charEnd) — for now only line-scope
+  // Token-level annotations are not yet supported (charStart/charEnd) — for now only line-scope
   const lineAnnotations = useMemo(
     (): LineAnnotation<CodeAnnotation>[] =>
       annotations
@@ -452,9 +457,13 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   const effectivePrerenderedHTML =
     lineAnnotations.length === 0 ? prerenderedHTML : undefined;
 
-  useEffect(() => {
-    if (!selectedAnnotationId || !fileAreaRef.current) {
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (
+      !hasText(selectedAnnotationId) ||
+      !fileAreaRef.current ||
+      fileAreaRef.current.dataset.filepath !== filepath
+    ) {
+      return undefined;
     }
     const timer = setTimeout(() => {
       fileAreaRef.current
@@ -499,13 +508,18 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
 
     const selection = getPierreSelection(fileAreaRef.current);
     const selectedText = selection?.toString();
-    if (!selection || selection.isCollapsed || !selectedText?.trim()) {
+    if (!selection || selection.isCollapsed || !hasText(selectedText?.trim())) {
       return;
     }
 
     const anchorLine = getLineNumberFromSelectionNode(selection.anchorNode);
     const focusLine = getLineNumberFromSelectionNode(selection.focusNode);
-    if (anchorLine == null || focusLine == null) {
+    if (
+      anchorLine === null ||
+      anchorLine === undefined ||
+      focusLine === null ||
+      focusLine === undefined
+    ) {
       return;
     }
 
@@ -522,7 +536,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
 
   const renderAnnotation = useCallback(
     (annotation: LineAnnotation<CodeAnnotation>) => {
-      if (!annotation.metadata) {
+      if (annotation.metadata === undefined) {
         return null;
       }
       return (
@@ -619,6 +633,8 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   return (
     <>
       <div
+        role="presentation"
+        data-filepath={filepath}
         ref={fileAreaRef}
         className={className}
         onPointerMove={(e) => {
@@ -631,7 +647,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
         <File
           key={filepath}
           file={
-            lang
+            hasText(lang)
               ? { name: displayName, contents, lang }
               : { name: displayName, contents }
           }
@@ -643,14 +659,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
           selectedLines={selectedLines}
           renderAnnotation={renderAnnotation}
           renderGutterUtility={renderGutterUtility}
-          style={
-            {
-              "--diffs-dark-bg": colors.bg,
-              "--diffs-light-bg": colors.bg,
-              "--diffs-dark": colors.fg,
-              "--diffs-light": colors.fg,
-            } as React.CSSProperties
-          }
+          style={diffColors(colors)}
           options={{
             themeType: pierreTheme.type,
             unsafeCSS: pierreTheme.css,
@@ -700,7 +709,7 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
   prerenderedHTML,
   error,
   requestedPath,
-  annotations = [],
+  annotations = emptyAnnotations,
   selectedAnnotationId,
   onAddAnnotation,
   onEditAnnotation,
@@ -710,7 +719,7 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
 
-  const displayName = filepath.split("/").pop() || filepath;
+  const displayName = nonEmpty(filepath.split("/").pop()) ?? filepath;
   const relativePath = filepath.replace(/.*\/(?=.*\/)/u, "");
   const lineCount = useMemo(() => contents.split("\n").length, [contents]);
 
@@ -725,7 +734,7 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
     }
   };
 
-  if (error) {
+  if (hasText(error)) {
     // The server's error string distinguishes "File not found", "Ambiguous
     // path '…'", and other failures (e.g. permission). Earlier this dialog
     // hardcoded "File not found in repo" regardless of cause, which was
@@ -791,7 +800,10 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
             {lineCount} lines
           </span>
           <button
-            onClick={handleCopy}
+            type="button"
+            onClick={() => {
+              void handleCopy();
+            }}
             title={copied ? "Copied!" : "Copy file contents"}
             className={`rounded-md p-1.5 transition-colors ${
               copied
@@ -849,3 +861,20 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
     </PopoutDialog>
   );
 };
+
+const supportsSelection = (
+  root: ShadowRoot
+): root is ShadowRoot & { getSelection: () => Selection | null } =>
+  "getSelection" in root && typeof root.getSelection === "function";
+const diffColors = ({
+  fg,
+  bg,
+}: {
+  fg: string;
+  bg: string;
+}): React.CSSProperties & Record<`--diffs-${string}`, string> => ({
+  "--diffs-dark-bg": bg,
+  "--diffs-light-bg": bg,
+  "--diffs-dark": fg,
+  "--diffs-light": fg,
+});

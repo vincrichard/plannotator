@@ -58,8 +58,8 @@ export const MERMAID_CONFIG: MermaidConfig = {
      */
     dropShadow: "drop-shadow(0.79px 1.58px 1.58px rgba(210, 212, 217, 0.684))",
   },
+  htmlLabels: true,
   flowchart: {
-    htmlLabels: true,
     curve: "basis",
   },
   /**
@@ -87,8 +87,8 @@ export type MermaidRuntimeSource =
 export type MermaidRuntimeLoader = () => Promise<Mermaid>;
 
 /** Default lazy loader: import the runtime and initialize it once. */
-const defaultMermaidLoader: MermaidRuntimeLoader = () =>
-  import("mermaid").then(({ default: mermaid }) => {
+const defaultMermaidLoader: MermaidRuntimeLoader = async () =>
+  await import("mermaid").then(({ default: mermaid }) => {
     mermaid.initialize(MERMAID_CONFIG);
     return mermaid;
   });
@@ -132,26 +132,26 @@ export const getMermaidRetryDelayMs = (): number => retryDelayMs;
  * block's automatic re-attempt, a later mount, or the Retry button) issues a
  * fresh `import()` instead of replaying the cached rejection.
  */
-export const loadMermaidRuntime = (): Promise<Mermaid> => {
+export const loadMermaidRuntime = async (): Promise<Mermaid> => {
   if (runtime) {
-    return Promise.resolve(runtime);
+    return await Promise.resolve(runtime);
   }
   if (!pending) {
-    const attempt = loader().then(
-      (loaded) => {
-        setMermaidRuntime(loaded, "loader");
-        return loaded;
-      },
-      (error: unknown) => {
-        if (pending === attempt) {
-          pending = null;
-        }
-        throw error;
-      }
-    );
+    const attempt = loader().then((loaded) => {
+      setMermaidRuntime(loaded, "loader");
+      return loaded;
+    });
     pending = attempt;
   }
-  return pending;
+  const active = pending;
+  try {
+    return await active;
+  } catch (error) {
+    if (pending === active) {
+      pending = null;
+    }
+    throw error;
+  }
 };
 
 /** Test hook: empty the slot, stand in for the lazy import, shorten the retry delay. */

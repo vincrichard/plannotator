@@ -1,6 +1,9 @@
+import { isRecord } from "@plannotator/core/project";
+
 import type { InputMethod } from "../types";
 import { isStalePreference } from "./preference-ttl";
 import { storage } from "./storage";
+import { hasText } from "./values";
 
 const STORAGE_KEY = "plannotator-input-method";
 const HTML_STORAGE_KEY = "plannotator-input-method-html";
@@ -26,15 +29,15 @@ const parseHtmlRecord = (
   raw: string | null,
   now: number
 ): InputMethod | null => {
-  if (!raw) {
+  if (!hasText(raw)) {
     return null;
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
+    if (!isRecord(parsed)) {
       return null;
     }
-    const record = parsed as Record<string, unknown>;
+    const record = parsed;
     if (isStalePreference(record.savedAt, now)) {
       return null;
     }

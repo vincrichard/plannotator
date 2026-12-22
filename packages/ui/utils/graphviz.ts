@@ -24,8 +24,8 @@ export type GraphvizRuntimeSource = "loader" | "host";
 export type GraphvizRuntimeLoader = () => Promise<Viz>;
 
 /** Default lazy loader: import the engine and instantiate its wasm once. */
-const defaultGraphvizLoader: GraphvizRuntimeLoader = () =>
-  import("@viz-js/viz").then((m) => m.instance());
+const defaultGraphvizLoader: GraphvizRuntimeLoader = async () =>
+  await import("@viz-js/viz").then(async (m) => await m.instance());
 
 let runtime: Viz | null = null;
 let runtimeSource: GraphvizRuntimeSource | null = null;
@@ -61,26 +61,26 @@ export const getGraphvizRetryDelayMs = (): number => retryDelayMs;
  * automatic re-attempt, a later mount, or the Retry button) issues a fresh
  * `import()` instead of replaying the cached rejection.
  */
-export const loadGraphvizRuntime = (): Promise<Viz> => {
+export const loadGraphvizRuntime = async (): Promise<Viz> => {
   if (runtime) {
-    return Promise.resolve(runtime);
+    return await Promise.resolve(runtime);
   }
   if (!pending) {
-    const attempt = loader().then(
-      (loaded) => {
-        setGraphvizRuntime(loaded, "loader");
-        return loaded;
-      },
-      (error: unknown) => {
-        if (pending === attempt) {
-          pending = null;
-        }
-        throw error;
-      }
-    );
+    const attempt = loader().then((loaded) => {
+      setGraphvizRuntime(loaded, "loader");
+      return loaded;
+    });
     pending = attempt;
   }
-  return pending;
+  const active = pending;
+  try {
+    return await active;
+  } catch (error) {
+    if (pending === active) {
+      pending = null;
+    }
+    throw error;
+  }
 };
 
 /** Test hook: empty the slot, stand in for the lazy import, shorten the retry delay. */

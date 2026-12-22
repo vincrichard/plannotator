@@ -10,18 +10,20 @@
  * DOM-gated (DOM_TESTS=1).
  */
 import { describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import { useAnnotationHighlighter } from "../test-setup/dom-hooks";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time (see the sibling test).
-const mod = hasDom ? await import("./use-annotation-highlighter") : null;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const DIAGRAM: Annotation = {
@@ -97,7 +99,6 @@ const Harness = ({
   annotations?: Annotation[];
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
     containerRef,
     annotations,
@@ -108,9 +109,11 @@ const Harness = ({
   });
   // The restore pass is imperative (Viewer runs it once the blocks are on
   // screen); the harness runs it the same way.
-  applyRef.current = () => {
-    hook.applyAnnotations(annotations);
-  };
+  React.useLayoutEffect(() => {
+    applyRef.current = () => {
+      hook.applyAnnotations(annotations);
+    };
+  });
   return (
     <div ref={containerRef}>
       <p data-block-id="block-1">Should we Approve? the plan</p>
@@ -137,23 +140,24 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       const root = createRoot(host);
       const reports: Report[] = [];
       const applyRef: { current: (() => void) | null } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
-          <Harness onReport={(r) => reports.push(r)} applyRef={applyRef} />
+          <Harness
+            onReport={(r) => {
+              reports.push(r);
+            }}
+            applyRef={applyRef}
+          />
         );
       });
       await act(async () => {
-        await new Promise((r) => {
-          setTimeout(r, 30);
-        });
+        await delay(30);
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => {
-          setTimeout(r, 30);
-        });
+        await delay(30);
       });
-      const last = must(reports[reports.length - 1], "last report");
+      const last = must(reports.at(-1), "last report");
       expect(last.attempted).not.toContain("d1");
       expect(last.unanchored).not.toContain("d1");
       // The text row went through the pass as usual; the diagram row's label
@@ -169,7 +173,7 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       expect(must(host.querySelector("svg"), "svg").innerHTML).not.toContain(
         "mark"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -190,10 +194,12 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       const reports: Report[] = [];
       const applyRef: { current: (() => void) | null } = { current: null };
       const annotations = [QUOTELESS, TEXT];
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
           <Harness
-            onReport={(r) => reports.push(r)}
+            onReport={(r) => {
+              reports.push(r);
+            }}
             applyRef={applyRef}
             annotations={annotations}
           />
@@ -201,17 +207,15 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => {
-          setTimeout(r, 30);
-        });
+        await delay(30);
       });
-      const last = must(reports[reports.length - 1], "last report");
+      const last = must(reports.at(-1), "last report");
       expect(last.attempted).not.toContain("d2");
       expect(last.unanchored).not.toContain("d2");
       expect(
         host.querySelector('[data-bind-id="d2"], [data-highlight-id="d2"]')
       ).toBeNull();
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();

@@ -42,12 +42,16 @@ export const resolveCompactHeaderGeometry = ({
   const measured = containerWidth > 0 && trailingWidth > 0;
   const availableForLeading =
     containerWidth - leadingInset - trailingWidth - CLUSTER_GAP;
-  const layout =
-    !measured || availableForLeading >= WIDE_LEADING_WIDTH
-      ? "wide"
-      : availableForLeading >= MIN_LEADING_WIDTH
-        ? "tight"
-        : "narrow";
+  const getLayout = () => {
+    if (!measured || availableForLeading >= WIDE_LEADING_WIDTH) {
+      return "wide";
+    }
+    if (availableForLeading >= MIN_LEADING_WIDTH) {
+      return "tight";
+    }
+    return "narrow";
+  };
+  const layout = getLayout();
 
   return { availableForLeading, layout, measured };
 };

@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo } from "react";
 
 import { getItem, setItem } from "../utils/storage";
 import type { UpdateAction, UpdateAdvert } from "../utils/update-notice";
+import { hasText } from "../utils/values";
 
 declare const __APP_VERSION__: string;
 
@@ -29,7 +30,7 @@ const DISMISSED_VERSION_KEY = "update-dismissed-version";
 
 const isDismissedVersion = (latestVersion: string): boolean => {
   const dismissed = getItem(DISMISSED_VERSION_KEY);
-  if (!dismissed) {
+  if (!hasText(dismissed)) {
     return false;
   }
   return latestVersion.replace(/^v/u, "") === dismissed.replace(/^v/u, "");
@@ -54,25 +55,25 @@ export const useUpdateCheck = (
     const version = new URLSearchParams(window.location.search).get(
       "preview-update"
     );
-    return version ? version.replace(/^v/u, "") : null;
+    return hasText(version) ? version.replace(/^v/u, "") : null;
   }, []);
   const latestVersion = preview ?? advert?.version ?? null;
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
 
   const dismiss = useCallback(() => {
-    if (!latestVersion) {
+    if (!hasText(latestVersion)) {
       return;
     }
     setItem(DISMISSED_VERSION_KEY, latestVersion);
     setDismissedVersion(latestVersion);
   }, [latestVersion]);
 
-  if (!latestVersion) {
+  if (!hasText(latestVersion)) {
     return null;
   }
   const currentVersion =
     advert?.current ??
-    (typeof __APP_VERSION__ === "undefined" ? "0.0.0" : __APP_VERSION__);
+    (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0");
   return {
     currentVersion,
     latestVersion,

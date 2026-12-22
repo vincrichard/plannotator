@@ -1,9 +1,9 @@
+import React, { useEffect, useId, useRef } from "react";
 /**
  * Reusable confirmation dialog component
  */
 
-import React, { useEffect, useId, useRef } from "react";
-
+import { nonEmpty } from "../utils/values";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export interface ConfirmDialogProps {
@@ -37,9 +37,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -138,12 +138,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
         <div id={descriptionId}>
           <div className="text-muted-foreground mb-2 text-sm">{message}</div>
-          {subMessage && (
+          {Boolean(subMessage) && (
             <div className="text-muted-foreground mb-6 text-xs">
               {subMessage}
             </div>
           )}
-          {!subMessage && <div className="mb-4" />}
+          {!(nonEmpty(subMessage) !== undefined) && <div className="mb-4" />}
         </div>
         <div className="flex justify-end gap-2">
           {showCancel && (

@@ -41,7 +41,10 @@ const EMOJI_MAP: Record<string, string> = {
 };
 
 const replaceEmoji = (s: string): string =>
-  s.replaceAll(/:([a-z_]+):/gu, (whole, code) => EMOJI_MAP[code] ?? whole);
+  s.replaceAll(
+    /:(?<part1>[a-z_]+):/gu,
+    (whole, code: string) => EMOJI_MAP[code] ?? whole
+  );
 
 const smartypants = (s: string): string =>
   s
@@ -52,10 +55,10 @@ const smartypants = (s: string): string =>
     // like "bun --watch" into "bun –watch". Letter-to-letter en-dashes
     // are rare in technical writing; we accept losing them to avoid the
     // false positive on command-line arguments.
-    .replaceAll(/(\d)--(?=\d)/gu, "$1–")
-    .replaceAll(/(^|[\s([{])"/gu, "$1“")
+    .replaceAll(/(?<part1>\d)--(?=\d)/gu, "$1–")
+    .replaceAll(/(?<part1>^|[\s([{])"/gu, "$1“")
     .replaceAll('"', "”")
-    .replaceAll(/(^|[\s([{])'/gu, "$1‘")
+    .replaceAll(/(?<part1>^|[\s([{])'/gu, "$1‘")
     .replaceAll("'", "’");
 
 export const transformPlainText = (text: string): string =>

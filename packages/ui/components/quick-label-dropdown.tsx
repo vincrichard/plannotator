@@ -2,6 +2,7 @@ import React from "react";
 
 import { getLabelColors, quickLabelShortcutDigit } from "../utils/quick-labels";
 import type { QuickLabel } from "../utils/quick-labels";
+import { hasText } from "../utils/values";
 
 /**
  * Shared vertical label list used by both FloatingQuickLabelPicker
@@ -16,6 +17,7 @@ export const QuickLabelDropdown: React.FC<{
   animate?: boolean;
 }> = ({ labels, onSelect, animate = false }) => (
   <div
+    role="presentation"
     className="py-1"
     onMouseDown={(e) => {
       e.stopPropagation();
@@ -34,6 +36,7 @@ export const QuickLabelDropdown: React.FC<{
       const digit = quickLabelShortcutDigit(index);
       return (
         <button
+          type="button"
           // Keyed by position, not label.id: ids are derived from the
           // label text, so two labels with the same text share one (#1736).
           // The list never reorders while open, and position is exactly
@@ -69,7 +72,7 @@ export const QuickLabelDropdown: React.FC<{
             {label.text}
           </span>
           {/* Shortcut hint */}
-          {digit && (
+          {hasText(digit) && (
             <span className="text-muted-foreground/40 group-hover:text-muted-foreground/60 flex-shrink-0 font-mono text-[9px] tabular-nums">
               {digit}
             </span>

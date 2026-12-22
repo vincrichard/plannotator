@@ -73,6 +73,11 @@ const coreView = (markdown: string, frontmatter?: boolean) =>
     endLine,
   }));
 
+// Pins that the fixtures still contain blocks the scan must SKIP, so a
+// scanner that found every `:::question` line could not pass by accident.
+const allOpeners = (md: string) =>
+  md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/u.test(l)).length;
+
 describe("findQuestionBlocks agrees with the rendered question index", () => {
   for (const [name, markdown] of Object.entries(FIXTURES)) {
     test(name, () => {
@@ -88,10 +93,6 @@ describe("findQuestionBlocks agrees with the rendered question index", () => {
   });
 
   test("the cases above exercise exclusion, not just inclusion", () => {
-    // Pins that the fixtures still contain blocks the scan must SKIP, so a
-    // scanner that found every `:::question` line could not pass by accident.
-    const allOpeners = (md: string) =>
-      md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/u.test(l)).length;
     const exclusionKeys: (keyof typeof FIXTURES)[] = [
       "backtick fence",
       "nested in another directive",

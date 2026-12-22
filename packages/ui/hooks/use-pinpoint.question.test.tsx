@@ -15,11 +15,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
-import React, { useRef, useState, act } from "react";
+import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
@@ -27,9 +28,9 @@ import {
   collectQuestionAnswers,
   upsertQuestionAnswerAnnotation,
 } from "../utils/question-answers";
+import { usePinpoint } from "./use-pinpoint";
 
 const hasDom = typeof document !== "undefined";
-const mod = hasDom ? await import("./use-pinpoint") : null;
 
 const DOC = `:::question
 Where should conflicts live?
@@ -50,8 +51,10 @@ const Harness = () => {
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
-  latest = annotations;
-  must(mod, "mod").usePinpoint({
+  React.useLayoutEffect(() => {
+    latest = annotations;
+  });
+  usePinpoint({
     containerRef,
     inputMethod: "pinpoint",
     enabled: true,
@@ -97,7 +100,7 @@ let host: HTMLDivElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -114,7 +117,7 @@ const mount = async () => {
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(<Harness />);
   });
   return el;
@@ -134,7 +137,7 @@ describe("usePinpoint over a question card", () => {
     async () => {
       const el = await mount();
       const text = must(row(el, "Server-side").querySelector("span"), "span");
-      await act(async () => {
+      await actAndFlush(() => {
         text.dispatchEvent(
           new MouseEvent("click", {
             bubbles: true,
@@ -155,7 +158,7 @@ describe("usePinpoint over a question card", () => {
     async () => {
       const el = await mount();
       const text = must(row(el, "Local only").querySelector("span"), "span");
-      await act(async () => {
+      await actAndFlush(() => {
         text.dispatchEvent(
           new MouseEvent("click", {
             bubbles: true,
@@ -181,7 +184,7 @@ describe("usePinpoint over a question card", () => {
         el.querySelector<HTMLElement>('[data-question-part="context"] p'),
         "context"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         prompt.dispatchEvent(
           new MouseEvent("click", {
             bubbles: true,
@@ -210,7 +213,7 @@ describe("usePinpoint over a question card", () => {
     "a click on the radio answers and does not pin",
     async () => {
       const el = await mount();
-      await act(async () => {
+      await actAndFlush(() => {
         must(row(el, "Local only").querySelector("input"), "radio").click();
       });
       expect(pinned).toEqual([]);

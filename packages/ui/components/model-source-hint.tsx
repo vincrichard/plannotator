@@ -1,6 +1,8 @@
 import type { ModelsSource } from "@plannotator/core/model-catalog";
 import type React from "react";
 
+import { hasText } from "../utils/values";
+
 /** The tools whose model lists are discovered from the installed CLI. */
 export type ModelSourceTool = "claude" | "codex";
 
@@ -35,7 +37,7 @@ export const modelSourceHint = (
   tool: ModelSourceTool | null | undefined,
   info: ModelSourceInfo | null | undefined
 ): string | null => {
-  if (!tool || !info?.toolVersion) {
+  if (!tool || !hasText(info?.toolVersion)) {
     return null;
   }
   const name = TOOL_NAME[tool];
@@ -55,7 +57,7 @@ export const ModelSourceHint: React.FC<{
   className?: string;
 }> = ({ tool, info, className }) => {
   const text = modelSourceHint(tool, info);
-  if (!text) {
+  if (!hasText(text)) {
     return null;
   }
   return (

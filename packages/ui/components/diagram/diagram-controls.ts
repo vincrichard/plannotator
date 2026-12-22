@@ -22,7 +22,7 @@ export const DIAGRAM_CONTROL_SELECTOR =
   '[data-diagram-control],[data-diagram-composer],[data-diagram-source-pane],[data-diagram-popout-chrome],button,[role="toolbar"],[role="button"],input,textarea,select,a[href]';
 
 const isElement = (value: unknown): value is Element =>
-  typeof (value as Element | null)?.matches === "function";
+  value instanceof Element;
 
 /** Whether this pointer event was aimed at the canvas's chrome rather than
  * at the diagram. */
@@ -30,7 +30,8 @@ export const isDiagramControlEvent = (event: {
   target: EventTarget | null;
   nativeEvent?: Event;
 }): boolean => {
-  const native = event.nativeEvent ?? (event as unknown as Event);
+  const native =
+    event.nativeEvent ?? (event instanceof Event ? event : undefined);
   const path =
     typeof native?.composedPath === "function" ? native.composedPath() : [];
   for (const entry of path) {

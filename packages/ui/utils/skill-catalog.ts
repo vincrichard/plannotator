@@ -1,3 +1,10 @@
+import { requireRecord, isRecord } from "@plannotator/core/project";
+
+import type {
+  SkillCatalogEntry,
+  SkillExportContent,
+  SkillRootId,
+} from "./skill-references";
 /**
  * Skill catalog transport: fetches the catalog (default: `GET /api/skills`)
  * and caches it in memory for a short window so the composer never hits the
@@ -20,18 +27,13 @@
  * skillReferenceExportBlock in utils/skill-references.ts. Same posture: its
  * failures degrade to the name + directory fallback, never an error.
  */
-
-import type {
-  SkillCatalogEntry,
-  SkillExportContent,
-  SkillRootId,
-} from "./skill-references";
 import {
   extractSkillReferences,
   registerSkillContentForExport,
   resetSkillContentsForExport,
   setSkillCatalogForExport,
 } from "./skill-references";
+import { hasText } from "./values";
 
 const CATALOG_TTL_MS = 30_000;
 
@@ -42,13 +44,10 @@ const CATALOG_TTL_MS = 30_000;
 export type SkillCatalogTransport = () => Promise<SkillCatalogEntry[]>;
 
 const normalizeEntry = (raw: unknown): SkillCatalogEntry | null => {
-  if (!raw || typeof raw !== "object") {
+  if (!isRecord(raw)) {
     return null;
   }
-  const { name, root, description, humanOnly, dir } = raw as Record<
-    string,
-    unknown
-  >;
+  const { name, root, description, humanOnly, dir } = raw;
   if (typeof name !== "string" || !name) {
     return null;
   }
@@ -70,7 +69,7 @@ const defaultTransport: SkillCatalogTransport = async () => {
   if (!res.ok) {
     return [];
   }
-  const data = (await res.json()) as { skills?: unknown };
+  const data = requireRecord(await res.json());
   if (!Array.isArray(data.skills)) {
     return [];
   }
@@ -111,12 +110,12 @@ let inflight: Promise<SkillCatalogEntry[]> | null = null;
 let generation = 0;
 
 /** Fetch the catalog (deduped in-flight, cached for CATALOG_TTL_MS). */
-export const fetchSkillCatalog = (): Promise<SkillCatalogEntry[]> => {
+export const fetchSkillCatalog = async (): Promise<SkillCatalogEntry[]> => {
   if (cached && Date.now() - cached.at < CATALOG_TTL_MS) {
-    return Promise.resolve(cached.skills);
+    return await Promise.resolve(cached.skills);
   }
   if (inflight) {
-    return inflight;
+    return await inflight;
   }
 
   const startedIn = generation;
@@ -131,16 +130,18 @@ export const fetchSkillCatalog = (): Promise<SkillCatalogEntry[]> => {
     }
     // An empty result is not cached as authoritative when a previous fetch
     // succeeded — a transient failure must not blank an established catalog.
-    if (skills.length > 0 || !cached || cached.skills.length === 0) {
-      cached = { at: Date.now(), skills };
-    } else {
-      cached = { at: Date.now(), skills: cached.skills };
-    }
+    cached = {
+      at: Date.now(),
+      skills:
+        skills.length > 0 || !cached || cached.skills.length === 0
+          ? skills
+          : cached.skills,
+    };
     setSkillCatalogForExport(cached.skills);
     return cached.skills;
   });
   inflight = promise;
-  return promise;
+  return await promise;
 };
 
 /** The last fetched catalog, without triggering a request. */
@@ -190,7 +191,7 @@ const defaultContentTransport: SkillContentTransport = async (name) => {
   if (!res.ok) {
     return null;
   }
-  const data = (await res.json()) as { skill?: unknown };
+  const data = requireRecord(await res.json());
   return data.skill ?? null;
 };
 
@@ -205,10 +206,10 @@ export const resetSkillContentTransport = (): void => {
 };
 
 const normalizeSkillContent = (raw: unknown): SkillExportContent | null => {
-  if (!raw || typeof raw !== "object") {
+  if (!isRecord(raw)) {
     return null;
   }
-  const { content, truncated, dir, path } = raw as Record<string, unknown>;
+  const { content, truncated, dir, path } = raw;
   if (typeof content !== "string" || !content) {
     return null;
   }
@@ -258,7 +259,7 @@ export const primeSkillContentsForExport = async (
 
     const names = new Set<string>();
     for (const text of texts) {
-      if (!text) {
+      if (!hasText(text)) {
         continue;
       }
       for (const ref of extractSkillReferences(text, catalog)) {
@@ -273,7 +274,7 @@ export const primeSkillContentsForExport = async (
 
     const nameList = [...names];
     const results = await Promise.all(
-      nameList.map((name) => {
+      nameList.map(async (name) => {
         let request = contentRequests.get(name);
         if (!request) {
           const startedIn = generation;
@@ -296,7 +297,7 @@ export const primeSkillContentsForExport = async (
           })();
           contentRequests.set(name, request);
         }
-        return request;
+        return await request;
       })
     );
     // Edge-triggered: only content that landed and has never been reported
@@ -306,7 +307,11 @@ export const primeSkillContentsForExport = async (
     let changed = false;
     for (let i = 0; i < nameList.length; i += 1) {
       const name = nameList[i];
-      if (results[i] && name !== undefined && !reportedContentNames.has(name)) {
+      if (
+        results[i] === true &&
+        name !== undefined &&
+        !reportedContentNames.has(name)
+      ) {
         reportedContentNames.add(name);
         changed = true;
       }

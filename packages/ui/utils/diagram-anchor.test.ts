@@ -25,7 +25,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { at, must } from "../test-setup/assert";
 import { parseInertSvg } from "../test-setup/diagram-svg";
@@ -46,7 +46,7 @@ import {
 } from "./diagram-render";
 
 const hasDom = typeof document !== "undefined";
-const FIXTURES = join(
+const FIXTURES = nodePath.join(
   import.meta.dir,
   "..",
   "test-setup",
@@ -56,7 +56,7 @@ const FIXTURES = join(
 const RENDER_ID = "diagram-fixture";
 
 const loadSvg = (name: string): SVGSVGElement => {
-  const markup = readFileSync(join(FIXTURES, `${name}.svg`), "utf-8");
+  const markup = readFileSync(nodePath.join(FIXTURES, `${name}.svg`), "utf-8");
   const svg = parseInertSvg(markup);
   if (svg === null) {
     throw new Error(`fixture ${name} has no svg root`);
@@ -67,7 +67,7 @@ const loadSvg = (name: string): SVGSVGElement => {
 /** Every addressable part the codec describes in a fixture, by element id. */
 const describeAll = (svg: Element): Map<string, DiagramTarget> => {
   const out = new Map<string, DiagramTarget>();
-  for (const el of [...svg.querySelectorAll(DIAGRAM_TARGET_SELECTOR)]) {
+  for (const el of svg.querySelectorAll(DIAGRAM_TARGET_SELECTOR)) {
     const target = targetFromElement(svg, el, RENDER_ID);
     if (target !== null) {
       out.set(el.id, target);
@@ -462,7 +462,7 @@ describe.if(hasDom)("scrubDiagramSvg (the belt over the engine output)", () => {
     expect(svg.querySelector("iframe")).toBeNull();
     expect(markup).not.toContain("onclick");
     expect(markup).not.toContain("onload");
-    expect(markup).not.toContain("javascript:");
+    expect(markup).not.toMatch(/javascript:/iu);
     expect(markup).not.toContain("data:text/html");
     // Every anchor loses its target, the fragment link included; the
     // wrapped node survives.
@@ -482,7 +482,7 @@ describe.if(hasDom)("scrubDiagramSvg (the belt over the engine output)", () => {
 
   test("leaves a real fixture whole (no element, id or label is lost)", () => {
     const markup = readFileSync(
-      join(FIXTURES, "06-flowchart-review-decision.svg"),
+      nodePath.join(FIXTURES, "06-flowchart-review-decision.svg"),
       "utf-8"
     );
     const raw = must(parseInertSvg(markup), "raw svg");
@@ -569,11 +569,11 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
     const edges = [...svg.querySelectorAll("path.flowchart-link")];
     const hits = [...at(layers, 0).children];
     expect(hits.length).toBe(edges.length);
-    hits.forEach((hit, index) => {
+    for (const [index, hit] of hits.entries()) {
       const edge = at(edges, index);
       expect(diagramHitSource(hit)).toBe(edge);
       expect(hit.getAttribute("d")).toBe(edge.getAttribute("d"));
-      const names = [...hit.attributes].map((a) => a.name).sort();
+      const names = [...hit.attributes].map((a) => a.name).toSorted();
       expect(names.filter((n) => n.startsWith("data-"))).toEqual([
         "data-diagram-hit",
       ]);
@@ -583,7 +583,7 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
       expect(hit.getAttribute("stroke-width")).toBe("14");
       expect(hit.getAttribute("pointer-events")).toBe("stroke");
       expect(hit.getAttribute("stroke")).toBe("transparent");
-    });
+    }
     expect(svg.querySelectorAll('[data-id="L_D_M_0"]').length).toBe(
       dataIdBefore
     );
@@ -607,6 +607,7 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
     ]);
   });
 });
+const countRules = (text: string) => (text.match(/\{/gu) ?? []).length;
 
 describe.if(hasDom)(
   "scopeDiagramCss: a <style> in a diagram may only style that diagram",
@@ -666,8 +667,8 @@ describe.if(hasDom)(
           svg.querySelector("style")?.textContent,
           `${name} style after`
         );
-        const rules = (text: string) => (text.match(/\{/gu) ?? []).length;
-        expect(rules(after)).toBe(rules(before));
+
+        expect(countRules(after)).toBe(countRules(before));
         expect(after.replaceAll(/\s+/gu, "")).toBe(
           before.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/\s+/gu, "")
         );

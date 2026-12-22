@@ -14,6 +14,7 @@ import type {
   DiffFileTreeNode,
   DiffFileTreeStatus,
 } from "../utils/diff-file-tree";
+import { requireValue, hasText } from "../utils/values";
 
 export type {
   DiffFileTreeFile,
@@ -40,44 +41,64 @@ export const ChangeTypeLetter: React.FC<{
   status: DiffFileTreeStatus;
   oldPath?: string;
   untracked?: boolean;
-}> = ({ status, oldPath, untracked }) => (
-  <span className="w-3 flex-shrink-0 text-center text-[10px]">
-    {untracked ? (
-      <span
-        className="text-muted-foreground/70 font-semibold"
-        title="Untracked file"
-      >
-        U
-      </span>
-    ) : status === "added" ? (
-      <span className="text-success font-semibold" title="Added file">
-        A
-      </span>
-    ) : status === "deleted" ? (
-      <span className="text-destructive font-semibold" title="Deleted file">
-        D
-      </span>
-    ) : status === "renamed" ? (
-      <span
-        className="font-semibold text-[#007aff]"
-        title={oldPath ? `Renamed from ${oldPath}` : "Renamed file"}
-      >
-        R
-      </span>
-    ) : status === "binary" ? (
-      <span
-        className="text-muted-foreground/70 font-semibold"
-        title="Binary file"
-      >
-        B
-      </span>
-    ) : (
+}> = ({ status, oldPath, untracked }) => {
+  const renderChange = () => {
+    if (untracked === true) {
+      return (
+        <span
+          className="text-muted-foreground/70 font-semibold"
+          title="Untracked file"
+        >
+          U
+        </span>
+      );
+    }
+    if (status === "added") {
+      return (
+        <span className="text-success font-semibold" title="Added file">
+          A
+        </span>
+      );
+    }
+    if (status === "deleted") {
+      return (
+        <span className="text-destructive font-semibold" title="Deleted file">
+          D
+        </span>
+      );
+    }
+    if (status === "renamed") {
+      return (
+        <span
+          className="font-semibold text-[#007aff]"
+          title={hasText(oldPath) ? `Renamed from ${oldPath}` : "Renamed file"}
+        >
+          R
+        </span>
+      );
+    }
+    if (status === "binary") {
+      return (
+        <span
+          className="text-muted-foreground/70 font-semibold"
+          title="Binary file"
+        >
+          B
+        </span>
+      );
+    }
+    return (
       <span className="text-muted-foreground/40" title="Modified file">
         M
       </span>
-    )}
-  </span>
-);
+    );
+  };
+  return (
+    <span className="w-3 flex-shrink-0 text-center text-[10px]">
+      {renderChange()}
+    </span>
+  );
+};
 
 /** Right-anchored +/- pair — one fixed-width block so the numbers always end
  * flush at the row edge, stay tight together, and add-only rows leave no
@@ -111,6 +132,7 @@ export const DiffFileTreeFolderRow: React.FC<FolderRowProps> = ({
   ...buttonProps
 }) => (
   <button
+    type="button"
     {...buttonProps}
     onClick={onToggle}
     className="text-muted-foreground hover:text-foreground hover:bg-muted/50 flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-[11px] transition-colors"
@@ -254,13 +276,15 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
   className,
 }) => {
   const signature = filesSignature(files);
-  const filesRef = useRef(files);
-  filesRef.current = files;
-  // Keyed on content signature, not array identity.
-  const tree = useMemo(
-    () => (signature.length === 0 ? [] : buildDiffFileTree(filesRef.current)),
-    [signature]
-  );
+  const [snapshot, setSnapshot] = useState(() => ({
+    signature,
+    tree: buildDiffFileTree(files),
+  }));
+  let { tree } = snapshot;
+  if (snapshot.signature !== signature) {
+    tree = buildDiffFileTree(files);
+    setSnapshot({ signature, tree });
+  }
   const filesInOrder = useMemo(() => visualFilePaths(tree), [tree]);
 
   const { expandedFolders, setFolderExpanded, toggleFolder } =
@@ -274,20 +298,24 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
   const pendingFocus = useRef<string | null>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
 
-  const selectedKey = selectedPath ? `file:${selectedPath}` : null;
+  const selectedKey = hasText(selectedPath) ? `file:${selectedPath}` : null;
   const rowKeys = useMemo(() => new Set(rows.map((r) => r.key)), [rows]);
-  const tabStopKey =
-    focusedKey && rowKeys.has(focusedKey)
-      ? focusedKey
-      : selectedKey && rowKeys.has(selectedKey)
-        ? selectedKey
-        : (rows[0]?.key ?? null);
+  const getTabStopKey = () => {
+    if (hasText(focusedKey) && rowKeys.has(focusedKey)) {
+      return focusedKey;
+    }
+    if (hasText(selectedKey) && rowKeys.has(selectedKey)) {
+      return selectedKey;
+    }
+    return rows[0]?.key ?? null;
+  };
+  const tabStopKey = getTabStopKey();
 
   // Move DOM focus once the target row exists (selecting a file inside a
   // collapsed folder opens the folder first, one render later).
   useEffect(() => {
     const key = pendingFocus.current;
-    if (!key) {
+    if (!hasText(key)) {
       return;
     }
     const el = rowRefs.current.get(key);
@@ -323,7 +351,9 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
       if (filesInOrder.length === 0) {
         return;
       }
-      const pos = selectedPath ? filesInOrder.indexOf(selectedPath) : -1;
+      const pos = hasText(selectedPath)
+        ? filesInOrder.indexOf(selectedPath)
+        : -1;
 
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
@@ -343,7 +373,7 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
       }
       if (e.key === "Home") {
         e.preventDefault();
-        const firstFile = filesInOrder[0];
+        const [firstFile] = filesInOrder;
         if (firstFile !== undefined) {
           selectFile(firstFile);
         }
@@ -351,42 +381,45 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
       }
       if (e.key === "End") {
         e.preventDefault();
-        const lastFile = filesInOrder[filesInOrder.length - 1];
+        const lastFile = filesInOrder.at(-1);
         if (lastFile !== undefined) {
           selectFile(lastFile);
         }
         return;
       }
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") {
-        return;
-      }
-
-      const current = rows.find((r) => r.key === tabStopKey);
-      if (!current) {
-        return;
-      }
-      e.preventDefault();
-      const { node } = current;
-      if (e.key === "ArrowRight") {
-        if (node.type !== "folder") {
+      const navigateFolders = () => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") {
           return;
         }
-        if (expandedFolders.has(node.path)) {
-          const index = rows.indexOf(current);
-          const child = rows[index + 1];
-          if (child && child.parentKey === current.key) {
-            focusRow(child.key);
-          }
-        } else {
-          setFolderExpanded(node.path, true);
+
+        const current = rows.find((r) => r.key === tabStopKey);
+        if (!current) {
+          return;
         }
-        return;
-      }
-      if (node.type === "folder" && expandedFolders.has(node.path)) {
-        setFolderExpanded(node.path, false);
-      } else if (current.parentKey) {
-        focusRow(current.parentKey);
-      }
+        e.preventDefault();
+        const { node } = current;
+        if (e.key === "ArrowRight") {
+          if (node.type !== "folder") {
+            return;
+          }
+          if (expandedFolders.has(node.path)) {
+            const index = rows.indexOf(current);
+            const child = rows[index + 1];
+            if (child && child.parentKey === current.key) {
+              focusRow(child.key);
+            }
+          } else {
+            setFolderExpanded(node.path, true);
+          }
+          return;
+        }
+        if (node.type === "folder" && expandedFolders.has(node.path)) {
+          setFolderExpanded(node.path, false);
+        } else if (hasText(current.parentKey)) {
+          focusRow(current.parentKey);
+        }
+      };
+      navigateFolders();
     },
     [
       filesInOrder,
@@ -410,9 +443,10 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
 
   return (
     <div
+      tabIndex={-1}
       role="tree"
       aria-label={label}
-      className={className ? `px-1 py-1 ${className}` : "px-1 py-1"}
+      className={hasText(className) ? `px-1 py-1 ${className}` : "px-1 py-1"}
       onKeyDown={handleKeyDown}
       data-diff-file-tree=""
     >
@@ -443,7 +477,7 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
             />
           );
         }
-        const file = node.file!;
+        const file = requireValue(node.file);
         const isActive = node.path === selectedPath;
         return (
           <button

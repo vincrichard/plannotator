@@ -18,7 +18,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import katex from "katex";
+import katex, { renderToString } from "katex";
 
 import {
   getMathRenderer,
@@ -75,7 +75,7 @@ describe("default export (what Mermaid receives for `katex`)", () => {
   test("with KaTeX in the slot the markup is what Mermaid got from its direct import", () => {
     setMathRenderer(katex);
     expect(mermaidKatex.renderToString("x^2", MERMAID_OPTIONS)).toBe(
-      katex.renderToString("x^2", MERMAID_OPTIONS)
+      renderToString("x^2", MERMAID_OPTIONS)
     );
   });
 

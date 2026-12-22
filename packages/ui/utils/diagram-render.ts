@@ -1,4 +1,7 @@
+/// <reference lib="es2024.promise" />
+
 import type { DiagramKind } from "@plannotator/core/diagram-anchor";
+import { isRecord } from "@plannotator/core/project";
 /**
  * The renderer slot: ONE seam between "a diagram kind" and "the engine that
  * turns its source into an svg". `renderDiagram(kind, renderId, source,
@@ -45,6 +48,7 @@ import { getMermaidRetryDelayMs, loadMermaidRuntime } from "./mermaid";
 import { hasMermaidMath } from "./mermaid-math-slot";
 import { applyMermaidTheme, mermaidThemeKey } from "./mermaid-theme";
 import type { MermaidThemeMode } from "./mermaid-theme";
+import { isPresent, nonEmpty } from "./values";
 
 export type { DiagramKind } from "@plannotator/core/diagram-anchor";
 
@@ -89,11 +93,11 @@ export type DiagramRenderResult =
   | DiagramRenderError;
 
 interface DiagramRenderer {
-  render(
+  render: (
     renderId: string,
     source: string,
     theme: DiagramTheme
-  ): Promise<DiagramRenderResult>;
+  ) => Promise<DiagramRenderResult>;
   readonly finder: DiagramFinder;
 }
 
@@ -148,7 +152,7 @@ export const parseDiagramSvg = (svg: string): SVGSVGElement | null => {
     return null;
   }
   try {
-    return document.adoptNode(root) as SVGSVGElement;
+    return document.adoptNode(root);
   } catch {
     return null;
   }
@@ -163,8 +167,8 @@ export const parseDiagramSvg = (svg: string): SVGSVGElement | null => {
  * label text survives), every `on*` attribute goes, and a reference
  * attribute keeps only a fragment or an http(s) URL.
  */
-export function scrubDiagramSvg(root: SVGSVGElement): void {
-  for (const el of [...root.querySelectorAll(FORBIDDEN_ELEMENTS)]) {
+export const scrubDiagramSvg = (root: SVGSVGElement): void => {
+  for (const el of root.querySelectorAll(FORBIDDEN_ELEMENTS)) {
     el.remove();
   }
   // A `<style>` inside the svg is a page stylesheet once mounted: it can
@@ -172,7 +176,7 @@ export function scrubDiagramSvg(root: SVGSVGElement): void {
   // Mermaid needs its own scoped sheet, so style elements are not dropped
   // wholesale; each keeps only rules scoped under the svg's root id.
   const rootId = root.getAttribute("id") ?? "";
-  for (const style of [...root.querySelectorAll("style")]) {
+  for (const style of root.querySelectorAll("style")) {
     const kept = scopeDiagramCss(style.textContent ?? "", rootId);
     if (kept === "") {
       style.remove();
@@ -180,7 +184,7 @@ export function scrubDiagramSvg(root: SVGSVGElement): void {
       style.textContent = kept;
     }
   }
-  for (const anchor of [...root.querySelectorAll("a")]) {
+  for (const anchor of root.querySelectorAll("a")) {
     anchor.removeAttribute("href");
     anchor.removeAttribute("xlink:href");
   }
@@ -189,13 +193,16 @@ export function scrubDiagramSvg(root: SVGSVGElement): void {
     NodeFilter.SHOW_ELEMENT
   );
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    scrubAttributes(node as Element);
+    if (node instanceof Element) {
+      scrubAttributes(node);
+    }
   }
   scrubAttributes(root);
-}
+};
 
-function scrubAttributes(el: Element): void {
-  for (const attribute of [...el.attributes]) {
+const scrubAttributes = (el: Element): void => {
+  const attributesSnapshot = [...el.attributes];
+  for (const attribute of attributesSnapshot) {
     const name = attribute.name.toLowerCase();
     const value = attribute.value.trim().toLowerCase();
     if (name.startsWith("on")) {
@@ -212,7 +219,7 @@ function scrubAttributes(el: Element): void {
       el.removeAttribute(attribute.name);
     }
   }
-}
+};
 
 /** The attribute an edge's widened hit path carries (its value is the
  * edge's index in the layer); `diagramHitSource` maps one back to the
@@ -298,7 +305,7 @@ export const widenEdgeHitAreas = (svg: SVGSVGElement): void => {
   const layer = doc.createElementNS("http://www.w3.org/2000/svg", "g");
   layer.setAttribute(DIAGRAM_HIT_LAYER_ATTR, "");
   layer.setAttribute("aria-hidden", "true");
-  edges.forEach((edge, index) => {
+  for (const [index, edge] of edges.entries()) {
     const hit = doc.createElementNS(
       "http://www.w3.org/2000/svg",
       edge.tagName.toLowerCase()
@@ -319,7 +326,7 @@ export const widenEdgeHitAreas = (svg: SVGSVGElement): void => {
     hit.setAttribute("stroke-width", String(EDGE_HIT_STROKE_WIDTH));
     hit.setAttribute("pointer-events", "stroke");
     const { style } = hit;
-    if (style) {
+    if (isPresent(style)) {
       style.setProperty("fill", "none", "important");
       style.setProperty("stroke", "transparent", "important");
       style.setProperty(
@@ -334,7 +341,7 @@ export const widenEdgeHitAreas = (svg: SVGSVGElement): void => {
     }
     hitSources.set(hit, edge);
     layer.append(hit);
-  });
+  }
   svg.append(layer);
 };
 
@@ -346,7 +353,7 @@ const CSS_FETCHERS =
  * below read what the engine would. */
 const decodeCssEscapes = (css: string): string =>
   css.replaceAll(
-    /\\([0-9a-f]{1,6})\s?|\\(.)/giu,
+    /\\(?<part1>[0-9a-f]{1,6})\s?|\\(?<part2>.)/giu,
     (_m, hex: string | undefined, ch: string | undefined) =>
       hex === undefined
         ? (ch ?? "")
@@ -419,7 +426,7 @@ const splitSelectors = (list: string): string[] => {
  * and the grouping rules, which are filtered recursively. A brace-matching
  * pass over the text: a detached `<style>` has no CSSOM to ask.
  */
-export function scopeDiagramCss(css: string, rootId: string): string {
+export const scopeDiagramCss = (css: string, rootId: string): string => {
   const text = css.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
   const scoped = (selector: string): boolean => {
     if (rootId === "") {
@@ -434,38 +441,32 @@ export function scopeDiagramCss(css: string, rootId: string): string {
   };
   let out = "";
   let i = 0;
-  while (i < text.length) {
-    // The prelude runs to the first top-level `{` or `;`.
-    let j = i;
-    let quote = "";
-    while (j < text.length) {
-      const ch = text[j];
-      if (quote !== "") {
-        if (ch === "\\") {
-          j += 1;
-        } else if (ch === quote) {
-          quote = "";
-        }
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === "{" || ch === ";") {
-        break;
+  const appendAtRule = (prelude: string, body: string) => {
+    const name = /^@(?<part1>[\w-]+)/u.exec(prelude)?.[1]?.toLowerCase() ?? "";
+    if (/^(?:-\w+-)?keyframes$/u.test(name)) {
+      if (!cssFetches(prelude) && !cssFetches(body)) {
+        out += `${prelude}{${body}}`;
       }
-      j += 1;
+    } else if (
+      name === "media" ||
+      name === "supports" ||
+      name === "container" ||
+      name === "layer"
+    ) {
+      if (cssFetches(prelude)) {
+        return;
+      }
+      const inner = scopeDiagramCss(body, rootId);
+      if (inner !== "") {
+        out += `${prelude}{${inner}}`;
+      }
     }
-    const prelude = text.slice(i, j).trim();
-    if (j >= text.length) {
-      break;
-    }
-    if (text[j] === ";") {
-      // A statement at-rule (`@import …;`, `@charset`, `@namespace`): dropped.
-      i = j + 1;
-      continue;
-    }
-    // The block runs to its matching `}`.
+  };
+
+  const findBlockEnd = (j: number) => {
     let depth = 0;
     let k = j;
-    quote = "";
+    let quote = "";
     for (; k < text.length; k += 1) {
       const ch = text[k];
       if (quote !== "") {
@@ -485,31 +486,51 @@ export function scopeDiagramCss(css: string, rootId: string): string {
         }
       }
     }
+    return k;
+  };
+
+  const findPreludeEnd = () => {
+    let j = i;
+    let quote = "";
+    while (j < text.length) {
+      const ch = text[j];
+      if (quote !== "") {
+        if (ch === "\\") {
+          j += 1;
+        } else if (ch === quote) {
+          quote = "";
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === "{" || ch === ";") {
+        break;
+      }
+      j += 1;
+    }
+    return j;
+  };
+
+  while (i < text.length) {
+    // The prelude runs to the first top-level `{` or `;`.
+    const j = findPreludeEnd();
+    const prelude = text.slice(i, j).trim();
+    if (j >= text.length) {
+      break;
+    }
+    if (text[j] === ";") {
+      // A statement at-rule (`@import …;`, `@charset`, `@namespace`): dropped.
+      i = j + 1;
+      continue;
+    }
+    // The block runs to its matching `}`.
+    const k = findBlockEnd(j);
     const body = text.slice(j + 1, k);
     i = k + 1;
     if (prelude === "") {
       continue;
     }
     if (prelude.startsWith("@")) {
-      const name = /^@([\w-]+)/u.exec(prelude)?.[1]?.toLowerCase() ?? "";
-      if (/^(?:-\w+-)?keyframes$/u.test(name)) {
-        if (!cssFetches(prelude) && !cssFetches(body)) {
-          out += `${prelude}{${body}}`;
-        }
-      } else if (
-        name === "media" ||
-        name === "supports" ||
-        name === "container" ||
-        name === "layer"
-      ) {
-        if (cssFetches(prelude)) {
-          continue;
-        }
-        const inner = scopeDiagramCss(body, rootId);
-        if (inner !== "") {
-          out += `${prelude}{${inner}}`;
-        }
-      }
+      appendAtRule(prelude, body);
       continue;
     }
     if (cssFetches(body)) {
@@ -522,7 +543,7 @@ export function scopeDiagramCss(css: string, rootId: string): string {
     out += `${prelude}{${body}}`;
   }
   return out;
-}
+};
 
 let parseSvg: (svg: string) => SVGSVGElement | null = parseDiagramSvg;
 
@@ -544,17 +565,16 @@ export const __setDiagramSvgParserForTests = (
  * line for the parser errors that have one); Graphviz's say "syntax error
  * in line N near '...'". */
 const errorLine = (error: unknown): number | null => {
-  if (typeof error === "object" && error !== null) {
-    const { hash } = error as {
-      hash?: { line?: unknown; loc?: { first_line?: unknown } };
-    };
-    const line = hash?.line ?? hash?.loc?.first_line;
+  if (isRecord(error) && isRecord(error.hash)) {
+    const { hash } = error;
+    const line =
+      hash.line ?? (isRecord(hash.loc) ? hash.loc.first_line : undefined);
     if (typeof line === "number" && Number.isFinite(line)) {
       return line + 1;
     }
   }
   const message = error instanceof Error ? error.message : String(error);
-  const m = /line (\d+)/iu.exec(message);
+  const m = /line (?<part1>\d+)/iu.exec(message);
   return m === null ? null : Number(m[1]);
 };
 
@@ -562,13 +582,16 @@ const errorMessage = (error: unknown, fallback: string): string => {
   const message = error instanceof Error ? error.message : String(error);
   // Mermaid appends the expected-token dump after the first line; the
   // first line is the human sentence.
-  return message.split("\n")[0]?.trim() || fallback;
+  return nonEmpty(message.split("\n")[0]?.trim()) ?? fallback;
 };
 
-const wait = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
+const wait = async (ms: number) => {
+  const timer = Promise.withResolvers<undefined>();
+  setTimeout(() => {
+    timer.resolve(undefined);
+  }, ms);
+  await timer.promise;
+};
 
 /**
  * Load an engine through its slot with ONE automatic re-attempt after a
@@ -702,13 +725,11 @@ export const themeGraphvizSvg = (svg: SVGSVGElement): void => {
     page.remove();
   }
   const shapes = "polygon, ellipse, circle, path, polyline, rect";
-  for (const group of [...svg.querySelectorAll("g.node, g.cluster")]) {
+  for (const group of svg.querySelectorAll("g.node, g.cluster")) {
     const cluster = group.classList.contains("cluster");
-    for (const shape of [
-      ...group.querySelectorAll(
-        `:scope > ${shapes.replaceAll(", ", ", :scope > ")}`
-      ),
-    ]) {
+    for (const shape of group.querySelectorAll(
+      `:scope > ${shapes.replaceAll(", ", ", :scope > ")}`
+    )) {
       const fill = shape.getAttribute("fill");
       if (isGraphvizDefault(fill, "none", "transparent")) {
         shape.setAttribute("fill", "var(--card)");
@@ -723,11 +744,9 @@ export const themeGraphvizSvg = (svg: SVGSVGElement): void => {
       }
     }
   }
-  for (const part of [
-    ...svg.querySelectorAll(
-      "g.edge > path, g.edge > polygon, g.edge > ellipse"
-    ),
-  ]) {
+  for (const part of svg.querySelectorAll(
+    "g.edge > path, g.edge > polygon, g.edge > ellipse"
+  )) {
     if (isGraphvizDefault(part.getAttribute("stroke"), ...BLACK)) {
       part.setAttribute("stroke", "var(--foreground)");
     }
@@ -735,7 +754,7 @@ export const themeGraphvizSvg = (svg: SVGSVGElement): void => {
       part.setAttribute("fill", "var(--foreground)");
     }
   }
-  for (const text of [...svg.querySelectorAll("text")]) {
+  for (const text of svg.querySelectorAll("text")) {
     const fill = text.getAttribute("fill");
     if (fill === null || isGraphvizDefault(fill, ...BLACK)) {
       text.setAttribute("fill", "var(--foreground)");
@@ -779,7 +798,7 @@ const graphvizRenderer: DiagramRenderer = {
           result.errors.find((entry) => entry.level !== "warning") ??
           result.errors[0];
         const message =
-          first?.message.trim() || "The graph could not be rendered.";
+          nonEmpty(first?.message.trim()) ?? "The graph could not be rendered.";
         return {
           ok: false,
           message,
@@ -825,10 +844,10 @@ export const diagramFinder = (kind: DiagramKind): DiagramFinder =>
  * the element ids; the finder in the result strips it when it matches
  * anchors.
  */
-export const renderDiagram = (
+export const renderDiagram = async (
   kind: DiagramKind,
   renderId: string,
   source: string,
   theme: DiagramTheme
 ): Promise<DiagramRenderResult> =>
-  RENDERERS[kind].render(renderId, source, theme);
+  await RENDERERS[kind].render(renderId, source, theme);

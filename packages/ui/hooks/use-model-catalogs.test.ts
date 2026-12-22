@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { requestUrl, stubFetch as mockFetch } from "../test-setup/assert";
 import {
   FALLBACK_MODELS,
   __resetModelCatalogsForTests,
@@ -17,10 +18,10 @@ const stubFetch = (
   handler: (url: string) => Response | Promise<Response>
 ): string[] => {
   const urls: string[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    urls.push(String(input));
-    return await handler(String(input));
-  }) as typeof fetch;
+  globalThis.fetch = mockFetch(async (input: RequestInfo | URL) => {
+    urls.push(requestUrl(input));
+    return await handler(requestUrl(input));
+  });
   return urls;
 };
 

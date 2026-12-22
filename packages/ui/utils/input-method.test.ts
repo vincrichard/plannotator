@@ -10,12 +10,15 @@
  */
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
+import { requireRecord } from "@plannotator/core/project";
+
+import { must } from "../test-setup/assert";
 import { STALE_PREFERENCE_TTL_MS } from "./preference-ttl";
 import { resetStorageBackend, setStorageBackend } from "./storage";
 import type { StorageBackend } from "./storage";
 
 const hasDom = typeof document !== "undefined";
-import { must } from "../test-setup/assert";
+
 const inputMethodModule = hasDom ? await import("./input-method") : null;
 const getInputMethod = () => must(inputMethodModule, "inputMethodModule");
 
@@ -24,8 +27,12 @@ const getInputMethod = () => must(inputMethodModule, "inputMethodModule");
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 beforeEach(() => {
@@ -170,7 +177,7 @@ describe.if(hasDom)(
         memory.get("plannotator-input-method-html"),
         "saved input method"
       );
-      const record = JSON.parse(raw) as { m: string; savedAt: number };
+      const record = requireRecord(JSON.parse(raw));
       expect(record.m).toBe("drag");
       expect(typeof record.savedAt).toBe("number");
     });

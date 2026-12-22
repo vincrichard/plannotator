@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 
+import { hasText, elementData } from "../utils/values";
 import { getScrollViewportIntersectionRoot } from "./use-scroll-viewport";
 
 /**
@@ -17,11 +18,11 @@ export const useActiveSection = (
   const [activeId, setActiveId] = useState<string | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const contentContainer = containerRef.current ?? scrollElement;
     const viewport = scrollElement ?? contentContainer;
-    if (!contentContainer || !viewport) {
-      return;
+    if (!contentContainer || !viewport || headingCount === 0) {
+      return undefined;
     }
 
     // Only document headings: a heading inside a question card's context has
@@ -30,7 +31,7 @@ export const useActiveSection = (
       '[data-block-type="heading"][data-block-id]'
     );
     if (headings.length === 0) {
-      return;
+      return undefined;
     }
 
     // Track which headings are currently intersecting
@@ -40,9 +41,9 @@ export const useActiveSection = (
     observerRef.current = new IntersectionObserver(
       (entries) => {
         // Update intersection state
-        entries.forEach((entry) => {
+        for (const entry of entries) {
           intersectingHeadings.set(entry.target, entry.isIntersecting);
-        });
+        }
 
         // Find the first intersecting heading (topmost in viewport)
         let topHeading: Element | null = null;
@@ -60,8 +61,8 @@ export const useActiveSection = (
 
         // Update active ID
         if (topHeading) {
-          const blockId = topHeading.getAttribute("data-block-id");
-          if (blockId) {
+          const { blockId } = elementData(topHeading);
+          if (hasText(blockId)) {
             setActiveId(blockId);
           }
         }
@@ -75,9 +76,9 @@ export const useActiveSection = (
     );
 
     // Observe all headings
-    headings.forEach((heading) => {
+    for (const heading of headings) {
       observerRef.current?.observe(heading);
-    });
+    }
 
     // Cleanup
     return () => {

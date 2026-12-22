@@ -1,3 +1,7 @@
+import {
+  normalizeBrowserPath,
+  pathIsInsideDir,
+} from "@plannotator/core/browser-paths";
 /**
  * Cross-file annotation scope (multi-document annotate sessions).
  *
@@ -10,13 +14,9 @@
  * shared storage backend (cookies by default) like the other panel prefs.
  */
 
-import {
-  normalizeBrowserPath,
-  pathIsInsideDir,
-} from "@plannotator/core/browser-paths";
-
 import type { Annotation } from "../types";
 import { getItem, setItem } from "./storage";
+import { hasText } from "./values";
 
 /** `current` = only the open document (the incumbent view). `all` = every document. */
 export type AnnotationScope = "current" | "all";
@@ -107,7 +107,7 @@ export const groupAnnotationsByDocument = (
    */
   order?: readonly string[] | null
 ): AnnotationDocumentGroup[] => {
-  const normalizedCurrent = currentPath
+  const normalizedCurrent = hasText(currentPath)
     ? normalizeBrowserPath(currentPath)
     : null;
   const groups: AnnotationDocumentGroup[] = [];

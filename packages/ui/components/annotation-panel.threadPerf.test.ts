@@ -35,7 +35,7 @@ describe("AnnotationPanel threading on a deep chain", () => {
     for (let i = 1; i < 5000; i += 1) {
       anns.push(comment(String(i), { inReplyTo: String(i - 1) }));
     }
-    const sorted = [...anns].sort((a, b) => a.createdA - b.createdA);
+    const sorted = anns.toSorted((a, b) => a.createdA - b.createdA);
 
     const start = performance.now();
     const threaded = threadReplies(sorted);

@@ -1,9 +1,10 @@
 import { faviconDataUrl } from "@plannotator/core/favicon";
 import type { FaviconStyle } from "@plannotator/core/favicon";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 import { configStore } from "../config/config-store";
 import { useConfigValue } from "../config/use-config";
+import { useChanged } from "../hooks/use-changed";
 import { themesForHalf } from "../utils/theme-registry";
 import type { ThemeHalf } from "../utils/theme-registry";
 import { THEME_MODES } from "./theme-modes";
@@ -49,7 +50,7 @@ const SyntaxLinesIcon: React.FC<{ className?: string }> = ({ className }) => (
 const FaviconStyleControl: React.FC<{ selected: FaviconStyle }> = ({
   selected,
 }) => (
-  <div className="flex gap-1" role="group" aria-label="Favicon style">
+  <fieldset className="flex gap-1" aria-label="Favicon style">
     {FAVICON_STYLES.map(({ id, label }) => (
       <button
         key={id}
@@ -74,7 +75,7 @@ const FaviconStyleControl: React.FC<{ selected: FaviconStyle }> = ({
         </span>
       </button>
     ))}
-  </div>
+  </fieldset>
 );
 
 export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
@@ -93,9 +94,9 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
   // Which half the grid assigns to. Follows the mode you are actually seeing,
   // so opening Settings in dark mode edits the dark half first.
   const [half, setHalf] = useState<ThemeHalf>(preferredMode);
-  useEffect(() => {
+  if (useChanged(preferredMode)) {
     setHalf(preferredMode);
-  }, [preferredMode]);
+  }
 
   const pair: Record<ThemeHalf, string> = {
     light: lightTheme,
@@ -107,12 +108,13 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
 
   const summary = (
     <div
-      className={`text-muted-foreground flex items-center gap-1.5 text-[11px] ${compact ? "" : "flex-wrap"}`}
+      className={`text-muted-foreground flex items-center gap-1.5 text-[11px] ${compact === true ? "" : "flex-wrap"}`}
     >
       {HALVES.map(({ id, label }, index) => (
         <React.Fragment key={id}>
           {index > 0 && <span className="text-muted-foreground/40">·</span>}
           <button
+            type="button"
             onClick={() => {
               setHalf(id);
             }}
@@ -130,13 +132,17 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
   );
 
   return (
-    <div className={compact ? "" : "space-y-5"}>
+    <div className={compact === true ? "" : "space-y-5"}>
       {/* Mode */}
-      <div className={compact ? "mb-2 flex items-center gap-3" : "space-y-2"}>
-        {!compact && (
-          <label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+      <div
+        className={
+          compact === true ? "mb-2 flex items-center gap-3" : "space-y-2"
+        }
+      >
+        {!(compact === true) && (
+          <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
             Mode
-          </label>
+          </span>
         )}
         <div className="flex gap-1">
           {THEME_MODES.map(({ id, label, Icon }) => (
@@ -159,20 +165,20 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
             </button>
           ))}
         </div>
-        {!compact && manageFavicon && (
+        {!(compact === true) && manageFavicon && (
           <div className="space-y-1.5 pt-1">
-            <label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+            <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
               Favicon
-            </label>
+            </span>
             <FaviconStyleControl selected={faviconStyle} />
           </div>
         )}
-        {!compact && (
+        {!(compact === true) && (
           <p className="text-muted-foreground/70 text-[11px]">
             System follows your OS and switches between the two themes below.
           </p>
         )}
-        {compact && (
+        {compact === true && (
           <>
             {manageFavicon && <FaviconStyleControl selected={faviconStyle} />}
             <div className="ml-auto">{summary}</div>
@@ -181,13 +187,13 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
       </div>
 
       {/* Theme pair */}
-      <div className={compact ? "space-y-2" : "space-y-3"}>
-        {!compact && (
+      <div className={compact === true ? "space-y-2" : "space-y-3"}>
+        {!(compact === true) && (
           <>
             <div className="border-border flex items-center justify-between border-t pt-5">
-              <label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+              <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                 Theme
-              </label>
+              </span>
               <div className="flex items-center gap-3">
                 <span className="text-muted-foreground/70 flex items-center gap-1 text-[10px]">
                   <SyntaxLinesIcon className="h-2.5 w-2.5" />= matched syntax
@@ -195,6 +201,7 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
                 </span>
                 {onPreview && (
                   <button
+                    type="button"
                     onClick={onPreview}
                     className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20 hover:border-primary/40 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
                   >
@@ -215,6 +222,7 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
           <div className="bg-muted/50 flex items-center gap-0.5 rounded-lg p-0.5">
             {HALVES.map(({ id, label }) => (
               <button
+                type="button"
                 key={id}
                 onClick={() => {
                   setHalf(id);
@@ -233,13 +241,14 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
         </div>
 
         <div
-          className={`grid gap-2 overflow-y-auto pr-1 ${compact ? "grid-cols-4" : "grid-cols-3"}`}
+          className={`grid gap-2 overflow-y-auto pr-1 ${compact === true ? "grid-cols-4" : "grid-cols-3"}`}
         >
           {themes.map((theme) => {
             const isSelected = pair[half] === theme.id;
             const colors = theme.colors[half];
             return (
               <button
+                type="button"
                 key={theme.id}
                 onClick={() => {
                   setHalfTheme(half, theme.id);
@@ -251,7 +260,7 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
                 }`}
               >
                 {/* Syntax highlighting badge */}
-                {theme.syntaxHighlighting && (
+                {theme.syntaxHighlighting === true && (
                   <div
                     className="absolute top-1 right-1"
                     title="Matched syntax highlighting in diffs"

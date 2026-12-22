@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { forEachInOrder } from "../test-setup/assert";
+import { elementData } from "../utils/values";
 import { useFirstRunAnnouncementWindow } from "./use-first-run-announcement-window";
 
 const hasDom = typeof document !== "undefined";
@@ -35,30 +39,28 @@ const Probe = ({
   return <div data-probe={visible ? "shown" : "hidden"} />;
 };
 
-async function render(props: Props) {
+const render = async (props: Props) => {
   if (!root) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   }
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<Probe {...props} />);
   });
-}
+};
 
-const state = () =>
-  document.querySelector("[data-probe]")?.getAttribute("data-probe");
-const wait = (ms: number) =>
-  act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+const state = () => elementData(document.querySelector("[data-probe]")).probe;
+const wait = async (ms: number) => {
+  await act(async () => {
+    await delay(ms);
   });
+};
 
 describe("useFirstRunAnnouncementWindow", () => {
   afterEach(async () => {
     if (root) {
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
     }
@@ -83,23 +85,26 @@ describe("useFirstRunAnnouncementWindow", () => {
   test.skipIf(!hasDom)(
     "a pointer press or key press first means it waits for a later load",
     async () => {
-      for (const event of [
-        new MouseEvent("pointerdown", { bubbles: true }),
-        new KeyboardEvent("keydown", { key: "a", bubbles: true }),
-      ]) {
-        await render({ eligible: false });
-        await act(async () => {
-          document.body.dispatchEvent(event);
-        });
-        await render({ eligible: true });
-        expect(state()).toBe("hidden");
-        if (root) {
-          await act(async () => {
-            root?.unmount();
+      await forEachInOrder(
+        [
+          new MouseEvent("pointerdown", { bubbles: true }),
+          new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+        ],
+        async (event) => {
+          await render({ eligible: false });
+          await actAndFlush(() => {
+            document.body.dispatchEvent(event);
           });
+          await render({ eligible: true });
+          expect(state()).toBe("hidden");
+          if (root) {
+            await actAndFlush(() => {
+              root?.unmount();
+            });
+          }
+          root = null;
         }
-        root = null;
-      }
+      );
     }
   );
 
@@ -109,13 +114,13 @@ describe("useFirstRunAnnouncementWindow", () => {
       const button = document.createElement("button");
       document.body.append(button);
       await render({ eligible: false });
-      await act(async () => {
+      await actAndFlush(() => {
         button.focus();
       });
       await render({ eligible: true });
       expect(state()).toBe("shown");
       if (root) {
-        await act(async () => {
+        await actAndFlush(() => {
           root?.unmount();
         });
       }
@@ -124,7 +129,7 @@ describe("useFirstRunAnnouncementWindow", () => {
       const textarea = document.createElement("textarea");
       document.body.append(textarea);
       await render({ eligible: false });
-      await act(async () => {
+      await actAndFlush(() => {
         textarea.focus();
       });
       await render({ eligible: true });
@@ -164,7 +169,7 @@ describe("useFirstRunAnnouncementWindow", () => {
     async () => {
       await render({ eligible: false, blurGraceMs: 10 });
       await wait(30);
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new FocusEvent("blur"));
       });
       await render({ eligible: true, blurGraceMs: 10 });
@@ -177,7 +182,7 @@ describe("useFirstRunAnnouncementWindow", () => {
     async () => {
       // A viewer that focuses its iframe while loading is not the reader working.
       await render({ eligible: false, blurGraceMs: 200 });
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new FocusEvent("blur"));
       });
       await render({ eligible: true, blurGraceMs: 200 });
@@ -210,7 +215,7 @@ describe("useFirstRunAnnouncementWindow", () => {
     async () => {
       await render({ eligible: true, windowMs: 20 });
       expect(state()).toBe("shown");
-      await act(async () => {
+      await actAndFlush(() => {
         document.body.dispatchEvent(
           new KeyboardEvent("keydown", { key: "a", bubbles: true })
         );

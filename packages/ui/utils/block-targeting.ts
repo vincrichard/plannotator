@@ -1,5 +1,6 @@
 import { getScrollViewportRect } from "../hooks/use-scroll-viewport";
 import { createTextRange } from "./dom-selection";
+import { hasText } from "./values";
 
 /**
  * Semantic document targeting shared by pointer Pinpoint and Vim navigation.
@@ -80,16 +81,16 @@ const getBlockElements = (container: HTMLElement): HTMLElement[] => {
   const seen = new Set<string>();
   const result: HTMLElement[] = [];
 
-  container
-    .querySelectorAll<HTMLElement>("[data-block-id]")
-    .forEach((element) => {
-      const { blockId } = element.dataset;
-      if (!blockId || seen.has(blockId) || element.tagName === "HR") {
-        return;
-      }
-      seen.add(blockId);
-      result.push(element);
-    });
+  for (const element of container.querySelectorAll<HTMLElement>(
+    "[data-block-id]"
+  )) {
+    const { blockId } = element.dataset;
+    if (!hasText(blockId) || seen.has(blockId) || element.tagName === "HR") {
+      continue;
+    }
+    seen.add(blockId);
+    result.push(element);
+  }
 
   return result;
 };
@@ -129,8 +130,8 @@ const blockLabel = (element: HTMLElement, listItem: boolean): string => {
 
 const codeBlockLabel = (block: HTMLElement): string => {
   const code = block.querySelector("code");
-  const language = code?.className.match(/language-(\S+)/u)?.[1];
-  return language ? `code block (${language})` : "code block";
+  const language = code?.className.match(/language-(?<part1>\S+)/u)?.[1];
+  return hasText(language) ? `code block (${language})` : "code block";
 };
 
 const groupKey = (group: HTMLElement): string => {
@@ -186,11 +187,11 @@ const addInlineTargets = (
 ): void => {
   const elements = [
     ...root.querySelectorAll<HTMLElement>(INLINE_TARGET_SELECTOR),
-  ].filter(
-    (element) => element.textContent?.trim() && !element.closest(SKIP_SELECTORS)
+  ].filter((element) =>
+    Boolean(element.textContent?.trim() && !element.closest(SKIP_SELECTORS))
   );
 
-  elements.forEach((element, index) => {
+  for (const [index, element] of elements.entries()) {
     const ancestorElement = element.parentElement?.closest<HTMLElement>(
       INLINE_TARGET_SELECTOR
     );
@@ -208,7 +209,7 @@ const addInlineTargets = (
     };
     targets.push(target);
     byElement.set(element, target);
-  });
+  }
 };
 
 /**
@@ -225,9 +226,10 @@ export const buildSemanticTargetGraph = (
   const blockKeys: string[] = [];
   const groupTargets = new Map<HTMLElement, SemanticTarget>();
 
-  container
-    .querySelectorAll<HTMLElement>("[data-pinpoint-group]")
-    .forEach((group) => {
+  const indexGroups = () => {
+    for (const group of container.querySelectorAll<HTMLElement>(
+      "[data-pinpoint-group]"
+    )) {
       const firstBlockId =
         group.querySelector<HTMLElement>("[data-block-id]")?.dataset.blockId;
       const target: SemanticTarget = {
@@ -241,11 +243,12 @@ export const buildSemanticTargetGraph = (
       targets.push(target);
       byElement.set(group, target);
       groupTargets.set(group, target);
-    });
-
+    }
+  };
+  indexGroups();
   for (const block of getBlockElements(container)) {
     const { blockId } = block.dataset;
-    if (!blockId) {
+    if (!hasText(blockId)) {
       continue;
     }
 
@@ -255,23 +258,24 @@ export const buildSemanticTargetGraph = (
     // First: a card's context can hold a table, a code fence or a formula,
     // and the card is still one question block made of its parts.
     if (block.matches(QUESTION_CARD_SELECTOR)) {
-      const prompt = block.querySelector<HTMLElement>(
-        '[data-question-part="prompt"]'
-      );
-      const cardTarget: SemanticTarget = {
-        key: `${blockId}:block`,
-        blockId,
-        element: block,
-        label: prompt ? questionPartLabel(prompt) : "question",
-        kind: "block",
-        parentKey,
-      };
-      targets.push(cardTarget);
-      byElement.set(block, cardTarget);
-      blockKeys.push(cardTarget.key);
-      block
-        .querySelectorAll<HTMLElement>(QUESTION_PART_SELECTOR)
-        .forEach((part, index) => {
+      const addQuestionParts = () => {
+        const prompt = block.querySelector<HTMLElement>(
+          '[data-question-part="prompt"]'
+        );
+        const cardTarget: SemanticTarget = {
+          key: `${blockId}:block`,
+          blockId,
+          element: block,
+          label: prompt ? questionPartLabel(prompt) : "question",
+          kind: "block",
+          parentKey,
+        };
+        targets.push(cardTarget);
+        byElement.set(block, cardTarget);
+        blockKeys.push(cardTarget.key);
+        for (const [index, part] of block
+          .querySelectorAll<HTMLElement>(QUESTION_PART_SELECTOR)
+          .entries()) {
           const partTarget: SemanticTarget = {
             key: `${blockId}:part:${index}`,
             blockId,
@@ -290,7 +294,9 @@ export const buildSemanticTargetGraph = (
             part,
             partTarget.key
           );
-        });
+        }
+      };
+      addQuestionParts();
       continue;
     }
 
@@ -358,7 +364,7 @@ export const buildSemanticTargetGraph = (
       byElement.set(block, tableTarget);
       blockKeys.push(tableTarget.key);
 
-      [...table.rows].forEach((row, rowIndex) => {
+      for (const [rowIndex, row] of [...table.rows].entries()) {
         const rowTarget: SemanticTarget = {
           key: `${blockId}:row:${rowIndex}`,
           blockId,
@@ -371,7 +377,7 @@ export const buildSemanticTargetGraph = (
         targets.push(rowTarget);
         byElement.set(row, rowTarget);
 
-        [...row.cells].forEach((cell, columnIndex) => {
+        for (const [columnIndex, cell] of [...row.cells].entries()) {
           const cellTarget: SemanticTarget = {
             key: `${blockId}:cell:${rowIndex}:${columnIndex}`,
             blockId,
@@ -392,8 +398,8 @@ export const buildSemanticTargetGraph = (
             cell,
             cellTarget.key
           );
-        });
-      });
+        }
+      }
       continue;
     }
 
@@ -433,7 +439,8 @@ export const buildSemanticTargetGraph = (
 export const resolveSemanticTarget = (
   graph: SemanticTargetGraph,
   key: string | null
-): SemanticTarget | null => (key ? (graph.byKey.get(key) ?? null) : null);
+): SemanticTarget | null =>
+  hasText(key) ? (graph.byKey.get(key) ?? null) : null;
 
 /**
  * Create the annotation range owned by a semantic target.
@@ -461,7 +468,7 @@ export const getOwningBlockTarget = (
   target: SemanticTarget
 ): SemanticTarget => {
   let current = target;
-  while (!graph.blockKeys.includes(current.key) && current.parentKey) {
+  while (!graph.blockKeys.includes(current.key) && hasText(current.parentKey)) {
     const parent = resolveSemanticTarget(graph, current.parentKey);
     if (!parent) {
       break;
@@ -491,7 +498,7 @@ export const findInitialSemanticTarget = (
     graph.blockKeys
       .map((key) => resolveSemanticTarget(graph, key))
       .filter((target): target is SemanticTarget => target !== null)
-      .sort((left, right) => {
+      .toSorted((left, right) => {
         const leftRect = left.element.getBoundingClientRect();
         const rightRect = right.element.getBoundingClientRect();
         return (
@@ -525,23 +532,29 @@ export const moveSemanticTarget = (
     );
   }
   if (motion === "previous-sibling" || motion === "next-sibling") {
-    if (!current.parentKey) {
-      return current;
-    }
-    const parent = resolveSemanticTarget(graph, current.parentKey);
-    if (!parent) {
-      return current;
-    }
-    const siblings = getSemanticTargetChildren(graph, parent);
-    const index = siblings.findIndex(
-      (candidate) => candidate.key === current.key
-    );
-    if (index === -1) {
-      return current;
-    }
-    const delta = motion === "previous-sibling" ? -1 : 1;
-    const nextIndex = Math.max(0, Math.min(siblings.length - 1, index + delta));
-    return siblings[nextIndex] ?? current;
+    const resolveSibling = () => {
+      if (!hasText(current.parentKey)) {
+        return current;
+      }
+      const parent = resolveSemanticTarget(graph, current.parentKey);
+      if (!parent) {
+        return current;
+      }
+      const siblings = getSemanticTargetChildren(graph, parent);
+      const index = siblings.findIndex(
+        (candidate) => candidate.key === current.key
+      );
+      if (index === -1) {
+        return current;
+      }
+      const delta = motion === "previous-sibling" ? -1 : 1;
+      const nextIndex = Math.max(
+        0,
+        Math.min(siblings.length - 1, index + delta)
+      );
+      return siblings[nextIndex] ?? current;
+    };
+    return resolveSibling();
   }
 
   const delta: -1 | 1 = motion === "previous-block" ? -1 : 1;
@@ -564,7 +577,7 @@ const targetForBlock = (
   block: HTMLElement
 ): SemanticTarget | null => {
   const { blockId } = block.dataset;
-  if (!blockId) {
+  if (!hasText(blockId)) {
     return null;
   }
   return (
@@ -589,7 +602,7 @@ const rowAtY = (
  */
 export const resolveSemanticTargetAtPoint = (
   graph: SemanticTargetGraph,
-  pointerTarget: HTMLElement,
+  pointerTarget: Element,
   pointer?: SemanticPointerPosition
 ): SemanticTarget | null => {
   if (pointerTarget.closest(SKIP_SELECTORS)) {
@@ -628,49 +641,55 @@ export const resolveSemanticTargetAtPoint = (
     return blockTarget;
   }
 
-  const table = card ? null : block.querySelector<HTMLTableElement>("table");
-  if (table && pointer) {
-    const rect = table.getBoundingClientRect();
-    const nearHorizontalEdge =
-      pointer.clientX - rect.left < TABLE_EDGE_ZONE ||
-      rect.right - pointer.clientX < TABLE_EDGE_ZONE;
-    const nearVerticalEdge =
-      pointer.clientY - rect.top < TABLE_EDGE_ZONE ||
-      rect.bottom - pointer.clientY < TABLE_EDGE_ZONE;
-    if (nearVerticalEdge) {
-      return blockTarget;
+  const tableEdgeTarget = () => {
+    const table = card ? null : block.querySelector<HTMLTableElement>("table");
+    if (table && pointer) {
+      const rect = table.getBoundingClientRect();
+      const nearHorizontalEdge =
+        pointer.clientX - rect.left < TABLE_EDGE_ZONE ||
+        rect.right - pointer.clientX < TABLE_EDGE_ZONE;
+      const nearVerticalEdge =
+        pointer.clientY - rect.top < TABLE_EDGE_ZONE ||
+        rect.bottom - pointer.clientY < TABLE_EDGE_ZONE;
+      if (nearVerticalEdge) {
+        return blockTarget;
+      }
+      if (nearHorizontalEdge) {
+        const row = rowAtY(table, pointer.clientY);
+        return row ? (graph.byElement.get(row) ?? blockTarget) : blockTarget;
+      }
     }
-    if (nearHorizontalEdge) {
-      const row = rowAtY(table, pointer.clientY);
-      return row ? (graph.byElement.get(row) ?? blockTarget) : blockTarget;
+    return null;
+  };
+
+  const resolveNestedTarget = () => {
+    const inline = pointerTarget.closest<HTMLElement>(INLINE_TARGET_SELECTOR);
+    if (inline && block.contains(inline)) {
+      const inlineTarget = graph.byElement.get(inline);
+      if (inlineTarget) {
+        return inlineTarget;
+      }
     }
-  }
 
-  const inline = pointerTarget.closest<HTMLElement>(INLINE_TARGET_SELECTOR);
-  if (inline && block.contains(inline)) {
-    const inlineTarget = graph.byElement.get(inline);
-    if (inlineTarget) {
-      return inlineTarget;
+    // Inside a question card: the part under the pointer. A choice row's
+    // padding and marker belong to that choice's text.
+    const part =
+      pointerTarget.closest<HTMLElement>(QUESTION_PART_SELECTOR) ??
+      pointerTarget
+        .closest<HTMLElement>("[data-question-option]")
+        ?.querySelector<HTMLElement>(QUESTION_PART_SELECTOR);
+    if (part && block.contains(part)) {
+      return graph.byElement.get(part) ?? blockTarget;
     }
-  }
 
-  // Inside a question card: the part under the pointer. A choice row's
-  // padding and marker belong to that choice's text.
-  const part =
-    pointerTarget.closest<HTMLElement>(QUESTION_PART_SELECTOR) ??
-    pointerTarget
-      .closest<HTMLElement>("[data-question-option]")
-      ?.querySelector<HTMLElement>(QUESTION_PART_SELECTOR);
-  if (part && block.contains(part)) {
-    return graph.byElement.get(part) ?? blockTarget;
-  }
+    const cell = pointerTarget.closest<HTMLTableCellElement>("td,th");
+    if (cell && block.contains(cell)) {
+      return graph.byElement.get(cell) ?? blockTarget;
+    }
 
-  const cell = pointerTarget.closest<HTMLTableCellElement>("td,th");
-  if (cell && block.contains(cell)) {
-    return graph.byElement.get(cell) ?? blockTarget;
-  }
-
-  return blockTarget;
+    return blockTarget;
+  };
+  return tableEdgeTarget() ?? resolveNestedTarget();
 };
 
 /**

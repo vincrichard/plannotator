@@ -1,4 +1,5 @@
 import { useAutoClose } from "../hooks/use-auto-close";
+import { nonEmpty } from "../utils/values";
 
 // ---------------------------------------------------------------------------
 // Icons
@@ -66,9 +67,9 @@ export const CompletionOverlay = ({
   agentLabel,
   links,
 }: CompletionOverlayProps) => {
-  const { state, enableAndStart } = useAutoClose(!!submitted);
+  const { state, enableAndStart } = useAutoClose(Boolean(submitted));
 
-  if (!submitted) {
+  if (!(nonEmpty(submitted) !== undefined)) {
     return null;
   }
 
@@ -76,6 +77,85 @@ export const CompletionOverlay = ({
   const isDone = submitted === "done";
   const sentNothing = isDone || submitted === "exited";
 
+  const renderStateContent = () => {
+    if (state.phase === "counting") {
+      return (
+        <>
+          <p className="text-muted-foreground text-sm">
+            This tab will close in{" "}
+            <span className="text-foreground font-medium">
+              {state.remaining}
+            </span>{" "}
+            second
+            {state.remaining === 1 ? "" : "s"}...
+          </p>
+          <p className="text-muted-foreground/60 text-xs">
+            You can change this in Settings.
+          </p>
+        </>
+      );
+    }
+    if (state.phase === "closeFailed") {
+      return (
+        <>
+          <p className="text-muted-foreground text-sm">
+            Could not close this tab automatically. Please close it manually.
+          </p>
+          <p className="text-muted-foreground/60 text-xs">
+            Auto-close works when the tab is opened by {agentLabel}.
+          </p>
+        </>
+      );
+    }
+    const getStatePhaseContent = () => {
+      if (state.phase === "prompt") {
+        return (
+          <>
+            <label className="group flex cursor-pointer items-center justify-center gap-2">
+              <input
+                type="checkbox"
+                checked={false}
+                onChange={enableAndStart}
+                className="accent-primary"
+              />
+              <span className="text-muted-foreground group-hover:text-foreground text-xs transition-colors">
+                Auto-close this tab after 3 seconds
+              </span>
+            </label>
+            <p className="text-muted-foreground/60 text-xs">
+              You can change the delay in Settings.
+            </p>
+          </>
+        );
+      }
+      if (sentNothing) {
+        return null;
+      }
+      return (
+        <p className="text-muted-foreground/60 text-xs">
+          Your response has been sent.
+        </p>
+      );
+    };
+    return (
+      <>
+        <p className="text-muted-foreground text-sm">
+          You can close this tab and return to{" "}
+          <span className="text-foreground font-medium">{agentLabel}</span>.
+        </p>
+        {getStatePhaseContent()}
+      </>
+    );
+  };
+  const getIsApprovedClassName = () => {
+    if (isApproved) {
+      return "bg-success/20 text-success";
+    }
+    if (isDone) {
+      return "bg-muted text-muted-foreground";
+    }
+    return "bg-accent/20 text-accent";
+  };
   return (
     <div
       className="bg-background fixed inset-0 z-[100] flex items-center justify-center"
@@ -83,13 +163,7 @@ export const CompletionOverlay = ({
     >
       <div className="max-w-md space-y-6 px-8 text-center">
         <div
-          className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
-            isApproved
-              ? "bg-success/20 text-success"
-              : isDone
-                ? "bg-muted text-muted-foreground"
-                : "bg-accent/20 text-accent"
-          }`}
+          className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${getIsApprovedClassName()}`}
         >
           {isApproved || isDone ? <CheckIcon /> : <ChatBubbleIcon />}
         </div>
@@ -116,63 +190,7 @@ export const CompletionOverlay = ({
         </div>
 
         <div className="border-border space-y-2 border-t pt-4">
-          {state.phase === "counting" ? (
-            <>
-              <p className="text-muted-foreground text-sm">
-                This tab will close in{" "}
-                <span className="text-foreground font-medium">
-                  {state.remaining}
-                </span>{" "}
-                second
-                {state.remaining === 1 ? "" : "s"}...
-              </p>
-              <p className="text-muted-foreground/60 text-xs">
-                You can change this in Settings.
-              </p>
-            </>
-          ) : state.phase === "closeFailed" ? (
-            <>
-              <p className="text-muted-foreground text-sm">
-                Could not close this tab automatically. Please close it
-                manually.
-              </p>
-              <p className="text-muted-foreground/60 text-xs">
-                Auto-close works when the tab is opened by {agentLabel}.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-muted-foreground text-sm">
-                You can close this tab and return to{" "}
-                <span className="text-foreground font-medium">
-                  {agentLabel}
-                </span>
-                .
-              </p>
-              {state.phase === "prompt" ? (
-                <>
-                  <label className="group flex cursor-pointer items-center justify-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={false}
-                      onChange={enableAndStart}
-                      className="accent-primary"
-                    />
-                    <span className="text-muted-foreground group-hover:text-foreground text-xs transition-colors">
-                      Auto-close this tab after 3 seconds
-                    </span>
-                  </label>
-                  <p className="text-muted-foreground/60 text-xs">
-                    You can change the delay in Settings.
-                  </p>
-                </>
-              ) : sentNothing ? null : (
-                <p className="text-muted-foreground/60 text-xs">
-                  Your response has been sent.
-                </p>
-              )}
-            </>
-          )}
+          {renderStateContent()}
         </div>
       </div>
     </div>

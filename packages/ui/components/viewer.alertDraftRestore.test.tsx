@@ -26,14 +26,16 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { mustText, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
+import type { ViewerHandle } from "./viewer";
 
 const hasDom = typeof document !== "undefined";
 
@@ -67,22 +69,18 @@ const BLOCK_BREAK = "\n\n";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-interface ViewerHandle {
-  applySharedAnnotations: (annotations: Annotation[]) => void;
-}
-
 const mount = async (): Promise<{ readonly current: ViewerHandle }> => {
   const { Viewer } = must(viewerMod, "viewerMod");
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
   const ref = React.createRef<ViewerHandle>();
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
       <Viewer
-        ref={ref as never}
+        ref={ref}
         blocks={parseMarkdownToBlocks(MARKDOWN)}
         markdown={MARKDOWN}
         annotations={[]}
@@ -105,7 +103,7 @@ const mount = async (): Promise<{ readonly current: ViewerHandle }> => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -156,7 +154,7 @@ const textNodeWith = (
   let node: Node | null;
   while ((node = walker.nextNode())) {
     if ((node.textContent ?? "").includes(needle)) {
-      return node as Text;
+      return mustText(node);
     }
   }
   throw new Error(`Fixture no longer holds "${needle}" in one text node`);
@@ -184,9 +182,9 @@ const metaFor = (node: Text, offset: number) => {
   }
   return {
     parentTagName: parent.tagName,
-    parentIndex: [
-      ...articleRoot().getElementsByTagName(parent.tagName),
-    ].indexOf(parent),
+    parentIndex: [...articleRoot().querySelectorAll(parent.tagName)].indexOf(
+      parent
+    ),
     textOffset: preceding + offset,
   };
 };
@@ -205,7 +203,9 @@ describe("Viewer restore of an alert-title draft", () => {
     "paints title and body of the alert the positions name",
     async () => {
       const ref = await mount();
-      const [first, second] = alerts() as [HTMLElement, HTMLElement];
+      const items = alerts();
+      const first = must(items[0], "first alert");
+      const second = must(items[1], "second alert");
       const title = textNodeWith(second, ".alert-title", "Browser quirks");
       const body = textNodeWith(second, ".alert-body", "Safari clamps");
       // Painting splits these nodes, so read their text before it runs.
@@ -230,7 +230,7 @@ describe("Viewer restore of an alert-title draft", () => {
         startMeta: metaFor(title, 0),
         endMeta: metaFor(body, bodyText.length),
       };
-      await act(async () => {
+      await actAndFlush(() => {
         ref.current.applySharedAnnotations([draft]);
       });
 
@@ -251,7 +251,7 @@ describe("Viewer restore of an alert-title draft", () => {
       // The snap must not turn the verification into a fuzzy match: a quote whose
       // words changed paints nothing rather than the wrong line.
       const ref = await mount();
-      const [, second] = alerts() as [HTMLElement, HTMLElement];
+      const second = must(alerts()[1], "second alert");
       const title = textNodeWith(second, ".alert-title", "Browser quirks");
       const body = textNodeWith(second, ".alert-body", "Safari clamps");
       const bodyText = body.textContent ?? "";
@@ -267,7 +267,7 @@ describe("Viewer restore of an alert-title draft", () => {
         startMeta: metaFor(title, 0),
         endMeta: metaFor(body, bodyText.length),
       };
-      await act(async () => {
+      await actAndFlush(() => {
         ref.current.applySharedAnnotations([draft]);
       });
 

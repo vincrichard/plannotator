@@ -21,9 +21,11 @@ export const ImageLightbox: React.FC<{
   alt: string;
   onClose: () => void;
 }> = ({ src, alt, onClose }) => {
-  const overlayRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  React.useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     const previous =
@@ -58,29 +60,32 @@ export const ImageLightbox: React.FC<{
   }, []);
 
   return (
-    <div
+    <dialog
+      open
       ref={overlayRef}
       tabIndex={-1}
-      role="dialog"
+
       aria-modal="true"
       aria-label={alt || "Image"}
       data-image-lightbox=""
-      className="fixed inset-0 z-[200] flex cursor-zoom-out flex-col items-center justify-center bg-black/80 backdrop-blur-sm outline-none"
-      onClick={onClose}
+      className="fixed inset-0 z-[200] m-0 flex h-full max-h-none w-full max-w-none cursor-zoom-out flex-col items-center justify-center bg-black/80 p-0 text-inherit backdrop-blur-sm outline-none"
     >
+      <button
+        type="button"
+        aria-label="Close image"
+        className="absolute inset-0 cursor-zoom-out"
+        onClick={onClose}
+      />
       <img
         src={src}
         alt={alt}
-        className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
-        onClick={(e) => {
-          e.stopPropagation();
-        }}
+        className="relative max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
       />
       {alt && (
-        <div className="mt-3 max-w-[90vw] truncate text-center text-sm text-white/70">
+        <div className="pointer-events-none relative mt-3 max-w-[90vw] truncate text-center text-sm text-white/70">
           {alt}
         </div>
       )}
-    </div>
+    </dialog>
   );
 };

@@ -1,10 +1,10 @@
+import React, { useState, useRef } from "react";
 /**
  * Import Modal for loading teammate annotations from a share URL
  */
 
-import React, { useState, useRef } from "react";
-
 import type { ImportResult } from "../hooks/use-sharing";
+import { nonEmpty } from "../utils/values";
 
 interface ImportModalProps {
   isOpen: boolean;
@@ -19,6 +19,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   onImport,
   shareBaseUrl,
 }) => {
+  const fieldId = React.useId();
+
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -60,13 +62,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !loading) {
-      handleImport();
+      void handleImport();
     }
   };
 
+  const getResultSuccessClassName = () => {
+    if (result?.success === true && result.count > 0) {
+      return "bg-green-500/10 text-green-600 dark:text-green-400";
+    }
+    if (result?.success === true && result.count === 0) {
+      return "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400";
+    }
+    return "bg-destructive/10 text-destructive";
+  };
   return (
     <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
       <div
+        role="presentation"
         className="bg-card border-border flex w-full max-w-lg flex-col rounded-xl border shadow-2xl"
         onClick={(e) => {
           e.stopPropagation();
@@ -77,6 +89,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Import Teammate Review</h3>
             <button
+              aria-label="Close import dialog"
+              type="button"
               onClick={handleClose}
               className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
             >
@@ -100,17 +114,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         {/* Body */}
         <div className="space-y-4 p-4">
           <div>
-            <label className="text-muted-foreground mb-2 block text-xs font-medium">
+            <label
+              htmlFor={`${fieldId}-plannotator-share-link`}
+              className="text-muted-foreground mb-2 block text-xs font-medium"
+            >
               Plannotator Share Link
             </label>
             <input
+              id={`${fieldId}-plannotator-share-link`}
               type="text"
               value={url}
               onChange={(e) => {
                 setUrl(e.target.value);
               }}
               onKeyDown={handleKeyDown}
-              placeholder={`${shareBaseUrl || "https://share.plannotator.ai"}/#...`}
+              placeholder={`${nonEmpty(shareBaseUrl) ?? "https://share.plannotator.ai"}/#...`}
               className="bg-muted focus:ring-accent/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-2 focus:outline-none"
               disabled={loading}
               autoFocus
@@ -125,28 +143,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {/* Result feedback */}
           {result && (
             <div
-              className={`rounded-lg px-3 py-2 text-xs ${
-                result.success && result.count > 0
-                  ? "bg-green-500/10 text-green-600 dark:text-green-400"
-                  : result.success && result.count === 0
-                    ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
-                    : "bg-destructive/10 text-destructive"
-              }`}
+              className={`rounded-lg px-3 py-2 text-xs ${getResultSuccessClassName()}`}
             >
               {result.success && result.count > 0 && (
                 <span>
                   Imported {result.count} annotation
-                  {result.count === 1 ? "" : "s"} from "{result.planTitle}"
+                  {result.count === 1 ? "" : "s"} from &quot;{result.planTitle}
+                  &quot;
                 </span>
               )}
               {result.success && result.count === 0 && (
                 <span>
-                  {result.error ||
+                  {nonEmpty(result.error) ??
                     "No new annotations to import (all already exist)"}
                 </span>
               )}
               {!result.success && (
-                <span>{result.error || "Failed to import"}</span>
+                <span>{nonEmpty(result.error) ?? "Failed to import"}</span>
               )}
             </div>
           )}
@@ -155,13 +168,17 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         {/* Footer */}
         <div className="border-border flex justify-end gap-2 border-t p-4">
           <button
+            type="button"
             onClick={handleClose}
             className="bg-muted hover:bg-muted/80 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
           >
             Cancel
           </button>
           <button
-            onClick={handleImport}
+            type="button"
+            onClick={() => {
+              void handleImport();
+            }}
             disabled={!url.trim() || loading}
             className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >

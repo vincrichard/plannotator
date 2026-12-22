@@ -7,11 +7,13 @@
  * report that belongs to another document or an older reload generation.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
 import { useHtmlRefresh } from "./use-html-refresh";
 import type {
@@ -33,7 +35,7 @@ afterEach(async () => {
   if (!hasDom) {
     return;
   }
-  await act(async () => {
+  await actAndFlush(() => {
     root?.unmount();
   });
   root = null;
@@ -56,13 +58,14 @@ const Harness = ({
   onResult: (result: HtmlRefreshResult) => void;
   api: { current: UseHtmlRefreshReturn | null };
 }) => {
-  api.current = useHtmlRefresh({
+  const result = useHtmlRefresh({
     documentKey,
     fetchSnapshot,
     onSnapshot,
     onUnanchored,
     onResult,
   });
+  React.useImperativeHandle(api, () => result);
   return null;
 };
 
@@ -78,20 +81,27 @@ const mount = async (initialKey: string | null) => {
   const snapshots: string[] = [];
   const unanchored: string[][] = [];
   const results: HtmlRefreshResult[] = [];
-  const fetchSnapshot = (key: string | null) =>
-    new Promise<HtmlRefreshSnapshot>((resolve) => {
-      fetched.push(key);
-      pending.push({ resolve });
-    });
+  const fetchSnapshot = async (key: string | null) => {
+    const request = Promise.withResolvers<HtmlRefreshSnapshot>();
+    fetched.push(key);
+    pending.push({ resolve: request.resolve });
+    return await request.promise;
+  };
   const render = async (documentKey: string | null) => {
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(
         <Harness
           documentKey={documentKey}
           fetchSnapshot={fetchSnapshot}
-          onSnapshot={(raw) => snapshots.push(raw)}
-          onUnanchored={(ids) => unanchored.push(ids)}
-          onResult={(res) => results.push(res)}
+          onSnapshot={(raw) => {
+            snapshots.push(raw);
+          }}
+          onUnanchored={(ids) => {
+            unanchored.push(ids);
+          }}
+          onResult={(res) => {
+            results.push(res);
+          }}
           api={apiRef}
         />
       );
@@ -104,9 +114,7 @@ const mount = async (initialKey: string | null) => {
     // keeps every resulting state update inside act.
     await act(async () => {
       at(pending, index).resolve(value);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
     });
   };
   const api = {
@@ -120,12 +128,12 @@ const mount = async (initialKey: string | null) => {
 describe.if(hasDom)("useHtmlRefresh (published)", () => {
   test("a superseded fetch never applies: only the newest refresh lands", async () => {
     const h = await mount("a.html");
-    let first!: Promise<void>;
-    let second!: Promise<void>;
-    await act(async () => {
+    let first = Promise.resolve();
+    let second = Promise.resolve();
+    await actAndFlush(() => {
       first = h.api.current.refresh();
     });
-    await act(async () => {
+    await actAndFlush(() => {
       second = h.api.current.refresh();
     });
     expect(h.fetched).toEqual(["a.html", "a.html"]);
@@ -143,8 +151,8 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
 
   test("a document change cancels the in-flight fetch and its restore ack", async () => {
     const h = await mount("a.html");
-    let inflight!: Promise<void>;
-    await act(async () => {
+    let inflight = Promise.resolve();
+    await actAndFlush(() => {
       inflight = h.api.current.refresh();
     });
     await h.render("b.html");
@@ -160,13 +168,13 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
 
   test("missing and unavailable snapshots report their outcome and apply nothing", async () => {
     const h = await mount("a.html");
-    let p!: Promise<void>;
-    await act(async () => {
+    let p = Promise.resolve();
+    await actAndFlush(() => {
       p = h.api.current.refresh();
     });
     await h.settle(0, { status: "missing" });
     await p;
-    await act(async () => {
+    await actAndFlush(() => {
       p = h.api.current.refresh();
     });
     await h.settle(1, { status: "unavailable" });
@@ -182,8 +190,8 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
     h.api.current.reportAnnotationRestore(["early"]);
     expect(h.unanchored).toEqual([]);
 
-    let p!: Promise<void>;
-    await act(async () => {
+    let p = Promise.resolve();
+    await actAndFlush(() => {
       p = h.api.current.refresh();
     });
     await h.settle(0, { status: "ok", rawHtml: "<p>v2</p>" });
@@ -193,7 +201,7 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
     expect(h.unanchored).toEqual([["lost-1", "lost-2"]]);
 
     // A clean refresh acknowledges an empty report too (the host clears its chip).
-    await act(async () => {
+    await actAndFlush(() => {
       p = h.api.current.refresh();
     });
     await h.settle(1, { status: "ok", rawHtml: "<p>v3</p>" });
@@ -212,14 +220,20 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
     const api: { current: UseHtmlRefreshReturn | null } = { current: null };
     const results: HtmlRefreshResult[] = [];
     const snapshots: string[] = [];
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(
         <Harness
           documentKey="a.html"
-          fetchSnapshot={() => Promise.reject(new Error("network down"))}
-          onSnapshot={(raw) => snapshots.push(raw)}
+          fetchSnapshot={async () =>
+            await Promise.reject(new Error("network down"))
+          }
+          onSnapshot={(raw) => {
+            snapshots.push(raw);
+          }}
           onUnanchored={() => {}}
-          onResult={(res) => results.push(res)}
+          onResult={(res) => {
+            results.push(res);
+          }}
           api={api}
         />
       );

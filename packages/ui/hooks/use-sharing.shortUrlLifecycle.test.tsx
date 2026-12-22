@@ -1,17 +1,28 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { compress, decompress } from "@plannotator/core/compress";
 import { decrypt, encrypt } from "@plannotator/core/crypto";
+import { requireRecord } from "@plannotator/core/project";
 import React, { useState, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { ExportModal } from "../components/export-modal";
-import { must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import {
+  repeatWhile,
+  pollFor,
+  requestUrl,
+  stubFetch,
+  must,
+} from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, ImageAttachment } from "../types";
+import { readSharePayload } from "../utils/share-payload";
 import { fromShareable, loadFromPasteId } from "../utils/sharing";
 import type { SharePayload } from "../utils/sharing";
+import { stringField, hasText } from "../utils/values";
 import { useSharing } from "./use-sharing";
 
 const hasDom = typeof document !== "undefined";
@@ -95,7 +106,7 @@ const Harness = ({
     "https://share.example.test",
     "https://paste.example.test",
     rawHtml || undefined,
-    async () => shareHtml || rawHtml,
+    async () => await Promise.resolve(shareHtml || rawHtml),
     setRawHtml,
     setShareHtml,
     setRenderAs,
@@ -127,13 +138,15 @@ const Harness = ({
 };
 
 const waitFor = async (condition: () => boolean): Promise<void> => {
-  for (let attempt = 0; attempt < 50 && !condition(); attempt += 1) {
-    await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+  await repeatWhile(
+    50,
+    () => !condition(),
+    async () => {
+      await act(async () => {
+        await delay(0);
       });
-    });
-  }
+    }
+  );
   expect(condition()).toBe(true);
 };
 
@@ -141,16 +154,16 @@ const waitForSharedPayload = async (
   getShareUrl: () => string | undefined,
   predicate: (payload: SharePayload) => boolean
 ): Promise<SharePayload> => {
-  let lastPayload: SharePayload | null = null;
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  const lastPayload: { current: SharePayload | null } = { current: null };
+  const found = await pollFor(50, async (): Promise<SharePayload | null> => {
     const rawUrl = getShareUrl();
-    const hashIndex = rawUrl ? rawUrl.indexOf("#") : -1;
-    if (hashIndex !== -1 && rawUrl) {
+    const hashIndex = hasText(rawUrl) ? rawUrl.indexOf("#") : -1;
+    if (hashIndex !== -1 && hasText(rawUrl)) {
       const hash = rawUrl.slice(hashIndex + 1);
       if (hash) {
         try {
-          const payload = (await decompress(hash)) as SharePayload;
-          lastPayload = payload;
+          const payload = readSharePayload(await decompress(hash));
+          lastPayload.current = payload;
           if (predicate(payload)) {
             return payload;
           }
@@ -160,13 +173,17 @@ const waitForSharedPayload = async (
       }
     }
     await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
     });
+    return null;
+  });
+  if (found) {
+    return found;
   }
-  expect(lastPayload ? predicate(lastPayload) : false).toBe(true);
-  return must(lastPayload, "lastPayload");
+  expect(lastPayload.current ? predicate(lastPayload.current) : false).toBe(
+    true
+  );
+  return must(lastPayload.current, "lastPayload");
 };
 
 const installIncomingPaste = async (
@@ -196,17 +213,15 @@ const mountHarness = async (
   root = createRoot(el);
   await act(async () => {
     renderHarness(contentRevision, capture, modal);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await delay(0);
   });
 };
 
-function renderHarness(
+const renderHarness = (
   contentRevision: number,
   capture: HarnessCapture,
   modal?: ModalOptions
-): void {
+): void => {
   root?.render(
     <React.StrictMode>
       <Harness
@@ -221,14 +236,14 @@ function renderHarness(
       />
     </React.StrictMode>
   );
-}
+};
 
 const installPasteService = (initial: Record<string, string> = {}) => {
   const pastes = new Map(Object.entries(initial));
   const uploads: string[] = [];
   const rejectedMutations: string[] = [];
   // SAFETY: Only the in-memory paste endpoint is implemented, with real Request/Response bodies.
-  globalThis.fetch = (async (input, init) => {
+  globalThis.fetch = stubFetch(async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (
@@ -236,7 +251,9 @@ const installPasteService = (initial: Record<string, string> = {}) => {
       url.pathname === "/api/paste" &&
       request.method === "POST"
     ) {
-      const body = (await request.json()) as { data: string };
+      const body = {
+        data: stringField(requireRecord(await request.json()), "data"),
+      };
       const id = `Local00${uploads.length + 1}`;
       uploads.push(body.data);
       pastes.set(id, body.data);
@@ -246,15 +263,17 @@ const installPasteService = (initial: Record<string, string> = {}) => {
       rejectedMutations.push(`${request.method} ${request.url}`);
       return Response.json({ error: "Immutable paste" }, { status: 405 });
     }
-    const id = /^\/api\/paste\/([A-Za-z0-9]+)$/u.exec(url.pathname)?.[1];
+    const id = /^\/api\/paste\/(?<part1>[A-Za-z0-9]+)$/u.exec(
+      url.pathname
+    )?.[1];
     const data =
-      url.origin === "https://paste.example.test" && id
+      url.origin === "https://paste.example.test" && hasText(id)
         ? pastes.get(id)
         : undefined;
     return data === undefined
       ? Response.json({ error: "Unknown paste" }, { status: 404 })
       : Response.json({ data });
-  }) as typeof fetch;
+  });
   return { pastes, uploads, rejectedMutations };
 };
 
@@ -274,8 +293,12 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       a: [["C", "Original document", "Initial feedback", null]],
     };
     const incoming = await installIncomingPaste(originalPayload, "AbCd1234");
-    const { data: originalCiphertext } =
-      (await incoming.getPasteResponse.json()) as { data: string };
+    const { data: originalCiphertext } = {
+      data: stringField(
+        requireRecord(await incoming.getPasteResponse.json()),
+        "data"
+      ),
+    };
     const service = installPasteService({ AbCd1234: originalCiphertext });
     const capture: HarnessCapture = { result: null, controls: null };
     const modal: ModalOptions = {};
@@ -290,7 +313,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     expect(service.uploads).toEqual([]);
     const hydratedShareUrl = must(capture.result, "result").shareUrl;
     expect(hydratedShareUrl.length).toBeLessThan(2048);
-    await act(async () => {
+    await actAndFlush(() => {
       renderHarness(0, capture, modal);
     });
     expect(displayedShortUrl()).toBe(incoming.incomingUrl);
@@ -299,15 +322,15 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     const editedMarkdown = "# Shared plan\n\nEdited document";
     const expectEditedDocument = (payload: SharePayload): void => {
       expect(payload.p).toBe(editedMarkdown);
-      expect(fromShareable(payload.a)).toEqual([
-        expect.objectContaining({
-          type: AnnotationType.COMMENT,
-          originalText: "Original document",
-          text: "Updated feedback",
-        }),
-      ]);
+      const annotations = fromShareable(payload.a);
+      expect(annotations).toHaveLength(1);
+      expect(annotations[0]).toMatchObject({
+        type: AnnotationType.COMMENT,
+        originalText: "Original document",
+        text: "Updated feedback",
+      });
     };
-    await act(async () => {
+    await actAndFlush(() => {
       const controls = must(capture.controls, "controls");
       controls.setMarkdown(editedMarkdown);
       controls.setAnnotations((current) =>
@@ -325,16 +348,16 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     const fullUrl = must(host?.querySelector("textarea"), "textarea").value;
     expect(fullUrl.length).toBeLessThan(2048);
     expectEditedDocument(
-      (await decompress(new URL(fullUrl).hash.slice(1))) as SharePayload
+      readSharePayload(await decompress(new URL(fullUrl).hash.slice(1)))
     );
     expect(createShortLinkButton()).toBeDefined();
     expect(service.uploads).toEqual([]);
 
-    await act(async () => {
+    await actAndFlush(() => {
       renderHarness(0, capture, modal);
     });
     expect(service.uploads).toEqual([]);
-    await act(async () => {
+    await actAndFlush(() => {
       must(createShortLinkButton(), "create short link button").click();
     });
     await waitFor(() => displayedShortUrl() !== "");
@@ -349,7 +372,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       "newKey"
     );
     expectEditedDocument(
-      (await decompress(await decrypt(newCiphertext, newKey))) as SharePayload
+      readSharePayload(await decompress(await decrypt(newCiphertext, newKey)))
     );
 
     const originalKey = must(
@@ -381,7 +404,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
         Boolean(capture.result?.shareUrl)
     );
     const emptyPlanUrl = must(capture.result, "result").shareUrl;
-    await act(async () => {
+    await actAndFlush(() => {
       must(capture.controls, "controls").setMarkdown("# Fresh small plan");
     });
     await waitFor(
@@ -398,12 +421,12 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       a: [],
     });
     expect(createShortLinkButton()).toBeDefined();
-    await act(async () => {
+    await actAndFlush(() => {
       renderHarness(0, capture, modal);
     });
     expect(service.uploads).toEqual([]);
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(createShortLinkButton(), "create short link button").click();
     });
     await waitFor(() => displayedShortUrl() !== "");
@@ -433,7 +456,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
         Boolean(capture.result?.shareUrl)
     );
     const emptyPlanUrl = must(capture.result, "result").shareUrl;
-    await act(async () => {
+    await actAndFlush(() => {
       must(capture.controls, "controls").setMarkdown("# Private plan");
     });
     await waitFor(
@@ -443,7 +466,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     );
     expect(createShortLinkButton()).toBeUndefined();
 
-    await act(async () => {
+    await actAndFlush(() => {
       renderHarness(0, capture, { shortLinksSupported: false });
     });
     // Full URL sharing still works on a surface that has no paste-generation callback.
@@ -466,17 +489,21 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     const incoming = await installIncomingPaste(payload, "AbCd1234");
     let postCount = 0;
     // SAFETY: This boundary fake implements the fetch calls exercised by useSharing and returns real Response values.
-    globalThis.fetch = (async (input, init) => {
-      const url = String(input);
+    globalThis.fetch = stubFetch(async (input, init) => {
+      const url = requestUrl(input);
       if (url.endsWith("/api/paste/AbCd1234")) {
-        return incoming.getPasteResponse.clone();
+        return await Promise.resolve(incoming.getPasteResponse.clone());
       }
       if (url.endsWith("/api/paste") && init?.method === "POST") {
         postCount += 1;
-        return Response.json({ id: `Local00${postCount}` }, { status: 201 });
+        return await Promise.resolve(
+          Response.json({ id: `Local00${postCount}` }, { status: 201 })
+        );
       }
-      return Response.json({ error: "Unexpected request" }, { status: 500 });
-    }) as typeof fetch;
+      return await Promise.resolve(
+        Response.json({ error: "Unexpected request" }, { status: 500 })
+      );
+    });
 
     const capture: HarnessCapture = {
       result: null,
@@ -491,9 +518,8 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       () => capture.result?.shareUrl,
       (p) => p.p === payload.p && p.a.length === 1
     );
-    const hydratedShareUrl = capture.result?.shareUrl ?? "";
 
-    await act(async () => {
+    await actAndFlush(() => {
       capture.controls?.setAnnotations((current) => [
         ...current,
         {
@@ -528,13 +554,11 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
 
     await act(async () => {
       renderHarness(0, capture);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
     });
     expect(capture.result?.shortShareUrl).toBe(firstLocalUrl);
 
-    await act(async () => {
+    await actAndFlush(() => {
       capture.controls?.setAttachments((current) => [
         ...current,
         {
@@ -551,7 +575,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     });
     expect(capture.result?.shortShareUrl).toContain("/p/Local002#key=");
 
-    await act(async () => {
+    await actAndFlush(() => {
       capture.controls?.setMarkdown("# Shared plan\n\nEdited document");
     });
     expect(capture.result?.shortShareUrl).toBe("");
@@ -561,16 +585,22 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
   test("clears a failed short-link error only after the represented content changes", async () => {
     let postCount = 0;
     // SAFETY: This boundary fake implements the paste POST exercised by useSharing.
-    globalThis.fetch = (async (_input, init) => {
+    globalThis.fetch = stubFetch(async (_input, init) => {
       if (init?.method === "POST") {
         postCount += 1;
         if (postCount === 1) {
-          return Response.json({ id: "LocalSuccess" }, { status: 201 });
+          return await Promise.resolve(
+            Response.json({ id: "LocalSuccess" }, { status: 201 })
+          );
         }
-        return Response.json({ error: "Unavailable" }, { status: 503 });
+        return await Promise.resolve(
+          Response.json({ error: "Unavailable" }, { status: 503 })
+        );
       }
-      return Response.json({ error: "Unexpected request" }, { status: 500 });
-    }) as typeof fetch;
+      return await Promise.resolve(
+        Response.json({ error: "Unexpected request" }, { status: 500 })
+      );
+    });
 
     const capture: HarnessCapture = {
       result: null,
@@ -578,7 +608,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     };
     await mountHarness(0, capture);
 
-    await act(async () => {
+    await actAndFlush(() => {
       capture.controls?.setMarkdown("# Local plan\n\nOriginal content");
     });
     await waitFor(() => Boolean(capture.result?.shareUrl));
@@ -601,13 +631,11 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
 
     await act(async () => {
       renderHarness(0, capture);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
     });
     expect(capture.result?.shortUrlError).toBe("Short URL service unavailable");
 
-    await act(async () => {
+    await actAndFlush(() => {
       capture.controls?.setMarkdown("# Local plan\n\nEdited content");
     });
     expect(capture.result?.shortShareUrl).toBe("");
@@ -624,12 +652,14 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     };
     const incoming = await installIncomingPaste(payload, "Html1234");
     // SAFETY: This boundary fake implements the single paste fetch exercised by the hydrated HTML share.
-    globalThis.fetch = (async (input) => {
-      if (String(input).endsWith("/api/paste/Html1234")) {
-        return incoming.getPasteResponse.clone();
+    globalThis.fetch = stubFetch(async (input) => {
+      if (requestUrl(input).endsWith("/api/paste/Html1234")) {
+        return await Promise.resolve(incoming.getPasteResponse.clone());
       }
-      return Response.json({ error: "Unexpected request" }, { status: 500 });
-    }) as typeof fetch;
+      return await Promise.resolve(
+        Response.json({ error: "Unexpected request" }, { status: 500 })
+      );
+    });
 
     const capture: HarnessCapture = {
       result: null,
@@ -642,9 +672,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
 
     await act(async () => {
       renderHarness(1, capture);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
     });
     expect(capture.result?.shortShareUrl).toBe("");
     expect(capture.result?.shareUrl).toBe("");

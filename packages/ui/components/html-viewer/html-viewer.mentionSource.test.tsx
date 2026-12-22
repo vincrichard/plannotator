@@ -9,11 +9,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../../test-setup/assert";
+import { actAndFlush } from "../../test-setup/act";
+import { valueSetter, must } from "../../test-setup/assert";
 import type { Annotation } from "../../types";
 import type { MentionPerson, MentionSource } from "../../utils/mentions";
 
@@ -54,7 +55,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -74,14 +75,16 @@ const mountViewer = async (
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
       <HtmlViewer
         rawHtml="<html><body><p>Pinpoint target</p></body></html>"
         annotations={[]}
-        onAddAnnotation={(ann: Annotation) => added.push(ann)}
+        onAddAnnotation={(ann: Annotation) => {
+          added.push(ann);
+        }}
         onSelectAnnotation={() => {}}
         selectedAnnotationId={null}
         mode="selection"
@@ -96,7 +99,7 @@ const mountViewer = async (
   }
   return {
     async openPinpointComposer() {
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(
           new MessageEvent("message", {
             source: iframe.contentWindow,
@@ -112,7 +115,7 @@ const mountViewer = async (
       if (!button) {
         throw new Error("Global comment button missing");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         button.click();
       });
     },
@@ -129,31 +132,31 @@ const textarea = (): HTMLTextAreaElement => {
   return el;
 };
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
-  await act(async () => {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
     if (setter) {
       setter.call(el, value);
     } else {
       el.value = value;
     }
-    el.selectionStart = el.selectionEnd = value.length;
+    el.selectionEnd = value.length;
+    el.selectionStart = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
     );
   });
-}
+};
 
 const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
 ) => {
-  await act(async () => {
+  await actAndFlush(() => {
     el.dispatchEvent(
       new KeyboardEvent("keydown", {
         key,

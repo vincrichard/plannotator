@@ -32,6 +32,12 @@ const NODE_D: DiagramAnchor = {
   sourceLine: [7, 7],
 };
 
+/** The quoted source: the lines between the opening and closing fence. */
+const quotedBody = (detail: string): string => {
+  const open = detail.indexOf("````mermaid\n") + "````mermaid\n".length;
+  return detail.slice(open, detail.lastIndexOf("\n````"));
+};
+
 describe("diagramAskAIContext", () => {
   test("the question names the family, part kind, id, label and document line, and the question stays last", () => {
     const context = diagramAskAIContext({
@@ -127,12 +133,6 @@ describe("diagramAskAIContext", () => {
     );
   });
 
-  /** The quoted source: the lines between the opening and closing fence. */
-  const quotedBody = (detail: string): string => {
-    const open = detail.indexOf("````mermaid\n") + "````mermaid\n".length;
-    return detail.slice(open, detail.lastIndexOf("\n````"));
-  };
-
   test("long lines: the character cap shrinks the window around the part, never past it", () => {
     // 100 lines of ~300 chars, part on line 65: the cap must not trim from
     // the end of a window that started 20 lines above the part.
@@ -157,7 +157,7 @@ describe("diagramAskAIContext", () => {
     const body = quotedBody(detail);
     expect(body).toContain("  N64[");
     expect(body.length).toBeLessThanOrEqual(MAX_ASK_AI_DIAGRAM_SOURCE_CHARS);
-    const range = /document lines (\d+)–(\d+)/u.exec(detail);
+    const range = /document lines (?<part1>\d+)–(?<part2>\d+)/u.exec(detail);
     if (!range) {
       throw new Error("missing line range in detail");
     }

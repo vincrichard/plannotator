@@ -1,6 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import React, { useCallback } from "react";
 
+import { asInstance } from "../utils/values";
+
 export const ANNOTATION_SELECTORS = [
   ".annotation-toolbar",
   '[data-comment-popover="true"]',
@@ -34,8 +36,8 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
 }) => {
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
-      const target = e.target as Element;
-      if (ANNOTATION_SELECTORS.some((sel) => target.closest(sel))) {
+      const target = asInstance(e.target, Element);
+      if (ANNOTATION_SELECTORS.some((sel) => target?.closest(sel))) {
         return;
       }
       onClose();
@@ -61,8 +63,8 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
         // guard both.
         const event = eventDetails.event as Event | undefined;
         const candidates = [
-          event?.target as Element | null,
-          (event as FocusEvent | undefined)?.relatedTarget as Element | null,
+          asInstance(event?.target, Element),
+          asInstance(asInstance(event, FocusEvent)?.relatedTarget, Element),
         ];
         if (
           candidates.some(
@@ -101,6 +103,7 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
           <Dialog.Close
             render={
               <button
+                type="button"
                 className="text-muted-foreground/70 hover:bg-muted hover:text-foreground absolute top-3 right-3 z-20 rounded-md p-1.5 transition-colors"
                 aria-label="Close"
               />

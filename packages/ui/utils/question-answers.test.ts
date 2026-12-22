@@ -95,7 +95,7 @@ describe("collectQuestionAnswers", () => {
       ...other,
       id: "bad",
       questionAnswer: { v: 1, key: "nope" },
-    } as unknown as Annotation;
+    };
     const map = collectQuestionAnswers([bad, good]);
     expect([...map.keys()]).toEqual([KEY]);
   });
@@ -243,7 +243,7 @@ describe("resolveQuestionAnswers", () => {
 
   test("a malformed host entry is dropped, not thrown on", () => {
     const out = resolveQuestionAnswers([], {
-      [KEY]: { v: 2 } as unknown as QuestionAnswer,
+      [KEY]: { v: 2 },
       "q-0000000b": answer({ key: "q-0000000b", selected: ["B"] }),
     });
     expect([...out.keys()]).toEqual(["q-0000000b"]);

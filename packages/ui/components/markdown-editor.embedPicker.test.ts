@@ -15,6 +15,7 @@ import type {
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
+import { forEachInOrder } from "../test-setup/assert";
 import { embedPicker, embedSlashItem, slashCommands } from "./markdown-editor";
 import type { EmbedPickerConfig, EmbedTarget } from "./markdown-editor";
 
@@ -66,15 +67,17 @@ const pickerResult = async (
   );
   // `slashCommands()` may contribute the first source. The embed source is the
   // one whose completion range begins at the `/` for an `/embed` query.
-  for (const source of sources) {
+  const lookup = async (index: number): Promise<CompletionResult | null> => {
+    const source = sources[index];
+    if (!source) {
+      return null;
+    }
     const result = await source(
       new CompletionContext(view.state, pos, true, view)
     );
-    if (result?.filter === false) {
-      return result;
-    }
-  }
-  return null;
+    return result?.filter === false ? result : await lookup(index + 1);
+  };
+  return await lookup(0);
 };
 
 const requirePickerResult = async (
@@ -121,10 +124,7 @@ const deferred = <T>(): {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
 } => {
-  let resolvePromise: ((value: T) => void) | null = null;
-  const promise = new Promise<T>((resolve) => {
-    resolvePromise = resolve;
-  });
+  const { promise, resolve: resolvePromise } = Promise.withResolvers<T>();
   return {
     promise,
     resolve: (value) => {
@@ -226,13 +226,15 @@ describe("embed picker: target rows and filtering", () => {
         getTargets: () => targets,
         buildInsertLine,
       });
+      const requirePickerResultResult = await requirePickerResult(view);
       expect(
-        (await requirePickerResult(view)).options.map((option) => option.label)
+        requirePickerResultResult.options.map((option) => option.label)
       ).toEqual(["No HTML files in this workspace"]);
 
       targets = [REPORT];
+      const requirePickerResultResult2 = await requirePickerResult(view);
       expect(
-        (await requirePickerResult(view)).options.map((option) => option.label)
+        requirePickerResultResult2.options.map((option) => option.label)
       ).toEqual(["Report"]);
     }
   );
@@ -302,7 +304,7 @@ describe("embed picker: host labels", () => {
         createView("/embed ", {
           getTargets: () => [],
           buildInsertLine,
-          uploadTarget: async () => null,
+          uploadTarget: async () => await Promise.resolve(null),
           labels,
         })
       );
@@ -326,7 +328,7 @@ describe("embed picker: host labels", () => {
         createView("/embed ", {
           getTargets: () => [],
           buildInsertLine,
-          uploadTarget: async () => null,
+          uploadTarget: async () => await Promise.resolve(null),
           labels: { upload: "UPLOAD-SENTINEL" },
         })
       );
@@ -341,7 +343,7 @@ describe("embed picker: host labels", () => {
       const view = createView("/embed ", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: async () => REPORT,
+        uploadTarget: async () => await Promise.resolve(REPORT),
         labels: { upload: "UPLOAD-SENTINEL" },
       });
       const result = await requirePickerResult(view);
@@ -351,12 +353,13 @@ describe("embed picker: host labels", () => {
     }
   );
 });
+const getUploadTarget = async (): Promise<EmbedTarget | null> =>
+  await Promise.resolve(null);
 
 describe("embed picker: upload row availability", () => {
   test.skipIf(!hasDom)(
     "shows Upload HTML in populated and empty menus only when configured",
     async () => {
-      const uploadTarget = async (): Promise<EmbedTarget | null> => null;
       const cases: readonly {
         readonly targets: readonly EmbedTarget[];
         readonly configured: boolean;
@@ -367,18 +370,18 @@ describe("embed picker: upload row availability", () => {
         { targets: [], configured: false },
       ];
 
-      for (const entry of cases) {
+      await forEachInOrder(cases, async (entry) => {
         const view = createView("/embed ", {
           getTargets: () => entry.targets,
           buildInsertLine,
-          ...(entry.configured ? { uploadTarget } : {}),
+          ...(entry.configured ? { uploadTarget: getUploadTarget } : {}),
         });
         const result = await requirePickerResult(view);
         // The explicit action label is part of the public picker contract.
         expect(
           result.options.some((option) => option.label === "Upload HTML...")
         ).toBe(entry.configured);
-      }
+      });
     }
   );
 
@@ -388,7 +391,7 @@ describe("embed picker: upload row availability", () => {
       const view = createView("/embed ", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: async () => null,
+        uploadTarget: async () => await Promise.resolve(null),
       });
       const result = await requirePickerResult(view);
       const uploadRow = requireOption(result, "Upload HTML...");
@@ -412,7 +415,7 @@ describe("embed picker: upload lifecycle", () => {
       const view = createView("Intro.\n/embed report", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: () => upload.promise,
+        uploadTarget: async () => await upload.promise,
       });
       const result = await requirePickerResult(view);
       applyOption(view, result, requireOption(result, "Upload HTML..."));
@@ -433,7 +436,7 @@ describe("embed picker: upload lifecycle", () => {
       const view = createView("/embed report", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: () => upload.promise,
+        uploadTarget: async () => await upload.promise,
       });
       const result = await requirePickerResult(view);
       applyOption(view, result, requireOption(result, "Upload HTML..."));
@@ -450,9 +453,8 @@ describe("embed picker: upload lifecycle", () => {
       const view = createView("/embed report", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: async () => {
-          throw new Error("host surfaced upload failure");
-        },
+        uploadTarget: async () =>
+          await Promise.reject(new Error("host surfaced upload failure")),
       });
       const result = await requirePickerResult(view);
       applyOption(view, result, requireOption(result, "Upload HTML..."));
@@ -470,9 +472,9 @@ describe("embed picker: upload lifecycle", () => {
       const view = createView("/embed report", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: () => {
+        uploadTarget: async () => {
           calls += 1;
-          return upload.promise;
+          return await upload.promise;
         },
       });
       const initial = await requirePickerResult(view);
@@ -498,7 +500,7 @@ describe("embed picker: upload lifecycle", () => {
       const view = createView("Keep\n/embed report\nTail", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: () => upload.promise,
+        uploadTarget: async () => await upload.promise,
       });
       const anchorFrom = view.state.doc.toString().indexOf("/embed");
       view.dispatch({
@@ -525,7 +527,7 @@ describe("embed picker: upload lifecycle", () => {
       const view = createView("/embed report", {
         getTargets: () => [],
         buildInsertLine,
-        uploadTarget: () => upload.promise,
+        uploadTarget: async () => await upload.promise,
       });
       const result = await requirePickerResult(view);
       applyOption(view, result, requireOption(result, "Upload HTML..."));
@@ -558,15 +560,14 @@ describe("embed picker: notice row", () => {
       });
 
       // Sentinel assertion: this guards conditional row presence, not host copy.
+      const requirePickerResultResult3 = await requirePickerResult(withNotice);
       expect(
-        (await requirePickerResult(withNotice)).options.some(
-          (row) => row.label === notice
-        )
+        requirePickerResultResult3.options.some((row) => row.label === notice)
       ).toBe(true);
+      const requirePickerResultResult4 =
+        await requirePickerResult(withoutNotice);
       expect(
-        (await requirePickerResult(withoutNotice)).options.some(
-          (row) => row.label === notice
-        )
+        requirePickerResultResult4.options.some((row) => row.label === notice)
       ).toBe(false);
     }
   );

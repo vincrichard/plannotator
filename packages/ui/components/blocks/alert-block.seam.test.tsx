@@ -21,6 +21,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { configurePlannotatorUI } from "../../configure";
+import { actAndFlush } from "../../test-setup/act";
 import * as AlertBlockModule from "./alert-block";
 
 const { setAlertIconRenderer } = AlertBlockModule;
@@ -47,7 +48,7 @@ afterEach(() => {
 const render = async (body: string): Promise<HTMLElement> => {
   const host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root = createRoot(host);
     root.render(<AlertBlock blockId="b1" kind="tip" body={body} />);
   });

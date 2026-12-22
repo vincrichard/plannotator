@@ -26,15 +26,21 @@ import {
   expect,
   test,
 } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, at, must } from "../test-setup/assert";
+import {
+  capturedTransform,
+  capturedBounds,
+  fixtureMermaid,
+} from "../test-setup/diagram-fixture";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { AnnotationType } from "../types";
 import type { Annotation, Block } from "../types";
@@ -50,35 +56,6 @@ import {
 import { MermaidBlock } from "./mermaid-block";
 
 const hasDom = typeof document !== "undefined";
-const FIXTURES = join(
-  import.meta.dir,
-  "..",
-  "test-setup",
-  "fixtures",
-  "diagrams"
-);
-const CAPTURE_ID = "diagram-fixture";
-const SVG = readFileSync(
-  join(FIXTURES, "06-flowchart-review-decision.svg"),
-  "utf-8"
-);
-const GEOMETRY = JSON.parse(
-  readFileSync(
-    join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
-    "utf-8"
-  )
-) as {
-  elements: Record<
-    string,
-    {
-      bbox: { x: number; y: number; width: number; height: number };
-      ctm: DOMMatrix;
-    }
-  >;
-};
-const CAPTURED = Object.entries(GEOMETRY.elements).map(
-  ([id, entry]) => [id.slice(CAPTURE_ID.length), entry] as const
-);
 
 const MARKDOWN = [
   "# Plan",
@@ -102,56 +79,32 @@ let host: HTMLElement | null = null;
 let restoreParser: (() => void) | null = null;
 // happy-dom defines the two geometry methods on SVGGraphicsElement, which
 // would shadow a stub on SVGElement; install where the engine defines them.
-const svgProto = (hasDom
-  ? (
-      (globalThis as { SVGGraphicsElement?: typeof SVGElement })
-        .SVGGraphicsElement ?? SVGElement
-    ).prototype
-  : {}) as unknown as Record<string, unknown>;
-const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
-  string,
-  unknown
->;
+const svgProto = requireRecord(
+  hasDom
+    ? (
+        (globalThis as { SVGGraphicsElement?: typeof SVGElement })
+          .SVGGraphicsElement ?? SVGElement
+      ).prototype
+    : {}
+);
+const elementProto = requireRecord(hasDom ? Element.prototype : {});
 const saved = {
   getBBox: svgProto.getBBox,
   getScreenCTM: svgProto.getScreenCTM,
 };
 const noop = (): void => {};
 
-beforeAll(() => {
+beforeAll(async () => {
   if (!hasDom) {
     return;
   }
   restoreParser = installInertDiagramSvgParser();
-  setMermaidRuntime(
-    {
-      initialize: noop,
-      render: (id: string) =>
-        Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
-    } as unknown as Parameters<typeof setMermaidRuntime>[0],
-    "host"
-  );
+  setMermaidRuntime(await fixtureMermaid(), "host");
   elementProto.setPointerCapture ??= noop;
   elementProto.releasePointerCapture ??= noop;
   elementProto.hasPointerCapture ??= () => false;
-  svgProto.getBBox = function getBBox(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { x: 0, y: 0, width: 452, height: 182 };
-    }
-    const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
-    if (found === undefined) {
-      throw new Error(`no captured geometry for ${this.id}`);
-    }
-    return { ...found[1].bbox };
-  };
-  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-    }
-    return (
-      CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
-    );
-  };
+  svgProto.getBBox = capturedBounds;
+  svgProto.getScreenCTM = capturedTransform;
 });
 
 afterAll(() => {
@@ -167,7 +120,7 @@ afterAll(() => {
 afterEach(async () => {
   if (root !== null) {
     const finished = root;
-    await act(async () => {
+    await actAndFlush(() => {
       finished.unmount();
     });
     root = null;
@@ -192,31 +145,27 @@ const mount = async (element: React.ReactElement): Promise<void> => {
   document.body.append(nextHost);
   const nextRoot = createRoot(nextHost);
   root = nextRoot;
-  await act(async () => {
+  await actAndFlush(() => {
     nextRoot.render(element);
   });
 };
 
 const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await delay(ms);
   });
 };
 
 const waitFor = async (check: () => void, tries = 40): Promise<void> => {
-  let lastError: unknown;
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      check();
-      return;
-    } catch (error) {
-      lastError = error;
-      await settle();
+  try {
+    check();
+  } catch (error) {
+    await settle();
+    if (tries <= 1) {
+      throw error;
     }
+    await waitFor(check, tries - 1);
   }
-  throw lastError;
 };
 
 const pointer = (type: string, target: Element): void => {
@@ -240,7 +189,7 @@ const clickNodeD = async (scope: ParentNode | null): Promise<void> => {
   if (node === null) {
     throw new Error("no node D");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     pointer("pointerdown", node);
     pointer("pointerup", node);
   });
@@ -257,11 +206,12 @@ const typeAndSubmit = async (
     throw new Error("no composer");
   }
   const setter = must(
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
-      ?.set,
+    valueSetter(
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+    ),
     "textarea value setter"
   );
-  await act(async () => {
+  await actAndFlush(() => {
     setter.call(textarea, text);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     textarea.dispatchEvent(
@@ -285,7 +235,9 @@ describe.if(hasDom)(
         <MermaidBlock
           block={block}
           annotations={[]}
-          onAddAnnotation={(ann) => added.push(ann)}
+          onAddAnnotation={(ann) => {
+            added.push(ann);
+          }}
         />
       );
       await waitFor(() => {
@@ -363,14 +315,15 @@ describe.if(hasDom)(
       };
       // Viewer tells the blocks which diagram blocks the document has, so a
       // comment that names ANOTHER diagram is left to that diagram.
+      const claims = createClaims([block.id, "block-other"]);
       await mount(
-        <DiagramAnchorClaimsContext.Provider
-          value={new DiagramAnchorClaims([block.id, "block-other"])}
-        >
+        <DiagramAnchorClaimsContext.Provider value={claims}>
           <MermaidBlock
             block={block}
             annotations={[restored, gone, other]}
-            onRestoreReport={(r) => reports.push(r)}
+            onRestoreReport={(r) => {
+              reports.push(r);
+            }}
           />
         </DiagramAnchorClaimsContext.Provider>
       );
@@ -386,7 +339,7 @@ describe.if(hasDom)(
         expect(reports.length).toBeGreaterThan(0);
       });
       const last = at(reports, reports.length - 1);
-      expect([...last.attempted].sort()).toEqual(["a1", "a2"]);
+      expect([...last.attempted].toSorted()).toEqual(["a1", "a2"]);
       expect(last.unanchored).toEqual(["a2"]);
     });
 
@@ -397,7 +350,9 @@ describe.if(hasDom)(
         <MermaidBlock
           block={block}
           annotations={[]}
-          onAddAnnotation={(ann) => added.push(ann)}
+          onAddAnnotation={(ann) => {
+            added.push(ann);
+          }}
           readOnly
         />
       );
@@ -419,13 +374,15 @@ describe.if(hasDom)(
         <MermaidBlock
           block={block}
           annotations={[]}
-          onAddAnnotation={(ann) => added.push(ann)}
+          onAddAnnotation={(ann) => {
+            added.push(ann);
+          }}
         />
       );
       await waitFor(() => {
         expect(getHost().querySelector("[data-diagram-expand]")).not.toBeNull();
       });
-      await act(async () => {
+      await actAndFlush(() => {
         must(
           getHost().querySelector<HTMLButtonElement>("[data-diagram-expand]"),
           "expand button"
@@ -449,7 +406,7 @@ describe.if(hasDom)(
       await waitFor(() => {
         expect(popout.querySelector("[data-diagram-composer]")).not.toBeNull();
       });
-      await act(async () => {
+      await actAndFlush(() => {
         must(
           popout.querySelector("[data-diagram-composer] textarea"),
           "popout textarea"
@@ -479,31 +436,27 @@ describe.if(hasDom)(
   }
 );
 
-describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
-  const external = (
-    id: string,
-    anchorId: string,
-    label: string
-  ): Annotation => ({
-    id,
-    blockId: "external",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    text: "from a tool",
-    originalText: label,
-    createdA: 1,
-    source: "review-bot",
-    diagramAnchor: {
-      v: 1,
-      family: "flowchart",
-      kind: "node",
-      id: anchorId,
-      label,
-      sourceLine: null,
-    },
-  });
+const external = (id: string, anchorId: string, label: string): Annotation => ({
+  id,
+  blockId: "external",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  text: "from a tool",
+  originalText: label,
+  createdA: 1,
+  source: "review-bot",
+  diagramAnchor: {
+    v: 1,
+    family: "flowchart",
+    kind: "node",
+    id: anchorId,
+    label,
+    sourceLine: null,
+  },
+});
 
+describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
   test("an externally posted diagram comment is shown by the first diagram that resolves it; one nobody resolves is unanchored", async () => {
     // What regresses: `blockId: "external"` matches no block, so the comment
     // is shown by no diagram and is never reported unanchored either.
@@ -514,22 +467,25 @@ describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
       external("e1", "D", "Approve?"),
       external("e2", "Nowhere", "Nothing has this label"),
     ];
+    const claims = createClaims([first.id, second.id]);
     await mount(
-      <DiagramAnchorClaimsContext.Provider
-        value={new DiagramAnchorClaims([first.id, second.id])}
-      >
+      <DiagramAnchorClaimsContext.Provider value={claims}>
         <div id="first">
           <MermaidBlock
             block={first}
             annotations={annotations}
-            onRestoreReport={(r) => reports.push(r)}
+            onRestoreReport={(r) => {
+              reports.push(r);
+            }}
           />
         </div>
         <div id="second">
           <MermaidBlock
             block={second}
             annotations={annotations}
-            onRestoreReport={(r) => reports.push(r)}
+            onRestoreReport={(r) => {
+              reports.push(r);
+            }}
           />
         </div>
       </DiagramAnchorClaimsContext.Provider>
@@ -578,7 +534,7 @@ describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
         .querySelector("[data-diagram-canvas]")
         ?.classList.contains("touch-none")
     ).toBe(false);
-    await act(async () => {
+    await actAndFlush(() => {
       must(
         getHost().querySelector<HTMLButtonElement>("[data-diagram-expand]"),
         "expand button"
@@ -596,3 +552,4 @@ describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
     ).toBe(true);
   });
 });
+const createClaims = (ids: string[]) => new DiagramAnchorClaims(ids);

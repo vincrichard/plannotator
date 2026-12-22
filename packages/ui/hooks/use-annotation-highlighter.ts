@@ -1,16 +1,23 @@
+import { isRecord } from "@plannotator/core/project";
+import Highlighter from "@plannotator/web-highlighter";
 /**
  * useAnnotationHighlighter — annotation infrastructure for Viewer.
  *
  * Manages: web-highlighter lifecycle, toolbar/popover/quicklabel state,
  * annotation creation, text-based restoration (drafts/shares), scroll-to-selected.
  */
-
-import Highlighter from "@plannotator/web-highlighter";
-import { useEffect, useRef, useState, useCallback } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 import type { RefObject } from "react";
 
 import type {
   Annotation,
+  AnnotationTextMeta,
   EditorMode,
   HostDraft,
   ImageAttachment,
@@ -20,12 +27,29 @@ import { annotationOwnsHighlight } from "../utils/annotation-owns-highlight";
 import { getIdentity } from "../utils/identity";
 import { transformPlainText } from "../utils/inline-transforms";
 import type { QuickLabel } from "../utils/quick-labels";
+import {
+  hasFlag,
+  requireInstance,
+  elementData,
+  asInstance,
+  isPresent,
+  requireValue,
+  hasText,
+  nonEmpty,
+} from "../utils/values";
 
 // --- Exported state types ---
 
+interface TextAnnotationSource {
+  id: string;
+  text: string;
+  startMeta: AnnotationTextMeta;
+  endMeta: AnnotationTextMeta;
+}
+type SelectionSource = TextAnnotationSource | MathAnnotationSource;
 export interface ToolbarState {
   element: HTMLElement;
-  source: any;
+  source: SelectionSource | null;
   selectionText: string;
 }
 
@@ -34,7 +58,7 @@ export interface CommentPopoverState {
   contextText: string;
   selectedText?: string;
   initialText?: string;
-  source?: any;
+  source?: SelectionSource;
   draftKey: string;
   /** `data-block-id`s of the blocks the pending selection covers, in
    *  document order (a host maps them to source lines for Ask AI). */
@@ -44,7 +68,7 @@ export interface CommentPopoverState {
 export interface QuickLabelPickerState {
   anchorEl: HTMLElement;
   cursorHint?: { x: number; y: number };
-  source?: any;
+  source?: SelectionSource;
 }
 
 interface MathAnnotationSource {
@@ -55,19 +79,27 @@ interface MathAnnotationSource {
   displayMode: boolean;
 }
 
-const isMathAnnotationSource = (source: any): source is MathAnnotationSource =>
-  source?.kind === "math";
+const isMathAnnotationSource = (
+  source: SelectionSource | undefined | null
+): source is MathAnnotationSource =>
+  source !== null &&
+  source !== undefined &&
+  "kind" in source &&
+  source.kind === "math";
 
-const commentDraftTargetKey = (source: any, selectedText: string): string => {
+const commentDraftTargetKey = (
+  source: SelectionSource,
+  selectedText: string
+): string => {
   if (isMathAnnotationSource(source)) {
     return `math:${source.blockId}:${source.text}`;
   }
   const start = source?.startMeta;
   const end = source?.endMeta;
-  const startKey = start
+  const startKey = isPresent(start)
     ? `${start.parentTagName}:${start.parentIndex}:${start.textOffset}`
     : "unknown";
-  const endKey = end
+  const endKey = isPresent(end)
     ? `${end.parentTagName}:${end.parentIndex}:${end.textOffset}`
     : "unknown";
   return `selection:${startKey}:${endKey}:${selectedText}`;
@@ -76,7 +108,10 @@ const commentDraftTargetKey = (source: any, selectedText: string): string => {
 /** The blocks a pending selection covers: a math source names its own block;
  *  a text selection is read off the highlighter's pending marks, each mapped
  *  to its nearest `[data-block-id]` (the block its annotation would carry). */
-const selectionBlockIds = (highlighter: any, source: any): string[] => {
+const selectionBlockIds = (
+  highlighter: Highlighter | null,
+  source: SelectionSource
+): string[] => {
   if (isMathAnnotationSource(source)) {
     return [source.blockId];
   }
@@ -95,7 +130,7 @@ const selectionBlockIds = (highlighter: any, source: any): string[] => {
       continue;
     }
     const id = dom.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
-    if (id && !ids.includes(id)) {
+    if (hasText(id) && !ids.includes(id)) {
       ids.push(id);
     }
   }
@@ -113,8 +148,8 @@ const elementFromNode = (node: Node | null): HTMLElement | null => {
   if (!node) {
     return null;
   }
-  if (node.nodeType === Node.ELEMENT_NODE) {
-    return node as HTMLElement;
+  if (node instanceof HTMLElement) {
+    return node;
   }
   return node.parentNode instanceof HTMLElement ? node.parentNode : null;
 };
@@ -127,7 +162,7 @@ const closestMathElement = (
   const math = element?.closest<HTMLElement>(
     ".math-annotatable[data-math-tex]"
   );
-  if (!math || !root?.contains(math)) {
+  if (!math || !(root?.contains(math) === true)) {
     return null;
   }
   return math;
@@ -141,8 +176,8 @@ const mathElementFromSelection = (
     return null;
   }
   return (
-    closestMathElement(selection.anchorNode, root) ||
-    closestMathElement(selection.focusNode, root) ||
+    nonEmpty(closestMathElement(selection.anchorNode, root)) ??
+    closestMathElement(selection.focusNode, root) ??
     closestMathElement(selection.getRangeAt(0).commonAncestorContainer, root)
   );
 };
@@ -159,13 +194,13 @@ const mathSourceFromElement = (
   element: HTMLElement
 ): MathAnnotationSource | null => {
   const text = element.dataset.mathTex;
-  if (!text) {
+  if (!hasText(text)) {
     return null;
   }
 
   const block = element.closest<HTMLElement>("[data-block-id]");
   const blockId = block?.dataset.blockId;
-  if (!blockId) {
+  if (!hasText(blockId)) {
     return null;
   }
 
@@ -194,13 +229,13 @@ const mathTargetsFromSelection = (
 
   for (let i = 0; i < selection.rangeCount; i += 1) {
     const range = selection.getRangeAt(i);
-    candidates.forEach((element) => {
+    for (const element of candidates) {
       if (seen.has(element) || !selectionContainsNode(range, element)) {
-        return;
+        continue;
       }
       const source = mathSourceFromElement(element);
       if (!source) {
-        return;
+        continue;
       }
       seen.add(element);
       targets.push({
@@ -209,7 +244,7 @@ const mathTargetsFromSelection = (
         tex: source.text,
         displayMode: source.displayMode,
       });
-    });
+    }
   }
 
   return targets;
@@ -242,11 +277,11 @@ const selectionHasNonMathContent = (
     // spills into an adjacent text node at offset 0, which the browser does on
     // nearly every drag-select of an inline formula.
     const fragment = range.cloneContents();
-    fragment
-      .querySelectorAll?.(".math-annotatable[data-math-tex]")
-      .forEach((element) => {
-        element.remove();
-      });
+    for (const element of fragment.querySelectorAll?.(
+      ".math-annotatable[data-math-tex]"
+    ) ?? []) {
+      element.remove();
+    }
     if (fragment.textContent?.trim()) {
       return true;
     }
@@ -257,14 +292,17 @@ const selectionHasNonMathContent = (
 
 const annotationId = (): string => {
   const cryptoRef = globalThis.crypto;
-  if (cryptoRef && typeof cryptoRef.randomUUID === "function") {
+  if (typeof cryptoRef?.randomUUID === "function") {
     return cryptoRef.randomUUID();
   }
   return `ann-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
 const escapeAttrValue = (value: string): string => {
-  if (globalThis.CSS && typeof globalThis.CSS.escape === "function") {
+  if (
+    globalThis.CSS !== undefined &&
+    typeof globalThis.CSS.escape === "function"
+  ) {
     return globalThis.CSS.escape(value);
   }
   return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
@@ -326,7 +364,7 @@ const boundaryResolves = (node: Node, offset: number): boolean => {
   return (
     offset >= 0 &&
     offset < node.childNodes.length &&
-    node.childNodes[offset] != null
+    isPresent(node.childNodes[offset])
   );
 };
 
@@ -362,7 +400,7 @@ const warnHighlighterFailure = (context: string, error: unknown): void => {
 const paintedTextOf = (doms: readonly HTMLElement[]): string => {
   let painted = "";
   for (const dom of doms) {
-    if (!dom) {
+    if (dom === undefined) {
       continue;
     }
     if (dom.closest?.(ANNOTATION_EXCLUDED_SELECTOR)) {
@@ -386,7 +424,7 @@ const paintedTextOf = (doms: readonly HTMLElement[]): string => {
  *  unchanged document resolves every restore to the block it was made in. */
 const blockElementOf = (dom: Node | null | undefined): HTMLElement | null => {
   let parent = dom?.parentElement ?? null;
-  while (parent && !parent.dataset.blockId) {
+  while (parent && !hasText(parent.dataset.blockId)) {
     parent = parent.parentElement;
   }
   return parent;
@@ -529,10 +567,7 @@ const excludedAncestor = (node: Node | null): HTMLElement | null => {
   if (!node) {
     return null;
   }
-  const element =
-    node.nodeType === Node.ELEMENT_NODE
-      ? (node as HTMLElement)
-      : node.parentElement;
+  const element = node instanceof Element ? node : node.parentElement;
   return element?.closest<HTMLElement>(ANNOTATION_EXCLUDED_SELECTOR) ?? null;
 };
 
@@ -562,9 +597,7 @@ const snapRangeStartPastExcluded = (range: Range): boolean => {
 
   const scopeNode = range.commonAncestorContainer;
   const scope =
-    scopeNode.nodeType === Node.ELEMENT_NODE
-      ? (scopeNode as Element)
-      : scopeNode.parentElement;
+    scopeNode instanceof Element ? scopeNode : scopeNode.parentElement;
   // A range that lies entirely inside the excluded subtree has nothing to snap
   // to; leave it alone (it paints nothing, exactly as before).
   if (!scope || excluded.contains(scope)) {
@@ -574,7 +607,7 @@ const snapRangeStartPastExcluded = (range: Range): boolean => {
   const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
   let node: Node | null;
   while ((node = walker.nextNode())) {
-    const text = node as Text;
+    const text = requireInstance(node, Text);
     if (!text.length) {
       continue;
     }
@@ -584,7 +617,7 @@ const snapRangeStartPastExcluded = (range: Range): boolean => {
       continue;
     }
     const position = excluded.compareDocumentPosition(text);
-    if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    if (!hasFlag(position, Node.DOCUMENT_POSITION_FOLLOWING)) {
       continue;
     }
     if (isAnnotationExcludedTextNode(text)) {
@@ -599,7 +632,7 @@ const snapRangeStartPastExcluded = (range: Range): boolean => {
       return true;
     }
     const toEnd = text.compareDocumentPosition(range.endContainer);
-    if (!(toEnd & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    if (!hasFlag(toEnd, Node.DOCUMENT_POSITION_FOLLOWING)) {
       return false;
     }
     range.setStart(text, 0);
@@ -613,6 +646,10 @@ interface RestoreBoundary {
   $node: Node;
   offset: number;
 }
+const isBoundary = (value: unknown): value is RestoreBoundary =>
+  isRecord(value) &&
+  value.$node instanceof Node &&
+  typeof value.offset === "number";
 
 /** The nearest text node on one side of `node` that annotation painting can
  *  reach, skipping every `.annotation-exclude` run. */
@@ -625,15 +662,18 @@ const annotatableTextNeighbour = (
   const all: Text[] = [];
   let current: Node | null;
   while ((current = walker.nextNode())) {
-    all.push(current as Text);
+    all.push(requireInstance(current, Text));
   }
 
-  const index = all.indexOf(node as Text);
+  if (!(node instanceof Text)) {
+    return null;
+  }
+  const index = all.indexOf(node);
   if (index === -1) {
     return null;
   }
   for (let i = index + direction; i >= 0 && i < all.length; i += direction) {
-    const text = all[i]!;
+    const text = requireValue(all[i]);
     if (!text.length) {
       continue;
     }
@@ -670,7 +710,7 @@ const snapRestoredBoundary = (
   direction: 1 | -1
 ): RestoreBoundary => {
   const node = boundary.$node;
-  if (!node || node.nodeType !== Node.TEXT_NODE) {
+  if (!(node instanceof Text)) {
     return boundary;
   }
   if (!isAnnotationExcludedTextNode(node)) {
@@ -692,7 +732,7 @@ const restoreBoundariesCross = (
     return start.offset > end.offset;
   }
   const position = start.$node.compareDocumentPosition(end.$node);
-  return !(position & Node.DOCUMENT_POSITION_FOLLOWING);
+  return !hasFlag(position, Node.DOCUMENT_POSITION_FOLLOWING);
 };
 
 /** One clipped text run of a range, and whether it is excluded chrome. */
@@ -723,7 +763,7 @@ const rangeTextPieces = (range: Range): RangeTextPiece[] | null => {
   const scopeNode = range.commonAncestorContainer;
   const scope =
     scopeNode?.nodeType === Node.ELEMENT_NODE
-      ? (scopeNode as Element)
+      ? scopeNode
       : scopeNode?.parentElement;
   if (!scope) {
     return null;
@@ -734,7 +774,7 @@ const rangeTextPieces = (range: Range): RangeTextPiece[] | null => {
   let started = false;
   let node: Node | null;
   while ((node = walker.nextNode())) {
-    const text = node as Text;
+    const text = requireInstance(node, Text);
     if (!started) {
       if (text !== startContainer) {
         continue;
@@ -817,16 +857,19 @@ const quoteWithoutExcludedText = (
   let cursor = 0;
   let quote = "";
   for (const char of selectionText) {
+    const position = cursor;
     if (/\s/u.test(char)) {
       // Whitespace has no compacted position of its own: drop it only when it
       // sits inside an excluded run or immediately after one, so removing
       // "Tip:" takes the space that followed it with it.
-      if (!spans.some((span) => cursor > span.start && cursor <= span.end)) {
+      if (
+        !spans.some((span) => position > span.start && position <= span.end)
+      ) {
         quote += char;
       }
       continue;
     }
-    if (!spans.some((span) => cursor >= span.start && cursor < span.end)) {
+    if (!spans.some((span) => position >= span.start && position < span.end)) {
       quote += char;
     }
     cursor += 1;
@@ -862,9 +905,9 @@ const applyMathTargets = (
   id: string,
   type: AnnotationType
 ) => {
-  targets.forEach((target) => {
+  for (const target of targets) {
     applyMathAnnotationClass(target.element, id, type, target.displayMode);
-  });
+  }
 };
 
 const clearMathAnnotationClass = (element: Element) => {
@@ -876,8 +919,8 @@ const clearMathAnnotationClass = (element: Element) => {
     "comment",
     "focused"
   );
-  delete (element as HTMLElement).dataset.bindId;
-  delete (element as HTMLElement).dataset.mathAnnotation;
+  delete elementData(element).bindId;
+  delete elementData(element).mathAnnotation;
 };
 
 // --- Hook options & return ---
@@ -1008,7 +1051,7 @@ export const useAnnotationHighlighter = ({
   const modeRef = useRef<EditorMode>(mode);
   const onAddAnnotationRef = useRef(onAddAnnotation);
   const onSelectAnnotationRef = useRef(onSelectAnnotation);
-  const pendingSourceRef = useRef<any>(null);
+  const pendingSourceRef = useRef<SelectionSource | null>(null);
   const pendingMathTargetsRef = useRef<MathAnnotationTarget[]>([]);
   const pendingMathElementRef = useRef<HTMLElement | null>(null);
   const pendingModeOverrideRef = useRef<EditorMode | null>(null);
@@ -1020,7 +1063,9 @@ export const useAnnotationHighlighter = ({
    *  handler repairs the quote from them. */
   const pendingRangeRunsRef = useRef<RangeTextPiece[] | null>(null);
 
-  const [toolbarState, setToolbarState] = useState<ToolbarState | null>(null);
+  const [toolbarState, setToolbarState] = useState<
+    (ToolbarState & { source: SelectionSource }) | null
+  >(null);
   const [commentPopover, setCommentPopover] =
     useState<CommentPopoverState | null>(null);
   const [quickLabelPicker, setQuickLabelPicker] =
@@ -1072,7 +1117,9 @@ export const useAnnotationHighlighter = ({
   // itself, from its own Comment action (`takeSelection`): painting it as it
   // settles would replace the system selection, and its edit menu with it.
   const hostComposesRef = useRef(false);
-  hostComposesRef.current = onHostDraft !== undefined;
+  useLayoutEffect(() => {
+    hostComposesRef.current = onHostDraft !== undefined;
+  });
   const takeTouchSelectionRef = useRef<() => boolean>(() => false);
   const takeSelection = useCallback(() => takeTouchSelectionRef.current(), []);
 
@@ -1085,7 +1132,7 @@ export const useAnnotationHighlighter = ({
     return () => {
       document.removeEventListener("mouseup", track, true);
     };
-  }, [clearPendingSelection]);
+  }, []);
 
   // --- Helpers ---
 
@@ -1094,6 +1141,60 @@ export const useAnnotationHighlighter = ({
       if (!containerRef.current) {
         return null;
       }
+
+      // `boundaries` names offsets at which a new block box starts. They are
+      // normalized as if a space stood there, because that is what the
+      // browser's selection string carries at the same place — which is the
+      // only way a cross-block quote can match this stream.
+      const normalizeWithMap = (
+        text: string,
+        boundaries?: ReadonlySet<number>
+      ): { text: string; map: number[] } => {
+        let normalized = "";
+        const map: number[] = [];
+        let inWhitespace = false;
+
+        for (let i = 0; i < text.length; i += 1) {
+          if (
+            boundaries?.has(i) === true &&
+            !inWhitespace &&
+            normalized.length > 0
+          ) {
+            normalized += " ";
+            map.push(i);
+            inWhitespace = true;
+          }
+          const ch = text[i];
+          if (ch === undefined) {
+            continue;
+          }
+          if (/\s/u.test(ch)) {
+            if (!inWhitespace) {
+              normalized += " ";
+              map.push(i);
+              inWhitespace = true;
+            }
+          } else {
+            normalized += ch;
+            map.push(i);
+            inWhitespace = false;
+          }
+        }
+
+        let start = 0;
+        let end = normalized.length;
+        while (start < end && normalized[start] === " ") {
+          start += 1;
+        }
+        while (end > start && normalized[end - 1] === " ") {
+          end -= 1;
+        }
+
+        return {
+          text: normalized.slice(start, end),
+          map: map.slice(start, end),
+        };
+      };
 
       // Search for an exact substring match inside the container's text tree.
       // Falls back to a multi-text-node walk when the match spans siblings.
@@ -1114,7 +1215,7 @@ export const useAnnotationHighlighter = ({
         );
         const textNodes: Text[] = [];
         let currentNode: Text | null;
-        while ((currentNode = walker.nextNode() as Text | null)) {
+        while ((currentNode = asInstance(walker.nextNode(), Text))) {
           textNodes.push(currentNode);
         }
 
@@ -1152,56 +1253,6 @@ export const useAnnotationHighlighter = ({
           }
 
           return null;
-        };
-
-        // `boundaries` names offsets at which a new block box starts. They are
-        // normalized as if a space stood there, because that is what the
-        // browser's selection string carries at the same place — which is the
-        // only way a cross-block quote can match this stream.
-        const normalizeWithMap = (
-          text: string,
-          boundaries?: ReadonlySet<number>
-        ): { text: string; map: number[] } => {
-          let normalized = "";
-          const map: number[] = [];
-          let inWhitespace = false;
-
-          for (let i = 0; i < text.length; i += 1) {
-            if (boundaries?.has(i) && !inWhitespace && normalized.length > 0) {
-              normalized += " ";
-              map.push(i);
-              inWhitespace = true;
-            }
-            const ch = text[i];
-            if (ch === undefined) {
-              continue;
-            }
-            if (/\s/u.test(ch)) {
-              if (!inWhitespace) {
-                normalized += " ";
-                map.push(i);
-                inWhitespace = true;
-              }
-            } else {
-              normalized += ch;
-              map.push(i);
-              inWhitespace = false;
-            }
-          }
-
-          let start = 0;
-          let end = normalized.length;
-          while (start < end && normalized[start] === " ") {
-            start += 1;
-          }
-          while (end > start && normalized[end - 1] === " ") {
-            end -= 1;
-          }
-
-          return {
-            text: normalized.slice(start, end),
-            map: map.slice(start, end),
-          };
         };
 
         for (const node of textNodes) {
@@ -1261,144 +1312,153 @@ export const useAnnotationHighlighter = ({
   );
 
   /** The annotation a selection's source makes, or null for a blank quote. No side effects. */
-  const buildAnnotationFromSource = (
-    highlighter: Highlighter,
-    source: any,
-    type: AnnotationType,
-    text?: string,
-    images?: ImageAttachment[],
-    isQuickLabel?: boolean,
-    quickLabelTip?: string,
-    mentions?: readonly string[]
-  ): Annotation | null => {
-    // #881: the last line before an annotation exists. A quote of pure
-    // whitespace cannot be re-anchored on the next load, so it would come back
-    // as an invisible row that is still counted and still exported.
-    if (isBlankQuote(source?.text)) {
-      return null;
-    }
-
-    const doms = highlighter.getDoms(source.id);
-    let blockId = "";
-    let startOffset = 0;
-
-    if (doms?.length > 0) {
-      const el = doms[0] as HTMLElement;
-      let parent = el.parentElement;
-      while (parent && !parent.dataset.blockId) {
-        parent = parent.parentElement;
+  const buildAnnotationFromSource = useCallback(
+    (
+      highlighter: Highlighter,
+      source: TextAnnotationSource,
+      type: AnnotationType,
+      text?: string,
+      images?: ImageAttachment[],
+      isQuickLabel?: boolean,
+      quickLabelTip?: string,
+      mentions?: readonly string[]
+    ): Annotation | null => {
+      // #881: the last line before an annotation exists. A quote of pure
+      // whitespace cannot be re-anchored on the next load, so it would come back
+      // as an invisible row that is still counted and still exported.
+      if (isBlankQuote(source?.text)) {
+        return null;
       }
-      if (parent?.dataset.blockId) {
-        blockId = parent.dataset.blockId;
-        const blockText = parent.textContent || "";
-        const beforeText = blockText.split(source.text)[0];
-        startOffset = beforeText?.length || 0;
+
+      const doms = highlighter.getDoms(source.id);
+      let blockId = "";
+      let startOffset = 0;
+
+      if (doms?.length > 0) {
+        const el = requireInstance(doms[0], HTMLElement);
+        let parent = el.parentElement;
+        while (parent && !hasText(parent.dataset.blockId)) {
+          parent = parent.parentElement;
+        }
+        if (hasText(parent?.dataset.blockId)) {
+          ({ blockId } = parent.dataset);
+          const blockText = parent.textContent || "";
+          const [beforeText] = blockText.split(source.text);
+          startOffset = beforeText?.length ?? 0;
+        }
       }
-    }
 
-    const mathTargets = pendingMathTargetsRef.current;
+      const mathTargets = pendingMathTargetsRef.current;
 
-    const newAnnotation: Annotation = {
-      id: source.id,
-      blockId,
-      startOffset,
-      endOffset: startOffset + source.text.length,
-      type,
-      ...(text === undefined ? {} : { text }),
-      originalText: source.text,
-      createdA: Date.now(),
-      author: getIdentity(),
-      startMeta: source.startMeta,
-      endMeta: source.endMeta,
-      ...(images === undefined ? {} : { images }),
-      // Host capability: present only when a mentionSource was supplied AND a
-      // token survived, so an annotation created without one is unchanged.
-      ...(mentions && mentions.length > 0 ? { mentions } : {}),
-      ...(mathTargets.length > 0
-        ? {
-            mathTargets: mathTargets.map((target) => ({
-              blockId: target.blockId,
-              tex: target.tex,
-              displayMode: target.displayMode,
-            })),
-          }
-        : {}),
-      ...(isQuickLabel ? { isQuickLabel: true } : {}),
-      ...(quickLabelTip ? { quickLabelTip } : {}),
-    };
-    return newAnnotation;
-  };
+      const newAnnotation: Annotation = {
+        id: source.id,
+        blockId,
+        startOffset,
+        endOffset: startOffset + source.text.length,
+        type,
+        ...(text === undefined ? {} : { text }),
+        originalText: source.text,
+        createdA: Date.now(),
+        author: getIdentity(),
+        startMeta: source.startMeta,
+        endMeta: source.endMeta,
+        ...(images === undefined ? {} : { images }),
+        // Host capability: present only when a mentionSource was supplied AND a
+        // token survived, so an annotation created without one is unchanged.
+        ...(mentions && mentions.length > 0 ? { mentions } : {}),
+        ...(mathTargets.length > 0
+          ? {
+              mathTargets: mathTargets.map((target) => ({
+                blockId: target.blockId,
+                tex: target.tex,
+                displayMode: target.displayMode,
+              })),
+            }
+          : {}),
+        ...(isQuickLabel === true ? { isQuickLabel: true } : {}),
+        ...(hasText(quickLabelTip) ? { quickLabelTip } : {}),
+      };
+      return newAnnotation;
+    },
+    []
+  );
 
-  const createAnnotationFromSource = (
-    highlighter: Highlighter,
-    source: any,
-    type: AnnotationType,
-    text?: string,
-    images?: ImageAttachment[],
-    isQuickLabel?: boolean,
-    quickLabelTip?: string,
-    mentions?: readonly string[]
-  ) => {
-    const newAnnotation = buildAnnotationFromSource(
-      highlighter,
-      source,
-      type,
-      text,
-      images,
-      isQuickLabel,
-      quickLabelTip,
-      mentions
-    );
-    if (!newAnnotation) {
-      return;
-    }
-    const mathTargets = pendingMathTargetsRef.current;
+  const createAnnotationFromSource = useCallback(
+    (
+      highlighter: Highlighter,
+      source: TextAnnotationSource,
+      type: AnnotationType,
+      text?: string,
+      images?: ImageAttachment[],
+      isQuickLabel?: boolean,
+      quickLabelTip?: string,
+      mentions?: readonly string[]
+    ) => {
+      const newAnnotation = buildAnnotationFromSource(
+        highlighter,
+        source,
+        type,
+        text,
+        images,
+        isQuickLabel,
+        quickLabelTip,
+        mentions
+      );
+      if (!newAnnotation) {
+        return;
+      }
+      const mathTargets = pendingMathTargetsRef.current;
 
-    if (type === AnnotationType.DELETION) {
-      highlighter.addClass("deletion", source.id);
-    } else if (type === AnnotationType.COMMENT) {
-      highlighter.addClass("comment", source.id);
-    }
-    applyMathTargets(mathTargets, source.id, type);
+      if (type === AnnotationType.DELETION) {
+        highlighter.addClass("deletion", source.id);
+      } else if (type === AnnotationType.COMMENT) {
+        highlighter.addClass("comment", source.id);
+      }
+      applyMathTargets(mathTargets, source.id, type);
 
-    justCreatedIdRef.current = newAnnotation.id;
-    onAddAnnotationRef.current?.(newAnnotation);
-  };
+      justCreatedIdRef.current = newAnnotation.id;
+      onAddAnnotationRef.current?.(newAnnotation);
+    },
+    [buildAnnotationFromSource]
+  );
 
-  const createAnnotationFromMathSource = (
-    source: MathAnnotationSource,
-    type: AnnotationType,
-    text?: string,
-    images?: ImageAttachment[],
-    isQuickLabel?: boolean,
-    quickLabelTip?: string,
-    mentions?: readonly string[]
-  ) => {
-    const id = annotationId();
-    applyMathAnnotationClass(source.element, id, type, source.displayMode);
-    // Committed — hand ownership of the highlight to the annotation so a later
-    // clearPendingSelection() doesn't strip it.
-    pendingMathElementRef.current = null;
+  const createAnnotationFromMathSource = useCallback(
+    (
+      source: MathAnnotationSource,
+      type: AnnotationType,
+      text?: string,
+      images?: ImageAttachment[],
+      isQuickLabel?: boolean,
+      quickLabelTip?: string,
+      mentions?: readonly string[]
+    ) => {
+      const id = annotationId();
+      applyMathAnnotationClass(source.element, id, type, source.displayMode);
+      // Committed — hand ownership of the highlight to the annotation so a later
+      // clearPendingSelection() doesn't strip it.
+      pendingMathElementRef.current = null;
 
-    const newAnnotation: Annotation = {
-      id,
-      blockId: source.blockId,
-      startOffset: 0,
-      endOffset: source.text.length,
-      type,
-      ...(text === undefined ? {} : { text }),
-      originalText: source.text,
-      createdA: Date.now(),
-      author: getIdentity(),
-      ...(images === undefined ? {} : { images }),
-      ...(mentions && mentions.length > 0 ? { mentions } : {}),
-      ...(isQuickLabel ? { isQuickLabel: true } : {}),
-      ...(quickLabelTip ? { quickLabelTip } : {}),
-    };
+      const newAnnotation: Annotation = {
+        id,
+        blockId: source.blockId,
+        startOffset: 0,
+        endOffset: source.text.length,
+        type,
+        ...(text === undefined ? {} : { text }),
+        originalText: source.text,
+        createdA: Date.now(),
+        author: getIdentity(),
+        ...(images === undefined ? {} : { images }),
+        ...(mentions && mentions.length > 0 ? { mentions } : {}),
+        ...(isQuickLabel === true ? { isQuickLabel: true } : {}),
+        ...(hasText(quickLabelTip) ? { quickLabelTip } : {}),
+      };
 
-    justCreatedIdRef.current = newAnnotation.id;
-    onAddAnnotationRef.current?.(newAnnotation);
-  };
+      justCreatedIdRef.current = newAnnotation.id;
+      onAddAnnotationRef.current?.(newAnnotation);
+    },
+    []
+  );
 
   const findMathElementForAnnotation = useCallback(
     (ann: Annotation): HTMLElement | null => {
@@ -1423,7 +1483,8 @@ export const useAnnotationHighlighter = ({
       const candidates = block.querySelectorAll<HTMLElement>(
         ".math-annotatable[data-math-tex]"
       );
-      for (const candidate of [...candidates]) {
+      const candidatesSnapshot = [...candidates];
+      for (const candidate of candidatesSnapshot) {
         if (candidate.dataset.mathTex === ann.originalText) {
           return candidate;
         }
@@ -1440,33 +1501,32 @@ export const useAnnotationHighlighter = ({
         return [];
       }
 
-      if (ann.mathTargets?.length) {
+      if (ann.mathTargets && ann.mathTargets.length > 0) {
         const targets: MathAnnotationTarget[] = [];
         const seen = new Set<HTMLElement>();
 
-        ann.mathTargets.forEach((target) => {
+        for (const target of ann.mathTargets) {
           const block = containerRef.current?.querySelector<HTMLElement>(
             `[data-block-id="${escapeAttrValue(target.blockId)}"]`
           );
           if (!block) {
-            return;
+            continue;
           }
 
           const candidates = [
             ...(block.matches(".math-annotatable[data-math-tex]")
               ? [block]
               : []),
-            ...[
-              ...block.querySelectorAll<HTMLElement>(
-                ".math-annotatable[data-math-tex]"
-              ),
-            ],
+
+            ...block.querySelectorAll<HTMLElement>(
+              ".math-annotatable[data-math-tex]"
+            ),
           ];
           const element = candidates.find(
             (candidate) => candidate.dataset.mathTex === target.tex
           );
           if (!element || seen.has(element)) {
-            return;
+            continue;
           }
 
           seen.add(element);
@@ -1476,7 +1536,7 @@ export const useAnnotationHighlighter = ({
             tex: target.tex,
             displayMode: target.displayMode,
           });
-        });
+        }
 
         return targets;
       }
@@ -1528,7 +1588,7 @@ export const useAnnotationHighlighter = ({
         }
         const blockEl = blockElementOf(firstDom);
         const blockId = blockEl?.dataset.blockId;
-        if (!blockEl || !blockId || blockId === ann.blockId) {
+        if (!blockEl || !hasText(blockId) || blockId === ann.blockId) {
           return;
         }
         const stored = containerRef.current?.querySelector(
@@ -1553,63 +1613,75 @@ export const useAnnotationHighlighter = ({
         });
       };
 
-      anns.forEach((ann) => {
-        if (ann.type === AnnotationType.GLOBAL_COMMENT) {
-          return;
-        }
-        // Diff-view comments (`diff-block-N`, drawn by the diff view) and
-        // checkbox toggles (raw-markdown quotes keyed by their block) are never
-        // text highlights. Callers filter them out; skipping them here as well
-        // keeps a stray one from being reported unanchored or moved, which would
-        // rewrite its blockId.
-        if (!annotationOwnsHighlight(ann)) {
-          return;
-        }
-        // A comment on a rendered diagram part has no text anchor: the
-        // diagram overlay restores it against its render and reports its own
-        // verdict, so it is neither attempted nor unanchored here (the same
-        // rule the raw-HTML pinpoints follow on their surface).
-        if (ann.diagramAnchor) {
-          return;
-        }
-        // An answer to a `:::question` block quotes the prompt but is not a
-        // selection: the question block draws it from the annotation, so it is
-        // never painted as a highlight (and never reported as unanchored here).
-        if (ann.questionAnswer) {
-          return;
-        }
-        // #881: a row whose quote is only whitespace has nothing to anchor to.
-        // Older drafts carry such rows (a double-click at a block boundary used
-        // to create one), and the stored positions still resolve, so restoring
-        // it paints an invisible mark on a spot the reviewer never chose. Skip
-        // it outright — neither attempted nor unanchored, the same treatment a
-        // diagram row gets, so a legacy draft does not raise an "Unanchored"
-        // chip and a toast on every load.
-        if (isBlankQuote(ann.originalText)) {
-          return;
+      for (const ann of anns) {
+        const shouldSkip = () => {
+          if (ann.type === AnnotationType.GLOBAL_COMMENT) {
+            return true;
+          }
+          // Diff-view comments (`diff-block-N`, drawn by the diff view) and
+          // checkbox toggles (raw-markdown quotes keyed by their block) are never
+          // text highlights. Callers filter them out; skipping them here as well
+          // keeps a stray one from being reported unanchored or moved, which would
+          // rewrite its blockId.
+          if (!annotationOwnsHighlight(ann)) {
+            return true;
+          }
+          // A comment on a rendered diagram part has no text anchor: the
+          // diagram overlay restores it against its render and reports its own
+          // verdict, so it is neither attempted nor unanchored here (the same
+          // rule the raw-HTML pinpoints follow on their surface).
+          if (ann.diagramAnchor) {
+            return true;
+          }
+          // An answer to a `:::question` block quotes the prompt but is not a
+          // selection: the question block draws it from the annotation, so it is
+          // never painted as a highlight (and never reported as unanchored here).
+          if (ann.questionAnswer) {
+            return true;
+          }
+          // #881: a row whose quote is only whitespace has nothing to anchor to.
+          // Older drafts carry such rows (a double-click at a block boundary used
+          // to create one), and the stored positions still resolve, so restoring
+          // it paints an invisible mark on a spot the reviewer never chose. Skip
+          // it outright — neither attempted nor unanchored, the same treatment a
+          // diagram row gets, so a legacy draft does not raise an "Unanchored"
+          // chip and a toast on every load.
+          if (isBlankQuote(ann.originalText)) {
+            return true;
+          }
+          return false;
+        };
+        if (shouldSkip()) {
+          continue;
         }
         attempted.push(ann.id);
 
         // Skip if already highlighted
         try {
           const existingDoms = highlighter.getDoms(ann.id);
-          if (existingDoms && existingDoms.length > 0) {
-            return;
+          if (existingDoms.length > 0) {
+            continue;
           }
-        } catch {}
+        } catch {
+          /* Best effort. The selection or node may already be gone. */
+        }
         const existingManual = containerRef.current?.querySelector(
           `[data-bind-id="${ann.id}"]`
         );
         if (existingManual) {
-          return;
+          continue;
         }
 
         const mathTargets = findMathElementsForAnnotation(ann);
         const paintedMath = mathTargets.length > 0;
         if (paintedMath) {
           applyMathTargets(mathTargets, ann.id, ann.type);
-          if (!ann.startMeta && !ann.endMeta && !ann.mathTargets?.length) {
-            return;
+          if (
+            !ann.startMeta &&
+            !ann.endMeta &&
+            !(ann.mathTargets && ann.mathTargets.length > 0)
+          ) {
+            continue;
           }
         }
 
@@ -1618,40 +1690,50 @@ export const useAnnotationHighlighter = ({
         // the mismatch can be reported if the text fallback also fails.
         let rejectedRestoreText: string | null = null;
 
-        if (ann.startMeta && ann.endMeta) {
-          try {
-            highlighter.fromStore(
-              ann.startMeta,
-              ann.endMeta,
-              ann.originalText,
-              ann.id
-            );
-            const restoredDoms = highlighter.getDoms(ann.id);
-            if (restoredDoms && restoredDoms.length > 0) {
-              const restoredText = paintedTextOf(restoredDoms);
-              if (
-                verifyRestoredContent &&
-                compactText(restoredText) !== compactText(ann.originalText)
-              ) {
-                // Positions resolved, but onto the WRONG text — remove the bad
-                // highlight and fall through to the text-search fallback.
-                try {
-                  highlighter.remove(ann.id);
-                } catch {}
-                rejectedRestoreText = restoredText;
-              } else {
-                if (ann.type === AnnotationType.DELETION) {
-                  highlighter.addClass("deletion", ann.id);
-                } else if (ann.type === AnnotationType.COMMENT) {
-                  highlighter.addClass("comment", ann.id);
+        const restoreFromMetadata = () => {
+          if (ann.startMeta && ann.endMeta) {
+            try {
+              highlighter.fromStore(
+                ann.startMeta,
+                ann.endMeta,
+                ann.originalText,
+                ann.id
+              );
+              const restoredDoms = highlighter.getDoms(ann.id);
+              if (restoredDoms.length > 0) {
+                const restoredText = paintedTextOf(restoredDoms);
+                if (
+                  verifyRestoredContent &&
+                  compactText(restoredText) !== compactText(ann.originalText)
+                ) {
+                  // Positions resolved, but onto the WRONG text — remove the bad
+                  // highlight and fall through to the text-search fallback.
+                  try {
+                    highlighter.remove(ann.id);
+                  } catch {
+                    /* Best effort. The selection or node may already be gone. */
+                  }
+                  rejectedRestoreText = restoredText;
+                } else {
+                  if (ann.type === AnnotationType.DELETION) {
+                    highlighter.addClass("deletion", ann.id);
+                  } else if (ann.type === AnnotationType.COMMENT) {
+                    highlighter.addClass("comment", ann.id);
+                  }
+                  if (!paintedMath) {
+                    noteAnchor(ann, restoredDoms[0], false);
+                  }
+                  return true;
                 }
-                if (!paintedMath) {
-                  noteAnchor(ann, restoredDoms[0], false);
-                }
-                return;
               }
+            } catch {
+              /* Best effort. The selection or node may already be gone. */
             }
-          } catch {}
+          }
+          return false;
+        };
+        if (restoreFromMetadata()) {
+          continue;
         }
 
         const range = findTextInDOM(ann.originalText);
@@ -1669,114 +1751,124 @@ export const useAnnotationHighlighter = ({
           console.warn(
             `Could not find text for annotation ${ann.id}: "${ann.originalText.slice(0, 50)}..."`
           );
-          return;
+          continue;
         }
 
-        try {
-          const textNodes: { node: Text; start: number; end: number }[] = [];
-          // Excluded chrome is rejected by the search that produced this range,
-          // so a run of it inside the range is not part of the quote; wrapping it
-          // anyway would paint a list marker the reviewer never selected (and,
-          // on the next reload, make the painted text disagree with the quote).
-          const walker = document.createTreeWalker(
-            range.commonAncestorContainer.nodeType === Node.TEXT_NODE
-              ? range.commonAncestorContainer.parentNode!
-              : range.commonAncestorContainer,
-            NodeFilter.SHOW_TEXT,
-            {
-              acceptNode: (node) =>
-                isAnnotationExcludedTextNode(node)
-                  ? NodeFilter.FILTER_REJECT
-                  : NodeFilter.FILTER_ACCEPT,
-            }
-          );
-
-          let node: Text | null;
-          let inRange = false;
-
-          while ((node = walker.nextNode() as Text | null)) {
-            if (node === range.startContainer) {
-              inRange = true;
-              const start = range.startOffset;
-              const end =
-                node === range.endContainer ? range.endOffset : node.length;
-              if (end > start) {
-                textNodes.push({ node, start, end });
+        const paintTextRange = () => {
+          try {
+            const textNodes: { node: Text; start: number; end: number }[] = [];
+            // Excluded chrome is rejected by the search that produced this range,
+            // so a run of it inside the range is not part of the quote; wrapping it
+            // anyway would paint a list marker the reviewer never selected (and,
+            // on the next reload, make the painted text disagree with the quote).
+            const walker = document.createTreeWalker(
+              range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+                ? requireValue(range.commonAncestorContainer.parentNode)
+                : range.commonAncestorContainer,
+              NodeFilter.SHOW_TEXT,
+              {
+                acceptNode: (node) =>
+                  isAnnotationExcludedTextNode(node)
+                    ? NodeFilter.FILTER_REJECT
+                    : NodeFilter.FILTER_ACCEPT,
               }
+            );
+
+            let node: Text | null;
+            let inRange = false;
+
+            while ((node = asInstance(walker.nextNode(), Text))) {
+              if (node === range.startContainer) {
+                inRange = true;
+                const start = range.startOffset;
+                const end =
+                  node === range.endContainer ? range.endOffset : node.length;
+                if (end > start) {
+                  textNodes.push({ node, start, end });
+                }
+                if (node === range.endContainer) {
+                  break;
+                }
+                continue;
+              }
+
               if (node === range.endContainer) {
+                if (inRange) {
+                  const end = range.endOffset;
+                  if (end > 0) {
+                    textNodes.push({ node, start: 0, end });
+                  }
+                }
                 break;
               }
-              continue;
+
+              if (inRange && node.length > 0) {
+                textNodes.push({ node, start: 0, end: node.length });
+              }
             }
 
-            if (node === range.endContainer) {
-              if (inRange) {
-                const end = range.endOffset;
-                if (end > 0) {
-                  textNodes.push({ node, start: 0, end });
+            const [firstTextNode] = textNodes;
+            if (!firstTextNode) {
+              console.warn(`No text nodes found for annotation ${ann.id}`);
+              return;
+            }
+
+            if (!paintedMath) {
+              noteAnchor(ann, firstTextNode.node, true);
+            }
+
+            for (const {
+              node: textNode,
+              start,
+              end,
+            } of textNodes.toReversed()) {
+              try {
+                const nodeRange = document.createRange();
+                nodeRange.setStart(textNode, start);
+                nodeRange.setEnd(textNode, end);
+
+                const mark = document.createElement("mark");
+                mark.className = "annotation-highlight";
+                mark.dataset.bindId = ann.id;
+
+                if (ann.type === AnnotationType.DELETION) {
+                  mark.classList.add("deletion");
+                } else if (ann.type === AnnotationType.COMMENT) {
+                  mark.classList.add("comment");
                 }
+
+                nodeRange.surroundContents(mark);
+
+                mark.addEventListener("click", () => {
+                  onSelectAnnotationRef.current?.(ann.id);
+                });
+              } catch (error) {
+                console.warn(
+                  `Failed to wrap text node for annotation ${ann.id}:`,
+                  error
+                );
               }
-              break;
             }
-
-            if (inRange && node.length > 0) {
-              textNodes.push({ node, start: 0, end: node.length });
-            }
+          } catch (error) {
+            console.warn(
+              `Failed to apply highlight for annotation ${ann.id}:`,
+              error
+            );
           }
-
-          const firstTextNode = textNodes[0];
-          if (!firstTextNode) {
-            console.warn(`No text nodes found for annotation ${ann.id}`);
-            return;
-          }
-
-          if (!paintedMath) {
-            noteAnchor(ann, firstTextNode.node, true);
-          }
-
-          textNodes.reverse().forEach(({ node, start, end }) => {
-            try {
-              const nodeRange = document.createRange();
-              nodeRange.setStart(node, start);
-              nodeRange.setEnd(node, end);
-
-              const mark = document.createElement("mark");
-              mark.className = "annotation-highlight";
-              mark.dataset.bindId = ann.id;
-
-              if (ann.type === AnnotationType.DELETION) {
-                mark.classList.add("deletion");
-              } else if (ann.type === AnnotationType.COMMENT) {
-                mark.classList.add("comment");
-              }
-
-              nodeRange.surroundContents(mark);
-
-              mark.addEventListener("click", () => {
-                onSelectAnnotationRef.current?.(ann.id);
-              });
-            } catch (error) {
-              console.warn(
-                `Failed to wrap text node for annotation ${ann.id}:`,
-                error
-              );
-            }
-          });
-        } catch (error) {
-          console.warn(
-            `Failed to apply highlight for annotation ${ann.id}:`,
-            error
-          );
-        }
-      });
-
-      if (attempted.length > 0) {
-        onRestoreReportRef.current?.({
-          attempted,
-          unanchored,
-          ...(moved.length > 0 ? { moved } : {}),
-        });
+        };
+        paintTextRange();
       }
+
+      const reportRestoration = () => {
+        if (attempted.length > 0) {
+          onRestoreReportRef.current?.({
+            attempted,
+            unanchored,
+            ...(moved.length > 0 ? { moved } : {}),
+          });
+        }
+      };
+      reportRestoration();
     },
     [
       containerRef,
@@ -1793,21 +1885,22 @@ export const useAnnotationHighlighter = ({
       const mathHighlights = containerRef.current?.querySelectorAll(
         `[data-bind-id="${id}"][data-math-annotation="true"]`
       );
-      mathHighlights?.forEach(clearMathAnnotationClass);
+      for (const element of mathHighlights ?? []) {
+        clearMathAnnotationClass(element);
+      }
 
       const manualHighlights = containerRef.current?.querySelectorAll(
         `[data-bind-id="${id}"]`
       );
-      manualHighlights?.forEach((el) => {
-        if ((el as HTMLElement).dataset.mathAnnotation === "true") {
-          return;
+      for (const el of manualHighlights ?? []) {
+        if (elementData(el).mathAnnotation === "true") {
+          continue;
         }
-        const parent = el.parentNode;
         while (el.firstChild) {
-          parent?.insertBefore(el.firstChild, el);
+          el.before(el.firstChild);
         }
         el.remove();
-      });
+      }
     },
     [containerRef]
   );
@@ -1816,42 +1909,42 @@ export const useAnnotationHighlighter = ({
     const mathHighlights = containerRef.current?.querySelectorAll(
       '[data-math-annotation="true"]'
     );
-    mathHighlights?.forEach(clearMathAnnotationClass);
+    for (const element of mathHighlights ?? []) {
+      clearMathAnnotationClass(element);
+    }
 
     const manualHighlights =
       containerRef.current?.querySelectorAll("[data-bind-id]");
-    manualHighlights?.forEach((el) => {
-      if ((el as HTMLElement).dataset.mathAnnotation === "true") {
-        return;
+    for (const el of manualHighlights ?? []) {
+      if (elementData(el).mathAnnotation === "true") {
+        continue;
       }
-      const parent = el.parentNode;
       while (el.firstChild) {
-        parent?.insertBefore(el.firstChild, el);
+        el.before(el.firstChild);
       }
       el.remove();
-    });
+    }
 
     const webHighlights = containerRef.current?.querySelectorAll(
       ".annotation-highlight"
     );
-    webHighlights?.forEach((el) => {
-      if ((el as HTMLElement).dataset.mathAnnotation === "true") {
-        return;
+    for (const el of webHighlights ?? []) {
+      if (elementData(el).mathAnnotation === "true") {
+        continue;
       }
-      const parent = el.parentNode;
       while (el.firstChild) {
-        parent?.insertBefore(el.firstChild, el);
+        el.before(el.firstChild);
       }
       el.remove();
-    });
+    }
   }, [containerRef]);
 
   // --- Effects ---
 
   // Initialize web-highlighter (no callback deps — reads from refs)
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!containerRef.current || !enabled) {
-      return;
+      return undefined;
     }
 
     const highlighter = new Highlighter({
@@ -1874,13 +1967,12 @@ export const useAnnotationHighlighter = ({
     // silently loses every run up to it. Snap both ends onto annotatable text
     // before the range is built.
     highlighter.hooks.Serialize.Restore.tap((...args: unknown[]) => {
-      const [, storedStart, storedEnd] = args as [
-        unknown,
-        RestoreBoundary,
-        RestoreBoundary,
-      ];
+      const [, storedStart, storedEnd] = args;
       const root = containerRef.current;
-      if (!root || !storedStart || !storedEnd) {
+      if (!isBoundary(storedStart) || !isBoundary(storedEnd)) {
+        return [];
+      }
+      if (!root) {
         return [storedStart, storedEnd];
       }
       const start = snapRestoredBoundary(root, storedStart, 1);
@@ -1896,12 +1988,18 @@ export const useAnnotationHighlighter = ({
 
     highlighter.on(
       Highlighter.event.CREATE,
-      ({ sources, type }: { sources: any[]; type?: string }) => {
+      ({
+        sources,
+        type,
+      }: {
+        sources: TextAnnotationSource[];
+        type?: string;
+      }) => {
         if (type === "from-store") {
           return;
         }
-        if (sources.length > 0) {
-          const source = sources[0];
+        const [source] = sources;
+        if (source) {
           const doms = highlighter.getDoms(source.id);
           if (doms?.length > 0) {
             // Repair the quote before anything reads it: the popover preview,
@@ -1930,7 +2028,10 @@ export const useAnnotationHighlighter = ({
               return;
             }
             // Clean up previous pending
-            if (pendingSourceRef.current) {
+            if (
+              pendingSourceRef.current &&
+              !isMathAnnotationSource(pendingSourceRef.current)
+            ) {
               highlighter.remove(pendingSourceRef.current.id);
             }
             clearPendingSelection();
@@ -1955,7 +2056,7 @@ export const useAnnotationHighlighter = ({
             } else if (effectiveMode === "comment") {
               pendingSourceRef.current = source;
               setCommentPopover({
-                anchorEl: doms[0] as HTMLElement,
+                anchorEl: requireInstance(doms[0], HTMLElement),
                 contextText: source.text.slice(0, 80),
                 selectedText: source.text,
                 source,
@@ -1965,7 +2066,7 @@ export const useAnnotationHighlighter = ({
             } else if (effectiveMode === "quickLabel") {
               pendingSourceRef.current = source;
               setQuickLabelPicker({
-                anchorEl: doms[0] as HTMLElement,
+                anchorEl: requireInstance(doms[0], HTMLElement),
                 cursorHint: lastMousePosRef.current,
                 source,
               });
@@ -1973,7 +2074,7 @@ export const useAnnotationHighlighter = ({
               // Selection mode — show toolbar
               pendingSourceRef.current = source;
               setToolbarState({
-                element: doms[0] as HTMLElement,
+                element: requireInstance(doms[0], HTMLElement),
                 source,
                 selectionText: source.text,
               });
@@ -2047,7 +2148,7 @@ export const useAnnotationHighlighter = ({
 
     const handleMathMouseDown = (event: MouseEvent) => {
       mouseDownMathRef.current = closestMathElement(
-        event.target as Node,
+        asInstance(event.target, Node),
         containerRef.current
       );
       if (mouseDownMathRef.current) {
@@ -2062,8 +2163,13 @@ export const useAnnotationHighlighter = ({
 
       const selection = window.getSelection();
       const mathElement =
-        closestMathElement(event.target as Node, containerRef.current) ||
-        mouseDownMathRef.current ||
+        nonEmpty(
+          closestMathElement(
+            asInstance(event.target, Node),
+            containerRef.current
+          )
+        ) ??
+        mouseDownMathRef.current ??
         mathElementFromSelection(selection, containerRef.current);
       mouseDownMathRef.current = null;
 
@@ -2073,7 +2179,11 @@ export const useAnnotationHighlighter = ({
 
       const existingId = mathElement.dataset.bindId;
       const selectedText = selection?.toString().trim() ?? "";
-      if (!selectedText && existingId && modeRef.current !== "redline") {
+      if (
+        !selectedText &&
+        hasText(existingId) &&
+        modeRef.current !== "redline"
+      ) {
         event.preventDefault();
         event.stopPropagation();
         onSelectAnnotationRef.current?.(existingId);
@@ -2156,7 +2266,7 @@ export const useAnnotationHighlighter = ({
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         return false;
       }
-      if (!containerRef.current?.contains(sel.anchorNode)) {
+      if (!(containerRef.current?.contains(sel.anchorNode) === true)) {
         return false;
       }
       const range = sel.getRangeAt(0).cloneRange();
@@ -2183,7 +2293,9 @@ export const useAnnotationHighlighter = ({
           if (hostComposesRef.current) {
             return;
           }
-          selectionTimer = setTimeout(takeTouchSelection, 400);
+          selectionTimer = setTimeout(() => {
+            takeTouchSelection();
+          }, 400);
         }
       : null;
 
@@ -2202,7 +2314,14 @@ export const useAnnotationHighlighter = ({
       container.removeEventListener("touchend", handlePointerEndCapture, true);
       highlighter.dispose();
     };
-  }, [clearPendingSelection, containerRef, enabled, showPendingMathPreview]);
+  }, [
+    clearPendingSelection,
+    containerRef,
+    enabled,
+    showPendingMathPreview,
+    createAnnotationFromSource,
+    createAnnotationFromMathSource,
+  ]);
 
   const highlightRange = useCallback(
     (range: Range, modeOverride?: EditorMode) => {
@@ -2239,10 +2358,9 @@ export const useAnnotationHighlighter = ({
       } catch (error) {
         pendingRangeRunsRef.current = null;
         warnHighlighterFailure("painting a range", error);
-      } finally {
-        pendingModeOverrideRef.current = null;
-        selection?.removeAllRanges();
       }
+      pendingModeOverrideRef.current = null;
+      selection?.removeAllRanges();
     },
     [containerRef]
   );
@@ -2257,7 +2375,7 @@ export const useAnnotationHighlighter = ({
 
       const effectiveMode = modeOverride ?? modeRef.current;
       const existingId = mathElement.dataset.bindId;
-      if (existingId && effectiveMode !== "redline") {
+      if (hasText(existingId) && effectiveMode !== "redline") {
         onSelectAnnotationRef.current?.(existingId);
         return;
       }
@@ -2315,7 +2433,12 @@ export const useAnnotationHighlighter = ({
         selectionText: source.text,
       });
     },
-    [clearPendingSelection, containerRef, showPendingMathPreview]
+    [
+      clearPendingSelection,
+      containerRef,
+      showPendingMathPreview,
+      createAnnotationFromMathSource,
+    ]
   );
 
   // Apply CSS classes to existing annotations
@@ -2325,41 +2448,43 @@ export const useAnnotationHighlighter = ({
       return;
     }
 
-    annotations.forEach((ann) => {
+    for (const ann of annotations) {
       try {
         const doms = highlighter.getDoms(ann.id);
-        if (doms && doms.length > 0) {
+        if (doms.length > 0) {
           if (ann.type === AnnotationType.DELETION) {
             highlighter.addClass("deletion", ann.id);
           } else if (ann.type === AnnotationType.COMMENT) {
             highlighter.addClass("comment", ann.id);
           }
         }
-      } catch {}
-    });
+      } catch {
+        /* Best effort. The selection or node may already be gone. */
+      }
+    }
   }, [annotations]);
 
   // Scroll to selected annotation
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!containerRef.current) {
-      return;
+      return undefined;
     }
 
     // Clear all previously focused highlights
-    containerRef.current
-      .querySelectorAll(".annotation-highlight.focused")
-      .forEach((el) => {
-        el.classList.remove("focused");
-      });
+    for (const el of containerRef.current.querySelectorAll(
+      ".annotation-highlight.focused"
+    )) {
+      el.classList.remove("focused");
+    }
 
-    if (!selectedAnnotationId) {
-      return;
+    if (!hasText(selectedAnnotationId)) {
+      return undefined;
     }
 
     // Skip scroll if we just created this annotation
     if (justCreatedIdRef.current === selectedAnnotationId) {
       justCreatedIdRef.current = null;
-      return;
+      return undefined;
     }
 
     const highlighter = highlighterRef.current;
@@ -2368,10 +2493,12 @@ export const useAnnotationHighlighter = ({
     if (highlighter) {
       try {
         const doms = highlighter.getDoms(selectedAnnotationId);
-        if (doms && doms.length > 0) {
+        if (doms.length > 0) {
           targetElements = [...doms];
         }
-      } catch {}
+      } catch {
+        /* Best effort. The selection or node may already be gone. */
+      }
     }
 
     if (targetElements.length === 0) {
@@ -2383,20 +2510,20 @@ export const useAnnotationHighlighter = ({
       }
     }
 
-    const firstTarget = targetElements[0];
+    const [firstTarget] = targetElements;
     if (!firstTarget) {
-      return;
+      return undefined;
     }
 
-    targetElements.forEach((el) => {
+    for (const el of targetElements) {
       el.classList.add("focused");
-    });
+    }
     firstTarget.scrollIntoView({ behavior: "smooth", block: "center" });
 
     const timer = setTimeout(() => {
-      targetElements.forEach((el) => {
+      for (const el of targetElements) {
         el.classList.remove("focused");
-      });
+      }
     }, 2000);
     return () => {
       clearTimeout(timer);
@@ -2584,7 +2711,12 @@ export const useAnnotationHighlighter = ({
       setQuickLabelPicker(null);
       window.getSelection()?.removeAllRanges();
     },
-    [clearPendingSelection, quickLabelPicker]
+    [
+      clearPendingSelection,
+      quickLabelPicker,
+      createAnnotationFromSource,
+      createAnnotationFromMathSource,
+    ]
   );
 
   const handleQuickLabelPickerDismiss = useCallback(() => {
@@ -2605,9 +2737,13 @@ export const useAnnotationHighlighter = ({
   // told about them instead of seeing them drawn. A math source has no id of
   // its own until it is committed, so its draft id is minted once per source.
   const onHostDraftRef = useRef(onHostDraft);
-  onHostDraftRef.current = onHostDraft;
+  useLayoutEffect(() => {
+    onHostDraftRef.current = onHostDraft;
+  });
   const buildAnnotationFromSourceRef = useRef(buildAnnotationFromSource);
-  buildAnnotationFromSourceRef.current = buildAnnotationFromSource;
+  useLayoutEffect(() => {
+    buildAnnotationFromSourceRef.current = buildAnnotationFromSource;
+  });
   const hostDraftIdsRef = useRef(new WeakMap<object, string>());
   const hostDraftOn = onHostDraft !== undefined;
   useEffect(() => {
@@ -2628,7 +2764,7 @@ export const useAnnotationHighlighter = ({
     let annotation: Annotation | null;
     if (isMathAnnotationSource(source)) {
       let id = hostDraftIdsRef.current.get(source);
-      if (!id) {
+      if (!hasText(id)) {
         id = annotationId();
         hostDraftIdsRef.current.set(source, id);
       }

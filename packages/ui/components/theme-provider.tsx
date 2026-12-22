@@ -1,5 +1,6 @@
 import { faviconDataUrl } from "@plannotator/core/favicon";
 import {
+  useLayoutEffect,
   createContext,
   useCallback,
   useContext,
@@ -7,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import { configStore } from "../config/config-store";
@@ -58,16 +60,24 @@ interface ThemeProviderState {
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "dark",
-  setTheme: () => null,
+  setTheme: () => {
+    // No provider mounted.
+  },
   mode: "dark",
-  setMode: () => null,
+  setMode: () => {
+    // No provider mounted.
+  },
   preferredMode: "dark",
   resolvedMode: "dark",
   colorTheme: "plannotator",
-  setColorTheme: () => null,
+  setColorTheme: () => {
+    // No provider mounted.
+  },
   lightTheme: "plannotator",
   darkTheme: "plannotator",
-  setHalfTheme: () => null,
+  setHalfTheme: () => {
+    // No provider mounted.
+  },
   availableThemes: BUILT_IN_THEMES,
   manageFavicon: false,
 });
@@ -88,12 +98,10 @@ const applyThemeClasses = (
     return;
   }
 
-  for (const cls of [...el.classList]) {
-    if (cls.startsWith("theme-")) {
-      el.classList.remove(cls);
-    }
-  }
-  el.classList.remove("light");
+  const oldThemes = [...el.classList].filter((name) =>
+    name.startsWith("theme-")
+  );
+  el.classList.remove(...oldThemes, "light");
 
   el.classList.add(themeClass);
   if (wantLight) {
@@ -105,6 +113,16 @@ const applyThemeClasses = (
 const getSystemIsLight = (): boolean =>
   typeof window !== "undefined" &&
   window.matchMedia("(prefers-color-scheme: light)").matches;
+const skipSystemTheme = () => () => {
+  // Only system mode subscribes to OS preference changes.
+};
+const subscribeToSystemTheme = (onChange: () => void) => {
+  const query = window.matchMedia("(prefers-color-scheme: light)");
+  query.addEventListener("change", onChange);
+  return () => {
+    query.removeEventListener("change", onChange);
+  };
+};
 
 interface ThemeProviderProps {
   children: React.ReactNode;
@@ -156,18 +174,29 @@ export const ThemeProvider = ({
   // the user persisted (migrating a host's pre-pair values), else these props.
   // The config store is a singleton that may already have resolved a default of
   // its own, so storage is asked directly rather than trusting that value.
-  const [initialPair] = useState<ThemePair>(() => {
+  const [initialPair, setInitialPair] = useState<ThemePair | null>(() => {
     const resolved =
       readThemePairCookies(legacyKeys) ??
       seedThemePair(defaultColorTheme, defaultTheme);
     setDefaultThemePair(resolved);
     return resolved;
   });
-  const pendingSeed = useRef<ThemePair | null>(initialPair);
-  const [, setSeedApplied] = useState(false);
-
-  const storePair = useConfigValue("themePair");
-  const pair = pendingSeed.current ?? storePair;
+  const subscribePair = useCallback(
+    (notify: () => void) => {
+      // Seed on first subscription. A seed persists cookies without a server write,
+      // and never replaces a pair already supplied by the server.
+      if (initialPair) {
+        configStore.seed("themePair", initialPair);
+        setInitialPair(null);
+      }
+      return configStore.subscribe(notify);
+    },
+    [initialPair]
+  );
+  const pair = useSyncExternalStore(
+    subscribePair,
+    () => initialPair ?? configStore.get("themePair")
+  );
   const { mode } = pair;
   const faviconStyle = useConfigValue("faviconStyle");
 
@@ -194,22 +223,11 @@ export const ThemeProvider = ({
     link.href = faviconDataUrl(faviconStyle);
   }, [faviconStyle, manageFavicon]);
 
-  // Hand the resolved pair to the store as a SEED, not a user choice: seeding
-  // writes memory + cookies only. Routing it through set() would queue a
-  // server write of a value nobody picked, which (flushing after the server
-  // config arrives) would overwrite the user's real ~/.plannotator/config.json
-  // theme from any cookie-less visit.
-  useEffect(() => {
-    const seed = pendingSeed.current;
-    if (!seed) {
-      return;
-    }
-    pendingSeed.current = null;
-    configStore.seed("themePair", seed);
-    setSeedApplied(true);
-  }, []);
-
-  const [systemIsLight, setSystemIsLight] = useState(getSystemIsLight);
+  const systemIsLight = useSyncExternalStore(
+    mode === "system" ? subscribeToSystemTheme : skipSystemTheme,
+    getSystemIsLight,
+    getSystemIsLight
+  );
 
   // Paper is white: printing renders the LIGHT half of the user's pair, on
   // every surface at once. That is what the print stylesheet has always
@@ -218,8 +236,12 @@ export const ThemeProvider = ({
   // `<foreignObject>`, took the stylesheet's near-black text onto a near-black
   // node fill and printed illegibly. Light-mode users see no change.
   const printThemeRef = useRef<{ enter: () => void; exit: () => void }>({
-    enter: () => {},
-    exit: () => {},
+    enter: () => {
+      /* No action required. */
+    },
+    exit: () => {
+      /* No action required. */
+    },
   });
   const printing = usePrintMedia({
     // Applied from inside `beforeprint`, because the print snapshot is taken
@@ -234,8 +256,16 @@ export const ThemeProvider = ({
   });
 
   // Keep the OS-resolved preference separate from the half it selects.
-  const screenPreferredMode: "dark" | "light" =
-    mode === "system" ? (systemIsLight ? "light" : "dark") : mode;
+  const getScreenPreferredMode = () => {
+    if (mode === "system") {
+      if (systemIsLight) {
+        return "light";
+      }
+      return "dark";
+    }
+    return mode;
+  };
+  const screenPreferredMode: "dark" | "light" = getScreenPreferredMode();
   const preferredMode: "dark" | "light" = printing
     ? "light"
     : screenPreferredMode;
@@ -246,19 +276,23 @@ export const ThemeProvider = ({
     const theme = resolvePairTheme(configStore.get("themePair"), half);
     applyThemeClasses(theme, resolveThemeMode(theme, half));
   }, []);
-  printThemeRef.current = {
-    enter: () => {
-      applyHalf("light");
-    },
-    exit: () => {
-      applyHalf(screenPreferredMode);
-    },
-  };
+  useLayoutEffect(() => {
+    printThemeRef.current = {
+      enter: () => {
+        applyHalf("light");
+      },
+      exit: () => {
+        applyHalf(screenPreferredMode);
+      },
+    };
+  });
 
   // Read by the legacy setColorTheme, which must target the half on screen
   // without re-creating its callback on every mode change.
   const preferredModeRef = useRef(preferredMode);
-  preferredModeRef.current = preferredMode;
+  useLayoutEffect(() => {
+    preferredModeRef.current = preferredMode;
+  });
 
   // [P3 fix] Apply theme class synchronously during initialization to prevent
   // flash of unstyled content. CSS tokens live under .theme-* selectors, so
@@ -279,27 +313,6 @@ export const ThemeProvider = ({
       document.documentElement.classList.add("transitions-ready");
     });
   }, []);
-
-  // [P2 fix] Listen for system theme changes AND re-read current value when
-  // entering system mode (OS may have changed while pinned to explicit mode)
-  useEffect(() => {
-    if (mode !== "system") {
-      return;
-    }
-
-    // Sync immediately — OS preference may have changed since we last checked
-    setSystemIsLight(getSystemIsLight());
-
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: light)");
-    const handleChange = () => {
-      setSystemIsLight(mediaQuery.matches);
-    };
-
-    mediaQuery.addEventListener("change", handleChange);
-    return () => {
-      mediaQuery.removeEventListener("change", handleChange);
-    };
-  }, [mode]);
 
   const setMode = useCallback((newMode: Mode) => {
     configStore.set("themePair", {
@@ -335,11 +348,16 @@ export const ThemeProvider = ({
   const setColorTheme = useCallback((newTheme: string) => {
     const current = configStore.get("themePair");
     const unsupported = getUnsupportedMode(newTheme);
-    const half: ThemeHalf = unsupported
-      ? unsupported === "light"
-        ? "dark"
-        : "light"
-      : preferredModeRef.current;
+    const getHalf = () => {
+      if (unsupported) {
+        if (unsupported === "light") {
+          return "dark";
+        }
+        return "light";
+      }
+      return preferredModeRef.current;
+    };
+    const half: ThemeHalf = getHalf();
     configStore.setLocal("themePair", { ...current, [half]: newTheme });
   }, []);
 

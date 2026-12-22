@@ -1,3 +1,5 @@
+import { isRecord } from "@plannotator/core/project";
+import type { WorkspaceStatusPayload } from "@plannotator/core/workspace-status-types";
 /**
  * File Browser Hook
  *
@@ -6,11 +8,11 @@
  * Vault directories are supported via the isVault flag — they fetch
  * from the Obsidian vault endpoint instead of the generic files endpoint.
  */
-
-import type { WorkspaceStatusPayload } from "@plannotator/core/workspace-status-types";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { VaultNode } from "../types";
+import { readFileTree } from "../utils/file-tree-payload";
+import { hasText, nonEmpty } from "../utils/values";
 
 export interface DirState {
   path: string;
@@ -50,7 +52,7 @@ const remapWorkspaceStatusForDir = (
   status: WorkspaceStatusPayload | undefined,
   dirPath: string
 ): WorkspaceStatusPayload | undefined => {
-  if (!status?.rootPath) {
+  if (!hasText(status?.rootPath)) {
     return status;
   }
   const fromRoot = normalizeRoot(status.rootPath);
@@ -62,17 +64,21 @@ const remapWorkspaceStatusForDir = (
   const files: WorkspaceStatusPayload["files"] = {};
   for (const [path, change] of Object.entries(status.files)) {
     const normalizedPath = normalizeRoot(path);
-    const nextPath =
-      normalizedPath === fromRoot
-        ? toRoot
-        : normalizedPath.startsWith(`${fromRoot}/`)
-          ? `${toRoot}${normalizedPath.slice(fromRoot.length)}`
-          : normalizedPath;
-    const normalizedOldPath = change.oldPath
+    const getNextPath = () => {
+      if (normalizedPath === fromRoot) {
+        return toRoot;
+      }
+      if (normalizedPath.startsWith(`${fromRoot}/`)) {
+        return `${toRoot}${normalizedPath.slice(fromRoot.length)}`;
+      }
+      return normalizedPath;
+    };
+    const nextPath = getNextPath();
+    const normalizedOldPath = hasText(change.oldPath)
       ? normalizeRoot(change.oldPath)
       : undefined;
     const nextOldPath =
-      normalizedOldPath && normalizedOldPath.startsWith(`${fromRoot}/`)
+      hasText(normalizedOldPath) && normalizedOldPath.startsWith(`${fromRoot}/`)
         ? `${toRoot}${normalizedOldPath.slice(fromRoot.length)}`
         : normalizedOldPath;
     files[nextPath] = {
@@ -97,32 +103,34 @@ const remapWorkspaceStatusForDir = (
  */
 export interface FileTreeBackend {
   /** Load a directory tree. Resolves to the same shape the /api/reference/files endpoint returns: a Response whose JSON is { tree, workspaceStatus?, error? }. */
-  loadTree(dirPath: string): Promise<Response>;
+  loadTree: (dirPath: string) => Promise<Response>;
   /** Load an Obsidian vault tree. Resolves to a Response whose JSON is { tree, error? }. */
-  loadVaultTree(vaultPath: string): Promise<Response>;
+  loadVaultTree: (vaultPath: string) => Promise<Response>;
   /**
    * Begin live-watching the given directory paths. `onChange(path)` is invoked
    * (already debounced/deduped) whenever a watched tree should be re-fetched.
    * Returns a cleanup function. Returning undefined means no watcher started.
    */
-  watchTrees(
+  watchTrees: (
     paths: string[],
     onChange: (path: string) => void
-  ): (() => void) | undefined;
+  ) => (() => void) | undefined;
 }
 
 const defaultFileTreeBackend: FileTreeBackend = {
-  loadTree(dirPath) {
-    return fetch(`/api/reference/files?dirPath=${encodeURIComponent(dirPath)}`);
+  async loadTree(dirPath) {
+    return await fetch(
+      `/api/reference/files?dirPath=${encodeURIComponent(dirPath)}`
+    );
   },
-  loadVaultTree(vaultPath) {
-    return fetch(
+  async loadVaultTree(vaultPath) {
+    return await fetch(
       `/api/reference/obsidian/files?vaultPath=${encodeURIComponent(vaultPath)}`
     );
   },
-  watchTrees(paths, onChange) {
+  watchTrees(paths, onChange): (() => void) | undefined {
     if (typeof EventSource === "undefined") {
-      return;
+      return undefined;
     }
 
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -171,12 +179,15 @@ const defaultFileTreeBackend: FileTreeBackend = {
       }
       return hadAll;
     };
-    source.onmessage = (event) => {
+    source.addEventListener("message", (event: MessageEvent<unknown>) => {
+      if (typeof event.data !== "string") {
+        return;
+      }
       try {
-        const data = JSON.parse(event.data) as {
-          type?: string;
-          dirPath?: string;
-        };
+        const data: unknown = JSON.parse(event.data);
+        if (!isRecord(data)) {
+          return;
+        }
         if (data.type === "ready") {
           if (hasSeenReady(data.dirPath)) {
             scheduleEventFetch(data.dirPath);
@@ -188,9 +199,9 @@ const defaultFileTreeBackend: FileTreeBackend = {
         }
         scheduleEventFetch(data.dirPath);
       } catch {
-        return;
+        // Ignore invalid stream payloads.
       }
-    };
+    });
 
     return () => {
       for (const timer of timers.values()) {
@@ -215,7 +226,7 @@ export const resetFileTreeBackend = (): void => {
   fileTreeBackend = defaultFileTreeBackend;
 };
 
-export const useFileBrowser = (): UseFileBrowserReturn => {
+export const useFileBrowser = (): ActiveFileBrowser => {
   const [dirs, setDirs] = useState<DirState[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     new Set()
@@ -237,7 +248,7 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
 
   const fetchTree = useCallback(
     async (dirPath: string, options: { quiet?: boolean } = {}) => {
-      const name = dirPath.split("/").pop() || dirPath;
+      const name = nonEmpty(dirPath.split("/").pop()) ?? dirPath;
 
       setDirs((prev) => {
         const exists = prev.find((d) => d.path === dirPath);
@@ -246,8 +257,8 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
             d.path === dirPath
               ? {
                   ...d,
-                  isLoading: options.quiet ? d.isLoading : true,
-                  error: options.quiet ? d.error : null,
+                  isLoading: options.quiet === true ? d.isLoading : true,
+                  error: options.quiet === true ? d.error : null,
                 }
               : d
           );
@@ -267,12 +278,13 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
 
       try {
         const res = await fileTreeBackend.loadTree(dirPath);
-        const data = await res.json();
+        const data = readFileTree(await res.json());
 
         if (!res.ok || data.error) {
-          const error = data.error || "Failed to load";
+          const error = nonEmpty(data.error) ?? "Failed to load";
           const shouldSurfaceError =
-            !options.quiet || isPermanentFileBrowserFetchError(res.status);
+            !(options.quiet === true) ||
+            isPermanentFileBrowserFetchError(res.status);
           setDirs((prev) =>
             prev.map((d) => {
               if (d.path !== dirPath) {
@@ -282,10 +294,11 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
                 return { ...d, isLoading: false, error: d.error };
               }
               const { workspaceStatus: existingStatus, ...rest } = d;
-              const nextStatus = options.quiet ? undefined : existingStatus;
+              const nextStatus =
+                options.quiet === true ? undefined : existingStatus;
               return {
                 ...rest,
-                tree: options.quiet ? [] : d.tree,
+                tree: options.quiet === true ? [] : d.tree,
                 ...(nextStatus === undefined
                   ? {}
                   : { workspaceStatus: nextStatus }),
@@ -319,13 +332,15 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
           })
         );
 
-        if (!options.quiet) {
-          const rootFolders = (data.tree as VaultNode[])
+        if (!(options.quiet === true)) {
+          const rootFolders = data.tree
             .filter((n) => n.type === "folder")
             .map((n) => `${dirPath}:${n.path}`);
           setExpandedFolders((prev) => {
             const next = new Set(prev);
-            rootFolders.forEach((f) => next.add(f));
+            for (const f of rootFolders) {
+              next.add(f);
+            }
             return next;
           });
         }
@@ -336,9 +351,10 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
               ? {
                   ...d,
                   isLoading: false,
-                  error: options.quiet
-                    ? d.error
-                    : "Failed to connect to server",
+                  error:
+                    options.quiet === true
+                      ? d.error
+                      : "Failed to connect to server",
                 }
               : d
           )
@@ -357,10 +373,10 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
     (directories: string[]) => {
       setDirs((prev) => {
         // Preserve any vault dirs that were already loaded
-        const vaultDirs = prev.filter((d) => d.isVault);
+        const vaultDirs = prev.filter((d) => Boolean(d.isVault));
         const regularDirs = directories.map((path) => ({
           path,
-          name: path.split("/").pop() || path,
+          name: nonEmpty(path.split("/").pop()) ?? path,
           tree: [],
           // Keep initial roots loading until their first snapshot resolves. If
           // the SSE watcher starts before /api/reference/files finishes,
@@ -372,21 +388,23 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
         }));
         return [...regularDirs, ...vaultDirs];
       });
-      directories.forEach((d) => fetchTree(d));
+      for (const directory of directories) {
+        void fetchTree(directory);
+      }
     },
     [fetchTree]
   );
 
   const clearVaultDirs = useCallback(() => {
-    setDirs((prev) => prev.filter((d) => !d.isVault));
+    setDirs((prev) => prev.filter((d) => !(d.isVault === true)));
   }, []);
 
   const addVaultDir = useCallback(async (vaultPath: string) => {
-    const name = vaultPath.split("/").pop() || vaultPath;
+    const name = nonEmpty(vaultPath.split("/").pop()) ?? vaultPath;
 
     // Atomically replace any existing vault dirs (handles vault path change without accumulating stale entries)
     setDirs((prev) => {
-      const nonVaultDirs = prev.filter((d) => !d.isVault);
+      const nonVaultDirs = prev.filter((d) => !(d.isVault === true));
       return [
         ...nonVaultDirs,
         {
@@ -402,7 +420,7 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
 
     try {
       const res = await fileTreeBackend.loadVaultTree(vaultPath);
-      const data = await res.json();
+      const data = readFileTree(await res.json());
 
       if (!res.ok || data.error) {
         setDirs((prev) =>
@@ -411,7 +429,7 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
               ? {
                   ...d,
                   isLoading: false,
-                  error: data.error || "Failed to load",
+                  error: nonEmpty(data.error) ?? "Failed to load",
                 }
               : d
           )
@@ -427,12 +445,14 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
         )
       );
 
-      const rootFolders = (data.tree as VaultNode[])
+      const rootFolders = data.tree
         .filter((n) => n.type === "folder")
         .map((n) => `${vaultPath}:${n.path}`);
       setExpandedFolders((prev) => {
         const next = new Set(prev);
-        rootFolders.forEach((f) => next.add(f));
+        for (const f of rootFolders) {
+          next.add(f);
+        }
         return next;
       });
     } catch {
@@ -459,9 +479,9 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
   }, []);
 
   const watchDirsKey = useMemo(() => {
-    const regularDirs = dirs.filter((dir) => !dir.isVault);
+    const regularDirs = dirs.filter((dir) => !(dir.isVault === true));
     const initialLoadPending = regularDirs.some(
-      (dir) => dir.isLoading && !dir.hasLoadedTree
+      (dir) => dir.isLoading && !(dir.hasLoadedTree === true)
     );
     if (initialLoadPending) {
       return "";
@@ -471,20 +491,20 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
       regularDirs
         // Subscribe only after the initial snapshot is visible. Live updates are
         // for future freshness; they must not compete with first paint.
-        .filter((dir) => !dir.error && dir.hasLoadedTree)
+        .filter((dir) => Boolean(!hasText(dir.error) && dir.hasLoadedTree))
         .map((dir) => dir.path)
-        .sort()
+        .toSorted()
         .join("\n")
     );
   }, [dirs]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!watchDirsKey) {
-      return;
+      return undefined;
     }
     const paths = watchDirsKey.split("\n").filter(Boolean);
     return fileTreeBackend.watchTrees(paths, (path) => {
-      fetchTreeRef.current(path, { quiet: true });
+      void fetchTreeRef.current(path, { quiet: true });
     });
   }, [watchDirsKey]);
 
@@ -499,9 +519,19 @@ export const useFileBrowser = (): UseFileBrowserReturn => {
     addVaultDir,
     clearVaultDirs,
     activeFile,
-    activeDirPath: activeFile
+    activeDirPath: hasText(activeFile)
       ? (dirs.find((d) => activeFile.startsWith(`${d.path}/`))?.path ?? null)
       : null,
     setActiveFile,
   };
 };
+
+// Consumers that only dispatch actions can still use UseFileBrowserReturn.
+// The concrete hook also lets its callers await directory loads.
+interface ActiveFileBrowser extends Omit<
+  UseFileBrowserReturn,
+  "fetchTree" | "addVaultDir"
+> {
+  fetchTree: (dirPath: string, options?: { quiet?: boolean }) => Promise<void>;
+  addVaultDir: (vaultPath: string) => Promise<void>;
+}

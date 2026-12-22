@@ -9,11 +9,13 @@
  */
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import { elementData } from "../utils/values";
 import { DiffFileTree } from "./diff-file-tree";
 import type { DiffFileTreeFile, DiffFileTreeProps } from "./diff-file-tree";
 
@@ -55,7 +57,7 @@ let host: HTMLElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -94,7 +96,7 @@ const mount = async (element: React.ReactElement): Promise<void> => {
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(element);
   });
 };
@@ -107,15 +109,14 @@ const row = (path: string) =>
   );
 const mustRow = (path: string) => must(row(path), `row ${path}`);
 const selectedPath = () =>
-  document
-    .querySelector('[role="treeitem"][aria-selected="true"]')
-    ?.getAttribute("data-path") ?? null;
+  elementData(document.querySelector('[role="treeitem"][aria-selected="true"]'))
+    .path ?? null;
 
 const key = async (
   k: string,
   target: EventTarget = document.activeElement ?? tree()
 ): Promise<void> => {
-  await act(async () => {
+  await actAndFlush(() => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })
     );
@@ -132,7 +133,7 @@ describe.if(hasDom)("DiffFileTree", () => {
     );
     expect(row("README.md")?.getAttribute("aria-level")).toBe("1");
 
-    await act(async () => {
+    await actAndFlush(() => {
       mustRow("src/index.ts").click();
     });
     expect(spy).toHaveBeenCalledWith("src/index.ts");
@@ -142,7 +143,7 @@ describe.if(hasDom)("DiffFileTree", () => {
 
   test("j/k and arrows walk files in tree order; Home/End jump; focus follows", async () => {
     await mount(<Harness initial={ORDER[0]} />);
-    await act(async () => {
+    await actAndFlush(() => {
       mustRow(ORDER[0]).focus();
     });
     await key("j");
@@ -163,7 +164,7 @@ describe.if(hasDom)("DiffFileTree", () => {
 
   test("ArrowDown with nothing selected picks the first file", async () => {
     await mount(<Harness />);
-    await act(async () => {
+    await actAndFlush(() => {
       must(
         tree().querySelector<HTMLElement>('[tabindex="0"]'),
         "tabindex=0"
@@ -182,7 +183,7 @@ describe.if(hasDom)("DiffFileTree", () => {
 
   test("ArrowLeft/ArrowRight close and open a folder; ArrowLeft from a file focuses its folder", async () => {
     await mount(<Harness initial="src/components/Button.tsx" />);
-    await act(async () => {
+    await actAndFlush(() => {
       mustRow("src/components/Button.tsx").focus();
     });
     await key("ArrowLeft");
@@ -203,7 +204,7 @@ describe.if(hasDom)("DiffFileTree", () => {
   test("selecting a file inside a collapsed folder opens its folders", async () => {
     await mount(<Harness defaultExpanded="none" initial={null} />);
     expect(row("src/components/deep/Widget.tsx")).toBeNull();
-    await act(async () => {
+    await actAndFlush(() => {
       must(
         tree().querySelector<HTMLElement>('[tabindex="0"]'),
         "tabindex=0"
@@ -215,27 +216,29 @@ describe.if(hasDom)("DiffFileTree", () => {
   });
 
   test("an equal file list keeps folder state; a different one resets it", async () => {
-    let setFiles: ((files: DiffFileTreeFile[]) => void) | null = null;
+    let replaceFiles: ((files: DiffFileTreeFile[]) => void) | null = null;
     const Rerender = () => {
-      const [files, set] = useState(FILES);
-      setFiles = set;
+      const [files, setFiles] = useState(FILES);
+      React.useLayoutEffect(() => {
+        replaceFiles = setFiles;
+      }, [setFiles]);
       return <Harness files={files} />;
     };
     await mount(<Rerender />);
-    await act(async () => {
+    await actAndFlush(() => {
       mustRow("src").click();
     });
     expect(mustRow("src").getAttribute("aria-expanded")).toBe("false");
 
-    await act(async () => {
-      must(setFiles, "setFiles")(FILES.map((file) => ({ ...file })));
+    await actAndFlush(() => {
+      must(replaceFiles, "replaceFiles")(FILES.map((file) => ({ ...file })));
     });
     expect(mustRow("src").getAttribute("aria-expanded")).toBe("false");
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(
-        setFiles,
-        "setFiles"
+        replaceFiles,
+        "replaceFiles"
       )([
         ...FILES,
         { path: "src/new.ts", status: "added", additions: 1, deletions: 0 },

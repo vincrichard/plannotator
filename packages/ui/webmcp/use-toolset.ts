@@ -8,7 +8,7 @@
  * tool list, and the registry reconciles by name so an unchanged descriptor
  * merely swaps its handler in place.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useState, useLayoutEffect, useEffect, useMemo, useRef } from "react";
 
 import { resolveModelContext } from "./model-context";
 import type { ModelContextLike } from "./model-context";
@@ -63,7 +63,9 @@ export const useToolset = (options: UseToolsetOptions): UseToolsetResult => {
   const enabled = !!ctx && getWebMcpPolicy().enabled && active;
 
   const hooksRef = useRef(hooks);
-  hooksRef.current = hooks;
+  useLayoutEffect(() => {
+    hooksRef.current = hooks;
+  });
   const stableHooks = useMemo<ToolsetHooks>(
     () => ({
       buildNudges: (info) => hooksRef.current.buildNudges(info),
@@ -74,30 +76,23 @@ export const useToolset = (options: UseToolsetOptions): UseToolsetResult => {
     []
   );
 
-  const toolsCacheRef = useRef<{
-    enabled: boolean;
-    deps: readonly unknown[];
-    tools: ToolSpec<never>[] | null;
-  } | null>(null);
-  if (
-    toolsCacheRef.current === null ||
-    toolsCacheRef.current.enabled !== enabled ||
-    depsChanged(toolsCacheRef.current.deps, deps)
-  ) {
-    toolsCacheRef.current = {
-      enabled,
-      deps: [...deps],
-      tools: enabled ? build() : null,
-    };
+  const makeCache = () => ({
+    enabled,
+    deps: [...deps],
+    tools: enabled ? build() : null,
+  });
+  const [cache, setCache] = useState(makeCache);
+  if (cache.enabled !== enabled || depsChanged(cache.deps, deps)) {
+    setCache(makeCache());
   }
-  const { tools } = toolsCacheRef.current;
+  const { tools } = cache;
 
   // Two effects on purpose: a rebuilt tool list reconciles IN PLACE (the
   // registry swaps handlers for unchanged descriptors and only aborts names
   // that disappeared), while unmount and `active: false` are the only paths
   // that detach the whole set. A single effect keyed on `tools` would detach
   // and re-register every tool on each rebuild.
-  const detachRef = useRef<(() => void) | null>(null);
+  const attachedRef = useRef<{ id: string; detach: () => void } | null>(null);
   useEffect(() => {
     if (!ctx || !enabled || !tools) {
       return;
@@ -105,15 +100,21 @@ export const useToolset = (options: UseToolsetOptions): UseToolsetResult => {
     const registry = getRegistryFor(ctx, {
       prefix: () => getWebMcpPolicy().namePrefix,
     });
-    detachRef.current = registry.attach(id, tools, stableHooks);
+    attachedRef.current = {
+      id,
+      detach: registry.attach(id, tools, stableHooks),
+    };
   }, [ctx, enabled, tools, id, stableHooks]);
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!ctx || !enabled) {
-      return;
+      return undefined;
     }
     return () => {
-      detachRef.current?.();
-      detachRef.current = null;
+      if (attachedRef.current?.id !== id) {
+        return;
+      }
+      attachedRef.current.detach();
+      attachedRef.current = null;
     };
   }, [ctx, enabled, id]);
 

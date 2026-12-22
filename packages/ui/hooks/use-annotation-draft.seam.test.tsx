@@ -13,12 +13,13 @@
  * the module exports later during test execution.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { requestUrl, stubFetch, at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import * as useAnnotationDraftModule from "./use-annotation-draft";
@@ -46,10 +47,11 @@ const makeFakeTransport = (): {
   const transport: DraftTransport = {
     load: async () => {
       state.loaded += 1;
-      return { data: null, generation: null };
+      return await Promise.resolve({ data: null, generation: null });
     },
     save: async (body: object) => {
       state.saved.push(body);
+      await Promise.resolve();
     },
     remove: async () => {},
   };
@@ -77,7 +79,10 @@ const Harness = ({
   opts: HookOptions;
   resultRef: { current: HookResult | null };
 }) => {
-  resultRef.current = useAnnotationDraft(opts);
+  const result = useAnnotationDraft(opts);
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -91,7 +96,7 @@ const mountHook = async (
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(<Harness opts={opts} resultRef={resultRef} />);
   });
   return {
@@ -101,7 +106,7 @@ const mountHook = async (
       },
     },
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -109,12 +114,11 @@ const mountHook = async (
   };
 };
 
-const tick = (ms: number) =>
-  act(async () => {
-    await new Promise<void>((r) => {
-      setTimeout(r, ms);
-    });
+const tick = async (ms: number) => {
+  await act(async () => {
+    await delay(ms);
   });
+};
 
 describe("DraftTransport seam", () => {
   test.skipIf(!hasDom)(
@@ -157,7 +161,7 @@ describe("DraftTransport seam", () => {
       // let the mount-load settle + hasMountedRef = true
       await tick(50);
 
-      await act(async () => {
+      await actAndFlush(() => {
         session.result.current.scheduleDraftSave();
       });
 
@@ -180,10 +184,12 @@ describe("DraftTransport seam", () => {
       // After reset, the default transport hits /api/draft — install a fetch spy.
       const fetchCalls: string[] = [];
       const realFetch = globalThis.fetch;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        fetchCalls.push(String(input));
-        return new Response(JSON.stringify({ found: false }), { status: 404 });
-      }) as typeof fetch;
+      globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+        fetchCalls.push(requestUrl(input));
+        return await Promise.resolve(
+          Response.json({ found: false }, { status: 404 })
+        );
+      });
 
       const session = await mountHook({
         annotations: [],
@@ -244,27 +250,29 @@ describe("DraftTransport seam", () => {
         submitted: false,
       });
       await tick(50);
-      await act(async () => {
+      await actAndFlush(() => {
         session.result.current.scheduleDraftSave();
       });
       await tick(600);
       expect(state.saved.length).toBeGreaterThanOrEqual(1);
-      const savedBody = state.saved.at(-1) as { annotations: Annotation[] };
-      expect(at(savedBody.annotations, 0).htmlAdditionalTargets).toEqual(
-        MULTI_ANNOTATION.htmlAdditionalTargets
-      );
+      expect(state.saved.at(-1)).toMatchObject({
+        annotations: [
+          { htmlAdditionalTargets: MULTI_ANNOTATION.htmlAdditionalTargets },
+        ],
+      });
       await session.unmount();
 
       // Restore side: a stored draft hands the targets back untouched.
       const restoreTransport: DraftTransport = {
-        load: async () => ({
-          data: {
-            annotations: [MULTI_ANNOTATION],
-            globalAttachments: [],
-            ts: Date.now(),
-          },
-          generation: 1,
-        }),
+        load: async () =>
+          await Promise.resolve({
+            data: {
+              annotations: [MULTI_ANNOTATION],
+              globalAttachments: [],
+              ts: Date.now(),
+            },
+            generation: 1,
+          }),
         save: async () => {},
         remove: async () => {},
       };

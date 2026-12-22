@@ -16,6 +16,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { compileBridge, bridgeFunction } from "../../test-setup/bridge";
 import { BRIDGE_SCRIPT } from "./bridge-script";
 
 const extractFunction = (source: string, name: string): string => {
@@ -51,7 +52,7 @@ interface FakeEl {
   clientTop: number;
   lastElementChild: FakeEl | null;
   previousElementSibling: FakeEl | null;
-  getBoundingClientRect(): { top: number; bottom: number };
+  getBoundingClientRect: () => { top: number; bottom: number };
 }
 
 const DEFAULT_STYLE: Record<string, string> = {
@@ -105,14 +106,18 @@ const measure = (
       ...("box" in el ? el.box.style : {}),
     }),
   };
-  const fn = new Function(
-    "document",
-    "window",
+  const measureContent = compileBridge(
     `${extractFunction(BRIDGE_SCRIPT, "lastInFlowChild")}
-     ${extractFunction(BRIDGE_SCRIPT, "measureContentHeight")}
-     return measureContentHeight();`
+${extractFunction(BRIDGE_SCRIPT, "measureContentHeight")}
+return measureContentHeight();`,
+    "document",
+    "window"
   );
-  return fn(fakeDocument, fakeWindow) as number;
+  const result = measureContent(fakeDocument, fakeWindow);
+  if (typeof result !== "number") {
+    throw new TypeError("Expected a content height");
+  }
+  return result;
 };
 
 describe("measureContentHeight (bridge frame auto-height)", () => {
@@ -178,10 +183,17 @@ describe("measureContentHeight (bridge frame auto-height)", () => {
  * simulated as `measure = viewport + excess` for frame-coupled content.
  */
 describe("nextResizeHeight (feedback guard)", () => {
-  const next = new Function(
-    `${extractFunction(BRIDGE_SCRIPT, "nextResizeHeight")}
-     return nextResizeHeight;`
-  )() as (state: object, h: number, viewport: number) => number | null;
+  const resize = bridgeFunction(
+    compileBridge(`${extractFunction(BRIDGE_SCRIPT, "nextResizeHeight")}
+return nextResizeHeight;`)()
+  );
+  const computeHeight = (state: object, height: number, viewport: number) => {
+    const result = resize(state, height, viewport);
+    if (result !== null && typeof result !== "number") {
+      throw new TypeError("Expected a resize height");
+    }
+    return result;
+  };
 
   /** Drive the bridge/parent loop until the parent stops being asked to resize. */
   const settle = (
@@ -192,7 +204,7 @@ describe("nextResizeHeight (feedback guard)", () => {
     let viewport = startViewport;
     const posted: number[] = [];
     for (let i = 0; i < 50; i += 1) {
-      const h = next(state, measureAt(viewport), viewport);
+      const h = computeHeight(state, measureAt(viewport), viewport);
       if (h === null) {
         break;
       }
@@ -216,7 +228,7 @@ describe("nextResizeHeight (feedback guard)", () => {
 
     const coupled = settle((viewport) => viewport + 16);
     // Later content change on the held page still posts (and re-checks).
-    const h = next(coupled.state, 2000, coupled.viewport);
+    const h = computeHeight(coupled.state, 2000, coupled.viewport);
     expect(h).toBe(2000);
   });
 });

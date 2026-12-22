@@ -1,3 +1,4 @@
+import { useRender } from "@base-ui/react/use-render";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import React, {
   useCallback,
@@ -131,7 +132,10 @@ export const DiagramCanvas = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const [content, setContent] = useState<ContentSize | null>(null);
+  const content = useMemo<ContentSize | null>(
+    () => (svgNode === null ? null : svgContentSize(svgNode)),
+    [svgNode]
+  );
   const { viewport, fit, zoomBy, panBy, panIntoView } = useDiagramViewport(
     hostRef,
     content
@@ -139,43 +143,42 @@ export const DiagramCanvas = ({
 
   // Mount the sanitized node once per render and size the wrapper to the
   // diagram's own box so the transform scales real pixels.
-  useLayoutEffect(() => {
+  useLayoutEffect((): (() => void) | undefined => {
     const wrapper = wrapperRef.current;
     if (wrapper === null) {
-      return;
+      return undefined;
     }
     if (svgNode === null) {
       wrapper.replaceChildren();
-      setContent(null);
+
       onSvgRoot(null);
-      return;
+      return undefined;
     }
     wrapper.replaceChildren(svgNode);
-    const size = svgContentSize(svgNode);
-    if (size !== null) {
-      svgNode.style.width = "100%";
-      svgNode.style.height = "100%";
-      svgNode.style.maxWidth = "none";
+    if (content !== null) {
+      svgNode.style.setProperty("width", "100%");
+      svgNode.style.setProperty("height", "100%");
+      svgNode.style.setProperty("max-width", "none");
     }
-    setContent(size);
+
     onSvgRoot(svgNode);
     return () => {
       onSvgRoot(null);
     };
-  }, [onSvgRoot, svgNode]);
+  }, [onSvgRoot, svgNode, content]);
 
   useEffect(() => {
-    if (autoFocus) {
+    if (autoFocus === true) {
       hostRef.current?.focus();
     }
   }, [autoFocus]);
 
   // Wheel zoom needs a non-passive listener (React's onWheel is passive,
   // so preventDefault there cannot stop the page from scrolling).
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const host = hostRef.current;
     if (host === null) {
-      return;
+      return undefined;
     }
     const onWheel = (event: WheelEvent) => {
       // A sub-pixel delta (a trackpad coming to rest, a horizontal swipe)
@@ -215,12 +218,16 @@ export const DiagramCanvas = ({
         typeof doc.elementsFromPoint === "function"
           ? doc.elementsFromPoint(event.clientX, event.clientY)
           : [];
-      const under =
-        stack.length > 0
-          ? stack
-          : event.target instanceof Element
-            ? [event.target]
-            : [];
+      const getStackLengthUnder = () => {
+        if (stack.length > 0) {
+          return stack;
+        }
+        if (event.target instanceof Element) {
+          return [event.target];
+        }
+        return [];
+      };
+      const under = getStackLengthUnder();
       const candidates: Element[] = [];
       for (const el of under) {
         if (!wrapper.contains(el)) {
@@ -248,10 +255,10 @@ export const DiagramCanvas = ({
   // The modifier-gated ring disarms the way the token hover cards do: on
   // the modifier's release, on any other key while it is held (Cmd+C is a
   // copy, not a question about the part under the pointer), and on blur.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const win = hostRef.current?.ownerDocument.defaultView;
     if (!win) {
-      return;
+      return undefined;
     }
     const modKey = isMac ? "Meta" : "Control";
     const onKeyUp = (event: KeyboardEvent) => {
@@ -445,10 +452,10 @@ export const DiagramCanvas = ({
   );
 
   return (
-    <div
+    <CanvasApplication
       ref={hostRef}
       data-diagram-canvas=""
-      tabIndex={0}
+
       aria-label="Diagram canvas. Drag or arrow keys to pan, wheel or plus and minus to zoom, 0 to fit, click a part to comment."
       className={cn(
         "relative h-full w-full touch-pan-y overflow-hidden outline-none select-none",
@@ -483,7 +490,7 @@ export const DiagramCanvas = ({
       />
       {overlay(handle)}
       {children}
-      <div
+      <fieldset
         // Screen chrome: never printed (rings and badges are, they are the
         // comments). On a narrow screen the strip takes the left edge so it
         // never stacks under a host's own bottom-right controls.
@@ -491,7 +498,7 @@ export const DiagramCanvas = ({
         data-diagram-control=""
         data-diagram-zoom-strip=""
         className="border-border bg-card/85 absolute right-3 bottom-3 z-10 flex items-center gap-0.5 rounded-md border p-0.5 backdrop-blur max-md:right-auto max-md:bottom-4 max-md:left-4"
-        role="group"
+
         aria-label="Zoom"
       >
         <Button
@@ -531,7 +538,13 @@ export const DiagramCanvas = ({
         >
           <Plus aria-hidden="true" />
         </Button>
-      </div>
-    </div>
+      </fieldset>
+    </CanvasApplication>
   );
 };
+const CanvasApplication = ({ ref, ...props }: React.ComponentProps<"div">) =>
+  useRender({
+    defaultTagName: "div",
+    ref,
+    props: { ...props, role: "application", tabIndex: 0 },
+  });

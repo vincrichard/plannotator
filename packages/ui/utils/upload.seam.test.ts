@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 
-import { at } from "../test-setup/assert";
+import { requestUrl, at } from "../test-setup/assert";
 import * as uploadModule from "./upload";
 
 const { setUploadTransport } = uploadModule;
@@ -30,7 +30,10 @@ describe("UploadTransport seam", () => {
     setUploadTransport({
       async upload(file) {
         uploaded.push(file);
-        return { path: "r2://workspace/abc123", originalName: file.name };
+        return await Promise.resolve({
+          path: "r2://workspace/abc123",
+          originalName: file.name,
+        });
       },
     });
 
@@ -47,7 +50,7 @@ describe("UploadTransport seam", () => {
     setUploadTransport({
       async upload() {
         fakeCalled = true;
-        return { path: "should-not-see-this" };
+        return await Promise.resolve({ path: "should-not-see-this" });
       },
     });
     resetUploadTransport();
@@ -58,11 +61,13 @@ describe("UploadTransport seam", () => {
     let hitUrl: string | undefined;
     const mockFetch: typeof fetch = Object.assign(
       async (input: string | URL | Request) => {
-        hitUrl = typeof input === "string" ? input : input.toString();
-        return Response.json({
-          path: "/tmp/upload-123.png",
-          originalName: "pic.png",
-        });
+        hitUrl = requestUrl(input);
+        return await Promise.resolve(
+          Response.json({
+            path: "/tmp/upload-123.png",
+            originalName: "pic.png",
+          })
+        );
       },
       { preconnect: originalFetch.preconnect }
     );

@@ -4,6 +4,7 @@ import type {
 } from "@plannotator/core/agent-terminal";
 
 import { configStore } from "../config";
+import { hasText } from "./values";
 
 // The side/placement vocabulary lives in @plannotator/core so the settings
 // registry can reach it without importing this module (which would close a
@@ -49,7 +50,7 @@ export const resolveAnnotateAgentId = (
 ): string => {
   const availableAgents = agents.filter((agent) => agent.available);
   if (
-    savedAgentId &&
+    hasText(savedAgentId) &&
     availableAgents.some((agent) => agent.id === savedAgentId)
   ) {
     return savedAgentId;

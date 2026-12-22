@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 /**
  * Published HtmlSurfaceControls (DOM-gated): the pen/eye/refresh markup
@@ -44,9 +45,9 @@ afterEach(() => {
   container = null;
 });
 
-function render(
+const render = (
   props: Partial<React.ComponentProps<typeof HtmlSurfaceControls>> = {}
-) {
+) => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -69,7 +70,7 @@ function render(
     );
   });
   return container;
-}
+};
 
 /** Base UI opens on pointer dwell; the portal lands outside `container`. */
 const hover = async (button: HTMLButtonElement | null): Promise<void> => {
@@ -77,9 +78,7 @@ const hover = async (button: HTMLButtonElement | null): Promise<void> => {
   await act(async () => {
     target.dispatchEvent(new MouseEvent("mouseenter"));
     target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await delay(30);
   });
 };
 
@@ -91,9 +90,7 @@ const focusTrigger = async (
     target.focus();
     target.dispatchEvent(new FocusEvent("focus"));
     target.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await delay(30);
   });
 };
 

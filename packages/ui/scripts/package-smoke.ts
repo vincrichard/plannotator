@@ -10,25 +10,29 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import nodePath from "node:path";
+
+import { nonEmpty, hasText } from "../utils/values";
 
 const PNPM_VERSION = "10.34.3";
 const EXACT_SEMVER =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
+  /^(?<part1>0|[1-9]\d*)\.(?<part2>0|[1-9]\d*)\.(?<part3>0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
-const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const uiDir = resolve(scriptsDir, "..");
-const repoDir = resolve(uiDir, "../..");
-const coreDir = resolve(repoDir, "packages/core");
-const sourceManifestPath = join(uiDir, "package.json");
-const coreManifestPath = join(coreDir, "package.json");
+const scriptsDir = import.meta.dirname;
+const uiDir = nodePath.resolve(scriptsDir, "..");
+const repoDir = nodePath.resolve(uiDir, "../..");
+const coreDir = nodePath.resolve(repoDir, "packages/core");
+const sourceManifestPath = nodePath.join(uiDir, "package.json");
+const coreManifestPath = nodePath.join(coreDir, "package.json");
 
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) {
+const assert: (condition: unknown, message: string) => asserts condition = (
+  condition,
+  message
+) => {
+  if (!(nonEmpty(condition) !== undefined)) {
     throw new Error(message);
   }
-}
+};
 
 interface PackageManifest {
   readonly version: string;
@@ -98,7 +102,7 @@ const assertManifest = (
 ): void => {
   assert(
     manifest.version === expectedUiVersion,
-    `${label} version must be ${expectedUiVersion}; got ${String(manifest.version)}`
+    `${label} version must be ${expectedUiVersion}; got ${manifest.version}`
   );
   assert(
     manifest.dependencies["@plannotator/core"] === expectedCoreVersion,
@@ -127,7 +131,8 @@ const assertExportTargets = (
     const targetPattern = new RegExp(
       `^${packedTarget
         .replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")
-        .replaceAll("\\*", ".+")}$`
+        .replaceAll("\\*", ".+")}$`,
+      "u"
     );
     assert(
       [...entries].some((entry) => targetPattern.test(entry)),
@@ -163,7 +168,7 @@ assert(
   "core source manifest must export ./annotation-threads"
 );
 
-const installedCore = join(uiDir, "node_modules/@plannotator/core");
+const installedCore = nodePath.join(uiDir, "node_modules/@plannotator/core");
 assert(existsSync(installedCore), "run bun install before the package smoke");
 assert(
   realpathSync(installedCore) === realpathSync(coreDir),
@@ -190,7 +195,7 @@ const coreSubpathsImportedByUi = (): string[] => {
   ]);
   return [...new Set(out.split("\n").filter(Boolean))]
     .map((specifier) => specifier.replace(/^@plannotator\/core/u, "."))
-    .sort();
+    .toSorted();
 };
 const importedCoreSubpaths = coreSubpathsImportedByUi();
 assert(
@@ -249,10 +254,12 @@ if (published === null) {
   }
 }
 
-const workDir = mkdtempSync(join(tmpdir(), "plannotator-ui-package-smoke-"));
+const workDir = mkdtempSync(
+  nodePath.join(tmpdir(), "plannotator-ui-package-smoke-")
+);
 try {
-  const coreTarballPath = join(workDir, "plannotator-core.tgz");
-  const tarballPath = join(workDir, "plannotator-ui.tgz");
+  const coreTarballPath = nodePath.join(workDir, "plannotator-core.tgz");
+  const tarballPath = nodePath.join(workDir, "plannotator-ui.tgz");
   run("bun", ["pm", "pack", "--filename", coreTarballPath], coreDir);
   run("bun", ["pm", "pack", "--filename", tarballPath], uiDir);
 
@@ -311,10 +318,10 @@ try {
   }
   assertExportTargets(packedManifest, entries, "packed UI manifest");
 
-  const consumerDir = join(workDir, "external-consumer");
+  const consumerDir = nodePath.join(workDir, "external-consumer");
   mkdirSync(consumerDir);
   writeFileSync(
-    join(consumerDir, "package.json"),
+    nodePath.join(consumerDir, "package.json"),
     `${JSON.stringify(
       {
         name: "plannotator-ui-external-consumer-smoke",
@@ -353,13 +360,13 @@ try {
       "install",
       "--ignore-scripts",
       "--store-dir",
-      join(workDir, "pnpm-store"),
+      nodePath.join(workDir, "pnpm-store"),
     ],
     consumerDir
   );
 
   writeFileSync(
-    join(consumerDir, "consumer.tsx"),
+    nodePath.join(consumerDir, "consumer.tsx"),
     [
       'import { AnnotationPanel } from "@plannotator/ui/components/AnnotationPanel";',
       'import { StickyHeaderLane, type StickyHeaderLaneProps } from "@plannotator/ui/components/StickyHeaderLane";',
@@ -386,11 +393,11 @@ try {
     ].join("\n")
   );
   writeFileSync(
-    join(consumerDir, "index.html"),
+    nodePath.join(consumerDir, "index.html"),
     '<script type="module" src="/consumer.tsx"></script>\n'
   );
   writeFileSync(
-    join(consumerDir, "tsconfig.json"),
+    nodePath.join(consumerDir, "tsconfig.json"),
     `${JSON.stringify(
       {
         compilerOptions: {
@@ -410,16 +417,20 @@ try {
       2
     )}\n`
   );
-  run(join(consumerDir, "node_modules/.bin/vite"), ["build"], consumerDir);
   run(
-    join(consumerDir, "node_modules/.bin/tsc"),
+    nodePath.join(consumerDir, "node_modules/.bin/vite"),
+    ["build"],
+    consumerDir
+  );
+  run(
+    nodePath.join(consumerDir, "node_modules/.bin/tsc"),
     ["-p", "tsconfig.json"],
     consumerDir
   );
 
   const installedUiManifest = parseManifest(
     readFileSync(
-      join(consumerDir, "node_modules/@plannotator/ui/package.json"),
+      nodePath.join(consumerDir, "node_modules/@plannotator/ui/package.json"),
       "utf-8"
     ),
     "externally installed manifest"
@@ -431,10 +442,10 @@ try {
     "externally installed manifest"
   );
 
-  const pnpmVirtualStore = join(consumerDir, "node_modules/.pnpm");
+  const pnpmVirtualStore = nodePath.join(consumerDir, "node_modules/.pnpm");
   const installedCoreEntry = readdirSync(pnpmVirtualStore).find((entry) =>
     existsSync(
-      join(
+      nodePath.join(
         pnpmVirtualStore,
         entry,
         "node_modules/@plannotator/core/package.json"
@@ -442,12 +453,12 @@ try {
     )
   );
   assert(
-    installedCoreEntry,
+    hasText(installedCoreEntry),
     "external pnpm consumer did not install @plannotator/core"
   );
   const installedCoreManifest = parseManifest(
     readFileSync(
-      join(
+      nodePath.join(
         pnpmVirtualStore,
         installedCoreEntry,
         "node_modules/@plannotator/core/package.json"
@@ -458,7 +469,7 @@ try {
   );
   assert(
     installedCoreManifest.version === expectedCoreVersion,
-    `external pnpm consumer installed @plannotator/core ${String(installedCoreManifest.version)}, expected ${expectedCoreVersion}`
+    `external pnpm consumer installed @plannotator/core ${installedCoreManifest.version}, expected ${expectedCoreVersion}`
   );
   assert(
     installedCoreManifest.exports["./annotation-threads"] ===

@@ -1,3 +1,4 @@
+import { isRecord } from "@plannotator/core/project";
 import { useState, useEffect, useCallback, useRef } from "react";
 
 import type { EditorAnnotation } from "../types";
@@ -5,11 +6,12 @@ import type { EditorAnnotation } from "../types";
 const POLL_INTERVAL = 500;
 const IS_VSCODE =
   typeof window !== "undefined" &&
-  (window as any).__PLANNOTATOR_VSCODE === true;
+  "__PLANNOTATOR_VSCODE" in window &&
+  window.__PLANNOTATOR_VSCODE === true;
 
 interface UseEditorAnnotationsReturn {
   editorAnnotations: EditorAnnotation[];
-  deleteEditorAnnotation: (id: string) => void;
+  deleteEditorAnnotation: (id: string) => Promise<void>;
 }
 
 /**
@@ -29,8 +31,11 @@ export const useEditorAnnotations = (): UseEditorAnnotationsReturn => {
       if (!res.ok) {
         return;
       }
-      const data = await res.json();
-      const incoming: EditorAnnotation[] = data.annotations ?? [];
+      const data: unknown = await res.json();
+      const incoming =
+        isRecord(data) && Array.isArray(data.annotations)
+          ? data.annotations.filter(isEditorAnnotation)
+          : [];
       setAnnotations((prev) => {
         if (
           prev.length === incoming.length &&
@@ -45,14 +50,20 @@ export const useEditorAnnotations = (): UseEditorAnnotationsReturn => {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!IS_VSCODE) {
-      return;
+      return undefined;
     }
 
     // Initial fetch + start polling
-    fetchAnnotations();
-    intervalRef.current = setInterval(fetchAnnotations, POLL_INTERVAL);
+    queueMicrotask(() => {
+      if (intervalRef.current !== null) {
+        void fetchAnnotations();
+      }
+    });
+    intervalRef.current = setInterval(() => {
+      void fetchAnnotations();
+    }, POLL_INTERVAL);
 
     return () => {
       if (intervalRef.current) {
@@ -78,3 +89,13 @@ export const useEditorAnnotations = (): UseEditorAnnotationsReturn => {
 
   return { editorAnnotations: annotations, deleteEditorAnnotation };
 };
+
+const isEditorAnnotation = (value: unknown): value is EditorAnnotation =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.filePath === "string" &&
+  typeof value.selectedText === "string" &&
+  typeof value.createdAt === "number" &&
+  typeof value.lineStart === "number" &&
+  typeof value.lineEnd === "number" &&
+  (value.comment === undefined || typeof value.comment === "string");

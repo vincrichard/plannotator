@@ -13,13 +13,15 @@
  * the module exports later during test execution.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { AIContext } from "@plannotator/core";
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { Root } from "react-dom/client";
 
-import { must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { requestUrl, stubFetch, must } from "../test-setup/assert";
 import * as useAIChatModule from "./use-ai-chat";
 import type { AITransport } from "./use-ai-chat";
 
@@ -46,7 +48,10 @@ const Harness = ({
   resultRef: { current: HookResult | null };
   context: AIContext | null;
 }) => {
-  resultRef.current = useAIChat({ context });
+  const result = useAIChat({ context });
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -92,7 +97,7 @@ const mountHook = async (
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(<Harness resultRef={resultRef} context={context} />);
   });
   return {
@@ -102,7 +107,7 @@ const mountHook = async (
       },
     },
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -114,22 +119,29 @@ const expectResetAbortsActiveTurn = async (
   resetKind: "session" | "thread"
 ): Promise<void> => {
   const abortBodies: unknown[] = [];
-  let resolveQueryStarted: () => void = () => {};
-  const queryStarted = new Promise<void>((resolve) => {
-    resolveQueryStarted = resolve;
-  });
+  const { promise: queryStarted, resolve: complete } =
+    Promise.withResolvers<undefined>();
+  const resolveQueryStarted = () => {
+    complete(undefined);
+  };
 
   const fakeTransport: AITransport = {
     session: async () =>
-      new Response(JSON.stringify({ sessionId: "fake-session-reset" }), {
-        status: 200,
-      }),
+      await Promise.resolve(
+        Response.json(
+          { sessionId: "fake-session-reset" },
+          {
+            status: 200,
+          }
+        )
+      ),
     query: async (_body, signal) => {
       resolveQueryStarted();
-      return makeAbortableSseResponse(signal);
+      return await Promise.resolve(makeAbortableSseResponse(signal));
     },
     abort: async (body) => {
       abortBodies.push(body);
+      await Promise.resolve();
     },
     permission: () => {},
   };
@@ -139,12 +151,12 @@ const expectResetAbortsActiveTurn = async (
   const session = await mountHook(TEST_CONTEXT);
   let askPromise: Promise<void> = Promise.resolve();
 
-  await act(async () => {
+  await actAndFlush(() => {
     askPromise = session.result.current.ask({ prompt: "slow question" });
   });
   await queryStarted;
 
-  await act(async () => {
+  await actAndFlush(() => {
     if (resetKind === "session") {
       session.result.current.resetSession();
     } else {
@@ -153,9 +165,7 @@ const expectResetAbortsActiveTurn = async (
   });
 
   await act(async () => {
-    await new Promise<void>((r) => {
-      setTimeout(r, 0);
-    });
+    await delay(0);
   });
   await askPromise;
 
@@ -174,14 +184,18 @@ describe("AITransport seam", () => {
       const fakeTransport: AITransport = {
         session: async (body, _signal) => {
           sessionBodies.push(body);
-          return new Response(
-            JSON.stringify({ sessionId: "fake-session-001" }),
-            { status: 200 }
+          return await Promise.resolve(
+            Response.json(
+              { sessionId: "fake-session-001" },
+              {
+                status: 200,
+              }
+            )
           );
         },
         query: async (body, _signal) => {
           queryBodies.push(body);
-          return makeSseResponse("hello");
+          return await Promise.resolve(makeSseResponse("hello"));
         },
         abort: async () => {},
         permission: () => {},
@@ -199,14 +213,12 @@ describe("AITransport seam", () => {
 
       // Allow SSE reader to drain
       await act(async () => {
-        await new Promise<void>((r) => {
-          setTimeout(r, 50);
-        });
+        await delay(50);
       });
 
       expect(sessionBodies.length).toBeGreaterThanOrEqual(1);
       expect(queryBodies.length).toBeGreaterThanOrEqual(1);
-      const qb = queryBodies[0] as Record<string, unknown>;
+      const qb = requireRecord(queryBodies[0]);
       expect(qb.sessionId).toBe("fake-session-001");
 
       await session.unmount();
@@ -220,14 +232,15 @@ describe("AITransport seam", () => {
       const fake: AITransport = {
         session: async () => {
           fakeCalls.push("session");
-          return new Response("{}", { status: 200 });
+          return await Promise.resolve(new Response("{}", { status: 200 }));
         },
         query: async () => {
           fakeCalls.push("query");
-          return new Response("", { status: 200 });
+          return await Promise.resolve(new Response("", { status: 200 }));
         },
         abort: async () => {
           fakeCalls.push("abort");
+          await Promise.resolve();
         },
         permission: () => {
           fakeCalls.push("permission");
@@ -240,25 +253,28 @@ describe("AITransport seam", () => {
       // After reset, the default transport issues a real fetch to /api/ai/session.
       const fetchCalls: string[] = [];
       const realFetch = globalThis.fetch;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        fetchCalls.push(String(input));
-        return new Response(JSON.stringify({ sessionId: "real-session" }), {
-          status: 200,
-        });
-      }) as typeof fetch;
+      globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+        fetchCalls.push(requestUrl(input));
+        return await Promise.resolve(
+          Response.json(
+            { sessionId: "real-session" },
+            {
+              status: 200,
+            }
+          )
+        );
+      });
 
       const session = await mountHook(TEST_CONTEXT);
 
-      await act(async () => {
+      await actAndFlush(() => {
         // Fire-and-forget: we just want to trigger the session creation path.
         session.result.current.ask({ prompt: "test" }).catch(() => {});
       });
 
       // Give the async session call a tick to fire.
       await act(async () => {
-        await new Promise<void>((r) => {
-          setTimeout(r, 50);
-        });
+        await delay(50);
       });
 
       globalThis.fetch = realFetch;

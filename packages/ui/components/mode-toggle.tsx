@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 
+import { asInstance } from "../utils/values";
 import { THEME_MODES } from "./theme-modes";
 import { useTheme } from "./theme-provider";
 
@@ -12,7 +13,7 @@ export const ModeToggle = () => {
     const handleClickOutside = (event: PointerEvent) => {
       if (
         dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
+        !dropdownRef.current.contains(asInstance(event.target, Node))
       ) {
         setIsOpen(false);
       }
@@ -26,6 +27,7 @@ export const ModeToggle = () => {
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        type="button"
         onClick={() => {
           setIsOpen(!isOpen);
         }}
@@ -60,6 +62,7 @@ export const ModeToggle = () => {
         <div className="border-border bg-popover absolute right-0 z-50 mt-1 w-32 overflow-hidden rounded-lg border py-1 shadow-xl">
           {THEME_MODES.map(({ id, label }) => (
             <button
+              type="button"
               key={id}
               onClick={() => {
                 setTheme(id);

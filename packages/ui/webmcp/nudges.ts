@@ -1,3 +1,4 @@
+import { hasText } from "../utils/values";
 /**
  * Nudge computation: every response carries `nudges` computed synchronously
  * from state the page already holds. No nudge needs a second call to
@@ -9,7 +10,6 @@
  *
  * Pure, no DOM.
  */
-
 import type { AnnotationChangeTracker } from "./changes";
 import type { Nudge } from "./toolset";
 
@@ -128,7 +128,7 @@ export const buildNudges = (
       code: "composer_open",
       message:
         "The human is typing a comment right now; wait before commenting on the same passage.",
-      ...(snapshot.composer.section
+      ...(hasText(snapshot.composer.section)
         ? { section: snapshot.composer.section }
         : {}),
     });
@@ -158,19 +158,22 @@ export const buildNudges = (
     });
   }
 
-  if (
-    snapshot.surface === "live-app" &&
-    snapshot.lastPageUrl !== null &&
-    snapshot.pageUrl !== null &&
-    snapshot.pageUrl !== snapshot.lastPageUrl
-  ) {
-    nudges.push({
-      code: "page_changed",
-      message:
-        "The human navigated to another page of the app since your last read; annotations are listed for the current page.",
-      path: snapshot.pageUrl,
-    });
-  }
+  const reportNavigation = () => {
+    if (
+      snapshot.surface === "live-app" &&
+      snapshot.lastPageUrl !== null &&
+      snapshot.pageUrl !== null &&
+      snapshot.pageUrl !== snapshot.lastPageUrl
+    ) {
+      nudges.push({
+        code: "page_changed",
+        message:
+          "The human navigated to another page of the app since your last read; annotations are listed for the current page.",
+        path: snapshot.pageUrl,
+      });
+    }
+  };
+  reportNavigation();
 
   const activeDocs = snapshot.otherDocuments
     .filter(
@@ -179,14 +182,18 @@ export const buildNudges = (
     )
     .slice(0, MAX_OTHER_DOCUMENT_NUDGES);
   for (const doc of activeDocs) {
+    const getDocNewSinceLastReadMessage = () => {
+      if (doc.newSinceLastRead > 0) {
+        return `The human is also annotating another document (${plural(doc.newSinceLastRead, "new comment")}); read it by path.`;
+      }
+      if (doc.composerOpen) {
+        return "The human is typing a comment in another document; read it by path.";
+      }
+      return "The human opened another document since your last read; read it by path.";
+    };
     nudges.push({
       code: "other_document_active",
-      message:
-        doc.newSinceLastRead > 0
-          ? `The human is also annotating another document (${plural(doc.newSinceLastRead, "new comment")}); read it by path.`
-          : doc.composerOpen
-            ? "The human is typing a comment in another document; read it by path."
-            : "The human opened another document since your last read; read it by path.",
+      message: getDocNewSinceLastReadMessage(),
       path: doc.path,
       action: { tool: toolName("read_document"), args: { path: doc.path } },
     });

@@ -28,11 +28,8 @@ export const projectElement = (
   el: Element,
   host: HostRect
 ): ScreenRect | null => {
-  const graphic = el as SVGGraphicsElement;
-  if (
-    typeof graphic.getBBox !== "function" ||
-    typeof graphic.getScreenCTM !== "function"
-  ) {
+  const graphic = el;
+  if (!hasGeometry(graphic)) {
     return null;
   }
   let box: DOMRect;
@@ -74,3 +71,11 @@ export const projectElement = (
     height: maxY - minY,
   };
 };
+
+const hasGeometry = (
+  element: Element
+): element is Element & Pick<SVGGraphicsElement, "getBBox" | "getScreenCTM"> =>
+  "getBBox" in element &&
+  typeof element.getBBox === "function" &&
+  "getScreenCTM" in element &&
+  typeof element.getScreenCTM === "function";

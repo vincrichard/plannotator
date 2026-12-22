@@ -11,17 +11,18 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import { requireRecord } from "@plannotator/core/project";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import type {
   ModelContextLike,
   ModelContextToolDescriptor,
 } from "./model-context";
 import { resetWebMcpPolicy, setWebMcpPolicy } from "./policy";
 import { defineTool, ok } from "./toolset";
-import type { ToolSpec } from "./toolset";
 import { useToolset } from "./use-toolset";
 
 const hasDom = typeof document !== "undefined";
@@ -36,19 +37,19 @@ const fakeContext = (): FakeContext => {
   const ctx: FakeContext = {
     tools,
     registrations: 0,
-    registerTool(tool, options) {
+    async registerTool(tool, options) {
       ctx.registrations += 1;
       tools.set(tool.name, tool);
-      return new Promise((_resolve, reject) => {
-        options?.signal?.addEventListener(
-          "abort",
-          () => {
-            tools.delete(tool.name);
-            reject(new DOMException("aborted", "AbortError"));
-          },
-          { once: true }
-        );
-      });
+      const pending = Promise.withResolvers<never>();
+      options?.signal?.addEventListener(
+        "abort",
+        () => {
+          tools.delete(tool.name);
+          pending.reject(new DOMException("aborted", "AbortError"));
+        },
+        { once: true }
+      );
+      return await pending.promise;
     },
   };
   return ctx;
@@ -67,7 +68,7 @@ const installFake = (ctx: FakeContext | null) => {
   } else if (originalDescriptor) {
     Object.defineProperty(document, "modelContext", originalDescriptor);
   } else {
-    delete (document as unknown as Record<string, unknown>).modelContext;
+    delete requireRecord(document).modelContext;
   }
 };
 
@@ -86,7 +87,7 @@ const Harness = ({
         name: "echo",
         description: "Echo.",
         execute: () => ok(handler()),
-      }) as ToolSpec<never>,
+      }),
     ],
     [handler]
   );
@@ -110,20 +111,19 @@ const mount = async (
 }> => {
   const host = document.createElement("div");
   document.body.append(host);
-  let root!: Root;
-  await act(async () => {
-    root = createRoot(host);
+  const root = createRoot(host);
+  await actAndFlush(() => {
     root.render(el);
   });
   return {
     root,
     rerender: async (next) => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(next);
       });
     },
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -137,6 +137,7 @@ afterEach(() => {
     installFake(null);
   }
 });
+const inactiveHandler = () => "x";
 
 describe.skipIf(!hasDom)("useToolset", () => {
   test("mount registers prefixed tools, unmount aborts them; new handler identity never re-registers", async () => {
@@ -170,13 +171,11 @@ describe.skipIf(!hasDom)("useToolset", () => {
     if (!echoTool) {
       throw new Error("missing plannotator.echo tool");
     }
-    const response = (await echoTool.execute(
+    const response = await echoTool.execute(
       {},
       { signal: new AbortController().signal }
-    )) as {
-      data: string;
-    };
-    expect(response.data).toBe("two");
+    );
+    expect(response).toMatchObject({ data: "two" });
 
     await view.unmount();
     expect(ctx.tools.size).toBe(0);
@@ -186,11 +185,11 @@ describe.skipIf(!hasDom)("useToolset", () => {
     const ctx = fakeContext();
     installFake(ctx);
     let last = { available: false, registered: false };
-    const handler = () => "x";
+
     const view = await mount(
       <Harness
         active
-        handler={handler}
+        handler={inactiveHandler}
         onResult={(r) => {
           last = r;
         }}
@@ -200,7 +199,7 @@ describe.skipIf(!hasDom)("useToolset", () => {
     await view.rerender(
       <Harness
         active={false}
-        handler={handler}
+        handler={inactiveHandler}
         onResult={(r) => {
           last = r;
         }}
@@ -212,7 +211,7 @@ describe.skipIf(!hasDom)("useToolset", () => {
     await view.rerender(
       <Harness
         active
-        handler={handler}
+        handler={inactiveHandler}
         onResult={(r) => {
           last = r;
         }}
@@ -262,7 +261,9 @@ describe.skipIf(!hasDom)("useToolset", () => {
         deps: [],
         hooks: { buildNudges: () => [] },
       });
-      last = result;
+      React.useLayoutEffect(() => {
+        last = result;
+      });
       return null;
     };
     const view = await mount(<Probe />);

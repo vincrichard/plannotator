@@ -12,12 +12,13 @@
  */
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
+import { must } from "../test-setup/assert";
 import { STALE_PREFERENCE_TTL_MS } from "./preference-ttl";
 import { resetStorageBackend, setStorageBackend } from "./storage";
 import type { StorageBackend } from "./storage";
 
 const hasDom = typeof document !== "undefined";
-import { must } from "../test-setup/assert";
+
 const htmlChromeModule = hasDom ? await import("./html-chrome") : null;
 const getHtmlChrome = () => must(htmlChromeModule, "htmlChromeModule");
 
@@ -26,8 +27,12 @@ const getHtmlChrome = () => must(htmlChromeModule, "htmlChromeModule");
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 beforeEach(() => {
@@ -179,20 +184,21 @@ describe.if(hasDom)(
   }
 );
 
-describe.if(hasDom)("shouldRestoreHtmlChrome (entry, not every render)", () => {
-  const restore = (over: Partial<Parameters<typeof shouldRestore>[0]> = {}) =>
-    shouldRestore({
-      isHtmlSurface: true,
-      wasHtmlSurface: false,
-      suppressed: false,
-      ...over,
-    });
-  const shouldRestore = (c: {
-    isHtmlSurface: boolean;
-    wasHtmlSurface: boolean;
-    suppressed: boolean;
-  }) => getHtmlChrome().shouldRestoreHtmlChrome(c);
+const shouldRestore = (c: {
+  isHtmlSurface: boolean;
+  wasHtmlSurface: boolean;
+  suppressed: boolean;
+}) => getHtmlChrome().shouldRestoreHtmlChrome(c);
 
+const restore = (over: Partial<Parameters<typeof shouldRestore>[0]> = {}) =>
+  shouldRestore({
+    isHtmlSurface: true,
+    wasHtmlSurface: false,
+    suppressed: false,
+    ...over,
+  });
+
+describe.if(hasDom)("shouldRestoreHtmlChrome (entry, not every render)", () => {
   test("arriving on an HTML surface restores", () => {
     expect(restore()).toBe(true);
   });

@@ -19,6 +19,7 @@ export const PlanDiffModeSwitcher: React.FC<PlanDiffModeSwitcherProps> = ({
 }) => (
   <div className="bg-muted/50 border-border/30 inline-flex items-center rounded-lg border p-0.5">
     <button
+      type="button"
       onClick={() => {
         onChange("clean");
       }}
@@ -53,6 +54,7 @@ export const PlanDiffModeSwitcher: React.FC<PlanDiffModeSwitcherProps> = ({
       </span>
     </button>
     <button
+      type="button"
       onClick={() => {
         onChange("classic");
       }}
@@ -79,6 +81,7 @@ export const PlanDiffModeSwitcher: React.FC<PlanDiffModeSwitcherProps> = ({
       Classic
     </button>
     <button
+      type="button"
       onClick={() => {
         onChange("raw");
       }}

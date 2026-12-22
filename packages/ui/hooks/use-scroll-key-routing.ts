@@ -184,9 +184,9 @@ export const useScrollKeyRouting = ({
   viewport,
   enabled,
 }: UseScrollKeyRoutingOptions): void => {
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled || !viewport || isDocumentScrollViewport(viewport)) {
-      return;
+      return undefined;
     }
 
     let lastPointerTarget: Node | null = null;

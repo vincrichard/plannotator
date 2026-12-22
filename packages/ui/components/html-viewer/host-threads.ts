@@ -13,6 +13,7 @@ import type {
   ProjectHostThreadsOptions,
 } from "@plannotator/core/html-anchor";
 
+import { AnnotationType } from "../../types";
 import type { Annotation } from "../../types";
 
 export {
@@ -28,11 +29,13 @@ export {
  * Project stored host rows onto the viewer's `annotations` prop, in the
  * host's order (which becomes the marker numbering). See the core function
  * for the projection rules; the `type` literals it emits are the string
- * values of `AnnotationType`, so the cast below is representation-exact.
+ * values of `AnnotationType`.
  */
-export function projectHostThreads(
+export const projectHostThreads = (
   threads: readonly HostThread[],
   options?: ProjectHostThreadsOptions
-): Annotation[] {
-  return projectHostThreadsCore(threads, options) as unknown as Annotation[];
-}
+): Annotation[] =>
+  projectHostThreadsCore(threads, options).map(({ type, ...row }) => ({
+    ...row,
+    type: AnnotationType[type],
+  }));

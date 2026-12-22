@@ -2,6 +2,7 @@ import { Send, Check, X } from "lucide-react";
 import React from "react";
 
 import { cn } from "../lib/utils";
+import { hasText } from "../utils/values";
 import { Button } from "./ui/button";
 
 type ToolbarLabelBreakpoint = "md" | "lg";
@@ -37,7 +38,7 @@ export const FeedbackButton: React.FC<FeedbackButtonProps> = ({
     title={title}
     iconLeft={<Send className="size-3.5" />}
   >
-    {shortLabel ? (
+    {hasText(shortLabel) ? (
       <>
         <span
           className={

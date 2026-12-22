@@ -100,7 +100,7 @@ const vimHudBandTop = (element: HTMLElement): number | undefined => {
   const keyHud = doc.querySelector<HTMLElement>("[data-vim-key-hud]");
   const badge = doc.querySelector<HTMLElement>("[data-vim-mode-badge]");
   const tops: number[] = [];
-  if (keyHud && keyHud.getAttribute("data-expanded") !== "true") {
+  if (keyHud && keyHud.dataset.expanded !== "true") {
     const rect = keyHud.getBoundingClientRect();
     if (rect.height > 0) {
       tops.push(rect.top);
@@ -133,9 +133,8 @@ const vimHudBandTop = (element: HTMLElement): number | undefined => {
  */
 export const scrollVimTargetIntoView = (
   element: HTMLElement,
-  scrollViewport?: HTMLElement | null
+  viewport: HTMLElement | null = null
 ): void => {
-  const viewport = scrollViewport ?? null;
   if (!viewport) {
     element.scrollIntoView({ block: "nearest" });
     return;

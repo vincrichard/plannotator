@@ -37,7 +37,7 @@ const requestGlimpseClose = (): boolean => {
     return true;
   }
 
-  if (window.parent && window.parent !== window) {
+  if (window.parent !== undefined && window.parent !== window) {
     window.parent.postMessage({ __plannotator_glimpse_close: true }, "*");
     return true;
   }
@@ -61,43 +61,49 @@ const tryClose = (onFail: () => void): void => {
   }, 300);
 };
 
+const activationPhase = (): AutoClosePhase => {
+  const delay = getAutoCloseDelay();
+  if (delay === "0") {
+    return { phase: "closed" };
+  }
+  return delay === "off"
+    ? { phase: "prompt" }
+    : { phase: "counting", remaining: Number(delay) };
+};
 /**
  * Manages the auto-close countdown that runs after a submission overlay appears.
  *
  * @param active - pass `true` once the overlay should appear (i.e. form was submitted)
  */
 export const useAutoClose = (active: boolean): UseAutoCloseReturn => {
-  const [state, setState] = useState<AutoClosePhase>({ phase: "idle" });
-
-  // On activation, read persisted delay and transition to the right phase.
-  useEffect(() => {
-    if (!active) {
-      return;
+  const [state, setState] = useState<AutoClosePhase>(() =>
+    active ? activationPhase() : { phase: "idle" }
+  );
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (active) {
+      setState(activationPhase());
     }
-
-    const delay = getAutoCloseDelay();
-    if (delay === "0") {
+  }
+  useEffect(() => {
+    if (active && state.phase === "closed") {
       tryClose(() => {
         setState({ phase: "closeFailed" });
       });
-      setState({ phase: "closed" });
-    } else if (delay === "off") {
-      setState({ phase: "prompt" });
-    } else {
-      setState({ phase: "counting", remaining: Number(delay) });
     }
-  }, [active]);
+  }, [active, state.phase]);
 
   // Tick the countdown once per second.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (state.phase !== "counting") {
-      return;
+      return undefined;
     }
     if (state.remaining <= 0) {
       tryClose(() => {
         setState({ phase: "closeFailed" });
       });
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => {
       setState((prev) =>

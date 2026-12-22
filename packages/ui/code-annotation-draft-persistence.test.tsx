@@ -23,11 +23,11 @@ import {
 } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { Root } from "react-dom/client";
 
 import {
   saveDraft,
@@ -40,7 +40,8 @@ import {
   setDraftTransport,
 } from "./hooks/use-annotation-draft";
 import { useCodeAnnotationDraft } from "./hooks/use-code-annotation-draft";
-import { must } from "./test-setup/assert";
+import { actAndFlush } from "./test-setup/act";
+import { requestUrl, stubFetch, must } from "./test-setup/assert";
 import type { CodeAnnotation } from "./types";
 
 const hasDom = typeof document !== "undefined";
@@ -81,16 +82,17 @@ const readSavedDraft = (key: string): SavedDraftShape | null => {
   return out;
 };
 
-const ANNOTATION = {
+const ANNOTATION: CodeAnnotation = {
   id: "a1",
   filePath: "src/index.ts",
   lineStart: 10,
   lineEnd: 10,
   side: "new",
   type: "comment",
-  comment: "fix this",
-  originalText: "const x = 1;",
-} as unknown as CodeAnnotation;
+  text: "fix this",
+  createdAt: 1,
+  originalCode: "const x = 1;",
+};
 
 // ---------------------------------------------------------------------------
 // Real-disk fetch shim (mirrors the review server's /api/draft handlers)
@@ -104,57 +106,77 @@ let prevDataDirEnv: string | undefined;
 const draftCalls: { method: string; url: string }[] = [];
 
 const installFetchShim = () => {
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input.toString();
-    if (url.startsWith("/api/draft")) {
-      const parsedUrl = new URL(url, "http://localhost");
-      const method = init?.method ?? "GET";
-      draftCalls.push({ method, url });
-      if (method === "GET") {
-        const data = loadDraft(DRAFT_KEY);
-        return data
-          ? new Response(JSON.stringify(data), {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            })
-          : new Response(
-              JSON.stringify({
-                found: false,
-                ...(getDraftGeneration(DRAFT_KEY) === null
-                  ? {}
-                  : { draftGeneration: getDraftGeneration(DRAFT_KEY) }),
-              }),
-              { status: 404, headers: { "Content-Type": "application/json" } }
-            );
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.startsWith("/api/draft")) {
+        const parsedUrl = new URL(url, "http://localhost");
+        const method = init?.method ?? "GET";
+        draftCalls.push({ method, url });
+        if (method === "GET") {
+          const data = loadDraft(DRAFT_KEY);
+          return await Promise.resolve(
+            data
+              ? Response.json(data, {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                })
+              : Response.json(
+                  {
+                    found: false,
+                    ...(getDraftGeneration(DRAFT_KEY) === null
+                      ? {}
+                      : { draftGeneration: getDraftGeneration(DRAFT_KEY) }),
+                  },
+                  {
+                    status: 404,
+                    headers: { "Content-Type": "application/json" },
+                  }
+                )
+          );
+        }
+        if (method === "POST") {
+          if (typeof init?.body !== "string") {
+            throw new TypeError("Expected JSON body");
+          }
+          const payload: unknown = JSON.parse(init.body);
+          if (!isRecord(payload)) {
+            throw new TypeError("Expected a draft object");
+          }
+          saveDraft(DRAFT_KEY, payload);
+          return await Promise.resolve(
+            Response.json({ ok: true }, { status: 200 })
+          );
+        }
+        if (method === "DELETE") {
+          const rawGeneration = parsedUrl.searchParams.get("generation");
+          const generation =
+            rawGeneration === null ? undefined : Number(rawGeneration);
+          deleteDraft(
+            DRAFT_KEY,
+            generation !== undefined &&
+              Number.isFinite(generation) &&
+              generation >= 0
+              ? generation
+              : undefined
+          );
+          return await Promise.resolve(
+            Response.json({ ok: true }, { status: 200 })
+          );
+        }
       }
-      if (method === "POST") {
-        saveDraft(DRAFT_KEY, JSON.parse(String(init?.body)));
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      }
-      if (method === "DELETE") {
-        const rawGeneration = parsedUrl.searchParams.get("generation");
-        const generation =
-          rawGeneration === null ? undefined : Number(rawGeneration);
-        deleteDraft(
-          DRAFT_KEY,
-          generation !== undefined &&
-            Number.isFinite(generation) &&
-            generation >= 0
-            ? generation
-            : undefined
-        );
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      }
+      return await Promise.resolve(new Response("Not found", { status: 404 }));
     }
-    return new Response("Not found", { status: 404 });
-  }) as typeof fetch;
+  );
 };
 
 beforeAll(() => {
   if (!hasDom) {
     return;
   }
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-code-draft-test-"));
+  dataDir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-code-draft-test-")
+  );
   prevDataDirEnv = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   installFetchShim();
@@ -203,7 +225,10 @@ const Harness = ({
   opts: HookOptions;
   resultRef: { current: HookResult | null };
 }) => {
-  resultRef.current = useCodeAnnotationDraft(opts);
+  const result = useCodeAnnotationDraft(opts);
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -213,19 +238,18 @@ interface Session {
   unmount: () => Promise<void>;
 }
 
-const tick = (ms: number) =>
-  act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, ms);
-    });
+const tick = async (ms: number) => {
+  await act(async () => {
+    await delay(ms);
   });
+};
 
 const mountSession = async (opts: HookOptions): Promise<Session> => {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(<Harness opts={opts} resultRef={resultRef} />);
   });
   // let the on-mount GET .then chain settle (sets hasMountedRef)
@@ -237,12 +261,12 @@ const mountSession = async (opts: HookOptions): Promise<Session> => {
       },
     },
     rerender: async (next: HookOptions) => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(<Harness opts={next} resultRef={resultRef} />);
       });
     },
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -270,7 +294,7 @@ describe("code-review annotation draft persistence", () => {
       const restoredRef: {
         current: ReturnType<HookResult["restoreDraft"]> | null;
       } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         restoredRef.current = s.result.current.restoreDraft();
       });
       const restored = must(restoredRef.current, "restored");
@@ -294,7 +318,7 @@ describe("code-review annotation draft persistence", () => {
       const restoredRef: {
         current: ReturnType<HookResult["restoreDraft"]> | null;
       } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         restoredRef.current = s.result.current.restoreDraft();
       });
       const restored = must(restoredRef.current, "restored");
@@ -313,9 +337,7 @@ describe("code-review annotation draft persistence", () => {
       expect(saved).toMatchObject({
         codeAnnotations: [ANNOTATION],
       });
-      expect(
-        (must(saved, "saved") as { viewedFiles?: string[] }).viewedFiles
-      ).toBeUndefined();
+      expect(saved).not.toHaveProperty("viewedFiles");
       await s.unmount();
     }
   );
@@ -353,10 +375,10 @@ describe("code-review annotation draft persistence", () => {
       // them would fire a tombstone delete. (Regression guard for the engagement
       // signal being keyed on user-authored annotations only.)
       const EXTERNAL = {
-        ...(ANNOTATION as object),
+        ...ANNOTATION,
         id: "ext1",
         source: "eslint",
-      } as unknown as CodeAnnotation;
+      };
 
       const s = await mountSession(options());
       // External annotation appears, then disappears — pure external churn.
@@ -430,7 +452,7 @@ describe("code-review annotation draft persistence", () => {
       const s2 = await mountSession(options());
       // restoreDraft clears the banner, so it is a state update like any other.
       let restoredSuppressed: string[] = [];
-      await act(async () => {
+      await actAndFlush(() => {
         restoredSuppressed =
           s2.result.current.restoreDraft().autoViewSuppressed;
       });
@@ -450,7 +472,7 @@ describe("code-review annotation draft persistence", () => {
         viewedFiles: [] as string[],
         autoViewSuppressed: [] as string[],
       };
-      await act(async () => {
+      await actAndFlush(() => {
         restored = s3.result.current.restoreDraft();
       });
       expect(restored.viewedFiles).toEqual(["src/a.ts"]);
@@ -498,7 +520,7 @@ describe("PR draft served for a changed patch (#1590)", () => {
       const restoredRef: {
         current: ReturnType<HookResult["restoreDraft"]> | null;
       } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         restoredRef.current = s.result.current.restoreDraft();
       });
       const restored = must(restoredRef.current, "restored");
@@ -516,7 +538,7 @@ describe("PR draft served for a changed patch (#1590)", () => {
       const plainRef: {
         current: ReturnType<HookResult["restoreDraft"]> | null;
       } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         plainRef.current = s2.result.current.restoreDraft();
       });
       expect(must(plainRef.current, "plain").patchChanged).toBe(false);
@@ -525,94 +547,152 @@ describe("PR draft served for a changed patch (#1590)", () => {
   );
 });
 
-describe("in-place switch onto another draft target (#1590)", () => {
-  // A host that behaves like the review App: it owns the annotation list,
-  // appends whatever the hook auto-merges after a switch, and can be edited.
-  interface Host {
-    result: { readonly current: HookResult };
-    ids: () => string[];
-    setAnnotations: (next: CodeAnnotation[]) => Promise<void>;
-    setViewed: (next: Set<string>) => Promise<void>;
-    adopt: (state: {
-      found: boolean;
-      draftGeneration: number | null;
-    }) => Promise<void>;
-    unmount: () => Promise<void>;
-  }
+const diskIds = () =>
+  (readSavedDraft(DRAFT_KEY)?.codeAnnotations ?? []).map((a) => a.id);
 
-  const ann = (id: string) =>
-    ({ ...(ANNOTATION as object), id }) as unknown as CodeAnnotation;
-
-  const mountHost = async (
-    initial: CodeAnnotation[],
-    extra: Partial<HookOptions> = {}
-  ): Promise<Host> => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const resultRef: { current: HookResult | null } = { current: null };
-    const control: {
-      setAnnotations?: React.Dispatch<React.SetStateAction<CodeAnnotation[]>>;
-      setViewed?: React.Dispatch<React.SetStateAction<Set<string>>>;
-      annotations: CodeAnnotation[];
-    } = { annotations: initial };
-    const MergingHost = () => {
-      const [annotations, setAnnotations] =
-        React.useState<CodeAnnotation[]>(initial);
-      const [viewedFiles, setViewed] = React.useState<Set<string>>(new Set());
-      control.setAnnotations = setAnnotations;
-      control.setViewed = setViewed;
-      control.annotations = annotations;
-      resultRef.current = useCodeAnnotationDraft(
-        options({
-          annotations,
-          viewedFiles,
-          onDraftTargetMerge: (items) => {
-            setAnnotations((prev) => [...prev, ...items.annotations]);
-          },
-          ...extra,
-        })
-      );
-      return null;
-    };
-    const root = createRoot(host);
-    await act(async () => {
-      root.render(<MergingHost />);
-    });
-    await tick(0);
-    return {
-      result: {
-        get current(): HookResult {
-          return must(resultRef.current, "hook result");
+const mountHost = async (
+  initial: CodeAnnotation[],
+  extra: Partial<HookOptions> = {}
+): Promise<Host> => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const resultRef: { current: HookResult | null } = { current: null };
+  const control: {
+    setAnnotations?: React.Dispatch<React.SetStateAction<CodeAnnotation[]>>;
+    setViewed?: React.Dispatch<React.SetStateAction<Set<string>>>;
+    annotations: CodeAnnotation[];
+  } = { annotations: initial };
+  const MergingHost = () => {
+    const [annotations, setAnnotations] =
+      React.useState<CodeAnnotation[]>(initial);
+    const [viewedFiles, setViewedFiles] = React.useState<Set<string>>(
+      new Set()
+    );
+    const result = useCodeAnnotationDraft(
+      options({
+        annotations,
+        viewedFiles,
+        onDraftTargetMerge: (items) => {
+          setAnnotations((prev) => [...prev, ...items.annotations]);
         },
-      },
-      ids: () => control.annotations.map((a) => a.id),
-      setAnnotations: async (next) => {
-        await act(async () => {
-          must(control.setAnnotations, "setAnnotations")(next);
-        });
-      },
-      setViewed: async (next) => {
-        await act(async () => {
-          must(control.setViewed, "setViewed")(next);
-        });
-      },
-      adopt: async (state) => {
-        await act(async () => {
-          must(resultRef.current, "hook result").adoptDraftTarget(state);
-        });
-      },
-      unmount: async () => {
-        await act(async () => {
-          root.unmount();
-        });
-        host.remove();
-      },
-    };
+        ...extra,
+      })
+    );
+    React.useLayoutEffect(() => {
+      control.setAnnotations = setAnnotations;
+      control.setViewed = setViewedFiles;
+      control.annotations = annotations;
+      resultRef.current = result;
+    }, [annotations, result]);
+    return null;
   };
+  const root = createRoot(host);
+  await actAndFlush(() => {
+    root.render(<MergingHost />);
+  });
+  await tick(0);
+  return {
+    result: {
+      get current(): HookResult {
+        return must(resultRef.current, "hook result");
+      },
+    },
+    ids: () => control.annotations.map((a) => a.id),
+    setAnnotations: async (next) => {
+      await actAndFlush(() => {
+        must(control.setAnnotations, "setAnnotations")(next);
+      });
+    },
+    setViewed: async (next) => {
+      await actAndFlush(() => {
+        must(control.setViewed, "setViewed")(next);
+      });
+    },
+    adopt: async (state) => {
+      await actAndFlush(() => {
+        must(resultRef.current, "hook result").adoptDraftTarget(state);
+      });
+    },
+    unmount: async () => {
+      await actAndFlush(() => {
+        root.unmount();
+      });
+      host.remove();
+    },
+  };
+};
 
-  const diskIds = () =>
-    (readSavedDraft(DRAFT_KEY)?.codeAnnotations ?? []).map((a) => a.id);
+const ann = (id: string) => ({ ...ANNOTATION, id });
 
+// A host that behaves like the review App: it owns the annotation list,
+// appends whatever the hook auto-merges after a switch, and can be edited.
+interface Host {
+  result: { readonly current: HookResult };
+  ids: () => string[];
+  setAnnotations: (next: CodeAnnotation[]) => Promise<void>;
+  setViewed: (next: Set<string>) => Promise<void>;
+  adopt: (state: {
+    found: boolean;
+    draftGeneration: number | null;
+  }) => Promise<void>;
+  unmount: () => Promise<void>;
+}
+
+// A transport whose loads resolve only when the test says so, so a slow
+// B load can be made to land after the switch to C.
+const deferredTransport = () => {
+  const loads: ((v: { data: unknown; generation: number | null }) => void)[] =
+    [];
+  const saves: { codeAnnotations?: { id: string }[] }[] = [];
+  setDraftTransport({
+    load: async () => {
+      const pending = Promise.withResolvers<{
+        data: unknown;
+        generation: number | null;
+      }>();
+      loads.push(pending.resolve);
+      return await pending.promise;
+    },
+    save: async (body) => {
+      saves.push(body);
+      await Promise.resolve();
+    },
+    remove: async () => {},
+  });
+  return { loads, saves };
+};
+
+// A transport whose target loads follow a script: each entry answers one
+// load call ('fail' rejects, 'hang' never settles, otherwise resolves).
+const scriptedTransport = (script: ("fail" | "hang" | { data: unknown })[]) => {
+  const saves: { codeAnnotations?: { id: string }[] }[] = [];
+  let calls = 0;
+  setDraftTransport({
+    load: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return await Promise.resolve({ data: null, generation: null });
+        // page-load GET
+      }
+      const step = script.shift() ?? "fail";
+      if (step === "fail") {
+        return await Promise.reject(new Error("offline"));
+      }
+      if (step === "hang") {
+        return await Promise.withResolvers<never>().promise;
+      }
+      return await Promise.resolve({ data: step.data, generation: null });
+    },
+    save: async (body) => {
+      saves.push(body);
+      await Promise.resolve();
+    },
+    remove: async () => {},
+  });
+  return { saves, loadCalls: () => calls - 1 };
+};
+
+describe("in-place switch onto another draft target (#1590)", () => {
   test.skipIf(!hasDom)(
     "adopting the target floor lets the next autosave land past an old tombstone",
     async () => {
@@ -715,7 +795,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
         draftGeneration: 3,
         ts: Date.now(),
       });
-      await act(async () => {
+      await actAndFlush(() => {
         s.result.current.adoptDraftTarget({ found: true, draftGeneration: 3 });
       });
       await tick(0);
@@ -726,27 +806,6 @@ describe("in-place switch onto another draft target (#1590)", () => {
   );
 
   describe("switching again while the previous target's load is still in flight", () => {
-    // A transport whose loads resolve only when the test says so, so a slow
-    // B load can be made to land after the switch to C.
-    const deferredTransport = () => {
-      const loads: ((v: {
-        data: unknown;
-        generation: number | null;
-      }) => void)[] = [];
-      const saves: { codeAnnotations?: { id: string }[] }[] = [];
-      setDraftTransport({
-        load: () =>
-          new Promise((resolve) => {
-            loads.push(resolve);
-          }),
-        save: async (body) => {
-          saves.push(body);
-        },
-        remove: async () => {},
-      });
-      return { loads, saves };
-    };
-
     afterEach(() => {
       resetDraftTransport();
     });
@@ -771,7 +830,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
           "on-c",
         ]);
         // B's load finally lands: ignored.
-        await act(async () => {
+        await actAndFlush(() => {
           t.loads.shift()?.({
             data: {
               codeAnnotations: [ann("stale-b")],
@@ -801,13 +860,13 @@ describe("in-place switch onto another draft target (#1590)", () => {
         await h.adopt({ found: true, draftGeneration: 7 });
         const bLoad = must(t.loads.shift(), "bLoad");
         const cLoad = must(t.loads.shift(), "cLoad");
-        await act(async () => {
+        await actAndFlush(() => {
           cLoad({
             data: { codeAnnotations: [ann("on-c")], draftGeneration: 7, ts: 1 },
             generation: null,
           });
         });
-        await act(async () => {
+        await actAndFlush(() => {
           bLoad({
             data: {
               codeAnnotations: [ann("stale-b")],
@@ -826,40 +885,9 @@ describe("in-place switch onto another draft target (#1590)", () => {
         await h.unmount();
       }
     );
-
-    // A transport whose target loads follow a script: each entry answers one
-    // load call ('fail' rejects, 'hang' never settles, otherwise resolves).
-    const scriptedTransport = (
-      script: ("fail" | "hang" | { data: unknown })[]
-    ) => {
-      const saves: { codeAnnotations?: { id: string }[] }[] = [];
-      let calls = 0;
-      setDraftTransport({
-        load: () => {
-          calls += 1;
-          if (calls === 1) {
-            return Promise.resolve({ data: null, generation: null });
-            // page-load GET
-          }
-          const step = script.shift() ?? "fail";
-          if (step === "fail") {
-            return Promise.reject(new Error("offline"));
-          }
-          if (step === "hang") {
-            return new Promise(() => {});
-          }
-          return Promise.resolve({ data: step.data, generation: null });
-        },
-        save: async (body) => {
-          saves.push(body);
-        },
-        remove: async () => {},
-      });
-      return { saves, loadCalls: () => calls - 1 };
-    };
     const bDraft = {
       data: {
-        codeAnnotations: [{ ...(ANNOTATION as object), id: "waiting-on-b" }],
+        codeAnnotations: [{ ...ANNOTATION, id: "waiting-on-b" }],
         draftGeneration: 5,
         ts: 1,
       },
@@ -954,70 +982,70 @@ describe("in-place switch onto another draft target (#1590)", () => {
 test.skipIf(!hasDom)(
   "automatic discussion recovery waits for the initial draft and its restore decision",
   async () => {
-    let finishLoad!: (value: { data: unknown; generation: number }) => void;
-    const saves: unknown[] = [];
+    const pending = Promise.withResolvers<{
+      data: unknown;
+      generation: number;
+    }>();
+    const saves: { codeAnnotations?: { id: string }[] }[] = [];
     setDraftTransport({
-      load: () =>
-        new Promise((resolve) => {
-          finishLoad = resolve;
-        }),
+      load: async () => await pending.promise,
       save: async (data) => {
         saves.push(data);
+        await Promise.resolve();
       },
       remove: async () => {},
     });
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    let result!: HookResult;
-    let restore!: () => void;
+    const control: { result?: HookResult; restore?: () => void } = {};
     const converted = { ...ANNOTATION, id: "discussion-converted" };
     const RecoveryHost = () => {
       const [annotations, setAnnotations] = React.useState<CodeAnnotation[]>(
         []
       );
-      result = useCodeAnnotationDraft(options({ annotations }));
-      React.useEffect(() => {
-        if (result.initialDraftChecked && !result.draftBanner) {
-          setAnnotations((previous) =>
-            previous.some((annotation) => annotation.id === converted.id)
-              ? previous
-              : [...previous, converted]
-          );
+      const result = useCodeAnnotationDraft(options({ annotations }));
+      const ready = result.initialDraftChecked && !result.draftBanner;
+      const [wasReady, setWasReady] = React.useState(false);
+      if (ready !== wasReady) {
+        setWasReady(ready);
+        if (ready && !annotations.some((item) => item.id === converted.id)) {
+          setAnnotations([...annotations, converted]);
         }
-      }, [result.initialDraftChecked, result.draftBanner]);
-      restore = () => {
-        setAnnotations(result.restoreDraft().annotations);
-      };
+      }
+      React.useLayoutEffect(() => {
+        control.result = result;
+        control.restore = () => {
+          setAnnotations(result.restoreDraft().annotations);
+        };
+      });
       return null;
     };
     try {
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(<RecoveryHost />);
       });
       await tick(DEBOUNCE_WAIT_MS);
-      expect(result.initialDraftChecked).toBe(false);
+      expect(must(control.result).initialDraftChecked).toBe(false);
       expect(saves).toHaveLength(0);
-      await act(async () => {
-        finishLoad({
+      await actAndFlush(() => {
+        pending.resolve({
           data: { codeAnnotations: [ANNOTATION], ts: Date.now() },
           generation: 0,
         });
       });
       await tick(DEBOUNCE_WAIT_MS);
-      expect(result.draftBanner?.count).toBe(1);
+      expect(must(control.result).draftBanner?.count).toBe(1);
       expect(saves).toHaveLength(0);
-      await act(async () => {
-        restore();
+      await actAndFlush(() => {
+        must(control.restore)();
       });
       await tick(DEBOUNCE_WAIT_MS);
       expect(
-        (
-          saves.at(-1) as { codeAnnotations: CodeAnnotation[] }
-        ).codeAnnotations.map((annotation) => annotation.id)
+        saves.at(-1)?.codeAnnotations?.map((annotation) => annotation.id)
       ).toEqual([ANNOTATION.id, converted.id]);
     } finally {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();

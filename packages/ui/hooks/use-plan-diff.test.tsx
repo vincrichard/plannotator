@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { usePlanDiff } from "./use-plan-diff";
 import type {
   PlanDiffFetchers,
@@ -63,7 +64,7 @@ const mountHolder = async (
   let latest: UsePlanDiffReturn | null = null;
 
   const render = async (p: HarnessProps) => {
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(
         <HarnessHolder
           {...p}
@@ -91,7 +92,7 @@ const mountHolder = async (
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -222,10 +223,11 @@ describe("usePlanDiff — per-docKey base-selection memory", () => {
         project: "demo",
       };
       const fetchers: PlanDiffFetchers = {
-        fetchVersion: async (version) => ({
-          plan: `fetched plan v${version}`,
-          version,
-        }),
+        fetchVersion: async (version) =>
+          await Promise.resolve({
+            plan: `fetched plan v${version}`,
+            version,
+          }),
       };
 
       const session = await mountHolder({
@@ -289,10 +291,11 @@ describe("usePlanDiff — per-docKey base-selection memory", () => {
         project: "demo",
       };
       const fetchers: PlanDiffFetchers = {
-        fetchVersion: async (version) => ({
-          plan: `fetched plan v${version}`,
-          version,
-        }),
+        fetchVersion: async (version) =>
+          await Promise.resolve({
+            plan: `fetched plan v${version}`,
+            version,
+          }),
       };
 
       const session = await mountHolder({
@@ -398,18 +401,22 @@ describe("usePlanDiff — per-document fetchers", () => {
       const fetchers: PlanDiffFetchers = {
         fetchVersion: async (version) => {
           called.with = version;
-          return { plan: "fetched via custom fetcher", version };
+          return await Promise.resolve({
+            plan: "fetched via custom fetcher",
+            version,
+          });
         },
       };
       const originalFetch = globalThis.fetch;
       Object.defineProperty(globalThis, "fetch", {
         configurable: true,
         writable: true,
-        value: async () => {
-          throw new Error(
-            "default fetch should not be called when a per-document fetcher is supplied"
-          );
-        },
+        value: async () =>
+          await Promise.reject(
+            new Error(
+              "default fetch should not be called when a per-document fetcher is supplied"
+            )
+          ),
       });
 
       try {
@@ -443,24 +450,26 @@ describe("usePlanDiff — per-document fetchers", () => {
     "fetchVersions uses the provided fetcher instead of the bare-endpoint default",
     async () => {
       const fetchers: PlanDiffFetchers = {
-        fetchVersions: async () => ({
-          project: "demo",
-          slug: "annotate-docA",
-          versions: [
-            { version: 1, timestamp: "2026-01-01T00:00:00.000Z" },
-            { version: 2, timestamp: "2026-01-02T00:00:00.000Z" },
-          ],
-        }),
+        fetchVersions: async () =>
+          await Promise.resolve({
+            project: "demo",
+            slug: "annotate-docA",
+            versions: [
+              { version: 1, timestamp: "2026-01-01T00:00:00.000Z" },
+              { version: 2, timestamp: "2026-01-02T00:00:00.000Z" },
+            ],
+          }),
       };
       const originalFetch = globalThis.fetch;
       Object.defineProperty(globalThis, "fetch", {
         configurable: true,
         writable: true,
-        value: async () => {
-          throw new Error(
-            "default fetch should not be called when a per-document fetcher is supplied"
-          );
-        },
+        value: async () =>
+          await Promise.reject(
+            new Error(
+              "default fetch should not be called when a per-document fetcher is supplied"
+            )
+          ),
       });
 
       try {

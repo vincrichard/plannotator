@@ -6,8 +6,8 @@
 export const slugifyHeading = (text: string): string =>
   text
     .toLowerCase()
-    .replaceAll(/\[\[([^\]]+)\]\]/gu, "$1")
-    .replaceAll(/\[([^\]]+)\]\([^)]+\)/gu, "$1")
+    .replaceAll(/\[\[(?<part1>[^\]]+)\]\]/gu, "$1")
+    .replaceAll(/\[(?<part1>[^\]]+)\]\([^)]+\)/gu, "$1")
     .replaceAll(/[*_`~]/gu, "")
     .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
     .replaceAll(/^-+|-+$/gu, "");

@@ -63,7 +63,7 @@ describe("method ranges from snapshot syntax", () => {
       "func (s *Server) Run() {",
       "  raw := `func fake() {",
       "}`",
-      '  _ = "}\\\"{"',
+      '  _ = "}\\"{"',
       "  _ = '}'",
       "  // func fake() { }",
       "  /* } */",

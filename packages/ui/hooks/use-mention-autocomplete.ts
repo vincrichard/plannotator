@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type React from "react";
 
 import { mentionAnchorOf } from "../components/mention-picker";
@@ -14,6 +21,8 @@ import type {
   MentionSource,
   MentionTrigger,
 } from "../utils/mentions";
+import { isPresent } from "../utils/values";
+import { useChanged } from "./use-changed";
 
 export interface MentionMenuState {
   items: readonly MentionPerson[];
@@ -99,11 +108,9 @@ export const useMentionAutocomplete = (options: {
     () => survivingMentions(text, tagged),
     [text, tagged]
   );
-  useEffect(() => {
-    if (survivors.length !== tagged.length) {
-      setTagged(survivors);
-    }
-  }, [survivors, tagged]);
+  if (survivors.length !== tagged.length) {
+    setTagged(survivors);
+  }
 
   const taggedIds = useMemo(
     () => new Set(survivors.map((p) => p.id)),
@@ -118,7 +125,9 @@ export const useMentionAutocomplete = (options: {
   const onMentionsChange = source?.onMentionsChange;
   const mentionsKey = mentionIds.join("\u0000");
   const mentionIdsRef = useRef(mentionIds);
-  mentionIdsRef.current = mentionIds;
+  useLayoutEffect(() => {
+    mentionIdsRef.current = mentionIds;
+  });
   const lastReported = useRef<string | null>(null);
   useEffect(() => {
     if (!onMentionsChange) {
@@ -141,36 +150,38 @@ export const useMentionAutocomplete = (options: {
     [source, trigger, taggedIds]
   );
 
-  const emptyNotice = source?.emptyNotice ?? null;
-  const heading = source?.heading ?? null;
-  const open =
-    trigger !== null &&
-    trigger.from !== dismissedStart &&
-    (items.length > 0 || !!emptyNotice);
+  const getMenuStatus = () => {
+    const emptyNotice = source?.emptyNotice ?? null;
+    const heading = source?.heading ?? null;
+    const open =
+      trigger !== null &&
+      trigger.from !== dismissedStart &&
+      (items.length > 0 || Boolean(emptyNotice));
+    return { emptyNotice, heading, open };
+  };
+  const { emptyNotice, heading, open } = getMenuStatus();
 
   // A new trigger start clears the dismissal memory.
   const triggerStart = trigger?.from ?? null;
-  const lastTriggerStart = useRef<number | null>(null);
-  useEffect(() => {
-    if (triggerStart !== lastTriggerStart.current) {
-      lastTriggerStart.current = triggerStart;
-      setDismissedStart(null);
-    }
-  }, [triggerStart]);
+  if (useChanged(triggerStart)) {
+    setDismissedStart(null);
+  }
 
   // Any trigger change — a new one, or more typing re-filtering the same one —
   // disarms the active row, so an activation always refers to the exact list
   // the user was looking at.
   const triggerQuery = trigger?.query ?? null;
-  useEffect(() => {
+  if (useChanged(triggerStart, triggerQuery)) {
     setActiveIndex(null);
-  }, [triggerStart, triggerQuery]);
+  }
+  if (!open && anchor !== null) {
+    setAnchor(null);
+  }
 
   // Measure the composer while the menu is open (and follow scroll/resize).
-  useEffect(() => {
-    if (!open) {
-      setAnchor(null);
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (!open || triggerStart === null || triggerQuery === null) {
+      return undefined;
     }
     const measure = () => {
       setAnchor(mentionAnchorOf(textareaRef.current));
@@ -207,7 +218,7 @@ export const useMentionAutocomplete = (options: {
       if (!person) {
         return;
       }
-      if (person.canOpen === false && source.onPickBlocked) {
+      if (!person.canOpen && source.onPickBlocked) {
         // Nothing is inserted: the host owns the no-access affordance.
         source.onPickBlocked(person);
         setActiveIndex(null);
@@ -238,7 +249,7 @@ export const useMentionAutocomplete = (options: {
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
-      if (!open || !trigger) {
+      if (!open || !isPresent(trigger)) {
         return false;
       }
       // Never consume keys mid-composition: for Pinyin, Telex and friends the
@@ -298,7 +309,7 @@ export const useMentionAutocomplete = (options: {
 
   return {
     menu:
-      open && trigger
+      open && isPresent(trigger)
         ? {
             items,
             emptyNotice,

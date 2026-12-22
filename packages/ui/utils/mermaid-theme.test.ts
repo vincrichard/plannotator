@@ -17,9 +17,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
-import { at, must } from "../test-setup/assert";
+import { requireRecord } from "@plannotator/core/project";
+
+import { mustString, at, must } from "../test-setup/assert";
 import {
   compositeOver,
   contrastRatio,
@@ -48,6 +50,7 @@ import {
   shadowAmountFromKey,
 } from "./mermaid-theme";
 import type { MermaidThemeMode, MermaidThemeTokens } from "./mermaid-theme";
+import { stringField } from "./values";
 
 const HEX = /^#[0-9a-f]{6}$/u;
 
@@ -56,10 +59,10 @@ const HEX = /^#[0-9a-f]{6}$/u;
  * so a palette added later is swept automatically (by the contrast guard AND
  * by the shadow sweep below).
  */
-const themesDir = join(import.meta.dir, "..", "themes");
+const themesDir = nodePath.join(import.meta.dir, "..", "themes");
 const themeFiles = readdirSync(themesDir)
   .filter((f) => f.endsWith(".css"))
-  .sort();
+  .toSorted();
 expect(themeFiles.length).toBeGreaterThan(30);
 
 /** First rule whose selector list names `selector` (some files write `.theme-x,\n.theme-x.light {`). */
@@ -68,7 +71,9 @@ const tokensFromCss = (
   selector: string
 ): MermaidThemeTokens | undefined => {
   const stripped = css.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-  for (const rule of stripped.matchAll(/([^{}]+)\{([^}]*)\}/gu)) {
+  for (const rule of stripped.matchAll(
+    /(?<part1>[^{}]+)\{(?<part2>[^}]*)\}/gu
+  )) {
     const selectors = at(rule, 1)
       .split(",")
       .map((sel) => sel.trim());
@@ -76,7 +81,9 @@ const tokensFromCss = (
       continue;
     }
     const tokens: Record<string, string> = {};
-    for (const m of at(rule, 2).matchAll(/--([a-z-]+)\s*:\s*([^;]+);/gu)) {
+    for (const m of at(rule, 2).matchAll(
+      /--(?<part1>[a-z-]+)\s*:\s*(?<part2>[^;]+);/gu
+    )) {
       tokens[at(m, 1)] = at(m, 2).trim();
     }
     return tokens;
@@ -324,8 +331,8 @@ const NESTED_VARIABLES = {
 
 const rgb = (value: unknown): RgbColor => {
   expect(typeof value).toBe("string");
-  expect(value as string).toMatch(HEX);
-  return must(parseCssColor(value as string), `color ${String(value)}`);
+  expect(mustString(value)).toMatch(HEX);
+  return must(parseCssColor(mustString(value)), `color ${String(value)}`);
 };
 
 const ratio = (vars: Record<string, unknown>, a: string, b: string): number =>
@@ -344,14 +351,14 @@ describe("buildMermaidThemeVariables", () => {
       }
     }
     for (const [family, names] of Object.entries(NESTED_VARIABLES)) {
-      const nested = vars[family] as Record<string, unknown>;
+      const nested = requireRecord(vars[family]);
       expect(nested, family).toBeObject();
       for (const name of names) {
         expect(nested[name], `${family}.${name}`).toMatch(HEX);
       }
     }
     expect(
-      (vars.xyChart as { plotColorPalette: string }).plotColorPalette.split(",")
+      stringField(requireRecord(vars.xyChart), "plotColorPalette").split(",")
     ).toHaveLength(12);
     expect(vars.darkMode).toBe(true);
     // Nothing handed to Mermaid may still be in a syntax its colour library cannot read.
@@ -379,7 +386,7 @@ describe("buildMermaidThemeVariables", () => {
       toHex(must(parseCssColor(PLANNOTATOR_DARK.card), "card color"))
     );
     expect(dark.themeVariables.nodeBkg).not.toBe(
-      MERMAID_CONFIG.themeVariables!.mainBkg
+      stringField(requireRecord(MERMAID_CONFIG.themeVariables), "mainBkg")
     );
     expect(light.themeVariables.nodeBkg).toBe("#ffffff");
   });
@@ -440,7 +447,7 @@ describe("buildMermaidThemeVariables", () => {
     // #ffffff99 over black is #999999, a neutral grey; the guard may lift it
     // toward the foreground but never re-introduces alpha or a hue.
     const c = must(
-      parseCssColor(spec.themeVariables.lineColor as string),
+      parseCssColor(mustString(spec.themeVariables.lineColor)),
       "lineColor"
     );
     expect(c.r).toBeCloseTo(c.g, 2);
@@ -543,7 +550,7 @@ describe("contrast guard", () => {
   ];
 
   for (const file of themeFiles) {
-    const css = readFileSync(join(themesDir, file), "utf-8");
+    const css = readFileSync(nodePath.join(themesDir, file), "utf-8");
     const id = file.replace(/\.css$/u, "");
     for (const mode of ["dark", "light"] as MermaidThemeMode[]) {
       const selector = mode === "dark" ? `.theme-${id}` : `.theme-${id}.light`;
@@ -579,17 +586,17 @@ describe("contrast guard", () => {
   }
 });
 
-describe("applyMermaidTheme", () => {
-  const fakeRuntime = () => {
-    const calls: unknown[] = [];
-    return {
-      calls,
-      initialize: (config: unknown) => {
-        calls.push(config);
-      },
-    };
+const fakeRuntime = () => {
+  const calls: unknown[] = [];
+  return {
+    calls,
+    initialize: (config: unknown) => {
+      calls.push(config);
+    },
   };
+};
 
+describe("applyMermaidTheme", () => {
   test("without theme tokens it never re-initializes a fresh runtime (host fallback contract)", () => {
     __resetMermaidThemeForTests();
     try {
@@ -626,6 +633,39 @@ describe("applyMermaidTheme", () => {
 });
 
 /**
+ * Fill / label fingerprint: every variable the mapping produces EXCEPT the
+ * two shadow keys, at amount 0 against the shipped 70. The shadow is a
+ * paint-time filter; if a change to it ever moved a fill or a label colour,
+ * this is what catches it.
+ */
+const fingerprint = (vars: Record<string, unknown>) =>
+  Object.entries(vars)
+    .filter(([k]) => k !== "dropShadow" && k !== "nodeShadow")
+    .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+    .toSorted()
+    .join("\n");
+
+/** The `rgba(r, g, b, a)` inside a `drop-shadow(x y blur rgba(...))`. */
+const shadowColor = (filter: string): { color: RgbColor; alpha: number } => {
+  const m =
+    /rgba\((?<part1>\d+),\s*(?<part2>\d+),\s*(?<part3>\d+),\s*(?<part4>[\d.]+)\)/u.exec(
+      filter
+    );
+  if (!m) {
+    throw new Error(`no rgba in ${filter}`);
+  }
+  return {
+    color: {
+      r: Number(m[1]) / 255,
+      g: Number(m[2]) / 255,
+      b: Number(m[3]) / 255,
+      a: 1,
+    },
+    alpha: Number(m[4]),
+  };
+};
+
+/**
  * Node drop shadow (the `dropShadow` theme variable).
  *
  * What regresses if these fail:
@@ -640,23 +680,6 @@ describe("applyMermaidTheme", () => {
  *   and must touch nothing else).
  */
 describe("node shadow", () => {
-  /** The `rgba(r, g, b, a)` inside a `drop-shadow(x y blur rgba(...))`. */
-  const shadowColor = (filter: string): { color: RgbColor; alpha: number } => {
-    const m = /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/u.exec(filter);
-    if (!m) {
-      throw new Error(`no rgba in ${filter}`);
-    }
-    return {
-      color: {
-        r: Number(m[1]) / 255,
-        g: Number(m[2]) / 255,
-        b: Number(m[3]) / 255,
-        a: 1,
-      },
-      alpha: Number(m[4]),
-    };
-  };
-
   test("the setting scale and the mapping amount are the same number", () => {
     expect(DEFAULT_DIAGRAM_SHADOW / 100).toBe(DEFAULT_MERMAID_SHADOW_AMOUNT);
     expect(DIAGRAM_SHADOW_OPTIONS).toContain(DEFAULT_DIAGRAM_SHADOW);
@@ -693,19 +716,6 @@ describe("node shadow", () => {
     expect(spec.themeVariables.nodeShadow).toBe(false);
     expect(spec.shadowAmount).toBe(0);
   });
-
-  /**
-   * Fill / label fingerprint: every variable the mapping produces EXCEPT the
-   * two shadow keys, at amount 0 against the shipped 70. The shadow is a
-   * paint-time filter; if a change to it ever moved a fill or a label colour,
-   * this is what catches it.
-   */
-  const fingerprint = (vars: Record<string, unknown>) =>
-    Object.entries(vars)
-      .filter(([k]) => k !== "dropShadow" && k !== "nodeShadow")
-      .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
-      .sort()
-      .join("\n");
 
   test("the shadow touches nothing but the shadow", () => {
     for (const [tokens, mode] of [
@@ -751,7 +761,7 @@ describe("node shadow", () => {
 
   /** Every shipped palette, both modes: a shadow at the default, in the direction that reads. */
   for (const file of themeFiles) {
-    const css = readFileSync(join(themesDir, file), "utf-8");
+    const css = readFileSync(nodePath.join(themesDir, file), "utf-8");
     const id = file.replace(/\.css$/u, "");
     for (const mode of ["dark", "light"] as MermaidThemeMode[]) {
       const selector = mode === "dark" ? `.theme-${id}` : `.theme-${id}.light`;
@@ -765,7 +775,7 @@ describe("node shadow", () => {
         expect(spec.shadowAmount).toBe(DEFAULT_MERMAID_SHADOW_AMOUNT);
         const filter = spec.themeVariables.dropShadow;
         expect(typeof filter).toBe("string");
-        expect(filter as string).toStartWith(
+        expect(mustString(filter)).toStartWith(
           "drop-shadow(0.79px 1.58px 1.58px "
         );
         const ground = compositeOver(
@@ -777,7 +787,7 @@ describe("node shadow", () => {
             a: 1,
           }
         );
-        const { color, alpha } = shadowColor(filter as string);
+        const { color, alpha } = shadowColor(mustString(filter));
         const groundL = relativeLuminance(ground);
         if (isDarkBackground(ground)) {
           // A shadow on a dark page LIFTS: darker than the ground is invisible.
@@ -788,7 +798,7 @@ describe("node shadow", () => {
           expect(alpha).toBeCloseTo(0.46, 3);
         }
         // Never Mermaid's fixed grey: the tint comes from the palette.
-        expect(filter as string).not.toContain("185, 185, 185");
+        expect(mustString(filter)).not.toContain("185, 185, 185");
         // Fills and labels are identical with the shadow off: paint only.
         const off = must(
           buildMermaidThemeVariables(resolvedTokens, mode, {

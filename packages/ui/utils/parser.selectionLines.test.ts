@@ -114,7 +114,9 @@ describe("selectionSourceLines", () => {
           ...lines,
         },
       });
-      const label = /Source: \/d\.md, (lines? [\d–]+)\n/u.exec(prompt)?.[1];
+      const label = /Source: \/d\.md, (?<part1>lines? [\d–]+)\n/u.exec(
+        prompt
+      )?.[1];
       expect(label).toBeDefined();
       const exported = exportAnnotations(blocks, [
         {

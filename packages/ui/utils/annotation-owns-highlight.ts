@@ -24,5 +24,6 @@ export const annotationOwnsHighlight = (
   !annotation.diffContext &&
   annotation.type !== AnnotationType.GLOBAL_COMMENT &&
   !annotation.id.startsWith(CHECKBOX_ANNOTATION_PREFIX) &&
-  annotation.questionAnswer == null &&
+  (annotation.questionAnswer === null ||
+    annotation.questionAnswer === undefined) &&
   !annotation.id.startsWith(QUESTION_ANSWER_ANNOTATION_PREFIX);

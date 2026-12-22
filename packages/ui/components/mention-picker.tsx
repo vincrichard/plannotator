@@ -1,6 +1,8 @@
 import { createPortal } from "react-dom";
 
 import type { MentionPerson } from "../utils/mentions";
+import { hasText } from "../utils/values";
+import { PickerList, PickerOption } from "./ui/picker";
 
 /**
  * The `@` menu over the comment composer's textarea.
@@ -52,7 +54,7 @@ const MentionAvatar = ({
   readonly avatar: NonNullable<MentionPerson["avatar"]>;
   readonly label: string;
 }) => {
-  if (avatar.url) {
+  if (hasText(avatar.url)) {
     return (
       <img
         data-mention-avatar="image"
@@ -70,9 +72,11 @@ const MentionAvatar = ({
     <span
       data-mention-avatar="initials"
       aria-hidden="true"
-      style={avatar.tint ? { backgroundColor: avatar.tint } : undefined}
+      style={
+        hasText(avatar.tint) ? { backgroundColor: avatar.tint } : undefined
+      }
       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[8px] leading-none font-semibold ${
-        avatar.tint ? "text-white" : "bg-muted text-foreground/80"
+        hasText(avatar.tint) ? "text-white" : "bg-muted text-foreground/80"
       }`}
     >
       {initials}
@@ -106,7 +110,7 @@ export const MentionPicker = ({
   if (anchor === null || typeof document === "undefined") {
     return null;
   }
-  if (people.length === 0 && !emptyNotice) {
+  if (people.length === 0 && !hasText(emptyNotice)) {
     return null;
   }
   const above = anchor.top >= MENU_MAX_PX + MENU_GAP_PX;
@@ -114,9 +118,9 @@ export const MentionPicker = ({
     ? { bottom: window.innerHeight - anchor.top + MENU_GAP_PX }
     : { top: anchor.bottom + MENU_GAP_PX };
   return createPortal(
-    <div
+    <PickerList
       id={id}
-      role="listbox"
+
       aria-label="People"
       data-mention-picker
       data-placement={above ? "above" : "below"}
@@ -128,7 +132,7 @@ export const MentionPicker = ({
       }}
       className="border-border bg-popover z-[120] max-h-48 overflow-y-auto rounded-md border p-1 shadow-xl"
     >
-      {heading && (
+      {hasText(heading) && (
         <p
           data-mention-heading
           className="text-muted-foreground px-2 pt-0.5 pb-1 text-[10px] font-medium tracking-wide uppercase"
@@ -145,12 +149,11 @@ export const MentionPicker = ({
         </p>
       ) : (
         people.map((person, index) => (
-          <button
+          <PickerOption
             key={person.id}
-            type="button"
-            role="option"
-            id={id ? `${id}-option-${index}` : undefined}
-            aria-selected={active === index}
+
+            id={hasText(id) ? `${id}-option-${index}` : undefined}
+            selected={active === index}
             data-mention-option={person.id}
             // The pick must run before the textarea loses focus, or the blur
             // would close the menu and swallow the click.
@@ -171,16 +174,16 @@ export const MentionPicker = ({
               <MentionAvatar avatar={person.avatar} label={person.label} />
             )}
             <span className="min-w-0 flex-1 truncate">{person.label}</span>
-            {person.detail && (
+            {hasText(person.detail) && (
               // The NAME is what the person reads; the detail gives way first.
               <span className="text-muted-foreground max-w-[44%] min-w-0 shrink-0 truncate text-[10px]">
                 {person.detail}
               </span>
             )}
-          </button>
+          </PickerOption>
         ))
       )}
-    </div>,
+    </PickerList>,
     document.body
   );
 };

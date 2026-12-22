@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useSyncExternalStore, useMemo } from "react";
 
 /** Maximum CSS viewport width that can enter Plannotator's compact touch shell. */
 export const COMPACT_TOUCH_LAYOUT_MAX_WIDTH = 1024;
@@ -11,50 +11,28 @@ export const COMPACT_TOUCH_LAYOUT_MAX_WIDTH = 1024;
  */
 export const COMPACT_TOUCH_LAYOUT_MEDIA_QUERY = `(max-width: ${COMPACT_TOUCH_LAYOUT_MAX_WIDTH}px) and (pointer: coarse)`;
 
-export const useIsMobile = (breakpoint = 768): boolean => {
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window === "undefined" ? false : window.innerWidth < breakpoint
+const serverSnapshot = () => false;
+const useMediaQuery = (query: string): boolean => {
+  const store = useMemo(() => {
+    const media =
+      typeof window === "undefined" ? null : window.matchMedia(query);
+    return {
+      getSnapshot: () => media?.matches ?? false,
+      subscribe: (notify: () => void) => {
+        media?.addEventListener("change", notify);
+        return () => {
+          media?.removeEventListener("change", notify);
+        };
+      },
+    };
+  }, [query]);
+  return useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    serverSnapshot
   );
-
-  useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const onChange = (e: MediaQueryListEvent) => {
-      setIsMobile(e.matches);
-    };
-    mql.addEventListener("change", onChange);
-    setIsMobile(mql.matches);
-    return () => {
-      mql.removeEventListener("change", onChange);
-    };
-  }, [breakpoint]);
-
-  return isMobile;
 };
-
-/**
- * Reports whether the current viewport needs Plannotator's compact touch shell.
- * Plan and Code Review must share this decision so responsive chrome and scroll
- * ownership cannot diverge on hybrid devices.
- */
-export const useCompactTouchLayout = (): boolean => {
-  const [isCompactTouchLayout, setIsCompactTouchLayout] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia(COMPACT_TOUCH_LAYOUT_MEDIA_QUERY).matches
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(COMPACT_TOUCH_LAYOUT_MEDIA_QUERY);
-    const onChange = (event: MediaQueryListEvent) => {
-      setIsCompactTouchLayout(event.matches);
-    };
-
-    mediaQuery.addEventListener("change", onChange);
-    setIsCompactTouchLayout(mediaQuery.matches);
-    return () => {
-      mediaQuery.removeEventListener("change", onChange);
-    };
-  }, []);
-
-  return isCompactTouchLayout;
-};
+export const useIsMobile = (breakpoint = 768): boolean =>
+  useMediaQuery(`(max-width: ${breakpoint - 1}px)`);
+export const useCompactTouchLayout = (): boolean =>
+  useMediaQuery(COMPACT_TOUCH_LAYOUT_MEDIA_QUERY);

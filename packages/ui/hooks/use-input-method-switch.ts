@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback } from "react";
 
 import type { InputMethod } from "../types";
+import { asInstance } from "../utils/values";
 
 // ms — max gap between taps for double-tap
 const DOUBLE_TAP_WINDOW = 300;
@@ -39,11 +40,11 @@ export const useInputMethodSwitch = (
         return;
       }
       // Don't interfere when user is typing
-      const tag = (e.target as HTMLElement)?.tagName;
+      const tag = asInstance(e.target, Element)?.tagName;
       if (
         tag === "INPUT" ||
         tag === "TEXTAREA" ||
-        (e.target as HTMLElement)?.isContentEditable
+        asInstance(e.target, HTMLElement)?.isContentEditable === true
       ) {
         return;
       }

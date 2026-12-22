@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 
 import type { InputMethod } from "../types";
 import type { SemanticTarget } from "../utils/block-targeting";
+import { numericLength } from "../utils/values";
 import { getVimHudPhase } from "../utils/vim-hud";
 import type { VimHudCommand } from "../utils/vim-hud";
 import { resolveTextPosition } from "../utils/vim-navigation";
@@ -56,11 +57,11 @@ export const VimModeOverlay = ({
   );
   const rafRef = useRef(0);
 
-  useLayoutEffect(() => {
+  useLayoutEffect((): (() => void) | undefined => {
     const container = containerRef.current;
     if (!container || !focused || state.phase !== "text") {
       setCursorPosition(null);
-      return;
+      return undefined;
     }
     const { cursor } = state;
 
@@ -78,7 +79,7 @@ export const VimModeOverlay = ({
       const containerRect = container.getBoundingClientRect();
       const parent = point.node.parentElement;
       const lineHeight = parent
-        ? Number.parseFloat(getComputedStyle(parent).lineHeight)
+        ? numericLength(getComputedStyle(parent).lineHeight)
         : Number.NaN;
       setCursorPosition({
         top: rect.top - containerRect.top,
@@ -109,12 +110,16 @@ export const VimModeOverlay = ({
     state.phase !== "inactive" && (focused || state.phase === "action");
   const keyPanelVisible =
     hudEnabled && (helpOpen || (keyPanelEnabled && active));
-  const phaseLabel =
-    state.phase === "visual-block"
-      ? "VISUAL BLOCK"
-      : state.phase === "text"
-        ? "NORMAL"
-        : state.phase.toUpperCase();
+  const getPhaseLabel = () => {
+    if (state.phase === "visual-block") {
+      return "VISUAL BLOCK";
+    }
+    if (state.phase === "text") {
+      return "NORMAL";
+    }
+    return state.phase.toUpperCase();
+  };
+  const phaseLabel = getPhaseLabel();
   const inputLabel = inputMethod === "pinpoint" ? "PINPOINT" : "SELECT";
   const hudPhase = getVimHudPhase(state.phase, hudCommand?.actionId);
 
@@ -179,19 +184,20 @@ export const VimModeOverlay = ({
       {helpOpen &&
         !hudEnabled &&
         createPortal(
-          <div
-            className="bg-background/65 fixed inset-0 z-[140] flex items-center justify-center p-4 backdrop-blur-sm"
-            role="dialog"
+          <dialog
+            open
+            className="bg-background/65 fixed inset-0 z-[140] m-0 flex h-full max-h-none w-full max-w-none items-center justify-center p-4 text-inherit backdrop-blur-sm"
+
             aria-modal="true"
             aria-label="Vim controls"
-            onKeyDown={(event) => {
+            onKeyDownCapture={(event) => {
               if (event.key === "Escape" || event.key === "?") {
                 event.preventDefault();
                 event.stopPropagation();
                 onHelpOpenChange(false);
               }
             }}
-            onMouseDown={(event) => {
+            onMouseDownCapture={(event) => {
               if (event.target === event.currentTarget) {
                 onHelpOpenChange(false);
               }
@@ -239,7 +245,7 @@ export const VimModeOverlay = ({
                 <span>Cancel current state / toggle this help</span>
               </div>
             </div>
-          </div>,
+          </dialog>,
           document.body
         )}
     </>

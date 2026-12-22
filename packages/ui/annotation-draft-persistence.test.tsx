@@ -22,11 +22,11 @@ import {
 } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { Root } from "react-dom/client";
 
 import {
   saveDraft,
@@ -40,7 +40,8 @@ import type {
   DraftEditedDocument,
   DraftSavedFileChange,
 } from "./hooks/use-annotation-draft";
-import { at, must } from "./test-setup/assert";
+import { actAndFlush } from "./test-setup/act";
+import { requestUrl, stubFetch, at, must } from "./test-setup/assert";
 import { AnnotationType } from "./types";
 import type { Annotation } from "./types";
 
@@ -128,56 +129,74 @@ let dataDir = "";
 let prevDataDirEnv: string | undefined;
 
 const installFetchShim = () => {
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input.toString();
-    if (url.startsWith("/api/draft")) {
-      const parsedUrl = new URL(url, "http://localhost");
-      const method = init?.method ?? "GET";
-      if (method === "GET") {
-        const data = loadDraft(DRAFT_KEY);
-        return data
-          ? new Response(JSON.stringify(data), {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            })
-          : new Response(
-              JSON.stringify({
-                found: false,
-                ...(getDraftGeneration(DRAFT_KEY) === null
-                  ? {}
-                  : { draftGeneration: getDraftGeneration(DRAFT_KEY) }),
-              }),
-              { status: 404, headers: { "Content-Type": "application/json" } }
-            );
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.startsWith("/api/draft")) {
+        const parsedUrl = new URL(url, "http://localhost");
+        const method = init?.method ?? "GET";
+        if (method === "GET") {
+          const data = loadDraft(DRAFT_KEY);
+          return await Promise.resolve(
+            data
+              ? Response.json(data, {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                })
+              : Response.json(
+                  {
+                    found: false,
+                    ...(getDraftGeneration(DRAFT_KEY) === null
+                      ? {}
+                      : { draftGeneration: getDraftGeneration(DRAFT_KEY) }),
+                  },
+                  {
+                    status: 404,
+                    headers: { "Content-Type": "application/json" },
+                  }
+                )
+          );
+        }
+        if (method === "POST") {
+          if (typeof init?.body !== "string") {
+            throw new TypeError("Expected JSON body");
+          }
+          const payload: unknown = JSON.parse(init.body);
+          if (!isRecord(payload)) {
+            throw new TypeError("Expected a draft object");
+          }
+          saveDraft(DRAFT_KEY, payload);
+          return await Promise.resolve(
+            Response.json({ ok: true }, { status: 200 })
+          );
+        }
+        if (method === "DELETE") {
+          const rawGeneration = parsedUrl.searchParams.get("generation");
+          const generation =
+            rawGeneration === null ? undefined : Number(rawGeneration);
+          deleteDraft(
+            DRAFT_KEY,
+            generation !== undefined &&
+              Number.isFinite(generation) &&
+              generation >= 0
+              ? generation
+              : undefined
+          );
+          return await Promise.resolve(
+            Response.json({ ok: true }, { status: 200 })
+          );
+        }
       }
-      if (method === "POST") {
-        saveDraft(DRAFT_KEY, JSON.parse(String(init?.body)));
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      }
-      if (method === "DELETE") {
-        const rawGeneration = parsedUrl.searchParams.get("generation");
-        const generation =
-          rawGeneration === null ? undefined : Number(rawGeneration);
-        deleteDraft(
-          DRAFT_KEY,
-          generation !== undefined &&
-            Number.isFinite(generation) &&
-            generation >= 0
-            ? generation
-            : undefined
-        );
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      }
+      return await Promise.resolve(new Response("Not found", { status: 404 }));
     }
-    return new Response("Not found", { status: 404 });
-  }) as typeof fetch;
+  );
 };
 
 beforeAll(() => {
   if (!hasDom) {
     return;
   }
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-draft-test-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-draft-test-"));
   prevDataDirEnv = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   installFetchShim();
@@ -226,7 +245,10 @@ const Harness = ({
   opts: HookOptions;
   resultRef: { current: HookResult | null };
 }) => {
-  resultRef.current = useAnnotationDraft(opts);
+  const result = useAnnotationDraft(opts);
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -257,12 +279,11 @@ const loadDiskDraft = (): Record<string, unknown> => {
   return raw;
 };
 
-const tick = (ms: number) =>
-  act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, ms);
-    });
+const tick = async (ms: number) => {
+  await act(async () => {
+    await delay(ms);
   });
+};
 
 /** Mounts a fresh hook instance and flushes the on-mount draft GET. */
 const mountSession = async (opts: HookOptions): Promise<Session> => {
@@ -270,7 +291,7 @@ const mountSession = async (opts: HookOptions): Promise<Session> => {
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(<Harness opts={opts} resultRef={resultRef} />);
   });
   // let the GET .then chain settle (sets hasMountedRef)
@@ -282,12 +303,12 @@ const mountSession = async (opts: HookOptions): Promise<Session> => {
       },
     },
     rerender: async (next: HookOptions) => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(<Harness opts={next} resultRef={resultRef} />);
       });
     },
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -604,7 +625,7 @@ describe("direct-edit draft persistence", () => {
       });
       // debounce hasn't elapsed
       expect(loadDraft(DRAFT_KEY)).toBeNull();
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new Event("pagehide"));
       });
       // immediate — far inside the 500ms window

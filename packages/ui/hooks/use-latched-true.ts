@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 /**
  * True from the first render where `value` is true, for the life of the
@@ -8,10 +8,8 @@ import { useEffect, useState } from "react";
  */
 export const useLatchedTrue = (value: boolean): boolean => {
   const [latched, setLatched] = useState(value);
-  useEffect(() => {
-    if (value) {
-      setLatched(true);
-    }
-  }, [value]);
+  if (value && !latched) {
+    setLatched(true);
+  }
   return latched || value;
 };

@@ -64,7 +64,7 @@ const buildTrie = <F extends DiffFileTreeFile>(
       continue;
     }
     const segments = file.path.split("/").filter(Boolean);
-    const fileName = segments[segments.length - 1];
+    const fileName = segments.at(-1);
     if (fileName === undefined) {
       continue;
     }
@@ -148,7 +148,7 @@ const collapseSingleChild = <F extends DiffFileTreeFile>(
 
     let current = node;
     while (current.children && current.children.length === 1) {
-      const child = current.children[0];
+      const [child] = current.children;
       if (!child || child.type !== "folder") {
         break;
       }
@@ -170,16 +170,15 @@ const collapseSingleChild = <F extends DiffFileTreeFile>(
     };
   });
 
-function fixDepths<F extends DiffFileTreeFile>(
+const fixDepths = <F extends DiffFileTreeFile>(
   nodes: DiffFileTreeNode<F>[],
   depth: number
-): DiffFileTreeNode<F>[] {
-  return nodes.map((node) =>
+): DiffFileTreeNode<F>[] =>
+  nodes.map((node) =>
     node.children
       ? { ...node, depth, children: fixDepths(node.children, depth + 1) }
       : { ...node, depth }
   );
-}
 
 export const buildDiffFileTree = <F extends DiffFileTreeFile>(
   files: readonly F[]
@@ -193,7 +192,7 @@ export const buildDiffFileTree = <F extends DiffFileTreeFile>(
   tree = collapseSingleChild(tree);
 
   // Flat fallback: if the tree is a single root folder with only file children, unwrap it
-  const onlyRoot = tree[0];
+  const [onlyRoot] = tree;
   if (
     tree.length === 1 &&
     onlyRoot &&
@@ -224,7 +223,11 @@ export const getVisualFileOrder = <F extends DiffFileTreeFile>(
 ): number[] => {
   const order: number[] = [];
   for (const node of nodes) {
-    if (node.type === "file" && node.fileIndex != null) {
+    if (
+      node.type === "file" &&
+      node.fileIndex !== null &&
+      node.fileIndex !== undefined
+    ) {
       order.push(node.fileIndex);
     } else if (node.children) {
       order.push(...getVisualFileOrder(node.children));

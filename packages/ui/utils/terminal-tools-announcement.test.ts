@@ -12,8 +12,12 @@ import type { TerminalToolsAnnouncementGateState } from "./terminal-tools-announ
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 const showable = (

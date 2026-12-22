@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { forEachInOrder, at } from "../test-setup/assert";
 import type { AskSessionAgent } from "../utils/ask-session-announcement";
+import { hasFlag, elementData } from "../utils/values";
 import {
   ASK_SESSION_DOCS_URL,
   ASK_SESSION_WATCH_URL,
@@ -31,7 +33,7 @@ const mountDialog = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <AskSessionAnnouncementDialog
         isOpen
@@ -64,14 +66,14 @@ const mountHarness = async (onDismiss: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<Harness onDismiss={onDismiss} />);
   });
 };
 
-async function unmount() {
+const unmount = async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -81,7 +83,7 @@ async function unmount() {
   if (hasDom) {
     document.body.replaceChildren();
   }
-}
+};
 
 const gotItButton = (): HTMLButtonElement => {
   const match = [
@@ -101,6 +103,12 @@ const video = (): HTMLVideoElement => {
   return match;
 };
 
+// Like the terminal-tools announcement's outbound links, following one
+// neither closes the announcement nor spends its cookie.
+const stopNavigation = (event: Event) => {
+  event.preventDefault();
+};
+
 describe("AskSessionAnnouncementDialog", () => {
   afterEach(unmount);
 
@@ -110,13 +118,17 @@ describe("AskSessionAnnouncementDialog", () => {
       await mountDialog();
 
       const dialog = document.querySelector(DIALOG);
-      expect(dialog?.getAttribute("role")).toBe("dialog");
+      expect(dialog?.matches("dialog[open]")).toBe(true);
       expect(dialog?.getAttribute("aria-modal")).toBe("true");
       expect(
-        document.getElementById(dialog?.getAttribute("aria-labelledby") ?? "")
+        document.querySelector<HTMLElement>(
+          `[id="${dialog?.getAttribute("aria-labelledby") ?? ""}"]`
+        )
       ).not.toBeNull();
       expect(
-        document.getElementById(dialog?.getAttribute("aria-describedby") ?? "")
+        document.querySelector<HTMLElement>(
+          `[id="${dialog?.getAttribute("aria-describedby") ?? ""}"]`
+        )
       ).not.toBeNull();
 
       const completions = [
@@ -130,20 +142,23 @@ describe("AskSessionAnnouncementDialog", () => {
   test.skipIf(!hasDom)("names the agent that opened the session", async () => {
     // The copy must address the reader's own host: a Pi user told about
     // "Claude Code" would be told about a session they do not have.
-    for (const [agent, name] of [
-      ["claude-code", "Claude Code"],
-      ["pi", "Pi"],
-      ["opencode", "OpenCode"],
-    ] as const) {
-      await mountDialog(() => {}, { agent });
-      const dialog = document.querySelector(DIALOG);
-      expect(dialog?.getAttribute("data-ask-session-agent")).toBe(agent);
-      const title = document.getElementById(
-        dialog?.getAttribute("aria-labelledby") ?? ""
-      );
-      expect(title?.textContent).toContain(name);
-      await unmount();
-    }
+    await forEachInOrder(
+      [
+        ["claude-code", "Claude Code"],
+        ["pi", "Pi"],
+        ["opencode", "OpenCode"],
+      ] as const,
+      async ([agent, name]) => {
+        await mountDialog(() => {}, { agent });
+        const dialog = document.querySelector(DIALOG);
+        expect(elementData(dialog).askSessionAgent).toBe(agent);
+        const title = document.querySelector<HTMLElement>(
+          `[id="${dialog?.getAttribute("aria-labelledby") ?? ""}"]`
+        );
+        expect(title?.textContent).toContain(name);
+        await unmount();
+      }
+    );
   });
 
   test.skipIf(!hasDom)(
@@ -151,15 +166,18 @@ describe("AskSessionAnnouncementDialog", () => {
     async () => {
       // The Apps open it only for a connected session, so the footer never
       // tells a reader to go and set something up.
-      for (const agent of ["claude-code", "pi", "opencode"] as const) {
-        await mountDialog(() => {}, { agent });
-        expect(
-          document.querySelector(
-            `${DIALOG} [data-ask-session-status="connected"]`
-          )
-        ).not.toBeNull();
-        await unmount();
-      }
+      await forEachInOrder(
+        ["claude-code", "pi", "opencode"] as const,
+        async (agent) => {
+          await mountDialog(() => {}, { agent });
+          expect(
+            document.querySelector(
+              `${DIALOG} [data-ask-session-status="connected"]`
+            )
+          ).not.toBeNull();
+          await unmount();
+        }
+      );
     }
   );
 
@@ -177,7 +195,7 @@ describe("AskSessionAnnouncementDialog", () => {
       // Got it stays the primary: it has focus, and Tab order reaches the links first.
       expect(document.activeElement).toBe(gotIt);
 
-      for (const [selector, href] of links) {
+      await forEachInOrder(links, async ([selector, href]) => {
         const link = document.querySelector<HTMLAnchorElement>(
           `${DIALOG} ${selector}`
         );
@@ -188,20 +206,17 @@ describe("AskSessionAnnouncementDialog", () => {
         expect(link.getAttribute("target")).toBe("_blank");
         expect(link.getAttribute("rel")).toBe("noopener noreferrer");
         expect(
-          link.compareDocumentPosition(gotIt) & Node.DOCUMENT_POSITION_FOLLOWING
+          hasFlag(
+            link.compareDocumentPosition(gotIt),
+            Node.DOCUMENT_POSITION_FOLLOWING
+          )
         ).toBeTruthy();
-
-        // Like the terminal-tools announcement's outbound links, following one
-        // neither closes the announcement nor spends its cookie.
-        const stopNavigation = (event: Event) => {
-          event.preventDefault();
-        };
         link.addEventListener("click", stopNavigation);
-        await act(async () => {
+        await actAndFlush(() => {
           link.click();
         });
         link.removeEventListener("click", stopNavigation);
-      }
+      });
       expect(onDismiss).not.toHaveBeenCalled();
       expect(document.querySelector(DIALOG)).not.toBeNull();
     }
@@ -253,7 +268,7 @@ describe("AskSessionAnnouncementDialog", () => {
     async () => {
       await mountDialog();
       const sources = video().querySelectorAll("source");
-      await act(async () => {
+      await actAndFlush(() => {
         at(sources, sources.length - 1).dispatchEvent(new Event("error"));
       });
       const fallback = document.querySelector(
@@ -272,7 +287,7 @@ describe("AskSessionAnnouncementDialog", () => {
     async () => {
       const onDismiss = mock(() => {});
       await mountHarness(onDismiss);
-      await act(async () => {
+      await actAndFlush(() => {
         gotItButton().click();
       });
       expect(onDismiss).toHaveBeenCalledTimes(1);
@@ -281,7 +296,7 @@ describe("AskSessionAnnouncementDialog", () => {
 
       const onEscape = mock(() => {});
       await mountHarness(onEscape);
-      await act(async () => {
+      await actAndFlush(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
@@ -296,7 +311,7 @@ describe("AskSessionAnnouncementDialog", () => {
       if (!backdrop) {
         throw new Error("Backdrop did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         backdrop.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
       expect(onBackdrop).toHaveBeenCalledTimes(1);
@@ -313,7 +328,7 @@ describe("AskSessionAnnouncementDialog", () => {
       if (!panel) {
         throw new Error("Dialog did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         panel.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
       expect(onDismiss).not.toHaveBeenCalled();
@@ -328,7 +343,7 @@ describe("AskSessionAnnouncementDialog", () => {
       document.addEventListener("keydown", appHandler);
       try {
         await mountDialog();
-        await act(async () => {
+        await actAndFlush(() => {
           gotItButton().dispatchEvent(
             new KeyboardEvent("keydown", {
               key: "Enter",
@@ -369,7 +384,7 @@ describe("AskSessionAnnouncementDialog", () => {
       const last = at(focusable, focusable.length - 1);
 
       last.focus();
-      await act(async () => {
+      await actAndFlush(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Tab", bubbles: true })
         );
@@ -377,7 +392,7 @@ describe("AskSessionAnnouncementDialog", () => {
       expect(document.activeElement).toBe(first);
 
       first.focus();
-      await act(async () => {
+      await actAndFlush(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Tab",
@@ -388,7 +403,7 @@ describe("AskSessionAnnouncementDialog", () => {
       });
       expect(document.activeElement).toBe(last);
 
-      await act(async () => {
+      await actAndFlush(() => {
         gotItButton().click();
       });
       expect(document.activeElement).toBe(outside);

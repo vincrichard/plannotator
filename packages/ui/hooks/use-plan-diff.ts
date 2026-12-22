@@ -1,14 +1,24 @@
+import { requireRecord, isRecord } from "@plannotator/core/project";
+import {
+  useLayoutEffect,
+  useState,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+} from "react";
+
+import { runWithCleanup } from "../utils/async";
 /**
  * Plan Diff Hook
  *
  * Manages plan diff state: version fetching, diff computation, and version browsing.
  * Consumes the version history API endpoints.
  */
-
-import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-
 import { computePlanDiff } from "../utils/plan-diff-engine";
 import type { PlanDiffBlock, PlanDiffStats } from "../utils/plan-diff-engine";
+import { hasText, stringField } from "../utils/values";
+import { useChanged } from "./use-changed";
 
 export interface VersionInfo {
   version: number;
@@ -66,7 +76,11 @@ const defaultFetchVersion = async (
   if (!res.ok) {
     throw new Error(`Failed to load version ${version}.`);
   }
-  return (await res.json()) as { plan: string; version: number };
+  const data = requireRecord(await res.json());
+  if (typeof data.version !== "number") {
+    throw new TypeError("Invalid version");
+  }
+  return { plan: stringField(data, "plan"), version: data.version };
 };
 
 const defaultFetchVersions = async (): Promise<{
@@ -78,10 +92,23 @@ const defaultFetchVersions = async (): Promise<{
   if (!res.ok) {
     throw new Error("Failed to load versions.");
   }
-  return (await res.json()) as {
-    project: string;
-    slug: string;
-    versions: VersionEntry[];
+  const data = requireRecord(await res.json());
+  const { versions } = data;
+  if (
+    !Array.isArray(versions) ||
+    !versions.every(
+      (entry: unknown): entry is VersionEntry =>
+        isRecord(entry) &&
+        typeof entry.version === "number" &&
+        typeof entry.timestamp === "string"
+    )
+  ) {
+    throw new TypeError("Invalid version list");
+  }
+  return {
+    project: stringField(data, "project"),
+    slug: stringField(data, "slug"),
+    versions,
   };
 };
 
@@ -106,8 +133,12 @@ export const usePlanDiff = (
    */
   docKey?: string | null
 ): UsePlanDiffReturn => {
-  const fetchVersionImpl = fetchers?.fetchVersion ?? defaultFetchVersion;
-  const fetchVersionsImpl = fetchers?.fetchVersions ?? defaultFetchVersions;
+  const resolveFetchers = () => {
+    const fetchVersionImpl = fetchers?.fetchVersion ?? defaultFetchVersion;
+    const fetchVersionsImpl = fetchers?.fetchVersions ?? defaultFetchVersions;
+    return { fetchVersionImpl, fetchVersionsImpl };
+  };
+  const { fetchVersionImpl, fetchVersionsImpl } = resolveFetchers();
   const [diffBasePlan, setDiffBasePlan] = useState<string | null>(
     initialPreviousPlan
   );
@@ -120,20 +151,22 @@ export const usePlanDiff = (
   const [fetchingVersion, setFetchingVersion] = useState<number | null>(null);
 
   // Sync diffBasePlan when initialPreviousPlan arrives after mount (API response)
-  useEffect(() => {
-    if (initialPreviousPlan) {
-      setDiffBasePlan((current) => current ?? initialPreviousPlan);
-    }
-  }, [initialPreviousPlan]);
+  if (useChanged(initialPreviousPlan) && hasText(initialPreviousPlan)) {
+    setDiffBasePlan((current) => current ?? initialPreviousPlan);
+  }
 
   // Sync diffBaseVersion when versionInfo arrives after mount
-  useEffect(() => {
-    if (versionInfo && versionInfo.version > 1) {
-      setDiffBaseVersion((current) =>
-        current === null ? versionInfo.version - 1 : current
-      );
-    }
-  }, [versionInfo]);
+  if (
+    useChanged(
+      versionInfo?.version,
+      versionInfo?.project,
+      versionInfo?.totalVersions
+    ) &&
+    versionInfo &&
+    versionInfo.version > 1
+  ) {
+    setDiffBaseVersion((current) => current ?? versionInfo.version - 1);
+  }
 
   // Remember each document's diff-base selection across navigation, keyed by
   // docKey (including `null`/`undefined`) — so returning to a previously
@@ -162,12 +195,14 @@ export const usePlanDiff = (
     initialPreviousPlan,
     versionInfo,
   });
-  docSwitchInputsRef.current = {
-    diffBasePlan,
-    diffBaseVersion,
-    initialPreviousPlan,
-    versionInfo,
-  };
+  useLayoutEffect(() => {
+    docSwitchInputsRef.current = {
+      diffBasePlan,
+      diffBaseVersion,
+      initialPreviousPlan,
+      versionInfo,
+    };
+  });
   const prevDocKeyRef = useRef(docKey);
   useEffect(() => {
     if (prevDocKeyRef.current === docKey) {
@@ -220,7 +255,7 @@ export const usePlanDiff = (
 
   // Compute diff whenever currentPlan or diffBasePlan changes
   const diffResult = useMemo(() => {
-    if (!diffBasePlan) {
+    if (!hasText(diffBasePlan)) {
       return null;
     }
     return computePlanDiff(diffBasePlan, currentPlan);
@@ -233,30 +268,40 @@ export const usePlanDiff = (
     async (version: number) => {
       setIsSelectingVersion(true);
       setFetchingVersion(version);
-      try {
-        const data = await fetchVersionImpl(version);
-        setDiffBasePlan(data.plan);
-        setDiffBaseVersion(version);
-      } catch {
-        alert(`Failed to load version ${version}.`);
-      } finally {
-        setIsSelectingVersion(false);
-        setFetchingVersion(null);
-      }
+      await runWithCleanup(
+        async () => {
+          try {
+            const data = await fetchVersionImpl(version);
+            setDiffBasePlan(data.plan);
+            setDiffBaseVersion(version);
+          } catch {
+            showVersionError(version);
+          }
+        },
+        () => {
+          setIsSelectingVersion(false);
+          setFetchingVersion(null);
+        }
+      );
     },
     [fetchVersionImpl]
   );
 
   const fetchVersions = useCallback(async () => {
     setIsLoadingVersions(true);
-    try {
-      const data = await fetchVersionsImpl();
-      setVersions(data.versions);
-    } catch {
-      // Failed to fetch versions
-    } finally {
-      setIsLoadingVersions(false);
-    }
+    await runWithCleanup(
+      async () => {
+        try {
+          const data = await fetchVersionsImpl();
+          setVersions(data.versions);
+        } catch {
+          // Failed to fetch versions
+        }
+      },
+      () => {
+        setIsLoadingVersions(false);
+      }
+    );
   }, [fetchVersionsImpl]);
 
   return {
@@ -272,4 +317,28 @@ export const usePlanDiff = (
     fetchingVersion,
     fetchVersions,
   };
+};
+
+const showVersionError = (version: number) => {
+  const dialog = document.createElement("dialog");
+  dialog.className =
+    "bg-card text-foreground border-border m-auto rounded-lg border p-5 shadow-lg";
+  dialog.setAttribute("aria-label", "Version unavailable");
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "mt-4 block rounded border px-3 py-1";
+  dismiss.textContent = "OK";
+  dismiss.addEventListener("click", () => {
+    dialog.close();
+  });
+  dialog.addEventListener(
+    "close",
+    () => {
+      dialog.remove();
+    },
+    { once: true }
+  );
+  dialog.append(`Failed to load version ${version}.`, dismiss);
+  document.body.append(dialog);
+  dialog.showModal();
 };

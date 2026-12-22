@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { mustHtml } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import { codeBlockMarkClassName, paintCodeBlockMark } from "./code-block-mark";
 
@@ -20,19 +21,19 @@ describe("code block mark class", () => {
   });
 });
 
-describe.if(hasDom)("paintCodeBlockMark", () => {
-  const fence = (html: string): HTMLElement => {
-    const code = document.createElement("code");
-    code.innerHTML = html;
-    return code;
-  };
+const fence = (html: string): HTMLElement => {
+  const code = document.createElement("code");
+  code.innerHTML = html;
+  return code;
+};
 
+describe.if(hasDom)("paintCodeBlockMark", () => {
   test("wraps the whole fence in one mark and keeps the token spans", () => {
     const code = fence('<span style="color:#79c0ff">const</span> x = 1');
     paintCodeBlockMark(code, "ann-1", AnnotationType.DELETION);
 
     expect(code.children.length).toBe(1);
-    const mark = code.firstElementChild as HTMLElement;
+    const mark = mustHtml(code.firstElementChild);
     expect(mark.tagName).toBe("MARK");
     expect(mark.dataset.bindId).toBe("ann-1");
     expect(mark.className).toBe("annotation-highlight deletion");
@@ -49,7 +50,7 @@ describe.if(hasDom)("paintCodeBlockMark", () => {
 
     const marks = code.querySelectorAll("mark[data-bind-id]");
     expect(marks.length).toBe(1);
-    expect((marks[0] as HTMLElement).dataset.bindId).toBe("ann-2");
+    expect(mustHtml(marks[0]).dataset.bindId).toBe("ann-2");
     expect(code.querySelector('span[style*="#79c0ff"]')).not.toBeNull();
     expect(code.textContent).toBe("const x = 1");
   });

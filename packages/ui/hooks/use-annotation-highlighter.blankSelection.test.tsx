@@ -23,20 +23,23 @@
  * DOM-gated (DOM_TESTS=1).
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { mustHtml, at, must } from "../test-setup/assert";
+import { useAnnotationHighlighter } from "../test-setup/dom-hooks";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
+const emptyAnnotations: never[] = [];
 const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time; import lazily (the same
 // pattern every DOM-gated sibling of this hook uses).
-const mod = hasDom ? await import("./use-annotation-highlighter") : null;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const FIRST = "First paragraph alpha.";
@@ -53,7 +56,7 @@ const Harness = ({
   mode,
   onAdd,
   hookRef,
-  annotations = [],
+  annotations = emptyAnnotations,
   onReport,
 }: {
   mode: "redline" | "selection" | "comment";
@@ -63,7 +66,6 @@ const Harness = ({
   onReport?: (report: Report) => void;
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
     containerRef,
     annotations,
@@ -72,7 +74,9 @@ const Harness = ({
     onAddAnnotation: onAdd,
     onRestoreReport: onReport,
   });
-  hookRef.current = hook;
+  React.useLayoutEffect(() => {
+    hookRef.current = hook;
+  });
   return (
     <div ref={containerRef}>
       <p data-block-id="block-1">{FIRST}</p>
@@ -88,7 +92,7 @@ let errorListener: ((event: Event) => void) | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -124,21 +128,23 @@ const mount = async (
   const hookRef: { current: HookHandle | null } = { current: null };
   const r = createRoot(hostEl);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <Harness
         mode={mode}
-        onAdd={(ann) => added.push(ann)}
+        onAdd={(ann) => {
+          added.push(ann);
+        }}
         hookRef={hookRef}
         annotations={annotations}
-        onReport={(report) => reports.push(report)}
+        onReport={(report) => {
+          reports.push(report);
+        }}
       />
     );
   });
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await delay(20);
   });
 
   // happy-dom reports an exception thrown inside a dispatched listener as an
@@ -146,15 +152,12 @@ const mount = async (
   // exactly how a browser surfaces the uncaught TypeError this file is about.
   const uncaught: string[] = [];
   errorListener = (event: Event) => {
-    const e = event as ErrorEvent;
-    uncaught.push(
-      String(e.message ?? (e.error as Error | undefined)?.message ?? e)
-    );
+    uncaught.push(event instanceof ErrorEvent ? event.message : event.type);
   };
   window.addEventListener("error", errorListener);
 
   return {
-    container: hostEl.firstElementChild as HTMLElement,
+    container: mustHtml(hostEl.firstElementChild),
     added,
     uncaught,
     hook: {
@@ -191,9 +194,7 @@ const pointerEnd = async (container: HTMLElement) => {
     container.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
     );
-    await new Promise((r) => {
-      setTimeout(r, 20);
-    });
+    await delay(20);
   });
 };
 
@@ -399,12 +400,10 @@ describe("useAnnotationHighlighter: restoring a stored blank quote (#881)", () =
 
       await act(async () => {
         hook.current.applyAnnotations(annotations);
-        await new Promise((r) => {
-          setTimeout(r, 20);
-        });
+        await delay(20);
       });
 
-      const last = must(reports[reports.length - 1], "last report");
+      const last = must(reports.at(-1), "last report");
       expect(last.attempted).not.toContain(BLANK_ROW.id);
       expect(last.unanchored).not.toContain(BLANK_ROW.id);
       expect(

@@ -58,5 +58,5 @@ export const mergeUnanchoredIds = (input: {
       out.add(annotation.id);
     }
   }
-  return [...out].sort();
+  return [...out].toSorted();
 };

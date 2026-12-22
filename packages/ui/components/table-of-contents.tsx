@@ -12,6 +12,7 @@ import {
   getAnnotationCountBySection,
 } from "../utils/annotation-helpers";
 import type { TocItem } from "../utils/annotation-helpers";
+import { hasText, nonEmpty } from "../utils/values";
 
 interface TableOfContentsProps {
   blocks: Block[];
@@ -46,12 +47,26 @@ const flattenToc = (items: TocItem[]): TocItem[] => {
 // H1 flush + near-full strength, H2/H3 indented and dimmed to muted. Active row
 // is a soft neutral surface tint (not a loud primary fill).
 const itemClasses = (level: number, isActive: boolean): string => {
-  const indent = level <= 1 ? "" : level === 2 ? "ml-3" : "ml-6";
-  const tone = isActive
-    ? "bg-surface-1 text-foreground"
-    : level <= 1
-      ? "text-foreground/80 hover:bg-surface-1/70"
-      : "text-muted-foreground hover:bg-surface-1/70";
+  const getIndent = () => {
+    if (level <= 1) {
+      return "";
+    }
+    if (level === 2) {
+      return "ml-3";
+    }
+    return "ml-6";
+  };
+  const indent = getIndent();
+  const getTone = () => {
+    if (isActive) {
+      return "bg-surface-1 text-foreground";
+    }
+    if (level <= 1) {
+      return "text-foreground/80 hover:bg-surface-1/70";
+    }
+    return "text-muted-foreground hover:bg-surface-1/70";
+  };
+  const tone = getTone();
   return `${indent} ${tone}`;
 };
 
@@ -112,7 +127,7 @@ export const TableOfContents = ({
   // one, which is never parsed into blocks — still needs the "Viewing / Back
   // to …" header, which lives here. Without it, opening such a document from
   // a link leaves no visible way back.
-  if (tocItems.length === 0 && !linkedDocFilepath) {
+  if (tocItems.length === 0 && !hasText(linkedDocFilepath)) {
     return null;
   }
 
@@ -129,7 +144,7 @@ export const TableOfContents = ({
       style={style}
     >
       <div className="p-1.5">
-        {linkedDocFilepath && (
+        {hasText(linkedDocFilepath) && (
           <div className="border-border/50 mb-2 border-b px-0.5 pb-1.5">
             <div className="flex items-center justify-between">
               <span className="text-primary/80 text-[10px] font-medium">
@@ -137,6 +152,7 @@ export const TableOfContents = ({
               </span>
               {onLinkedDocBack && (
                 <button
+                  type="button"
                   onClick={onLinkedDocBack}
                   className="text-primary hover:text-primary/80 flex items-center gap-0.5 text-[10px] font-medium transition-colors"
                 >
@@ -153,7 +169,7 @@ export const TableOfContents = ({
                       d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
                     />
                   </svg>
-                  Back to {backLabel || "plan"}
+                  Back to {nonEmpty(backLabel) ?? "plan"}
                 </button>
               )}
             </div>

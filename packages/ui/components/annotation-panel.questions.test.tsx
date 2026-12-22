@@ -10,10 +10,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
@@ -23,6 +24,7 @@ import {
   questionAnswerToAnnotation,
 } from "../utils/question-answers";
 import type { QuestionPanelRow } from "../utils/question-answers";
+import { elementData } from "../utils/values";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -82,7 +84,7 @@ const mount = async (ui: React.ReactElement): Promise<HTMLElement> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(ui);
@@ -93,7 +95,7 @@ const mount = async (ui: React.ReactElement): Promise<HTMLElement> => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -103,8 +105,8 @@ afterEach(async () => {
 });
 
 const cardIds = (el: HTMLElement) =>
-  [...el.querySelectorAll("[data-annotation-id]")].map((c) =>
-    c.getAttribute("data-annotation-id")
+  [...el.querySelectorAll("[data-annotation-id]")].map(
+    (c) => elementData(c).annotationId ?? ""
   );
 
 describe("AnnotationPanel Questions section", () => {
@@ -123,7 +125,9 @@ describe("AnnotationPanel Questions section", () => {
           onDelete={() => {}}
           selectedId={null}
           questionRows={rows}
-          onSelectQuestion={(row) => selected.push(row)}
+          onSelectQuestion={(row) => {
+            selected.push(row);
+          }}
         />
       );
       const rowEls = [
@@ -137,7 +141,7 @@ describe("AnnotationPanel Questions section", () => {
       expect(at(rowEls, 1).textContent).toContain("Not answered yet");
       // The comment stays a card; the answer does not become one.
       expect(cardIds(el)).toEqual(["c1"]);
-      await act(async () => {
+      await actAndFlush(() => {
         at(rowEls, 1).click();
       });
       expect(selected.map((r) => r.key)).toEqual([at(rows, 1).key]);
@@ -155,7 +159,9 @@ describe("AnnotationPanel Questions section", () => {
           annotations={annotations}
           blocks={blocks}
           onSelect={() => {}}
-          onDelete={(id) => deleted.push(id)}
+          onDelete={(id) => {
+            deleted.push(id);
+          }}
           selectedId={null}
           questionRows={buildQuestionPanelRows(blocks, annotations)}
         />
@@ -168,7 +174,7 @@ describe("AnnotationPanel Questions section", () => {
         orphanRow.querySelector("[data-annotation-unanchored]")
       ).not.toBeNull();
       expect(orphanRow.textContent).toContain("An old question?");
-      await act(async () => {
+      await actAndFlush(() => {
         must(
           [...orphanRow.querySelectorAll("button")].find(
             (b) => b.textContent === "Remove answer"
@@ -194,7 +200,9 @@ describe("AnnotationPanel Questions section", () => {
         />
       );
       expect(el.querySelector("[data-questions-panel]")).toBeNull();
-      expect(cardIds(el).sort()).toEqual([answer.id, "c1"].sort());
+      expect(cardIds(el).toSorted((a, b) => a.localeCompare(b))).toEqual(
+        [answer.id, "c1"].toSorted()
+      );
     }
   );
 });

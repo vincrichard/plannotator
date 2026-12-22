@@ -1,3 +1,4 @@
+import { Button as CardButton } from "@base-ui/react/button";
 import {
   resolveReplyParents,
   resolveThreadRootTimestamps,
@@ -22,6 +23,8 @@ import type {
 import { isCurrentUser } from "../utils/identity";
 import type { MentionSource } from "../utils/mentions";
 import type { QuestionPanelRow } from "../utils/question-answers";
+import type { CallbackResult } from "../utils/values";
+import { requireValue, hasText, nonEmpty } from "../utils/values";
 import { EditorAnnotationCard } from "./editor-annotation-card";
 import { ImageThumbnail } from "./image-thumbnail";
 import {
@@ -38,6 +41,7 @@ import { Button } from "./ui/button";
 // stays consistent with the .comment highlight) but is overridden to a legible
 // blue in neutral themes whose accent is a low-contrast gray (e.g. "simple").
 // Global has no in-document highlight, so it uses a fixed legible purple.
+const emptyCodeAnnotations: never[] = [];
 const TYPE_COLOR: Record<AnnotationType, string> = {
   [AnnotationType.DELETION]: "text-destructive",
   [AnnotationType.COMMENT]: "text-annotation-comment",
@@ -94,14 +98,14 @@ const TrashCardIcon = () => (
 export const threadReplies = (
   sorted: Annotation[]
 ): { annotation: Annotation; isReply: boolean }[] => {
-  if (!sorted.some((a) => a.inReplyTo)) {
+  if (!sorted.some((a) => Boolean(a.inReplyTo))) {
     return sorted.map((annotation) => ({ annotation, isReply: false }));
   }
   const parents = resolveReplyParents(sorted);
   const byParent = new Map<string, Annotation[]>();
   for (const a of sorted) {
     const parent = parents.get(a.id);
-    if (!parent) {
+    if (!hasText(parent)) {
       continue;
     }
     const list = byParent.get(parent) ?? [];
@@ -126,13 +130,13 @@ export const threadReplies = (
     }
   };
   for (const a of sorted) {
-    if (parents.get(a.id)) {
+    if (hasText(parents.get(a.id))) {
       continue;
     }
     out.push({ annotation: a, isReply: false });
     pushReplies(a);
     while (stack.length > 0) {
-      const next = stack.pop()!;
+      const next = requireValue(stack.pop());
       out.push(next);
       pushReplies(next.annotation);
     }
@@ -175,7 +179,7 @@ interface PanelProps {
   /** Copy the full feedback payload. May resolve a success boolean; resolving
    *  `false` suppresses the "Copied" flash. A void resolution (existing hosts)
    *  is treated as success, preserving the original behavior. */
-  onQuickCopy?: (() => Promise<void | boolean>) | undefined;
+  onQuickCopy?: (() => Promise<CallbackResult<boolean>>) | undefined;
   onShare?: (() => void) | undefined;
   otherFileAnnotations?: { count: number; files: number } | undefined;
   onOtherFileAnnotationsClick?: (() => void) | undefined;
@@ -256,7 +260,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   onDelete,
   onEdit,
   selectedId,
-  codeAnnotations = [],
+  codeAnnotations = emptyCodeAnnotations,
   onSelectCodeAnnotation,
   onDeleteCodeAnnotation,
   onEditCodeAnnotation,
@@ -291,15 +295,21 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   const [copiedText, setCopiedText] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   // With a Questions section, answers are listed there, not as comments.
-  const showQuestions = questionRows !== undefined && questionRows.length > 0;
-  const timelineAnnotations =
-    questionRows === undefined
-      ? annotations
-      : annotations.filter((a) => a.questionAnswer == null);
-  const sortedAnnotations = [...timelineAnnotations].sort(
+  const readTimeline = () => {
+    const showQuestions = questionRows !== undefined && questionRows.length > 0;
+    const timelineAnnotations =
+      questionRows === undefined
+        ? annotations
+        : annotations.filter(
+            (a) => a.questionAnswer === null || a.questionAnswer === undefined
+          );
+    return { showQuestions, timelineAnnotations };
+  };
+  const { showQuestions, timelineAnnotations } = readTimeline();
+  const sortedAnnotations = timelineAnnotations.toSorted(
     (a, b) => a.createdA - b.createdA
   );
-  const sortedCodeAnnotations = [...codeAnnotations].sort(
+  const sortedCodeAnnotations = codeAnnotations.toSorted(
     (a, b) => a.createdAt - b.createdAt
   );
   // Replies (`inReplyTo`) thread under their parent: each reply is lifted to
@@ -326,39 +336,64 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
       annotation,
       isReply: false,
     })),
-  ].sort((a, b) => {
+  ].toSorted((a, b) => {
     if (a.threadTs !== b.threadTs) {
       return a.threadTs - b.threadTs;
     }
     return a.ts - b.ts;
   });
-  const totalCount =
-    annotations.length +
-    codeAnnotations.length +
-    (editorAnnotations?.length ?? 0);
-  const timelineCount =
-    timelineAnnotations.length +
-    codeAnnotations.length +
-    (editorAnnotations?.length ?? 0);
+  const getPanelCounts = () => {
+    const totalCount =
+      annotations.length +
+      codeAnnotations.length +
+      (editorAnnotations?.length ?? 0);
+    const timelineCount =
+      timelineAnnotations.length +
+      codeAnnotations.length +
+      (editorAnnotations?.length ?? 0);
 
-  // --- Cross-file scope (opt-in: a host that passes neither prop is unchanged) ---
-  const scopeEnabled =
-    annotationScope !== undefined && onAnnotationScopeChange !== undefined;
-  const scope: AnnotationScope = scopeEnabled ? annotationScope : "current";
-  const groups = documentGroups ?? [];
-  const otherGroups = groups.filter((group) => !group.isCurrent);
-  const otherGroupCount = otherGroups.reduce(
-    (n, group) => n + group.annotations.length,
-    0
-  );
-  const groupedTotal = groups.reduce(
-    (n, group) => n + group.annotations.length,
-    0
-  );
-  const showGroups = scope === "all" && groups.length > 0;
-  const headerCount = showGroups
-    ? groupedTotal + codeAnnotations.length + (editorAnnotations?.length ?? 0)
-    : totalCount;
+    // --- Cross-file scope (opt-in: a host that passes neither prop is unchanged) ---
+    const scopeEnabled =
+      annotationScope !== undefined && onAnnotationScopeChange !== undefined;
+    const scope: AnnotationScope = scopeEnabled ? annotationScope : "current";
+    const groups = documentGroups ?? [];
+    const otherGroups = groups.filter((group) => !group.isCurrent);
+    const otherGroupCount = otherGroups.reduce(
+      (n, group) => n + group.annotations.length,
+      0
+    );
+    const groupedTotal = groups.reduce(
+      (n, group) => n + group.annotations.length,
+      0
+    );
+    const showGroups = scope === "all" && groups.length > 0;
+    const headerCount = showGroups
+      ? groupedTotal + codeAnnotations.length + (editorAnnotations?.length ?? 0)
+      : totalCount;
+    return {
+      totalCount,
+      timelineCount,
+      scopeEnabled,
+      scope,
+      groups,
+      otherGroups,
+      otherGroupCount,
+      groupedTotal,
+      showGroups,
+      headerCount,
+    };
+  };
+  const {
+    timelineCount,
+    scopeEnabled,
+    scope,
+    groups,
+    otherGroups,
+    otherGroupCount,
+    groupedTotal,
+    showGroups,
+    headerCount,
+  } = getPanelCounts();
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(
     () => new Set()
   );
@@ -374,9 +409,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
     });
   };
   const scopeToggle = scopeEnabled ? (
-    <div
+    <fieldset
       data-annotation-scope-toggle="true"
-      role="group"
+
       aria-label="Annotation scope"
       className="bg-surface-1/60 flex items-center gap-0.5 rounded-md p-0.5"
     >
@@ -388,7 +423,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
           data-annotation-scope={value}
           aria-pressed={scope === value}
           onClick={() => {
-            onAnnotationScopeChange(value);
+            onAnnotationScopeChange?.(value);
           }}
           className={cn(
             "cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
@@ -400,12 +435,12 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
           {value === "current" ? "This file" : "All files"}
         </button>
       ))}
-    </div>
+    </fieldset>
   ) : null;
 
   // Scroll selected annotation card into view
   useEffect(() => {
-    if (!selectedId || !listRef.current) {
+    if (!hasText(selectedId) || !listRef.current) {
       return;
     }
     const card = listRef.current.querySelector(
@@ -420,6 +455,598 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
     return null;
   }
 
+  const renderShowGroupsContent = () => {
+    if (showGroups) {
+      return (
+        <>
+          {groups.map((group) => {
+            const collapsed = collapsedGroups.has(group.path);
+            // The open document's answers are in the Questions section.
+            const groupAnnotations =
+              group.isCurrent && questionRows !== undefined
+                ? group.annotations.filter(
+                    (a) =>
+                      a.questionAnswer === null ||
+                      a.questionAnswer === undefined
+                  )
+                : group.annotations;
+            const sorted = groupAnnotations.toSorted(
+              (a, b) => a.createdA - b.createdA
+            );
+            const threaded = threadReplies(sorted);
+            return (
+              <section key={group.path} data-annotation-group={group.path}>
+                <button
+                  type="button"
+                  data-pn-touch-target="true"
+                  onClick={() => {
+                    toggleGroup(group.path);
+                  }}
+                  aria-expanded={!collapsed}
+                  className="hover:bg-surface-1/50 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors"
+                >
+                  <svg
+                    className={cn(
+                      "text-muted-foreground/60 h-2.5 w-2.5 flex-shrink-0 transition-transform",
+                      collapsed ? "" : "rotate-90"
+                    )}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={3}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M9 5l7 7-7 7"
+                    />
+                  </svg>
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate font-mono text-[10px]",
+                      group.isCurrent
+                        ? "text-foreground"
+                        : "text-muted-foreground"
+                    )}
+                    // The pathless root document (plan review) is keyed by a
+                    // sentinel, which is not something to show a reader.
+                    title={
+                      group.path === ROOT_DOCUMENT_GROUP_KEY
+                        ? group.label
+                        : group.path
+                    }
+                  >
+                    {group.label}
+                  </span>
+                  {group.isCurrent && (
+                    <span className="text-muted-foreground/50 flex-shrink-0 text-[9px]">
+                      open
+                    </span>
+                  )}
+                  <span className="bg-primary/10 text-primary flex h-[16px] min-w-[16px] flex-shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9px] font-medium tabular-nums">
+                    {group.annotations.length}
+                  </span>
+                </button>
+                {!collapsed && (
+                  <div className="mt-0.5 flex flex-col gap-1.5">
+                    {threaded.map(({ annotation, isReply }) => {
+                      const getEditHandler = ():
+                        | ((updates: Partial<Annotation>) => void)
+                        | undefined => {
+                        if (group.isCurrent) {
+                          if (onEdit) {
+                            return (updates: Partial<Annotation>) => {
+                              onEdit(annotation.id, updates);
+                            };
+                          }
+                          return undefined;
+                        }
+                        if (onEditInDocument) {
+                          return (updates: Partial<Annotation>) => {
+                            onEditInDocument(
+                              group.path,
+                              annotation.id,
+                              updates
+                            );
+                          };
+                        }
+                        return undefined;
+                      };
+                      const card = (
+                        <AnnotationCard
+                          annotation={annotation}
+                          isSelected={selectedId === annotation.id}
+                          isMe={isCurrentUser(annotation.author)}
+                          onSelect={() => {
+                            if (group.isCurrent) {
+                              onSelect(annotation.id);
+                            } else {
+                              onSelectInDocument?.(group.path, annotation.id);
+                            }
+                          }}
+                          onDelete={() => {
+                            if (group.isCurrent) {
+                              onDelete(annotation.id);
+                            } else {
+                              onDeleteInDocument?.(group.path, annotation.id);
+                            }
+                          }}
+                          onEdit={getEditHandler()}
+                          readOnly={readOnly}
+                          footer={
+                            group.isCurrent
+                              ? renderCardFooter?.(annotation)
+                              : undefined
+                          }
+                          header={
+                            group.isCurrent
+                              ? renderCardHeader?.(annotation)
+                              : undefined
+                          }
+                          mentionSource={mentionSource}
+                          unanchored={
+                            group.isCurrent
+                              ? (unanchoredIds?.has(annotation.id) ?? false)
+                              : false
+                          }
+                        />
+                      );
+                      return isReply ? (
+                        <div
+                          key={annotation.id}
+                          data-annotation-reply="true"
+                          className="border-border/40 ml-3 border-l-2 pl-1.5"
+                        >
+                          {card}
+                        </div>
+                      ) : (
+                        <React.Fragment key={annotation.id}>
+                          {card}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          {sortedCodeAnnotations.length > 0 && (
+            <>
+              <div className="flex items-center gap-2 pt-2 pb-1">
+                <div className="border-border/30 flex-1 border-t" />
+                <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
+                  Code
+                </span>
+                <div className="border-border/30 flex-1 border-t" />
+              </div>
+              {sortedCodeAnnotations.map((annotation) => (
+                <CodeAnnotationCard
+                  key={annotation.id}
+                  annotation={annotation}
+                  isSelected={selectedId === annotation.id}
+                  isMe={isCurrentUser(annotation.author)}
+                  onSelect={() => {
+                    onSelectCodeAnnotation?.(annotation.id);
+                  }}
+                  onDelete={() => {
+                    onDeleteCodeAnnotation?.(annotation.id);
+                  }}
+                  onEdit={
+                    onEditCodeAnnotation
+                      ? (updates: Partial<CodeAnnotation>) => {
+                          onEditCodeAnnotation(annotation.id, updates);
+                        }
+                      : undefined
+                  }
+                  readOnly={readOnly}
+                />
+              ))}
+            </>
+          )}
+          {editorAnnotations && editorAnnotations.length > 0 && (
+            <>
+              <div className="flex items-center gap-2 pt-2 pb-1">
+                <div className="border-border/30 flex-1 border-t" />
+                <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
+                  Editor
+                </span>
+                <div className="border-border/30 flex-1 border-t" />
+              </div>
+              {editorAnnotations.map((ann) => (
+                <EditorAnnotationCard
+                  key={ann.id}
+                  annotation={ann}
+                  onDelete={
+                    readOnly
+                      ? undefined
+                      : () => {
+                          onDeleteEditorAnnotation?.(ann.id);
+                        }
+                  }
+                />
+              ))}
+            </>
+          )}
+          {otherGroups.length > 0 && onOtherFileAnnotationsClick && (
+            <button
+              type="button"
+              data-pn-touch-target="true"
+              data-annotation-show-in-files="true"
+              onClick={onOtherFileAnnotationsClick}
+              className="text-muted-foreground/60 hover:text-primary mt-1 cursor-pointer self-start px-1.5 text-[10px] transition-colors"
+              title="Show annotated files in the navigator"
+            >
+              Show in files
+            </button>
+          )}
+        </>
+      );
+    }
+    if (timelineCount === 0 && showQuestions) {
+      return (
+        <p className="text-muted-foreground px-1 py-2.5 text-[12.5px]">
+          Select text in the document to comment. Question and option text is
+          selectable too.
+        </p>
+      );
+    }
+    if (timelineCount === 0) {
+      return (
+        (!directEdits || directEdits.length === 0) && (
+          <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+            <p className="text-muted-foreground/60 text-xs">
+              No annotations yet
+            </p>
+            <p className="text-muted-foreground/40 mt-1 text-[11px]">
+              {emptyHint}
+            </p>
+            {scopeEnabled && otherGroupCount > 0 && (
+              <button
+                type="button"
+                data-pn-touch-target="true"
+                data-annotation-view-all="true"
+                onClick={() => {
+                  onAnnotationScopeChange?.("all");
+                }}
+                className="text-primary/80 hover:bg-surface-1 hover:text-primary mt-3 cursor-pointer rounded-md px-2 py-1 text-[11px] transition-colors"
+              >
+                View all {otherGroupCount} in {otherGroups.length} other file
+                {otherGroups.length === 1 ? "" : "s"}
+              </button>
+            )}
+          </div>
+        )
+      );
+    }
+    return (
+      <>
+        {timelineEntries.map((entry) => {
+          if (entry.kind === "plan") {
+            if (entry.isReply) {
+              return (
+                <div
+                  key={entry.annotation.id}
+                  data-annotation-reply="true"
+                  className="border-border/40 ml-3 border-l-2 pl-1.5"
+                >
+                  <AnnotationCard
+                    annotation={entry.annotation}
+                    isSelected={selectedId === entry.annotation.id}
+                    isMe={isCurrentUser(entry.annotation.author)}
+                    onSelect={() => {
+                      onSelect(entry.annotation.id);
+                    }}
+                    onDelete={() => {
+                      onDelete(entry.annotation.id);
+                    }}
+                    onEdit={
+                      onEdit
+                        ? (updates: Partial<Annotation>) => {
+                            onEdit(entry.annotation.id, updates);
+                          }
+                        : undefined
+                    }
+                    readOnly={readOnly}
+                    footer={renderCardFooter?.(entry.annotation)}
+                    header={renderCardHeader?.(entry.annotation)}
+                    mentionSource={mentionSource}
+                    unanchored={
+                      unanchoredIds?.has(entry.annotation.id) ?? false
+                    }
+                  />
+                </div>
+              );
+            }
+            return (
+              <AnnotationCard
+                key={entry.annotation.id}
+                annotation={entry.annotation}
+                isSelected={selectedId === entry.annotation.id}
+                isMe={isCurrentUser(entry.annotation.author)}
+                onSelect={() => {
+                  onSelect(entry.annotation.id);
+                }}
+                onDelete={() => {
+                  onDelete(entry.annotation.id);
+                }}
+                onEdit={
+                  onEdit
+                    ? (updates: Partial<Annotation>) => {
+                        onEdit(entry.annotation.id, updates);
+                      }
+                    : undefined
+                }
+                readOnly={readOnly}
+                footer={renderCardFooter?.(entry.annotation)}
+                header={renderCardHeader?.(entry.annotation)}
+                mentionSource={mentionSource}
+                unanchored={unanchoredIds?.has(entry.annotation.id) ?? false}
+              />
+            );
+          }
+          return (
+            <CodeAnnotationCard
+              key={entry.annotation.id}
+              annotation={entry.annotation}
+              isSelected={selectedId === entry.annotation.id}
+              isMe={isCurrentUser(entry.annotation.author)}
+              onSelect={() => {
+                onSelectCodeAnnotation?.(entry.annotation.id);
+              }}
+              onDelete={() => {
+                onDeleteCodeAnnotation?.(entry.annotation.id);
+              }}
+              onEdit={
+                onEditCodeAnnotation
+                  ? (updates: Partial<CodeAnnotation>) => {
+                      onEditCodeAnnotation(entry.annotation.id, updates);
+                    }
+                  : undefined
+              }
+              readOnly={readOnly}
+            />
+          );
+        })}
+        {editorAnnotations && editorAnnotations.length > 0 && (
+          <>
+            {timelineEntries.length > 0 && (
+              <div className="flex items-center gap-2 pt-2 pb-1">
+                <div className="border-border/30 flex-1 border-t" />
+                <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
+                  Editor
+                </span>
+                <div className="border-border/30 flex-1 border-t" />
+              </div>
+            )}
+            {editorAnnotations.map((ann) => (
+              <EditorAnnotationCard
+                key={ann.id}
+                annotation={ann}
+                onDelete={
+                  readOnly
+                    ? undefined
+                    : () => {
+                        onDeleteEditorAnnotation?.(ann.id);
+                      }
+                }
+              />
+            ))}
+          </>
+        )}
+      </>
+    );
+  };
+  const renderPanelFooter = () =>
+    headerCount > 0 && (
+      <div className="border-border/50 flex gap-1.5 border-t px-3 py-2">
+        {onQuickCopy && (
+          <button
+            type="button"
+            onClick={() => {
+              void (async () => {
+                const result = await onQuickCopy();
+                if (result === false) {
+                  return;
+                }
+                setCopiedText(true);
+                setTimeout(() => {
+                  setCopiedText(false);
+                }, 2000);
+              })();
+            }}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
+              copiedText
+                ? "text-green-500"
+                : "text-muted-foreground hover:bg-surface-1 hover:text-foreground"
+            }`}
+          >
+            {copiedText ? (
+              <>
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                Copied
+              </>
+            ) : (
+              <>
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                  />
+                </svg>
+                Copy
+              </>
+            )}
+          </button>
+        )}
+        {sharingEnabled && onShare && (
+          <button
+            type="button"
+            onClick={onShare}
+            className="text-muted-foreground hover:bg-surface-1 hover:text-foreground flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+              />
+            </svg>
+            Share
+          </button>
+        )}
+      </div>
+    );
+  const renderAnnotationList = () => (
+    <OverlayScrollArea className="min-h-0 flex-1">
+      <div ref={listRef} className="flex flex-col gap-1.5 p-2">
+        {directEdits?.map((item) => (
+          <DirectEditsCard
+            key={item.id}
+            {...item}
+            onDiscard={readOnly ? undefined : item.onDiscard}
+          />
+        ))}
+        {showQuestions && (
+          <>
+            <QuestionsPanelSection
+              rows={questionRows ?? []}
+              onSelect={onSelectQuestion}
+              onRemoveOrphan={
+                readOnly
+                  ? undefined
+                  : (row) => {
+                      if (hasText(row.annotationId)) {
+                        onDelete(row.annotationId);
+                      }
+                    }
+              }
+            />
+            <div className="text-muted-foreground mx-0.5 mt-1 flex items-center gap-2 text-[11px] font-semibold tracking-[0.07em] uppercase">
+              <span className="flex-1">Comments</span>
+              <span className="tabular-nums">
+                {showGroups ? groupedTotal : timelineCount}
+              </span>
+            </div>
+          </>
+        )}
+        {renderShowGroupsContent()}
+      </div>
+    </OverlayScrollArea>
+  );
+  const renderEmbeddedHeader = () =>
+    embedded &&
+    !scopeEnabled &&
+    otherFileAnnotations &&
+    otherFileAnnotations.count > 0 && (
+      <button
+        type="button"
+        data-pn-touch-target="true"
+        onClick={onOtherFileAnnotationsClick}
+        className="border-border/50 text-primary/80 active:bg-muted min-h-11 flex-shrink-0 border-b px-3 text-left text-xs"
+        title="Show annotated files in navigator"
+      >
+        {otherFileAnnotations.count} more in {otherFileAnnotations.files} other
+        file{otherFileAnnotations.files === 1 ? "" : "s"}
+      </button>
+    );
+  const renderScopeSelector = () =>
+    embedded &&
+    scopeEnabled && (
+      <div className="border-border/50 flex min-h-11 flex-shrink-0 items-center justify-between gap-2 border-b px-3">
+        {scopeToggle}
+        {otherGroupCount > 0 && scope === "current" && (
+          <span className="text-muted-foreground/70 truncate text-[10px]">
+            +{otherGroupCount} elsewhere
+          </span>
+        )}
+      </div>
+    );
+  const renderPanelHeader = () =>
+    !embedded && (
+      <div className="border-border/50 border-b">
+        <div className="flex h-10 items-center justify-between px-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-foreground text-xs font-medium">Annotations</h2>
+            {headerCount > 0 && (
+              <span className="bg-primary/10 text-primary flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-medium tabular-nums">
+                {headerCount}
+              </span>
+            )}
+          </div>
+          {mobilePanel && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-muted-foreground hover:text-foreground relative rounded-md p-1.5 transition-colors before:absolute before:-inset-1.5 before:content-[''] md:hidden"
+              title="Close panel"
+              aria-label="Close panel"
+            >
+              <svg
+                className="h-3.5 w-3.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
+        {scopeEnabled ? (
+          <div className="flex items-center justify-between gap-2 px-3 pb-2">
+            {scopeToggle}
+            {otherGroupCount > 0 && scope === "current" && (
+              <span className="text-muted-foreground/70 truncate text-[10px]">
+                +{otherGroupCount} elsewhere
+              </span>
+            )}
+          </div>
+        ) : (
+          otherFileAnnotations &&
+          otherFileAnnotations.count > 0 && (
+            <button
+              type="button"
+              onClick={onOtherFileAnnotationsClick}
+              className="text-primary/70 hover:text-primary cursor-pointer px-3 pb-2 text-[10px] transition-colors"
+              title="Show annotated files in sidebar"
+            >
+              +{otherFileAnnotations.count} in {otherFileAnnotations.files}{" "}
+              other file{otherFileAnnotations.files === 1 ? "" : "s"}
+            </button>
+          )
+        )}
+      </div>
+    );
   const panel = (
     <aside
       data-annotation-panel="true"
@@ -432,578 +1059,26 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
       style={embedded || mobilePanel ? undefined : { width: width ?? 288 }}
     >
       {/* Header */}
-      {!embedded && (
-        <div className="border-border/50 border-b">
-          <div className="flex h-10 items-center justify-between px-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-foreground text-xs font-medium">
-                Annotations
-              </h2>
-              {headerCount > 0 && (
-                <span className="bg-primary/10 text-primary flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-medium tabular-nums">
-                  {headerCount}
-                </span>
-              )}
-            </div>
-            {mobilePanel && onClose && (
-              <button
-                onClick={onClose}
-                className="text-muted-foreground hover:text-foreground relative rounded-md p-1.5 transition-colors before:absolute before:-inset-1.5 before:content-[''] md:hidden"
-                title="Close panel"
-                aria-label="Close panel"
-              >
-                <svg
-                  className="h-3.5 w-3.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            )}
-          </div>
-          {scopeEnabled ? (
-            <div className="flex items-center justify-between gap-2 px-3 pb-2">
-              {scopeToggle}
-              {otherGroupCount > 0 && scope === "current" && (
-                <span className="text-muted-foreground/70 truncate text-[10px]">
-                  +{otherGroupCount} elsewhere
-                </span>
-              )}
-            </div>
-          ) : (
-            otherFileAnnotations &&
-            otherFileAnnotations.count > 0 && (
-              <button
-                onClick={onOtherFileAnnotationsClick}
-                className="text-primary/70 hover:text-primary cursor-pointer px-3 pb-2 text-[10px] transition-colors"
-                title="Show annotated files in sidebar"
-              >
-                +{otherFileAnnotations.count} in {otherFileAnnotations.files}{" "}
-                other file{otherFileAnnotations.files === 1 ? "" : "s"}
-              </button>
-            )
-          )}
-        </div>
-      )}
+      {renderPanelHeader()}
 
-      {embedded && scopeEnabled && (
-        <div className="border-border/50 flex min-h-11 flex-shrink-0 items-center justify-between gap-2 border-b px-3">
-          {scopeToggle}
-          {otherGroupCount > 0 && scope === "current" && (
-            <span className="text-muted-foreground/70 truncate text-[10px]">
-              +{otherGroupCount} elsewhere
-            </span>
-          )}
-        </div>
-      )}
+      {renderScopeSelector()}
 
-      {embedded &&
-        !scopeEnabled &&
-        otherFileAnnotations &&
-        otherFileAnnotations.count > 0 && (
-          <button
-            type="button"
-            data-pn-touch-target="true"
-            onClick={onOtherFileAnnotationsClick}
-            className="border-border/50 text-primary/80 active:bg-muted min-h-11 flex-shrink-0 border-b px-3 text-left text-xs"
-            title="Show annotated files in navigator"
-          >
-            {otherFileAnnotations.count} more in {otherFileAnnotations.files}{" "}
-            other file{otherFileAnnotations.files === 1 ? "" : "s"}
-          </button>
-        )}
+      {renderEmbeddedHeader()}
 
       {/* List */}
-      <OverlayScrollArea className="min-h-0 flex-1">
-        <div ref={listRef} className="flex flex-col gap-1.5 p-2">
-          {directEdits?.map((item) => (
-            <DirectEditsCard
-              key={item.id}
-              {...item}
-              onDiscard={readOnly ? undefined : item.onDiscard}
-            />
-          ))}
-          {showQuestions && (
-            <>
-              <QuestionsPanelSection
-                rows={questionRows}
-                onSelect={onSelectQuestion}
-                onRemoveOrphan={
-                  readOnly
-                    ? undefined
-                    : (row) => {
-                        if (row.annotationId) {
-                          onDelete(row.annotationId);
-                        }
-                      }
-                }
-              />
-              <div className="text-muted-foreground mx-0.5 mt-1 flex items-center gap-2 text-[11px] font-semibold tracking-[0.07em] uppercase">
-                <span className="flex-1">Comments</span>
-                <span className="tabular-nums">
-                  {showGroups ? groupedTotal : timelineCount}
-                </span>
-              </div>
-            </>
-          )}
-          {showGroups ? (
-            <>
-              {groups.map((group) => {
-                const collapsed = collapsedGroups.has(group.path);
-                // The open document's answers are in the Questions section.
-                const groupAnnotations =
-                  group.isCurrent && questionRows !== undefined
-                    ? group.annotations.filter((a) => a.questionAnswer == null)
-                    : group.annotations;
-                const sorted = [...groupAnnotations].sort(
-                  (a, b) => a.createdA - b.createdA
-                );
-                const threaded = threadReplies(sorted);
-                return (
-                  <section key={group.path} data-annotation-group={group.path}>
-                    <button
-                      type="button"
-                      data-pn-touch-target="true"
-                      onClick={() => {
-                        toggleGroup(group.path);
-                      }}
-                      aria-expanded={!collapsed}
-                      className="hover:bg-surface-1/50 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors"
-                    >
-                      <svg
-                        className={cn(
-                          "text-muted-foreground/60 h-2.5 w-2.5 flex-shrink-0 transition-transform",
-                          collapsed ? "" : "rotate-90"
-                        )}
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={3}
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M9 5l7 7-7 7"
-                        />
-                      </svg>
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1 truncate font-mono text-[10px]",
-                          group.isCurrent
-                            ? "text-foreground"
-                            : "text-muted-foreground"
-                        )}
-                        // The pathless root document (plan review) is keyed by a
-                        // sentinel, which is not something to show a reader.
-                        title={
-                          group.path === ROOT_DOCUMENT_GROUP_KEY
-                            ? group.label
-                            : group.path
-                        }
-                      >
-                        {group.label}
-                      </span>
-                      {group.isCurrent && (
-                        <span className="text-muted-foreground/50 flex-shrink-0 text-[9px]">
-                          open
-                        </span>
-                      )}
-                      <span className="bg-primary/10 text-primary flex h-[16px] min-w-[16px] flex-shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9px] font-medium tabular-nums">
-                        {group.annotations.length}
-                      </span>
-                    </button>
-                    {!collapsed && (
-                      <div className="mt-0.5 flex flex-col gap-1.5">
-                        {threaded.map(({ annotation, isReply }) => {
-                          const card = (
-                            <AnnotationCard
-                              annotation={annotation}
-                              isSelected={selectedId === annotation.id}
-                              isMe={isCurrentUser(annotation.author)}
-                              onSelect={() => {
-                                group.isCurrent
-                                  ? onSelect(annotation.id)
-                                  : onSelectInDocument?.(
-                                      group.path,
-                                      annotation.id
-                                    );
-                              }}
-                              onDelete={() => {
-                                group.isCurrent
-                                  ? onDelete(annotation.id)
-                                  : onDeleteInDocument?.(
-                                      group.path,
-                                      annotation.id
-                                    );
-                              }}
-                              onEdit={
-                                group.isCurrent
-                                  ? onEdit
-                                    ? (updates: Partial<Annotation>) => {
-                                        onEdit(annotation.id, updates);
-                                      }
-                                    : undefined
-                                  : onEditInDocument
-                                    ? (updates: Partial<Annotation>) => {
-                                        onEditInDocument(
-                                          group.path,
-                                          annotation.id,
-                                          updates
-                                        );
-                                      }
-                                    : undefined
-                              }
-                              readOnly={readOnly}
-                              footer={
-                                group.isCurrent
-                                  ? renderCardFooter?.(annotation)
-                                  : undefined
-                              }
-                              header={
-                                group.isCurrent
-                                  ? renderCardHeader?.(annotation)
-                                  : undefined
-                              }
-                              mentionSource={mentionSource}
-                              unanchored={
-                                group.isCurrent
-                                  ? (unanchoredIds?.has(annotation.id) ?? false)
-                                  : false
-                              }
-                            />
-                          );
-                          return isReply ? (
-                            <div
-                              key={annotation.id}
-                              data-annotation-reply="true"
-                              className="border-border/40 ml-3 border-l-2 pl-1.5"
-                            >
-                              {card}
-                            </div>
-                          ) : (
-                            <React.Fragment key={annotation.id}>
-                              {card}
-                            </React.Fragment>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-              {sortedCodeAnnotations.length > 0 && (
-                <>
-                  <div className="flex items-center gap-2 pt-2 pb-1">
-                    <div className="border-border/30 flex-1 border-t" />
-                    <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
-                      Code
-                    </span>
-                    <div className="border-border/30 flex-1 border-t" />
-                  </div>
-                  {sortedCodeAnnotations.map((annotation) => (
-                    <CodeAnnotationCard
-                      key={annotation.id}
-                      annotation={annotation}
-                      isSelected={selectedId === annotation.id}
-                      isMe={isCurrentUser(annotation.author)}
-                      onSelect={() => {
-                        onSelectCodeAnnotation?.(annotation.id);
-                      }}
-                      onDelete={() => {
-                        onDeleteCodeAnnotation?.(annotation.id);
-                      }}
-                      onEdit={
-                        onEditCodeAnnotation
-                          ? (updates: Partial<CodeAnnotation>) => {
-                              onEditCodeAnnotation(annotation.id, updates);
-                            }
-                          : undefined
-                      }
-                      readOnly={readOnly}
-                    />
-                  ))}
-                </>
-              )}
-              {editorAnnotations && editorAnnotations.length > 0 && (
-                <>
-                  <div className="flex items-center gap-2 pt-2 pb-1">
-                    <div className="border-border/30 flex-1 border-t" />
-                    <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
-                      Editor
-                    </span>
-                    <div className="border-border/30 flex-1 border-t" />
-                  </div>
-                  {editorAnnotations.map((ann) => (
-                    <EditorAnnotationCard
-                      key={ann.id}
-                      annotation={ann}
-                      onDelete={
-                        readOnly
-                          ? undefined
-                          : () => {
-                              onDeleteEditorAnnotation?.(ann.id);
-                            }
-                      }
-                    />
-                  ))}
-                </>
-              )}
-              {otherGroups.length > 0 && onOtherFileAnnotationsClick && (
-                <button
-                  type="button"
-                  data-pn-touch-target="true"
-                  data-annotation-show-in-files="true"
-                  onClick={onOtherFileAnnotationsClick}
-                  className="text-muted-foreground/60 hover:text-primary mt-1 cursor-pointer self-start px-1.5 text-[10px] transition-colors"
-                  title="Show annotated files in the navigator"
-                >
-                  Show in files
-                </button>
-              )}
-            </>
-          ) : timelineCount === 0 && showQuestions ? (
-            <p className="text-muted-foreground px-1 py-2.5 text-[12.5px]">
-              Select text in the document to comment. Question and option text
-              is selectable too.
-            </p>
-          ) : timelineCount === 0 ? (
-            (!directEdits || directEdits.length === 0) && (
-              <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
-                <p className="text-muted-foreground/60 text-xs">
-                  No annotations yet
-                </p>
-                <p className="text-muted-foreground/40 mt-1 text-[11px]">
-                  {emptyHint}
-                </p>
-                {scopeEnabled && otherGroupCount > 0 && (
-                  <button
-                    type="button"
-                    data-pn-touch-target="true"
-                    data-annotation-view-all="true"
-                    onClick={() => {
-                      onAnnotationScopeChange("all");
-                    }}
-                    className="text-primary/80 hover:bg-surface-1 hover:text-primary mt-3 cursor-pointer rounded-md px-2 py-1 text-[11px] transition-colors"
-                  >
-                    View all {otherGroupCount} in {otherGroups.length} other
-                    file{otherGroups.length === 1 ? "" : "s"}
-                  </button>
-                )}
-              </div>
-            )
-          ) : (
-            <>
-              {timelineEntries.map((entry) =>
-                entry.kind === "plan" ? (
-                  entry.isReply ? (
-                    <div
-                      key={entry.annotation.id}
-                      data-annotation-reply="true"
-                      className="border-border/40 ml-3 border-l-2 pl-1.5"
-                    >
-                      <AnnotationCard
-                        annotation={entry.annotation}
-                        isSelected={selectedId === entry.annotation.id}
-                        isMe={isCurrentUser(entry.annotation.author)}
-                        onSelect={() => {
-                          onSelect(entry.annotation.id);
-                        }}
-                        onDelete={() => {
-                          onDelete(entry.annotation.id);
-                        }}
-                        onEdit={
-                          onEdit
-                            ? (updates: Partial<Annotation>) => {
-                                onEdit(entry.annotation.id, updates);
-                              }
-                            : undefined
-                        }
-                        readOnly={readOnly}
-                        footer={renderCardFooter?.(entry.annotation)}
-                        header={renderCardHeader?.(entry.annotation)}
-                        mentionSource={mentionSource}
-                        unanchored={
-                          unanchoredIds?.has(entry.annotation.id) ?? false
-                        }
-                      />
-                    </div>
-                  ) : (
-                    <AnnotationCard
-                      key={entry.annotation.id}
-                      annotation={entry.annotation}
-                      isSelected={selectedId === entry.annotation.id}
-                      isMe={isCurrentUser(entry.annotation.author)}
-                      onSelect={() => {
-                        onSelect(entry.annotation.id);
-                      }}
-                      onDelete={() => {
-                        onDelete(entry.annotation.id);
-                      }}
-                      onEdit={
-                        onEdit
-                          ? (updates: Partial<Annotation>) => {
-                              onEdit(entry.annotation.id, updates);
-                            }
-                          : undefined
-                      }
-                      readOnly={readOnly}
-                      footer={renderCardFooter?.(entry.annotation)}
-                      header={renderCardHeader?.(entry.annotation)}
-                      mentionSource={mentionSource}
-                      unanchored={
-                        unanchoredIds?.has(entry.annotation.id) ?? false
-                      }
-                    />
-                  )
-                ) : (
-                  <CodeAnnotationCard
-                    key={entry.annotation.id}
-                    annotation={entry.annotation}
-                    isSelected={selectedId === entry.annotation.id}
-                    isMe={isCurrentUser(entry.annotation.author)}
-                    onSelect={() => {
-                      onSelectCodeAnnotation?.(entry.annotation.id);
-                    }}
-                    onDelete={() => {
-                      onDeleteCodeAnnotation?.(entry.annotation.id);
-                    }}
-                    onEdit={
-                      onEditCodeAnnotation
-                        ? (updates: Partial<CodeAnnotation>) => {
-                            onEditCodeAnnotation(entry.annotation.id, updates);
-                          }
-                        : undefined
-                    }
-                    readOnly={readOnly}
-                  />
-                )
-              )}
-              {editorAnnotations && editorAnnotations.length > 0 && (
-                <>
-                  {timelineEntries.length > 0 && (
-                    <div className="flex items-center gap-2 pt-2 pb-1">
-                      <div className="border-border/30 flex-1 border-t" />
-                      <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
-                        Editor
-                      </span>
-                      <div className="border-border/30 flex-1 border-t" />
-                    </div>
-                  )}
-                  {editorAnnotations.map((ann) => (
-                    <EditorAnnotationCard
-                      key={ann.id}
-                      annotation={ann}
-                      onDelete={
-                        readOnly
-                          ? undefined
-                          : () => {
-                              onDeleteEditorAnnotation?.(ann.id);
-                            }
-                      }
-                    />
-                  ))}
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </OverlayScrollArea>
+      {renderAnnotationList()}
 
       {/* Quick Actions Footer */}
-      {headerCount > 0 && (
-        <div className="border-border/50 flex gap-1.5 border-t px-3 py-2">
-          {onQuickCopy && (
-            <button
-              onClick={async () => {
-                const result = await onQuickCopy();
-                if (result === false) {
-                  return;
-                }
-                setCopiedText(true);
-                setTimeout(() => {
-                  setCopiedText(false);
-                }, 2000);
-              }}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
-                copiedText
-                  ? "text-green-500"
-                  : "text-muted-foreground hover:bg-surface-1 hover:text-foreground"
-              }`}
-            >
-              {copiedText ? (
-                <>
-                  <svg
-                    className="h-3.5 w-3.5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                  Copied
-                </>
-              ) : (
-                <>
-                  <svg
-                    className="h-3.5 w-3.5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                    />
-                  </svg>
-                  Copy
-                </>
-              )}
-            </button>
-          )}
-          {sharingEnabled && onShare && (
-            <button
-              onClick={onShare}
-              className="text-muted-foreground hover:bg-surface-1 hover:text-foreground flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                />
-              </svg>
-              Share
-            </button>
-          )}
-        </div>
-      )}
+      {renderPanelFooter()}
     </aside>
   );
 
   if (mobilePanel) {
     return (
       <>
-        <div
+        <button
+          type="button"
+          aria-label="Dismiss"
           className="bg-background/60 fixed inset-0 z-[59] backdrop-blur-sm"
           onClick={onClose}
         />
@@ -1066,9 +1141,9 @@ const DirectEditsCard: React.FC<{
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   // Auto-cancel the discard confirmation after a beat.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!confirmDiscard) {
-      return;
+      return undefined;
     }
     const t = setTimeout(() => {
       setConfirmDiscard(false);
@@ -1093,7 +1168,7 @@ const DirectEditsCard: React.FC<{
     <div className="bg-surface-1/40 ring-border/40 w-full rounded-lg px-3 py-2.5 ring-1">
       <div className="flex items-center gap-1.5">
         <span className="text-primary text-[11px] font-medium">{title}</span>
-        {label && (
+        {hasText(label) && (
           <span
             className="text-muted-foreground min-w-0 truncate text-[10px]"
             title={label}
@@ -1145,22 +1220,25 @@ const DirectEditsCard: React.FC<{
       </p>
       {expanded && (
         <pre className="bg-muted/40 mt-2 max-h-56 overflow-auto rounded-md p-2 font-mono text-[10px] leading-relaxed">
-          {diffLines.map((line, i) => (
-            <div
-              key={i}
-              className={
-                line.startsWith("+")
-                  ? "text-success"
-                  : line.startsWith("-")
-                    ? "text-destructive"
-                    : line.startsWith("@@")
-                      ? "text-primary/70"
-                      : "text-muted-foreground"
+          {diffLines.map((line, i) => {
+            const diffLineColor = () => {
+              if (line.startsWith("+")) {
+                return "text-success";
               }
-            >
-              {line.length === 0 ? " " : line}
-            </div>
-          ))}
+              if (line.startsWith("-")) {
+                return "text-destructive";
+              }
+              if (line.startsWith("@@")) {
+                return "text-primary/70";
+              }
+              return "text-muted-foreground";
+            };
+            return (
+              <div key={i} className={diffLineColor()}>
+                {line.length === 0 ? " " : line}
+              </div>
+            );
+          })}
         </pre>
       )}
     </div>
@@ -1231,8 +1309,11 @@ const AnnotationEditComposer: React.FC<{
     }
   };
 
+  const handleMentionSelect = mention.select;
+  const handleMentionOnSelect = mention.onSelect;
   return (
     <div
+      role="presentation"
       onClick={(e: React.MouseEvent) => {
         e.stopPropagation();
       }}
@@ -1245,7 +1326,7 @@ const AnnotationEditComposer: React.FC<{
           onChange(e.target.value);
           mention.onSelect();
         }}
-        onSelect={mention.onSelect}
+        onSelect={handleMentionOnSelect}
         onKeyDown={handleKeyDown}
         placeholder="Add your comment..."
         aria-label="Annotation comment"
@@ -1274,7 +1355,7 @@ const AnnotationEditComposer: React.FC<{
       <MentionAutocompleteMenu
         id={listboxId}
         menu={mention.menu}
-        onSelect={mention.select}
+        onSelect={handleMentionSelect}
       />
     </div>
   );
@@ -1309,18 +1390,15 @@ const AnnotationCard: React.FC<{
   unanchored = false,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const [editText, setEditText] = useState(annotation.text || "");
+  const [editText, setEditText] = useState(annotation.text ?? "");
 
-  // Update editText when annotation.text changes
-  useEffect(() => {
-    if (!isEditing) {
-      setEditText(annotation.text || "");
-    }
-  }, [annotation.text, isEditing]);
+  if (!isEditing && editText !== (annotation.text ?? "")) {
+    setEditText(annotation.text ?? "");
+  }
 
   const handleStartEdit = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setEditText(annotation.text || "");
+    setEditText(annotation.text ?? "");
     setIsEditing(true);
   };
 
@@ -1340,7 +1418,7 @@ const AnnotationCard: React.FC<{
   };
 
   const handleCancelEdit = () => {
-    setEditText(annotation.text || "");
+    setEditText(annotation.text ?? "");
     setIsEditing(false);
   };
 
@@ -1359,21 +1437,124 @@ const AnnotationCard: React.FC<{
     />
   );
 
+  const renderIsGlobalContent = () => {
+    if (isGlobal) {
+      if (isEditing) {
+        return editComposer;
+      }
+      return (
+        <p className="text-foreground/90 text-[13px] leading-relaxed whitespace-pre-wrap">
+          {annotation.text}
+        </p>
+      );
+    }
+    return (
+      <>
+        {/* Quote — the annotated text */}
+        <p className="text-muted-foreground/80 mb-1.5 line-clamp-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+          &quot;{annotation.originalText}&quot;
+        </p>
+
+        {/* Comment/Replacement Text */}
+        {annotation.type !== AnnotationType.DELETION &&
+          (isEditing
+            ? editComposer
+            : hasText(annotation.text) && (
+                <p className="text-foreground/90 text-[13px] leading-relaxed whitespace-pre-wrap">
+                  {annotation.text}
+                </p>
+              ))}
+      </>
+    );
+  };
+  const renderAnnotationHeader = () => (
+    <div className="mb-1.5 flex items-center gap-1.5">
+      <span className={cn("text-[11px] font-medium", typeColor)}>
+        {typeLabel}
+      </span>
+      {annotation.diffContext && (
+        <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px] font-medium">
+          diff
+        </span>
+      )}
+      {hasText(annotation.pageUrl) && (
+        <span
+          className="bg-muted text-muted-foreground max-w-[10rem] truncate rounded px-1.5 py-0.5 text-[9px] font-medium"
+          title={annotation.pageUrl}
+        >
+          {annotation.pageUrl}
+        </span>
+      )}
+      {unanchored && (
+        <span
+          data-annotation-unanchored="true"
+          className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px] font-medium"
+          title="This comment no longer matches a location in the document"
+        >
+          Unanchored
+        </span>
+      )}
+      <span className="text-muted-foreground/50 truncate text-[10px]">
+        {hasText(annotation.author)
+          ? `${annotation.author}${isMe ? " (me)" : ""} · `
+          : ""}
+        {formatTimestamp(annotation.createdA)}
+      </span>
+      {/* Host header slot (a status stamp etc.) — interactions inside it
+            must not toggle card selection, exactly like the footer slot.
+            Rendered under readOnly too: its contents are host-owned. */}
+      {header !== null && header !== undefined && header !== false && (
+        <div
+          role="presentation"
+          data-annotation-card-header="true"
+          className="flex min-w-0 items-center"
+          onClick={(e: React.MouseEvent) => {
+            e.stopPropagation();
+          }}
+          onKeyDown={(e: React.KeyboardEvent) => {
+            e.stopPropagation();
+          }}
+        >
+          {header}
+        </div>
+      )}
+      {!readOnly && (
+        <div className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+          {onEdit &&
+            annotation.type !== AnnotationType.DELETION &&
+            !isEditing && (
+              <button
+                type="button"
+                onClick={handleStartEdit}
+                className="text-muted-foreground hover:text-foreground relative rounded-md p-1.5 transition-colors before:absolute before:-inset-1.5 before:content-['']"
+                title="Edit annotation"
+              >
+                <PencilIcon />
+              </button>
+            )}
+          <button
+            type="button"
+            onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="text-muted-foreground hover:text-destructive relative rounded-md p-1.5 transition-colors before:absolute before:-inset-1.5 before:content-['']"
+            title="Delete annotation"
+          >
+            <TrashCardIcon />
+          </button>
+        </div>
+      )}
+    </div>
+  );
   return (
-    <div
+    <CardButton
+      nativeButton={false}
+      render={<div />}
       data-annotation-id={annotation.id}
-      role="button"
-      tabIndex={0}
+
       onClick={onSelect}
-      onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (
-          (e.key === "Enter" || e.key === " ") &&
-          e.target === e.currentTarget
-        ) {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
+
       className={cn(
         "group focus-visible:ring-ring/50 w-full cursor-pointer rounded-lg px-3 py-2.5 text-left transition-colors duration-150 outline-none focus-visible:ring-2",
         isSelected
@@ -1382,111 +1563,10 @@ const AnnotationCard: React.FC<{
       )}
     >
       {/* Header: type word + author · time + actions */}
-      <div className="mb-1.5 flex items-center gap-1.5">
-        <span className={cn("text-[11px] font-medium", typeColor)}>
-          {typeLabel}
-        </span>
-        {annotation.diffContext && (
-          <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px] font-medium">
-            diff
-          </span>
-        )}
-        {annotation.pageUrl && (
-          <span
-            className="bg-muted text-muted-foreground max-w-[10rem] truncate rounded px-1.5 py-0.5 text-[9px] font-medium"
-            title={annotation.pageUrl}
-          >
-            {annotation.pageUrl}
-          </span>
-        )}
-        {unanchored && (
-          <span
-            data-annotation-unanchored="true"
-            className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px] font-medium"
-            title="This comment no longer matches a location in the document"
-          >
-            Unanchored
-          </span>
-        )}
-        <span className="text-muted-foreground/50 truncate text-[10px]">
-          {annotation.author
-            ? `${annotation.author}${isMe ? " (me)" : ""} · `
-            : ""}
-          {formatTimestamp(annotation.createdA)}
-        </span>
-        {/* Host header slot (a status stamp etc.) — interactions inside it
-            must not toggle card selection, exactly like the footer slot.
-            Rendered under readOnly too: its contents are host-owned. */}
-        {header != null && header !== false && (
-          <div
-            data-annotation-card-header="true"
-            className="flex min-w-0 items-center"
-            onClick={(e: React.MouseEvent) => {
-              e.stopPropagation();
-            }}
-            onKeyDown={(e: React.KeyboardEvent) => {
-              e.stopPropagation();
-            }}
-          >
-            {header}
-          </div>
-        )}
-        {!readOnly && (
-          <div className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-            {onEdit &&
-              annotation.type !== AnnotationType.DELETION &&
-              !isEditing && (
-                <button
-                  type="button"
-                  onClick={handleStartEdit}
-                  className="text-muted-foreground hover:text-foreground relative rounded-md p-1.5 transition-colors before:absolute before:-inset-1.5 before:content-['']"
-                  title="Edit annotation"
-                >
-                  <PencilIcon />
-                </button>
-              )}
-            <button
-              type="button"
-              onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              className="text-muted-foreground hover:text-destructive relative rounded-md p-1.5 transition-colors before:absolute before:-inset-1.5 before:content-['']"
-              title="Delete annotation"
-            >
-              <TrashCardIcon />
-            </button>
-          </div>
-        )}
-      </div>
+      {renderAnnotationHeader()}
 
       {/* Global Comment - show text directly */}
-      {isGlobal ? (
-        isEditing ? (
-          editComposer
-        ) : (
-          <p className="text-foreground/90 text-[13px] leading-relaxed whitespace-pre-wrap">
-            {annotation.text}
-          </p>
-        )
-      ) : (
-        <>
-          {/* Quote — the annotated text */}
-          <p className="text-muted-foreground/80 mb-1.5 line-clamp-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
-            "{annotation.originalText}"
-          </p>
-
-          {/* Comment/Replacement Text */}
-          {annotation.type !== AnnotationType.DELETION &&
-            (isEditing
-              ? editComposer
-              : annotation.text && (
-                  <p className="text-foreground/90 text-[13px] leading-relaxed whitespace-pre-wrap">
-                    {annotation.text}
-                  </p>
-                ))}
-        </>
-      )}
+      {renderIsGlobalContent()}
 
       {/* Attached Images */}
       {annotation.images && annotation.images.length > 0 && (
@@ -1507,8 +1587,9 @@ const AnnotationCard: React.FC<{
 
       {/* Host footer slot (reply/resolve UI etc.) — interactions inside it
           must not toggle card selection. */}
-      {footer != null && footer !== false && (
+      {footer !== null && footer !== undefined && footer !== false && (
         <div
+          role="presentation"
           data-annotation-card-footer="true"
           className="mt-2"
           onClick={(e: React.MouseEvent) => {
@@ -1521,7 +1602,7 @@ const AnnotationCard: React.FC<{
           {footer}
         </div>
       )}
-    </div>
+    </CardButton>
   );
 };
 
@@ -1543,7 +1624,7 @@ const CodeAnnotationCard: React.FC<{
   readOnly = false,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const [editText, setEditText] = useState(annotation.text || "");
+  const [editText, setEditText] = useState(annotation.text ?? "");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -1553,11 +1634,9 @@ const CodeAnnotationCard: React.FC<{
     }
   }, [isEditing]);
 
-  useEffect(() => {
-    if (!isEditing) {
-      setEditText(annotation.text || "");
-    }
-  }, [annotation.text, isEditing]);
+  if (!isEditing && editText !== (annotation.text ?? "")) {
+    setEditText(annotation.text ?? "");
+  }
 
   const handleSaveEdit = () => {
     onEdit?.({ text: editText });
@@ -1568,28 +1647,22 @@ const CodeAnnotationCard: React.FC<{
     annotation.lineStart === annotation.lineEnd
       ? `line ${annotation.lineStart}`
       : `lines ${annotation.lineStart}-${annotation.lineEnd}`;
-  const fileName = annotation.filePath.split("/").pop() || annotation.filePath;
+  const fileName =
+    nonEmpty(annotation.filePath.split("/").pop()) ?? annotation.filePath;
 
   const handleCancelEdit = () => {
     setIsEditing(false);
-    setEditText(annotation.text || "");
+    setEditText(annotation.text ?? "");
   };
 
   return (
-    <div
+    <CardButton
+      nativeButton={false}
+      render={<div />}
       data-annotation-id={annotation.id}
-      role="button"
-      tabIndex={0}
+
       onClick={onSelect}
-      onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (
-          (e.key === "Enter" || e.key === " ") &&
-          e.target === e.currentTarget
-        ) {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
+
       className={cn(
         "group focus-visible:ring-ring/50 w-full cursor-pointer rounded-lg px-3 py-2.5 text-left transition-colors duration-150 outline-none focus-visible:ring-2",
         isSelected
@@ -1601,7 +1674,7 @@ const CodeAnnotationCard: React.FC<{
       <div className="mb-1.5 flex items-center gap-1.5">
         <span className="text-primary text-[11px] font-medium">Code</span>
         <span className="text-muted-foreground/50 truncate text-[10px]">
-          {annotation.author
+          {hasText(annotation.author)
             ? `${annotation.author}${isMe ? " (me)" : ""} · `
             : ""}
           {formatTimestamp(annotation.createdAt)}
@@ -1644,7 +1717,7 @@ const CodeAnnotationCard: React.FC<{
         {fileName} · {lineRange}
       </div>
 
-      {annotation.originalCode && (
+      {hasText(annotation.originalCode) && (
         <p className="text-muted-foreground/80 mt-1.5 line-clamp-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
           {annotation.originalCode}
         </p>
@@ -1652,6 +1725,7 @@ const CodeAnnotationCard: React.FC<{
 
       {isEditing ? (
         <div
+          role="presentation"
           className="mt-1.5"
           onClick={(e) => {
             e.stopPropagation();
@@ -1696,7 +1770,7 @@ const CodeAnnotationCard: React.FC<{
           </div>
         </div>
       ) : (
-        annotation.text && (
+        hasText(annotation.text) && (
           <p className="text-foreground/90 mt-1.5 text-[13px] leading-relaxed whitespace-pre-wrap">
             {annotation.text}
           </p>
@@ -1718,6 +1792,6 @@ const CodeAnnotationCard: React.FC<{
           ))}
         </div>
       )}
-    </div>
+    </CardButton>
   );
 };

@@ -282,24 +282,23 @@ export const VimKeyHud = ({
   const [pressedSequence, setPressedSequence] = useState<number | null>(null);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useLayoutEffect(() => {
+  const syncHistory = () => {
+    if ((command?.sequence ?? null) !== (history.at(-1)?.sequence ?? null)) {
+      setHistory(command ? [...history, command].slice(-4) : []);
+      setPressedSequence(command?.sequence ?? null);
+    }
+  };
+  syncHistory();
+  useLayoutEffect((): (() => void) | undefined => {
     if (!command) {
       if (releaseTimerRef.current) {
         clearTimeout(releaseTimerRef.current);
       }
       releaseTimerRef.current = null;
-      setHistory((current) => (current.length === 0 ? current : []));
-      setPressedSequence(null);
-      return;
+
+      return undefined;
     }
 
-    setHistory((current) => {
-      if (current.at(-1)?.sequence === command.sequence) {
-        return current;
-      }
-      return [...current, command].slice(-4);
-    });
-    setPressedSequence(command.sequence);
     if (releaseTimerRef.current) {
       clearTimeout(releaseTimerRef.current);
     }
@@ -325,12 +324,12 @@ export const VimKeyHud = ({
   const inputLabel = inputMethod === "pinpoint" ? "PINPOINT" : "SELECT";
 
   return (
-    <div
+    <section
       data-vim-key-hud
       data-expanded={expanded ? "true" : "false"}
-      role="region"
+
       aria-label="Vim keyboard HUD"
-      onBlur={(event) => {
+      onBlurCapture={(event) => {
         if (
           event.relatedTarget instanceof Node &&
           event.currentTarget.contains(event.relatedTarget)
@@ -462,9 +461,9 @@ export const VimKeyHud = ({
           >
             {description}
           </div>
-          <span role="status" aria-live="polite" className="sr-only">
+          <output aria-live="polite" className="sr-only">
             {phase} {inputLabel}: {keyLabel}, {description}
-          </span>
+          </output>
         </div>
 
         {onHide && (
@@ -701,6 +700,6 @@ export const VimKeyHud = ({
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };

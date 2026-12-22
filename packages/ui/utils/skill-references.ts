@@ -1,3 +1,4 @@
+import { hasText } from "./values";
 /**
  * Skill references in comments — pure logic.
  *
@@ -73,7 +74,7 @@ export const findSkillTrigger = (
   let start = caret - 1;
   while (
     start >= 0 &&
-    !SKILL_TRIGGER_CHARS.includes(text[start] as SkillTriggerChar)
+    !SKILL_TRIGGER_CHARS.some((char) => char === text[start])
   ) {
     if (caret - start > MAX_SKILL_QUERY_LEN) {
       return null;
@@ -84,7 +85,10 @@ export const findSkillTrigger = (
     return null;
   }
 
-  const trigger = text[start] as SkillTriggerChar;
+  const trigger = text[start];
+  if (trigger !== "$" && trigger !== "/") {
+    return null;
+  }
   const before = start === 0 ? "" : (text[start - 1] ?? "");
   if (before !== "" && !/[\s(]/u.test(before)) {
     return null;
@@ -125,7 +129,7 @@ export const filterSkillCatalog = (
       prefix.push(entry);
     } else if (name.includes(q)) {
       substring.push(entry);
-    } else if (entry.description?.toLowerCase().includes(q)) {
+    } else if (entry.description?.toLowerCase().includes(q) === true) {
       description.push(entry);
     }
   }
@@ -211,7 +215,7 @@ const slashTokenReadsAsProse = (
   triggerIndex: number
 ): boolean => {
   const before = text.slice(0, triggerIndex);
-  const word = /([A-Za-z]+)[ \t]+$/u.exec(before)?.[1];
+  const word = /(?<part1>[A-Za-z]+)[ \t]+$/u.exec(before)?.[1];
   return (
     word !== undefined && SLASH_PROSE_PRECEDING_WORDS.has(word.toLowerCase())
   );
@@ -307,12 +311,12 @@ export const findSkillReferenceTokens = (
     byExactName.get(n) ?? byLowerName.get(n.toLowerCase());
 
   const tokens: SkillReferenceToken[] = [];
-  const re = /(^|[\s(])([$/])([A-Za-z0-9][A-Za-z0-9._-]*)/gu;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
+  const re =
+    /(?<part1>^|[\s(])(?<part2>[$/])(?<part3>[A-Za-z0-9][A-Za-z0-9._-]*)/gu;
+  const addMatch = (m: RegExpExecArray) => {
     const after = text[m.index + m[0].length];
     if (after === "/" || after === "\\") {
-      continue;
+      return;
     }
     const [, prefix, triggerChar, rawName] = m;
     if (
@@ -320,11 +324,11 @@ export const findSkillReferenceTokens = (
       triggerChar === undefined ||
       rawName === undefined
     ) {
-      continue;
+      return;
     }
     // Markdown link destination: `[label](/name)` is a URL, not a reference.
     if (prefix === "(" && text[m.index - 1] === "]") {
-      continue;
+      return;
     }
     // Sentence-final dots are punctuation, not part of the name ("use $humanizer.").
     const name = rawName.toLowerCase();
@@ -336,7 +340,7 @@ export const findSkillReferenceTokens = (
       (RESERVED_PATH_SEGMENTS.has(name) ||
         RESERVED_PATH_SEGMENTS.has(trimmedName))
     ) {
-      continue;
+      return;
     }
     // Prose guard (only for `/`): "GET /show" is a route, "could /simplify"
     // is an emphasized verb — never a skill reference.
@@ -344,16 +348,21 @@ export const findSkillReferenceTokens = (
       triggerChar === "/" &&
       slashTokenReadsAsProse(text, m.index + prefix.length)
     ) {
-      continue;
+      return;
     }
     const exact = lookup(rawName);
     const entry = exact ?? lookup(trimmed);
     if (!entry) {
-      continue;
+      return;
     }
     const start = m.index + prefix.length;
     const nameLen = exact ? rawName.length : trimmed.length;
     tokens.push({ start, end: start + 1 + nameLen, entry });
+  };
+
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    addMatch(m);
   }
   return tokens;
 };
@@ -456,7 +465,7 @@ const MARKER_LOOKALIKE_RE =
  * Invisible format characters (Unicode category Cf: zero-width space/joiners
  * U+200B–U+200D, word joiner U+2060, BOM/zero-width no-break space U+FEFF,
  * soft hyphens, bidi controls, …). JS `\s` matches none of these, so
- * `---​BEGIN​SKILL​INSTRUCTIONS` slipped past the old regex
+ * `---\u200BBEGIN\u200BSKILL\u200BINSTRUCTIONS` slipped past the old regex
  * while still reading as a marker to an LLM. They are stripped (removed, not
  * replaced — an attacker can also lace them INSIDE a word) before matching;
  * the ORIGINAL line is what gets neutralized. The inter-word `\s*` in the
@@ -536,7 +545,7 @@ export const skillReferenceExportBlock = (
   injectedNames?: Set<string>,
   options?: { external?: boolean }
 ): string => {
-  if (!text) {
+  if (!hasText(text)) {
     return "";
   }
   const refs = extractSkillReferences(text, exportCatalog);
@@ -553,20 +562,20 @@ export const skillReferenceExportBlock = (
       continue;
     }
     const body = exportContents.get(ref.name);
-    if (body && injectedNames?.has(ref.name)) {
+    if (body && injectedNames?.has(ref.name) === true) {
       // Already injected earlier in this export (necessarily by a reviewer-
       // written comment) — true regardless of who references it now.
       out += `- \`${ref.name}\` (cannot be invoked by a model; its instructions are included earlier in this feedback)\n`;
     } else if (external) {
       // Tool-submitted comment: name + directory, never verbatim injection.
-      out += ref.dir
+      out += hasText(ref.dir)
         ? `- \`${ref.name}\` (cannot be invoked by a model; this comment came from an external tool, so its instructions are not included — SKILL.md is in ${ref.dir})\n`
         : `- \`${ref.name}\` (${HUMAN_ONLY_EXPORT_NOTE})\n`;
     } else if (body) {
       injectedNames?.add(ref.name);
       toInject.push({ name: ref.name, body });
       out += `- \`${ref.name}\` (cannot be invoked by a model; its instructions are included below at the reviewer's request)\n`;
-    } else if (ref.dir) {
+    } else if (hasText(ref.dir)) {
       out += `- \`${ref.name}\` (cannot be invoked by a model; its instructions could not be included, read SKILL.md in ${ref.dir} and follow it)\n`;
     } else {
       out += `- \`${ref.name}\` (${HUMAN_ONLY_EXPORT_NOTE})\n`;

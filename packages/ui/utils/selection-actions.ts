@@ -57,8 +57,8 @@ export const buildSelectionActionContext = (
   let startOffset = 0;
   if (blockEl && text) {
     const blockText = blockEl.textContent || "";
-    const before = blockText.split(text)[0];
-    startOffset = before === blockText ? 0 : before?.length || 0;
+    const [before] = blockText.split(text);
+    startOffset = before === blockText ? 0 : (before?.length ?? 0);
   }
   return {
     text,

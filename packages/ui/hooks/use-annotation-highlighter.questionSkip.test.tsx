@@ -9,19 +9,21 @@
  * DOM-gated (DOM_TESTS=1).
  */
 import { describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
+import { useAnnotationHighlighter } from "../test-setup/dom-hooks";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
-const mod = hasDom ? await import("./use-annotation-highlighter") : null;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const ANSWER: Annotation = {
@@ -59,7 +61,6 @@ const Harness = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const annotations = [ANSWER, TEXT];
-  const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
     containerRef,
     annotations,
@@ -68,9 +69,11 @@ const Harness = ({
     onAddAnnotation: () => {},
     onRestoreReport: onReport,
   });
-  applyRef.current = () => {
-    hook.applyAnnotations(annotations);
-  };
+  React.useLayoutEffect(() => {
+    applyRef.current = () => {
+      hook.applyAnnotations(annotations);
+    };
+  });
   return (
     <div ref={containerRef}>
       <p data-block-id="block-1">Read the plan first.</p>
@@ -90,23 +93,26 @@ describe("useAnnotationHighlighter: question answers", () => {
       const root = createRoot(host);
       const reports: Report[] = [];
       const applyRef: { current: (() => void) | null } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
-          <Harness onReport={(r) => reports.push(r)} applyRef={applyRef} />
+          <Harness
+            onReport={(r) => {
+              reports.push(r);
+            }}
+            applyRef={applyRef}
+          />
         );
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => {
-          setTimeout(r, 30);
-        });
+        await delay(30);
       });
-      const last = must(reports[reports.length - 1], "last report");
+      const last = must(reports.at(-1), "last report");
       expect(last.attempted).toContain("t1");
       expect(last.attempted).not.toContain(ANSWER.id);
       expect(last.unanchored).not.toContain(ANSWER.id);
       expect(host.querySelector("fieldset mark")).toBeNull();
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -159,18 +165,21 @@ describe("useAnnotationHighlighter: question answers", () => {
       }) => {
         const containerRef = useRef<HTMLDivElement | null>(null);
         const annotations = [answer, quoteTyped, quoteNote];
-        const { useAnnotationHighlighter } = must(mod, "mod");
         const hook = useAnnotationHighlighter({
           containerRef,
           annotations,
           selectedAnnotationId: null,
           mode: "comment",
           onAddAnnotation: () => {},
-          onRestoreReport: (r) => reports.push(r),
+          onRestoreReport: (r) => {
+            reports.push(r);
+          },
         });
-        applyRef.current = () => {
-          hook.applyAnnotations([quoteTyped, quoteNote]);
-        };
+        React.useLayoutEffect(() => {
+          applyRef.current = () => {
+            hook.applyAnnotations([quoteTyped, quoteNote]);
+          };
+        });
         return (
           <div ref={containerRef}>
             <BlockRenderer
@@ -187,21 +196,19 @@ describe("useAnnotationHighlighter: question answers", () => {
       document.body.append(host);
       const root = createRoot(host);
       const applyRef: { current: (() => void) | null } = { current: null };
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(<CardHarness applyRef={applyRef} />);
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => {
-          setTimeout(r, 30);
-        });
+        await delay(30);
       });
       expect(
         host.querySelector("textarea mark, textarea [data-highlight-id]")
       ).toBeNull();
       const boxes = [...host.querySelectorAll("textarea")];
       expect(boxes.map((b) => b.value)).toEqual([typed, "Note words here"]);
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();

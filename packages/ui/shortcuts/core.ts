@@ -1,4 +1,5 @@
 import { isMac } from "../utils/platform";
+import { decimalPrefix, hasText } from "../utils/values";
 
 export type ShortcutPlatform = "mac" | "non-mac" | "cross-platform";
 
@@ -110,16 +111,16 @@ const getBindingGroups = (binding: string): string[][] =>
  */
 export const parseDoubleTapBinding = (binding: string): string | null => {
   const groups = getBindingGroups(binding);
-  const first = groups[0];
-  const second = groups[1];
+  const [first] = groups;
+  const [, second] = groups;
   if (groups.length !== 2 || !first || !second) {
     return null;
   }
   if (first.length !== 1 || second.length !== 1) {
     return null;
   }
-  const firstKey = first[0];
-  const secondKey = second[0];
+  const [firstKey] = first;
+  const [secondKey] = second;
   if (firstKey === undefined || firstKey !== secondKey) {
     return null;
   }
@@ -290,7 +291,7 @@ export const listShortcutSections = (
 
   return [...sections.entries()].map(([title, sectionShortcuts]) => ({
     title,
-    shortcuts: [...sectionShortcuts].sort(
+    shortcuts: sectionShortcuts.toSorted(
       (a, b) =>
         (a.displayOrder ?? 0) - (b.displayOrder ?? 0) ||
         a.description.localeCompare(b.description)
@@ -373,7 +374,7 @@ export const formatShortcutBindingTokens = (
   platform: Exclude<ShortcutPlatform, "cross-platform"> = getShortcutPlatform()
 ): string[] => {
   const doubleTapKey = parseDoubleTapBinding(binding);
-  if (doubleTapKey) {
+  if (hasText(doubleTapKey)) {
     return [formatKeycapToken(doubleTapKey, platform), "×2"];
   }
 
@@ -387,8 +388,8 @@ export const formatShortcutBindingText = (
   platform: ShortcutPlatform = "cross-platform"
 ): string => {
   const groups = getBindingGroups(binding);
-  const first = groups[0];
-  const second = groups[1];
+  const [first] = groups;
+  const [, second] = groups;
 
   if (
     groups.length === 2 &&
@@ -401,7 +402,7 @@ export const formatShortcutBindingText = (
   }
 
   const doubleTapKey = parseDoubleTapBinding(binding);
-  if (doubleTapKey) {
+  if (hasText(doubleTapKey)) {
     return `Double-tap ${formatTextToken(doubleTapKey, platform)}`;
   }
 
@@ -422,21 +423,21 @@ export const formatShortcutBindingsText = (
 
 const getDigitCode = (event: ShortcutKeyEvent): string | null => {
   const code = typeof event.code === "string" ? event.code : "";
-  const match = /^Digit([0-9])$/u.exec(code);
+  const match = /^Digit(?<part1>[0-9])$/u.exec(code);
   return match?.[1] ?? null;
 };
 
 export const getShortcutDigit = (event: ShortcutKeyEvent): number | null => {
-  const parsed = Number.parseInt(event.key, 10);
+  const parsed = decimalPrefix(event.key);
   if (!Number.isNaN(parsed)) {
     return parsed;
   }
 
   const digitCode = getDigitCode(event);
-  return digitCode === null ? null : Number.parseInt(digitCode, 10);
+  return digitCode === null ? null : Number(digitCode);
 };
 
-function matchesKeyToken(event: ShortcutKeyEvent, token: string): boolean {
+const matchesKeyToken = (event: ShortcutKeyEvent, token: string): boolean => {
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const shortcutDigit = getShortcutDigit(event);
 
@@ -468,7 +469,7 @@ function matchesKeyToken(event: ShortcutKeyEvent, token: string): boolean {
   }
 
   return key === token;
-}
+};
 
 /**
  * Match a keyboard event against one normalized, single-press binding.
@@ -497,7 +498,7 @@ export const matchesShortcutBinding = (
     return false;
   }
 
-  const keyToken = keyTokens[0];
+  const [keyToken] = keyTokens;
   if (keyToken === undefined) {
     return false;
   }

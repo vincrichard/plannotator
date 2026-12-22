@@ -13,11 +13,12 @@
  */
 import { describe, test, expect, beforeEach, afterAll } from "bun:test";
 
-import React, { useEffect, act } from "react";
+import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { useAIProviderConfig } from "./hooks/use-ai-provider-config";
+import { actAndFlush } from "./test-setup/act";
 import {
   getAIProviderSettings,
   saveAIProviderSettings,
@@ -32,8 +33,12 @@ const hasDom = typeof document !== "undefined";
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 type HookResult = ReturnType<typeof useAIProviderConfig>;
@@ -74,12 +79,12 @@ const mountHarness = async (
   document.body.append(container);
   const r = createRoot(container);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <Harness
         providers={providers}
-        onRender={(r) => {
-          latest = r;
+        onRender={(rendered) => {
+          latest = rendered;
         }}
       />
     );
@@ -95,7 +100,7 @@ const mountHarness = async (
 const unmountHarness = async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -152,7 +157,7 @@ describe("useAIProviderConfig persistence", () => {
 
       // ...and a non-model change (reasoning effort) persists without touching
       // the saved model preference.
-      await act(async () => {
+      await actAndFlush(() => {
         getResult().applyConfigChange({ reasoningEffort: "high" });
       });
 
@@ -184,10 +189,10 @@ describe("useAIProviderConfig persistence", () => {
       const getResult = await mountHarness(providers);
 
       // Switch away and back: both are provider-only gestures.
-      await act(async () => {
+      await actAndFlush(() => {
         getResult().applyConfigChange({ providerId: "claude-local" });
       });
-      await act(async () => {
+      await actAndFlush(() => {
         getResult().applyConfigChange({ providerId: "codex-local" });
       });
 
@@ -206,7 +211,7 @@ describe("useAIProviderConfig persistence", () => {
 
     const getResult = await mountHarness(fallbackOnlyProviders);
 
-    await act(async () => {
+    await actAndFlush(() => {
       getResult().applyConfigChange({ model: "gpt-5.6-sol" });
     });
 

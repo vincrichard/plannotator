@@ -1,7 +1,7 @@
 import type { AnnotateAgentTerminalSide } from "@plannotator/core/agent-terminal";
 import type { Origin } from "@plannotator/core/agents";
 import type { DiffLineBgIntensity } from "@plannotator/core/config-types";
-import type { TokenHoverDelay } from "@plannotator/core/token-hover";
+import { isRecord } from "@plannotator/core/project";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
@@ -13,6 +13,7 @@ import {
   setReviewAutoViewed,
 } from "../config";
 import { useAgents } from "../hooks/use-agents";
+import { useChanged } from "../hooks/use-changed";
 import type { UpdateCheckSetting } from "../hooks/use-update-check-setting";
 import { requestVimDocumentFocus } from "../hooks/use-vim-document-focus";
 import { GitUser } from "../icons/git-user";
@@ -36,6 +37,7 @@ import {
   getAIProviderSettings,
   resolveAIProviderSelection,
 } from "../utils/ai-provider";
+import { runWithCleanup } from "../utils/async";
 import {
   getBearSettings,
   saveBearSettings,
@@ -81,7 +83,7 @@ import type { PlanSaveSettings } from "../utils/plan-save";
 import { modKey, modKeyWord } from "../utils/platform";
 import {
   getAutoCloseDelay,
-  setAutoCloseDelay,
+  setAutoCloseDelay as saveAutoCloseDelay,
   AUTO_CLOSE_OPTIONS,
 } from "../utils/storage";
 import type { AutoCloseDelay } from "../utils/storage";
@@ -91,6 +93,7 @@ import {
   PLAN_WIDTH_OPTIONS,
 } from "../utils/ui-preferences";
 import type { UIPreferences, PlanWidth } from "../utils/ui-preferences";
+import { choice, hasText, nonEmpty } from "../utils/values";
 import {
   setWebMcpToolsEnabled,
   useWebMcpToolsEnabled,
@@ -104,6 +107,7 @@ import { QuickLabelsTab } from "./settings/quick-labels-tab";
 import { TaterSpritePullup } from "./tater-sprite-pullup";
 import { ThemeTab } from "./theme-tab";
 
+const emptyAiProviders: never[] = [];
 type SettingsTab =
   | "general"
   | "theme"
@@ -321,6 +325,7 @@ const SegmentedControl = <T extends string>({
   >
     {options.map((opt) => (
       <button
+        type="button"
         key={opt.value}
         {...(disabled ? { disabled: true } : {})}
         onClick={() => {
@@ -360,7 +365,7 @@ const ToggleSwitch = ({
   >
     <div>
       <div className="text-sm font-medium">{label}</div>
-      {description && (
+      {hasText(description) && (
         <div className="text-muted-foreground text-xs">{description}</div>
       )}
     </div>
@@ -413,23 +418,30 @@ const AgentToolSettingRow = ({
     }
     setSaving(true);
     setError(null);
-    try {
-      await onChange(next);
-    } catch (error_) {
-      setError(
-        error_ instanceof Error && error_.message
-          ? error_.message
-          : "Could not save the setting."
-      );
-    } finally {
-      setSaving(false);
-    }
+    await runWithCleanup(
+      async () => {
+        try {
+          await onChange(next);
+        } catch (error_) {
+          setError(
+            error_ instanceof Error && error_.message
+              ? error_.message
+              : "Could not save the setting."
+          );
+        }
+      },
+      () => {
+        setSaving(false);
+      }
+    );
   };
   return (
     <div data-agent-tool-setting={setting.host} aria-busy={saving}>
       <ToggleSwitch
         checked={setting.enabled}
-        onChange={(next) => void change(next)}
+        onChange={(next) => {
+          void change(next);
+        }}
         disabled={locked}
         label="Let the agent open reviews (plannotator tool)"
         description={
@@ -438,7 +450,7 @@ const AgentToolSettingRow = ({
             : `${agentToolHostName(setting.host)} can open reviews itself and keep working. ${agentToolCostNote(setting.host)} Applies from ${agentToolAppliesWhen(setting.host)}.`
         }
       />
-      {error && (
+      {hasText(error) && (
         <p
           role="alert"
           data-agent-tool-setting-error
@@ -639,10 +651,10 @@ const GitTab: React.FC<{ sinceBaseUnavailable?: boolean }> = ({
               CURRENT repo can't serve them; just say so. Without this note,
               picking Git status on a repo whose base ref doesn't resolve
               silently falls back to Tree and the setting looks broken. */}
-          {sinceBaseUnavailable && (
+          {sinceBaseUnavailable === true && (
             <div className="text-warning mt-1 text-xs">
-              Git status view isn't available in this repository (its base
-              branch couldn't be resolved) — reviews here open in Tree. The
+              Git status view isn&apos;t available in this repository (its base
+              branch couldn&apos;t be resolved) — reviews here open in Tree. The
               preference still applies in repositories where it works.
             </div>
           )}
@@ -779,9 +791,12 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
           </div>
           <SegmentedControl
             options={TOKEN_HOVER_DELAY_OPTIONS}
-            value={String(tokenHoverDelay) as TokenHoverDelayOption}
+            value={`${tokenHoverDelay}`}
             onChange={(v) => {
-              configStore.set("tokenHoverDelay", Number(v) as TokenHoverDelay);
+              configStore.set(
+                "tokenHoverDelay",
+                ({ "150": 150, "300": 300, "700": 700 } as const)[v]
+              );
             }}
             disabled={tokenHoverTrigger === "off"}
           />
@@ -847,7 +862,7 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
             min={8}
             max={24}
             step={1}
-            value={diffFontSize ? Number.parseInt(diffFontSize) : 13}
+            value={diffFontSize ? Math.trunc(Number(diffFontSize)) : 13}
             onChange={(e) => {
               configStore.set("diffFontSize", `${e.target.value}px`);
             }}
@@ -855,6 +870,7 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
           />
           {diffFontSize && (
             <button
+              type="button"
               onClick={() => {
                 configStore.set("diffFontSize", "");
               }}
@@ -1048,19 +1064,29 @@ const DEFAULT_CC_LABELS: CCLabelConfig[] = [
 ];
 
 const parseCCLabels = (json: string | null): CCLabelConfig[] => {
-  if (!json) {
+  if (!hasText(json)) {
     return DEFAULT_CC_LABELS;
   }
   try {
-    const parsed = JSON.parse(json);
+    const parsed: unknown = JSON.parse(json);
     if (!Array.isArray(parsed)) {
       return DEFAULT_CC_LABELS;
     }
-    return parsed.map((l: Record<string, unknown>) => ({
-      label: (l.label as string) || "custom",
-      display: (l.display as string) || (l.label as string) || "custom",
-      blocking: l.blocking === true || l.blocking === "true",
-    }));
+    return parsed.map((item: unknown) => {
+      if (!isRecord(item)) {
+        throw new TypeError("Invalid comment label");
+      }
+      const label =
+        typeof item.label === "string" && item.label ? item.label : "custom";
+      return {
+        label,
+        display:
+          typeof item.display === "string" && item.display
+            ? item.display
+            : label,
+        blocking: item.blocking === true || item.blocking === "true",
+      };
+    });
   } catch {
     return DEFAULT_CC_LABELS;
   }
@@ -1096,8 +1122,13 @@ const CommentsTab: React.FC = () => {
     const existing = new Set(labels.map((l) => l.label));
     let slug = "custom";
     let n = 2;
+    const nextSuffix = () => {
+      const value = n;
+      n += 1;
+      return value;
+    };
     while (existing.has(slug)) {
-      slug = `custom-${n++}`;
+      slug = `custom-${nextSuffix()}`;
     }
     save([...labels, { label: slug, display: slug, blocking: false }]);
   };
@@ -1175,6 +1206,7 @@ const CommentsTab: React.FC = () => {
           </div>
           {!isDefault && (
             <button
+              type="button"
               onClick={resetToDefaults}
               className="text-muted-foreground hover:text-foreground text-[10px] transition-colors"
             >
@@ -1207,6 +1239,8 @@ const CommentsTab: React.FC = () => {
               />
               <div className="flex w-20 justify-center">
                 <button
+                  aria-label={`Mark ${label.display} as blocking`}
+                  type="button"
                   role="switch"
                   aria-checked={label.blocking}
                   onClick={() => {
@@ -1224,10 +1258,12 @@ const CommentsTab: React.FC = () => {
                 </button>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   removeLabel(index);
                 }}
                 className="hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex-shrink-0 rounded p-1 transition-colors"
+                aria-label="Remove label"
                 title="Remove label"
               >
                 <svg
@@ -1250,6 +1286,7 @@ const CommentsTab: React.FC = () => {
 
         {labels.length < 12 && (
           <button
+            type="button"
             onClick={addLabel}
             className="text-muted-foreground hover:text-foreground border-border hover:border-foreground/30 w-full rounded-lg border border-dashed py-1.5 text-xs transition-colors"
           >
@@ -1271,7 +1308,7 @@ export const Settings: React.FC<SettingsProps> = ({
   onUIPreferencesChange,
   externalOpen,
   onExternalClose,
-  aiProviders = [],
+  aiProviders = emptyAiProviders,
   gitUser,
   autoUpdateSetting,
   updateCheckSetting,
@@ -1283,10 +1320,12 @@ export const Settings: React.FC<SettingsProps> = ({
   agentTerminalAvailable = false,
   webmcpAvailable = false,
 }) => {
+  const fieldId = React.useId();
+
   const webmcpTools = useWebMcpToolsEnabled();
   const autoUpdate = useConfigValue("autoUpdate");
   const updateChecksOn = updateCheckSetting ? updateCheckSetting.on : true;
-  const [showDialog, setShowDialog] = useState(false);
+  const [showDialog, setShowDialog] = useState(externalOpen === true);
   const settingsWasOpenRef = useRef(false);
   const [themePreview, setThemePreview] = useState(false);
 
@@ -1304,9 +1343,9 @@ export const Settings: React.FC<SettingsProps> = ({
     }
   }, [mode, showDialog, themePreview]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!themePreview) {
-      return;
+      return undefined;
     }
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -1372,8 +1411,7 @@ export const Settings: React.FC<SettingsProps> = ({
   const [permissionMode, setPermissionMode] =
     useState<PermissionMode>("bypassPermissions");
   const [agentWarning, setAgentWarning] = useState<string | null>(null);
-  const [autoCloseDelay, setAutoCloseDelayState] =
-    useState<AutoCloseDelay>("off");
+  const [autoCloseDelay, setAutoCloseDelay] = useState<AutoCloseDelay>("off");
   const [defaultNotesApp, setDefaultNotesApp] =
     useState<DefaultNotesApp>("ask");
   const [aiProvider, setAiProvider] = useState<string | null>(null);
@@ -1391,22 +1429,26 @@ export const Settings: React.FC<SettingsProps> = ({
   const mainTabs = useMemo(() => {
     const t: { id: SettingsTab; label: string }[] = [
       { id: "general", label: "General" },
+      { id: "theme", label: "Theme" },
     ];
-    t.push({ id: "theme", label: "Theme" });
     // Annotate renders the same document viewer as plan review, so the
     // document-level tabs apply there too. Only rows that describe a plan
     // decision (plan snapshots, plan-arrival auto-save, plan-time hooks,
     // post-approval permission mode / agent switch) stay plan-only.
     if (mode === "plan" || annotateDocumentTabs) {
-      t.push({ id: "display", label: "Display" });
-      t.push({ id: "saving", label: "Saving" });
-      t.push({ id: "labels", label: "Labels" });
+      t.push(
+        { id: "display", label: "Display" },
+        { id: "saving", label: "Saving" },
+        { id: "labels", label: "Labels" }
+      );
     }
     if (mode === "review") {
-      t.push({ id: "git", label: "Git" });
-      t.push({ id: "display", label: "Editor" });
-      t.push({ id: "analysis", label: "Analysis" });
-      t.push({ id: "comments", label: "Comments" });
+      t.push(
+        { id: "git", label: "Git" },
+        { id: "display", label: "Editor" },
+        { id: "analysis", label: "Analysis" },
+        { id: "comments", label: "Comments" }
+      );
       if (aiProviders.length > 0) {
         t.push({ id: "ai", label: "AI" });
       }
@@ -1438,99 +1480,90 @@ export const Settings: React.FC<SettingsProps> = ({
     octarine.enabled && octarine.workspace.trim().length > 0;
 
   // Sync external open state
+  if (useChanged(externalOpen, onExternalClose) && externalOpen === true) {
+    setShowDialog(true);
+  }
   useEffect(() => {
-    if (externalOpen) {
-      setShowDialog(true);
+    if (externalOpen === true) {
       onExternalClose?.();
     }
   }, [externalOpen, onExternalClose]);
 
-  useEffect(() => {
-    if (showDialog) {
-      setIdentity(getIdentity());
-      setObsidian(getObsidianSettings());
-      setBear(getBearSettings());
-      setOctarine(getOctarineSettings());
-      setAgent(getAgentSwitchSettings(agentSurface));
-      setPlanSave(getPlanSaveSettings());
-      setUiPrefs(getUIPreferences());
-      setPermissionMode(getPermissionModeSettings().mode);
-      setAutoCloseDelayState(getAutoCloseDelay());
-      setDefaultNotesApp(getDefaultNotesApp());
-      const aiSettings = getAIProviderSettings();
-      setAiProvider(
-        resolveAIProviderSelection({
-          providers: aiProviders,
-          origin,
-          settings: aiSettings,
-        }).providerId
-      );
-      setFileBrowserSettings(getFileBrowserSettings());
+  const refreshSettings = () => {
+    setIdentity(getIdentity());
+    setObsidian(getObsidianSettings());
+    setBear(getBearSettings());
+    setOctarine(getOctarineSettings());
+    setAgent(getAgentSwitchSettings(agentSurface));
+    setPlanSave(getPlanSaveSettings());
+    setUiPrefs(getUIPreferences());
+    setPermissionMode(getPermissionModeSettings().mode);
+    setAutoCloseDelay(getAutoCloseDelay());
+    setDefaultNotesApp(getDefaultNotesApp());
+    const aiSettings = getAIProviderSettings();
+    setAiProvider(
+      resolveAIProviderSelection({
+        providers: aiProviders,
+        origin,
+        settings: aiSettings,
+      }).providerId
+    );
+    setFileBrowserSettings(getFileBrowserSettings());
 
-      // Validate agent setting when dialog opens
-      if (origin === "opencode") {
-        setAgentWarning(getAgentWarning());
-      }
+    // Validate agent setting when dialog opens
+    if (origin === "opencode") {
+      setAgentWarning(getAgentWarning());
     }
-  }, [
-    showDialog,
+  };
+  const [loaded, setLoaded] = useState(false);
+  const settingsChanged = useChanged(
     availableAgents,
     origin,
     getAgentWarning,
     aiProviders.length,
-  ]);
-
-  useEffect(() => {
-    if (!showDialog) {
-      return;
+    agentSurface
+  );
+  const syncSettings = () => {
+    if (loaded !== showDialog || settingsChanged) {
+      setLoaded(showDialog);
+      if (showDialog) {
+        refreshSettings();
+      }
     }
-
+  };
+  syncSettings();
+  const hasDefaultSave = () => {
     const defaultSaveAvailable =
       defaultNotesApp === "ask" ||
       defaultNotesApp === "download" ||
       (defaultNotesApp === "obsidian" && obsidianDefaultSaveAvailable) ||
       (defaultNotesApp === "bear" && bearDefaultSaveAvailable) ||
       (defaultNotesApp === "octarine" && octarineDefaultSaveAvailable);
-
-    if (!defaultSaveAvailable) {
+    return defaultSaveAvailable;
+  };
+  const validDefault = hasDefaultSave();
+  const [fallbackRequested, setFallbackRequested] = useState(false);
+  const syncDefaultSave = () => {
+    if (showDialog && !validDefault && loaded && !settingsChanged) {
       setDefaultNotesApp("ask");
+      setFallbackRequested(true);
+    }
+    if (fallbackRequested && defaultNotesApp !== "ask") {
+      setFallbackRequested(false);
+    }
+  };
+  syncDefaultSave();
+  useEffect(() => {
+    if (fallbackRequested) {
       saveDefaultNotesApp("ask");
     }
-  }, [
-    showDialog,
-    defaultNotesApp,
-    obsidianDefaultSaveAvailable,
-    bearDefaultSaveAvailable,
-    octarineDefaultSaveAvailable,
-  ]);
+  }, [fallbackRequested]);
 
   // Fetch detected vaults when Obsidian is enabled
-  useEffect(() => {
-    if (obsidian.enabled && detectedVaults.length === 0 && !vaultsLoading) {
-      setVaultsLoading(true);
-      const detect =
-        onDetectObsidianVaults ??
-        (() =>
-          fetch("/api/obsidian/vaults")
-            .then((res) => res.json())
-            .then((data: { vaults: string[] }) => data.vaults || []));
-      detect()
-        .then((vaults: string[]) => {
-          setDetectedVaults(vaults || []);
-          // Auto-select first vault if none set
-          const firstVault = vaults?.[0];
-          if (firstVault !== undefined && !obsidian.vaultPath) {
-            handleObsidianChange({ vaultPath: firstVault });
-          }
-        })
-        .catch(() => {
-          setDetectedVaults([]);
-        })
-        .finally(() => {
-          setVaultsLoading(false);
-        });
-    }
-  }, [obsidian.enabled]);
+  const enabledChanged = useChanged(obsidian.enabled);
+  if (enabledChanged && obsidian.enabled && detectedVaults.length === 0) {
+    setVaultsLoading(true);
+  }
 
   const handleFileBrowserChange = (updates: Partial<FileBrowserSettings>) => {
     const newSettings = { ...fileBrowserSettings, ...updates };
@@ -1556,6 +1589,37 @@ export const Settings: React.FC<SettingsProps> = ({
     setObsidian(newSettings);
     saveObsidianSettings(newSettings);
   };
+  const detectVaults = React.useEffectEvent(async () => {
+    if (onDetectObsidianVaults) {
+      return await onDetectObsidianVaults();
+    }
+    const response = await fetch("/api/obsidian/vaults");
+    const data: unknown = await response.json();
+    return isRecord(data) && Array.isArray(data.vaults)
+      ? data.vaults.filter((v): v is string => typeof v === "string")
+      : [];
+  });
+  const selectVault = React.useEffectEvent((firstVault: string | undefined) => {
+    if (firstVault !== undefined && !obsidian.vaultPath) {
+      handleObsidianChange({ vaultPath: firstVault });
+    }
+  });
+  useEffect(() => {
+    if (!vaultsLoading) {
+      return;
+    }
+    void (async () => {
+      const vaults = await detectVaults();
+      setDetectedVaults(vaults);
+      selectVault(vaults[0]);
+    })()
+      .catch(() => {
+        setDetectedVaults([]);
+      })
+      .finally(() => {
+        setVaultsLoading(false);
+      });
+  }, [vaultsLoading]);
 
   const handleBearChange = (updates: Partial<BearSettings>) => {
     const newSettings = { ...bear, ...updates };
@@ -1594,9 +1658,9 @@ export const Settings: React.FC<SettingsProps> = ({
     onUIPreferencesChange?.(newPrefs);
   };
 
-  const handlePermissionModeChange = (mode: PermissionMode) => {
-    setPermissionMode(mode);
-    savePermissionModeSettings(mode);
+  const handlePermissionModeChange = (permission: PermissionMode) => {
+    setPermissionMode(permission);
+    savePermissionModeSettings(permission);
   };
 
   const handleDefaultNotesAppChange = (app: DefaultNotesApp) => {
@@ -1625,7 +1689,7 @@ export const Settings: React.FC<SettingsProps> = ({
   };
 
   const handleUseGitName = () => {
-    if (!gitUser) {
+    if (!hasText(gitUser)) {
       return;
     }
     handleIdentitySave(gitUser);
@@ -1637,13 +1701,1548 @@ export const Settings: React.FC<SettingsProps> = ({
   // controls render exactly as before.
   const identityEditable = isIdentityEditable();
 
-  return (
+  const renderVaultsLoadingContent = () => {
+    if (vaultsLoading) {
+      return (
+        <div className="bg-muted text-muted-foreground w-full rounded-lg px-3 py-2 text-xs">
+          Detecting...
+        </div>
+      );
+    }
+    if (detectedVaults.length > 0) {
+      return (
+        <>
+          <select
+            value={obsidian.vaultPath}
+            onChange={(e) => {
+              handleObsidianChange({
+                vaultPath: e.target.value,
+              });
+            }}
+            className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+          >
+            {detectedVaults.map((vault) => (
+              <option key={vault} value={vault}>
+                {nonEmpty(vault.split("/").pop()) ?? vault}
+              </option>
+            ))}
+            <option value={CUSTOM_PATH_SENTINEL}>Custom path...</option>
+          </select>
+          {obsidian.vaultPath === CUSTOM_PATH_SENTINEL && (
+            <input
+              type="text"
+              value={obsidian.customPath ?? ""}
+              onChange={(e) => {
+                handleObsidianChange({
+                  customPath: e.target.value,
+                });
+              }}
+              placeholder="/path/to/vault"
+              className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 mt-2 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+            />
+          )}
+        </>
+      );
+    }
+    return (
+      <input
+        type="text"
+        value={obsidian.vaultPath}
+        onChange={(e) => {
+          handleObsidianChange({
+            vaultPath: e.target.value,
+          });
+        }}
+        placeholder="/path/to/vault"
+        className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+      />
+    );
+  };
+  const renderDefaultNotesAppContent = () => {
+    if (defaultNotesApp === "ask") {
+      return "Opens Export dialog with Notes tab";
+    }
+    if (defaultNotesApp === "download") {
+      return `${modKey}+S downloads the annotations file`;
+    }
+    return `${modKey}+S saves directly to ${{ obsidian: "Obsidian", bear: "Bear", octarine: "Octarine" }[defaultNotesApp] ?? defaultNotesApp}`;
+  };
+  const renderAgentContent = () => {
+    if (agent.switchTo === "custom" && hasText(agent.customName)) {
+      return `Switch to "${agent.customName}" agent after approval`;
+    }
+    if (agent.switchTo === "disabled") {
+      return "Stay on current agent after approval";
+    }
+    return `Switch to ${agent.switchTo} agent after approval`;
+  };
+  const getAutoUpdateDescription = () => {
+    if (autoUpdateSetting?.env === undefined) {
+      if (updateChecksOn) {
+        return "Installs new releases in the background, at most once a day, never while another review is open.";
+      }
+      return "Needs update checks (above).";
+    }
+    return "Set by PLANNOTATOR_AUTO_UPDATE in your environment.";
+  };
+  const renderOctarineTab = () =>
+    activeTab === "octarine" && (
+      <>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium">Octarine</div>
+            <div className="text-muted-foreground text-xs">
+              {mode === "annotate"
+                ? "Save documents to Octarine from the Options menu. When on, plan review also saves each approved plan here."
+                : "Auto-save approved plans to Octarine"}
+            </div>
+          </div>
+          <button
+            aria-label="Octarine integration"
+            type="button"
+            role="switch"
+            aria-checked={octarine.enabled}
+            onClick={() => {
+              handleOctarineChange({
+                enabled: !octarine.enabled,
+              });
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              octarine.enabled ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                octarine.enabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+        {octarine.enabled && (
+          <div className="mt-3 space-y-3">
+            <div className="space-y-1.5 pl-0.5">
+              <label
+                htmlFor={`${fieldId}-workspace-name`}
+                className="text-muted-foreground text-xs"
+              >
+                Workspace Name
+              </label>
+              <input
+                id={`${fieldId}-workspace-name`}
+                type="text"
+                value={octarine.workspace}
+                onChange={(e) => {
+                  handleOctarineChange({
+                    workspace: e.target.value,
+                  });
+                }}
+                placeholder="My Workspace"
+                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+              />
+              <div className="text-muted-foreground text-[10px]">
+                The Octarine workspace name to save plans into.
+              </div>
+            </div>
+            <div className="space-y-1.5 pl-0.5">
+              <label
+                htmlFor={`${fieldId}-octarine-folder`}
+                className="text-muted-foreground text-xs"
+              >
+                Folder
+              </label>
+              <input
+                id={`${fieldId}-octarine-folder`}
+                type="text"
+                value={octarine.folder}
+                onChange={(e) => {
+                  handleOctarineChange({
+                    folder: e.target.value,
+                  });
+                }}
+                placeholder="plannotator"
+                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+              />
+              <div className="text-muted-foreground text-[10px]">
+                Subfolder within the workspace for saved plans.
+              </div>
+            </div>
+
+            <div className="text-muted-foreground/70 text-[10px]">
+              {mode === "annotate" ? "Saved to" : "Plans saved to"}:{" "}
+              {octarine.workspace || "..."} / {octarine.folder || "plannotator"}
+              /
+            </div>
+
+            {mode === "plan" && (
+              <>
+                <div className="border-border/30 border-t" />
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-medium">
+                      Auto-save on Plan Arrival
+                    </div>
+                    <div className="text-muted-foreground text-[10px]">
+                      Automatically save to Octarine when a plan loads, before
+                      you approve or deny
+                    </div>
+                  </div>
+                  <button
+                    aria-label="Automatically save to Octarine"
+                    type="button"
+                    role="switch"
+                    aria-checked={octarine.autoSave}
+                    onClick={() => {
+                      handleOctarineChange({
+                        autoSave: !octarine.autoSave,
+                      });
+                    }}
+                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                      octarine.autoSave ? "bg-primary" : "bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                        octarine.autoSave ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </>
+    );
+  const renderBearTab = () =>
+    activeTab === "bear" && (
+      <>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium">Bear Notes</div>
+            <div className="text-muted-foreground text-xs">
+              {mode === "annotate"
+                ? "Save documents to Bear from the Options menu. When on, plan review also saves each approved plan here."
+                : "Auto-save approved plans to Bear"}
+            </div>
+          </div>
+          <button
+            aria-label="Bear integration"
+            type="button"
+            role="switch"
+            aria-checked={bear.enabled}
+            onClick={() => {
+              handleBearChange({ enabled: !bear.enabled });
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              bear.enabled ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                bear.enabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+        {bear.enabled && (
+          <div className="mt-3 space-y-3">
+            <div className="space-y-1.5 pl-0.5">
+              <label
+                htmlFor={`${fieldId}-custom-tags`}
+                className="text-muted-foreground text-xs"
+              >
+                Custom Tags
+              </label>
+              <input
+                id={`${fieldId}-custom-tags`}
+                type="text"
+                value={bear.customTags}
+                onChange={(e) => {
+                  handleBearChange({
+                    customTags: e.target.value,
+                  });
+                }}
+                onBlur={(e) => {
+                  handleBearChange({
+                    customTags: normalizeTags(e.target.value),
+                  });
+                }}
+                placeholder="plan, work"
+                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+              />
+              <div className="text-muted-foreground text-[10px]">
+                Comma-separated, kebab-case. Leave empty for auto-generated
+                tags.
+              </div>
+            </div>
+            <div className="space-y-1.5 pl-0.5">
+              <label
+                htmlFor={`${fieldId}-tag-position`}
+                className="text-muted-foreground text-xs"
+              >
+                Tag Position
+              </label>
+              <select
+                id={`${fieldId}-tag-position`}
+                value={bear.tagPosition}
+                onChange={(e) => {
+                  handleBearChange({
+                    tagPosition: choice(
+                      e.target.value,
+                      ["prepend", "append"],
+                      "append"
+                    ),
+                  });
+                }}
+                className="bg-muted focus:ring-primary/50 w-full rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
+              >
+                <option value="append">Append (end of note)</option>
+                <option value="prepend">Prepend (after title)</option>
+              </select>
+            </div>
+
+            {mode === "plan" && (
+              <>
+                <div className="border-border/30 border-t" />
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-medium">
+                      Auto-save on Plan Arrival
+                    </div>
+                    <div className="text-muted-foreground text-[10px]">
+                      Automatically save to Bear when a plan loads, before you
+                      approve or deny
+                    </div>
+                  </div>
+                  <button
+                    aria-label="Automatically save to Bear"
+                    type="button"
+                    role="switch"
+                    aria-checked={bear.autoSave}
+                    onClick={() => {
+                      handleBearChange({
+                        autoSave: !bear.autoSave,
+                      });
+                    }}
+                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                      bear.autoSave ? "bg-primary" : "bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                        bear.autoSave ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </>
+    );
+  const renderObsidianOptions = () =>
+    obsidian.enabled && (
+      <>
+        <div className="border-border border-t" />
+
+        <div className="space-y-3">
+          <div className="flex gap-3">
+            <div className="flex-1 space-y-1.5">
+              <span className="text-muted-foreground text-xs">Vault</span>
+              {renderVaultsLoadingContent()}
+            </div>
+
+            <div className="w-44 space-y-1.5">
+              <label
+                htmlFor={`${fieldId}-folder`}
+                className="text-muted-foreground text-xs"
+              >
+                Folder
+              </label>
+              <input
+                id={`${fieldId}-folder`}
+                type="text"
+                value={obsidian.folder}
+                onChange={(e) => {
+                  handleObsidianChange({
+                    folder: e.target.value,
+                  });
+                }}
+                placeholder="plannotator"
+                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${fieldId}-filename-format`}
+              className="text-muted-foreground text-xs"
+            >
+              Filename Format
+            </label>
+            <input
+              id={`${fieldId}-filename-format`}
+              type="text"
+              value={obsidian.filenameFormat ?? ""}
+              onChange={(e) => {
+                handleObsidianChange({
+                  filenameFormat: e.target.value || undefined,
+                });
+              }}
+              placeholder={DEFAULT_FILENAME_FORMAT}
+              className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+            />
+            <div className="text-muted-foreground/70 text-[10px]">
+              Variables: <code className="text-[10px]">{"{title}"}</code>{" "}
+              <code className="text-[10px]">{"{YYYY}"}</code>{" "}
+              <code className="text-[10px]">{"{MM}"}</code>{" "}
+              <code className="text-[10px]">{"{DD}"}</code>{" "}
+              <code className="text-[10px]">{"{Mon}"}</code>{" "}
+              <code className="text-[10px]">{"{D}"}</code>{" "}
+              <code className="text-[10px]">{"{HH}"}</code>{" "}
+              <code className="text-[10px]">{"{h}"}</code>{" "}
+              <code className="text-[10px]">{"{hh}"}</code>{" "}
+              <code className="text-[10px]">{"{mm}"}</code>{" "}
+              <code className="text-[10px]">{"{ss}"}</code>{" "}
+              <code className="text-[10px]">{"{ampm}"}</code>
+            </div>
+            <div className="text-muted-foreground/70 text-[10px]">
+              Preview:{" "}
+              {(() => {
+                const fmt =
+                  nonEmpty(obsidian.filenameFormat?.trim()) ??
+                  DEFAULT_FILENAME_FORMAT;
+                const now = new Date();
+                const months = [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec",
+                ];
+                const h24 = now.getHours();
+                const h12 = h24 % 12 || 12;
+                const vars: Record<string, string> = {
+                  title: "My Plan Title",
+                  YYYY: String(now.getFullYear()),
+                  MM: String(now.getMonth() + 1).padStart(2, "0"),
+                  DD: String(now.getDate()).padStart(2, "0"),
+                  Mon: months[now.getMonth()] ?? "",
+                  D: String(now.getDate()),
+                  HH: String(h24).padStart(2, "0"),
+                  h: String(h12),
+                  hh: String(h12).padStart(2, "0"),
+                  mm: String(now.getMinutes()).padStart(2, "0"),
+                  ss: String(now.getSeconds()).padStart(2, "0"),
+                  ampm: h24 >= 12 ? "pm" : "am",
+                };
+                let preview = `${fmt.replaceAll(
+                  /\{(?<part1>\w+)\}/gu,
+                  (m, k: string) => vars[k] ?? m
+                )}.md`;
+                if (obsidian.filenameSeparator === "dash") {
+                  preview = preview.replaceAll(" ", "-");
+                } else if (obsidian.filenameSeparator === "underscore") {
+                  preview = preview.replaceAll(" ", "_");
+                }
+                return preview;
+              })()}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${fieldId}-filename-separator`}
+              className="text-muted-foreground text-xs"
+            >
+              Filename Separator
+            </label>
+            <select
+              id={`${fieldId}-filename-separator`}
+              value={obsidian.filenameSeparator || "space"}
+              onChange={(e) => {
+                handleObsidianChange({
+                  filenameSeparator: choice(
+                    e.target.value,
+                    ["space", "dash", "underscore"],
+                    "space"
+                  ),
+                });
+              }}
+              className="bg-muted focus:ring-primary/50 w-full rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
+            >
+              <option value="space">Spaces (default)</option>
+              <option value="dash">Dashes (-)</option>
+              <option value="underscore">Underscores (_)</option>
+            </select>
+            <div className="text-muted-foreground/70 text-[10px]">
+              Replaces spaces in the generated filename. Useful when working
+              with CLI tools in your vault.
+            </div>
+          </div>
+
+          <div className="text-muted-foreground/70 text-[10px]">
+            {mode === "annotate" ? "Saved to" : "Plans saved to"}:{" "}
+            {obsidian.vaultPath === CUSTOM_PATH_SENTINEL
+              ? (nonEmpty(obsidian.customPath) ?? "...")
+              : obsidian.vaultPath || "..."}
+            /{obsidian.folder || "plannotator"}/
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-muted-foreground text-xs">
+              Frontmatter (auto-generated)
+            </span>
+            <pre className="bg-muted/50 text-muted-foreground overflow-x-auto rounded-lg px-3 py-2 font-mono text-[10px]">
+              {`---
+created: ${new Date().toISOString().slice(0, 19)}Z
+source: plannotator
+tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
+---`}
+            </pre>
+          </div>
+
+          <div className="border-border/30 border-t" />
+
+          {mode === "plan" && (
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs font-medium">
+                  Auto-save on Plan Arrival
+                </div>
+                <div className="text-muted-foreground text-[10px]">
+                  Automatically save to Obsidian when a plan loads, before you
+                  approve or deny
+                </div>
+              </div>
+              <button
+                aria-label="Automatically save to Obsidian"
+                type="button"
+                role="switch"
+                aria-checked={obsidian.autoSave}
+                onClick={() => {
+                  handleObsidianChange({
+                    autoSave: !obsidian.autoSave,
+                  });
+                }}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                  obsidian.autoSave ? "bg-primary" : "bg-muted"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                    obsidian.autoSave ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium">Vault Browser</div>
+              <div className="text-muted-foreground text-[10px]">
+                Browse and annotate vault files from the sidebar
+              </div>
+            </div>
+            <button
+              aria-label="Obsidian vault browser"
+              type="button"
+              role="switch"
+              aria-checked={obsidian.vaultBrowserEnabled}
+              onClick={() => {
+                handleObsidianChange({
+                  vaultBrowserEnabled: !obsidian.vaultBrowserEnabled,
+                });
+              }}
+              className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                obsidian.vaultBrowserEnabled ? "bg-primary" : "bg-muted"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                  obsidian.vaultBrowserEnabled
+                    ? "translate-x-6"
+                    : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  const renderFilesTab = () =>
+    activeTab === "files" && (
+      <>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium">File Browser</div>
+            <div className="text-muted-foreground text-xs">
+              Your project files are shown automatically. Add extra directories
+              below.
+            </div>
+          </div>
+          <button
+            aria-label="File browser"
+            type="button"
+            role="switch"
+            aria-checked={fileBrowserSettings.enabled}
+            onClick={() => {
+              handleFileBrowserChange({
+                enabled: !fileBrowserSettings.enabled,
+              });
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              fileBrowserSettings.enabled ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                fileBrowserSettings.enabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        {fileBrowserSettings.enabled && (
+          <>
+            <div className="border-border border-t" />
+
+            {/* Directory list */}
+            {fileBrowserSettings.directories.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-muted-foreground text-xs">
+                  Directories
+                </span>
+                {fileBrowserSettings.directories.map((dir) => (
+                  <div key={dir} className="group flex items-center gap-2">
+                    <div
+                      className="bg-muted flex-1 truncate rounded-lg px-3 py-2 font-mono text-xs"
+                      title={dir}
+                    >
+                      {dir}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleFileBrowserChange({
+                          directories: fileBrowserSettings.directories.filter(
+                            (d) => d !== dir
+                          ),
+                        });
+                      }}
+                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded p-1.5 opacity-0 transition-colors group-hover:opacity-100"
+                      aria-label="Remove directory"
+                      title="Remove directory"
+                    >
+                      <svg
+                        className="h-3.5 w-3.5"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M6 18L18 6M6 6l12 12"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Add directory */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`${fieldId}-add-directory`}
+                className="text-muted-foreground text-xs"
+              >
+                Add Directory
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id={`${fieldId}-add-directory`}
+                  type="text"
+                  value={newDirPath}
+                  onChange={(e) => {
+                    setNewDirPath(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      addDirectory();
+                    }
+                  }}
+                  placeholder="/path/to/directory"
+                  className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={addDirectory}
+                  disabled={!newDirPath.trim()}
+                  className="bg-primary text-primary-foreground rounded-lg px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+              <div className="text-muted-foreground/70 text-[10px]">
+                Add directories outside your project that contain markdown
+                files.
+              </div>
+            </div>
+          </>
+        )}
+      </>
+    );
+  const renderVimTab = () =>
+    activeTab === "vim" &&
+    mode !== "review" && (
+      <VimSettingsTab
+        vimModeEnabled={vimModeEnabled}
+        vimHudEnabled={vimHudEnabled}
+        vimHudKeyPanelEnabled={vimHudKeyPanelEnabled}
+        onVimModeChange={(enabled) => {
+          configStore.set("vimModeEnabled", enabled);
+        }}
+        onVimHudChange={(enabled) => {
+          configStore.set("vimHudEnabled", enabled);
+        }}
+        onVimHudKeyPanelChange={(enabled) => {
+          configStore.set("vimHudKeyPanelEnabled", enabled);
+        }}
+      />
+    );
+  const renderSavingTab = () =>
+    activeTab === "saving" && (
+      <>
+        {/* Plan Saving — decision snapshots in plans/ are written
+                        on plan approve/deny only. */}
+        {mode === "plan" && (
+          <>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium">Save Plans</div>
+                  <div className="text-muted-foreground text-xs">
+                    Auto-save plans to the default data directory
+                  </div>
+                </div>
+                <button
+                  aria-label="Save plans"
+                  type="button"
+                  role="switch"
+                  aria-checked={planSave.enabled}
+                  onClick={() => {
+                    handlePlanSaveChange({
+                      enabled: !planSave.enabled,
+                    });
+                  }}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    planSave.enabled ? "bg-primary" : "bg-muted"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                      planSave.enabled ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {planSave.enabled && (
+                <div className="space-y-1.5 pl-0.5">
+                  <label
+                    htmlFor={`${fieldId}-custom-path-optional`}
+                    className="text-muted-foreground text-xs"
+                  >
+                    Custom Path (optional)
+                  </label>
+                  <input
+                    id={`${fieldId}-custom-path-optional`}
+                    type="text"
+                    value={planSave.customPath ?? ""}
+                    onChange={(e) => {
+                      handlePlanSaveChange({
+                        customPath: e.target.value || null,
+                      });
+                    }}
+                    placeholder="Leave empty for default"
+                    className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
+                  />
+                  <div className="text-muted-foreground/70 text-[10px]">
+                    Leave empty to use default location
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="border-border border-t" />
+          </>
+        )}
+
+        {/* Default Notes App */}
+        <div className="space-y-2">
+          <div>
+            <div className="text-sm font-medium">Default Save Action</div>
+            <div className="text-muted-foreground text-xs">
+              Used for keyboard shortcut ({modKey}+S)
+            </div>
+          </div>
+          <select
+            value={defaultNotesApp}
+            onChange={(e) => {
+              handleDefaultNotesAppChange(
+                choice(
+                  e.target.value,
+                  ["obsidian", "bear", "octarine", "download", "ask"],
+                  "ask"
+                )
+              );
+            }}
+            className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
+          >
+            <option value="ask">Ask each time</option>
+            <option value="download">Download Annotations</option>
+            {obsidianDefaultSaveAvailable && (
+              <option value="obsidian">Obsidian</option>
+            )}
+            {bearDefaultSaveAvailable && <option value="bear">Bear</option>}
+            {octarineDefaultSaveAvailable && (
+              <option value="octarine">Octarine</option>
+            )}
+          </select>
+          <div className="text-muted-foreground/70 text-[10px]">
+            {renderDefaultNotesAppContent()}
+          </div>
+        </div>
+
+        <div className="border-border border-t" />
+
+        {/* Integration links */}
+        <div className="space-y-2">
+          <div className="text-muted-foreground/50 text-[10px] font-semibold tracking-widest uppercase">
+            Integrations
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("obsidian");
+            }}
+            className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
+          >
+            <span className="text-foreground">Obsidian</span>
+            <span className="flex items-center gap-2">
+              <span
+                className={`text-[10px] font-medium ${obsidian.enabled ? "text-primary" : "text-muted-foreground/50"}`}
+              >
+                {obsidian.enabled ? "Enabled" : "Off"}
+              </span>
+              <svg
+                className="text-muted-foreground/40 group-hover:text-muted-foreground h-3.5 w-3.5 transition-colors"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("bear");
+            }}
+            className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
+          >
+            <span className="text-foreground">Bear Notes</span>
+            <span className="flex items-center gap-2">
+              <span
+                className={`text-[10px] font-medium ${bear.enabled ? "text-primary" : "text-muted-foreground/50"}`}
+              >
+                {bear.enabled ? "Enabled" : "Off"}
+              </span>
+              <svg
+                className="text-muted-foreground/40 group-hover:text-muted-foreground h-3.5 w-3.5 transition-colors"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("octarine");
+            }}
+            className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
+          >
+            <span className="text-foreground">Octarine</span>
+            <span className="flex items-center gap-2">
+              <span
+                className={`text-[10px] font-medium ${octarine.enabled ? "text-primary" : "text-muted-foreground/50"}`}
+              >
+                {octarine.enabled ? "Enabled" : "Off"}
+              </span>
+              <svg
+                className="text-muted-foreground/40 group-hover:text-muted-foreground h-3.5 w-3.5 transition-colors"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </>
+    );
+  const renderDocumentDisplay = () =>
+    activeTab === "display" &&
+    mode !== "review" && (
+      <>
+        {/* Auto-open Sidebar */}
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium">Auto-open Sidebar</div>
+            <div className="text-muted-foreground text-xs">
+              Open sidebar with Table of Contents on load
+            </div>
+          </div>
+          <button
+            aria-label="Table of contents"
+            type="button"
+            role="switch"
+            aria-checked={uiPrefs.tocEnabled}
+            onClick={() => {
+              handleUIPrefsChange({
+                tocEnabled: !uiPrefs.tocEnabled,
+              });
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              uiPrefs.tocEnabled ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                uiPrefs.tocEnabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="border-border border-t" />
+
+        {/* Sticky Actions */}
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium">Sticky Actions</div>
+            <div className="text-muted-foreground text-xs">
+              Keep action buttons visible while scrolling
+            </div>
+          </div>
+          <button
+            aria-label="Sticky actions"
+            type="button"
+            role="switch"
+            aria-checked={uiPrefs.stickyActionsEnabled}
+            onClick={() => {
+              handleUIPrefsChange({
+                stickyActionsEnabled: !uiPrefs.stickyActionsEnabled,
+              });
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              uiPrefs.stickyActionsEnabled ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                uiPrefs.stickyActionsEnabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="border-border border-t" />
+
+        {/* Grid Background */}
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium">Grid Background</div>
+            <div className="text-muted-foreground text-xs">
+              Show the plan as a floating card on a grid
+            </div>
+          </div>
+          <button
+            aria-label="Background grid"
+            type="button"
+            role="switch"
+            aria-checked={gridEnabled}
+            onClick={() => {
+              configStore.set("gridEnabled", !gridEnabled);
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${gridEnabled ? "bg-primary" : "bg-muted"}`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${gridEnabled ? "translate-x-6" : "translate-x-1"}`}
+            />
+          </button>
+        </div>
+
+        <div className="border-border border-t" />
+
+        {/* Diagram Shadow */}
+        <div className="space-y-3" data-diagram-shadow-setting>
+          <div>
+            <div className="text-sm font-medium">Diagram Shadow</div>
+            <div className="text-muted-foreground text-xs">
+              Drop shadow under diagram nodes (100 = Mermaid&apos;s own)
+            </div>
+          </div>
+          <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
+            {DIAGRAM_SHADOW_OPTIONS.map((value) => (
+              <button
+                type="button"
+                key={value}
+                onClick={() => {
+                  configStore.set("diagramShadow", value);
+                }}
+                aria-pressed={diagramShadow === value}
+                className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors ${
+                  diagramShadow === value
+                    ? "bg-background text-foreground font-medium shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {value === 0 ? "None" : String(value)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-border border-t" />
+
+        {/* Plan Width */}
+        <div className="space-y-3">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-medium">
+              {mode === "annotate" ? "Document Width" : "Plan Width"}
+            </div>
+            <div className="text-muted-foreground text-xs">
+              {mode === "annotate"
+                ? "Maximum width of the document card"
+                : "Maximum width of the plan card"}
+            </div>
+          </div>
+          <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
+            {PLAN_WIDTH_OPTIONS.map((opt) => (
+              <button
+                type="button"
+                key={opt.id}
+                onClick={() => {
+                  handleUIPrefsChange({ planWidth: opt.id });
+                }}
+                className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors ${
+                  uiPrefs.planWidth === opt.id
+                    ? "bg-background text-foreground font-medium shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Abstract layout preview — exaggerated proportions for visual clarity */}
+          {(() => {
+            const active =
+              PLAN_WIDTH_OPTIONS.find((o) => o.id === uiPrefs.planWidth) ??
+              PLAN_WIDTH_OPTIONS[0];
+            if (!active) {
+              return null;
+            }
+            // Exaggerated proportions so the width difference is visually obvious in the small preview
+            const sidebarPct = 14;
+            const panelPct = 14;
+            const cardPctMap: Record<PlanWidth, number> = {
+              compact: 48,
+              default: 70,
+              wide: 94,
+            };
+            const cardPct = cardPctMap[active.id];
+            return (
+              <div className="space-y-2">
+                <div className="border-border/40 bg-muted/20 overflow-hidden rounded-lg border px-2 py-3">
+                  {/* Simulated header bar */}
+                  <div className="mb-2 flex items-center justify-between px-1">
+                    <div className="bg-foreground/15 h-0.5 w-8 rounded-full" />
+                    <div className="flex gap-1">
+                      <div className="bg-foreground/15 h-1 w-1 rounded-full" />
+                      <div className="bg-foreground/15 h-1 w-1 rounded-full" />
+                      <div className="bg-foreground/15 h-1 w-1 rounded-full" />
+                    </div>
+                  </div>
+                  <div className="border-foreground/5 mb-2 border-t" />
+                  {/* Three-column layout */}
+                  <div
+                    className="flex items-stretch gap-1"
+                    style={{ minHeight: 64 }}
+                  >
+                    {/* Sidebar */}
+                    <div
+                      className="flex-shrink-0 space-y-1 pt-0.5 opacity-30"
+                      style={{ width: `${sidebarPct}%` }}
+                    >
+                      <div className="bg-foreground h-0.5 w-full rounded-full" />
+                      <div className="bg-foreground h-0.5 w-3/4 rounded-full" />
+                      <div className="bg-foreground h-0.5 w-1/2 rounded-full" />
+                      <div className="bg-foreground h-0.5 w-2/3 rounded-full" />
+                      <div className="bg-foreground h-0.5 w-1/2 rounded-full" />
+                    </div>
+                    {/* Plan card — width animates */}
+                    <div className="flex min-w-0 flex-1 justify-center">
+                      <div
+                        className="border-border/60 bg-card/50 space-y-1 rounded border p-1.5 transition-all duration-300 ease-out"
+                        style={{
+                          width: `${cardPct}%`,
+                          minWidth: 0,
+                        }}
+                      >
+                        {/* Heading */}
+                        <div className="bg-foreground/25 h-1 w-2/5 rounded-full" />
+                        {/* Prose lines */}
+                        <div className="space-y-[2px]">
+                          <div className="bg-foreground/10 h-[2px] w-full rounded-full" />
+                          <div className="bg-foreground/10 h-[2px] w-11/12 rounded-full" />
+                          <div className="bg-foreground/10 h-[2px] w-4/5 rounded-full" />
+                        </div>
+                        {/* Code block */}
+                        <div className="bg-muted/60 space-y-[2px] rounded p-1">
+                          <div className="bg-primary/20 h-[2px] w-full rounded-full" />
+                          <div className="bg-primary/20 h-[2px] w-3/4 rounded-full" />
+                          <div className="bg-primary/20 h-[2px] w-5/6 rounded-full" />
+                        </div>
+                        {/* More prose */}
+                        <div className="space-y-[2px]">
+                          <div className="bg-foreground/10 h-[2px] w-full rounded-full" />
+                          <div className="bg-foreground/10 h-[2px] w-3/4 rounded-full" />
+                        </div>
+                      </div>
+                    </div>
+                    {/* Annotation panel */}
+                    <div
+                      className="flex-shrink-0 space-y-1 pt-0.5 opacity-20"
+                      style={{ width: `${panelPct}%` }}
+                    >
+                      <div className="border-foreground/20 space-y-[2px] rounded border p-0.5">
+                        <div className="bg-foreground h-[2px] w-full rounded-full" />
+                        <div className="bg-foreground h-[2px] w-2/3 rounded-full" />
+                      </div>
+                      <div className="border-foreground/20 space-y-[2px] rounded border p-0.5">
+                        <div className="bg-foreground h-[2px] w-full rounded-full" />
+                        <div className="bg-foreground h-[2px] w-1/2 rounded-full" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="text-muted-foreground/70 text-[10px] leading-snug">
+                  {active.px}px — {active.hint}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        <div className="border-border border-t" />
+
+        {/* Tater Mode */}
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-medium">Tater Mode</div>
+          <button
+            aria-label="Tater mode"
+            type="button"
+            role="switch"
+            aria-checked={taterMode}
+            onClick={() => {
+              onTaterModeChange(!taterMode);
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              taterMode ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                taterMode ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+      </>
+    );
+  const renderAnalysisTab = () =>
+    activeTab === "analysis" && mode === "review" && <ReviewAnalysisTab />;
+  const renderReviewDisplay = () =>
+    activeTab === "display" &&
+    mode === "review" && (
+      <ReviewDisplayTab isCompactTouchLayout={isCompactTouchLayout} />
+    );
+  const renderGitTab = () =>
+    activeTab === "git" &&
+    mode === "review" && (
+      <GitTab
+        {...(sinceBaseUnavailable === undefined
+          ? {}
+          : { sinceBaseUnavailable })}
+      />
+    );
+  const renderTerminalOptions = () =>
+    mode === "annotate" &&
+    agentTerminalAvailable && (
+      <>
+        <div className="border-border border-t" />
+        <div className="space-y-2">
+          <div>
+            <div className="text-sm font-medium">Agent TUI Position</div>
+            <div className="text-muted-foreground text-xs">
+              Which side the agent terminal docks on, or Hidden to keep it out
+              of the layout
+            </div>
+          </div>
+          <SegmentedControl
+            options={AGENT_TERMINAL_SIDE_OPTIONS}
+            value={agentTerminalSide}
+            onChange={(v) => {
+              configStore.set("agentTerminalSide", v);
+            }}
+          />
+          {agentTerminalSide === "hidden" && (
+            <div className="text-muted-foreground/70 text-[10px]">
+              You can still open it for this session from the sidebar rail.
+            </div>
+          )}
+        </div>
+      </>
+    );
+  const renderOpenCodeOptions = () =>
+    origin === "opencode" &&
+    !annotateDocumentTabs && (
+      <>
+        <div className="border-border border-t" />
+        <div className="space-y-2">
+          <div>
+            <div className="text-sm font-medium">Agent Switching</div>
+            <div className="text-muted-foreground text-xs">
+              Which agent to switch to after plan approval
+            </div>
+          </div>
+
+          {hasText(agentWarning) && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600 dark:text-amber-400">
+              <svg
+                className="mt-0.5 h-4 w-4 flex-shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
+              </svg>
+              <span>{agentWarning}</span>
+            </div>
+          )}
+
+          <select
+            value={agent.switchTo}
+            onChange={(e) => {
+              handleAgentChange(e.target.value);
+              setAgentWarning(null);
+            }}
+            className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
+          >
+            {availableAgents.length > 0 ? (
+              <>
+                {agent.switchTo !== "custom" &&
+                  agent.switchTo !== "disabled" &&
+                  !availableAgents.some(
+                    (a) => a.id.toLowerCase() === agent.switchTo.toLowerCase()
+                  ) && (
+                    <option value={agent.switchTo} disabled>
+                      {agent.switchTo} (not found)
+                    </option>
+                  )}
+                {availableAgents.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+                <option value="custom">Custom</option>
+                <option value="disabled">Disabled</option>
+              </>
+            ) : (
+              AGENT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))
+            )}
+          </select>
+          {agent.switchTo === "custom" && (
+            <input
+              type="text"
+              value={agent.customName ?? ""}
+              onChange={(e) => {
+                const customName = e.target.value;
+                handleAgentChange("custom", customName);
+                if (customName && availableAgents.length > 0) {
+                  if (validateAgent(customName)) {
+                    setAgentWarning(null);
+                  } else {
+                    setAgentWarning(
+                      `Agent "${customName}" not found in OpenCode. It may cause errors.`
+                    );
+                  }
+                } else {
+                  setAgentWarning(null);
+                }
+              }}
+              placeholder="Enter agent name..."
+              className="bg-muted focus:ring-primary/50 placeholder:text-muted-foreground/50 w-full rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
+            />
+          )}
+          <div className="text-muted-foreground/70 text-[10px]">
+            {renderAgentContent()}
+          </div>
+        </div>
+      </>
+    );
+  const renderClaudeOptions = () =>
+    origin === "claude-code" &&
+    mode === "plan" && (
+      <>
+        <div className="border-border border-t" />
+        <div className="space-y-2">
+          <div>
+            <div className="text-sm font-medium">Permission Mode</div>
+            <div className="text-muted-foreground text-xs">
+              Automation level after plan approval
+            </div>
+          </div>
+          <select
+            value={permissionMode}
+            onChange={(e) => {
+              handlePermissionModeChange(
+                choice(
+                  e.target.value,
+                  PERMISSION_MODE_OPTIONS.map((option) => option.value),
+                  "acceptEdits"
+                )
+              );
+            }}
+            className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
+          >
+            {PERMISSION_MODE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <div className="text-muted-foreground/70 text-[10px]">
+            {
+              PERMISSION_MODE_OPTIONS.find((o) => o.value === permissionMode)
+                ?.description
+            }
+          </div>
+        </div>
+      </>
+    );
+  const renderWebMcp = () =>
+    webmcpAvailable && (
+      <>
+        <div className="border-border border-t" />
+        <div
+          className="flex items-center justify-between"
+          data-webmcp-setting="true"
+        >
+          <div>
+            <div className="text-sm font-medium">Agent tools</div>
+            <div className="text-muted-foreground text-xs">
+              Let your browser&apos;s agent read this document and leave
+              comments. Approving and sending feedback stay yours.
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={webmcpTools}
+            aria-label="Agent tools"
+            onClick={() => {
+              setWebMcpToolsEnabled(!webmcpTools);
+            }}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              webmcpTools ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                webmcpTools ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+      </>
+    );
+  const renderAgentTool = () =>
+    agentToolSetting &&
+    onAgentToolChange && (
+      <>
+        <div className="border-border border-t" />
+        <AgentToolSettingRow
+          setting={agentToolSetting}
+          onChange={onAgentToolChange}
+        />
+      </>
+    );
+  const renderAutomaticUpdates = () =>
+    autoUpdateSetting && (
+      <>
+        <div className="border-border border-t" />
+        <ToggleSwitch
+          checked={(autoUpdateSetting.env ?? autoUpdate) && updateChecksOn}
+          onChange={(v) => {
+            configStore.set("autoUpdate", v);
+          }}
+          disabled={autoUpdateSetting.env !== undefined || !updateChecksOn}
+          label="Keep Plannotator up to date"
+          description={getAutoUpdateDescription()}
+        />
+      </>
+    );
+  const renderUpdateChecks = () =>
+    updateCheckSetting && (
+      <>
+        <div className="border-border border-t" />
+        <ToggleSwitch
+          checked={updateChecksOn}
+          onChange={(v) => {
+            updateCheckSetting.onChange(v);
+          }}
+          disabled={updateCheckSetting.env !== undefined}
+          label="Tell me when a new version is out"
+          description={
+            updateCheckSetting.env === undefined
+              ? "This computer asks GitHub once a day, never your browser. Off makes no request at all."
+              : "Set by PLANNOTATOR_UPDATE_CHECK in your environment."
+          }
+        />
+      </>
+    );
+  const renderGeneralOptions = () => (
+    <div className="flex items-center gap-2">
+      {identityEditable ? (
+        <input
+          key={identity}
+          type="text"
+          defaultValue={identity}
+          onBlur={(e) => {
+            handleIdentitySave(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              handleIdentitySave(e.currentTarget.value);
+              e.currentTarget.blur();
+            }
+          }}
+          className="bg-muted focus:border-primary/50 flex-1 truncate rounded-lg border border-transparent px-3 py-2 font-mono text-xs transition-colors focus:outline-none"
+          placeholder="Enter your name..."
+        />
+      ) : (
+        <div className="bg-muted flex-1 truncate rounded-lg border border-transparent px-3 py-2 font-mono text-xs">
+          {identity}
+        </div>
+      )}
+      {identityEditable && hasText(gitUser) && (
+        <button
+          type="button"
+          onClick={handleUseGitName}
+          onMouseDown={(e) => {
+            e.preventDefault();
+          }}
+          className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-lg p-2 transition-colors"
+          title={`Use git identity: ${gitUser}`}
+        >
+          <GitUser className="h-5 w-5" />
+        </button>
+      )}
+      {identityEditable && (
+        <button
+          type="button"
+          onClick={handleRegenerateIdentity}
+          onMouseDown={(e) => {
+            e.preventDefault();
+          }}
+          className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-lg p-2 transition-colors"
+          aria-label="Regenerate random identity"
+          title="Regenerate random identity"
+        >
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+  const renderSettings = () => (
     <>
       <button
+        type="button"
         onClick={() => {
           setShowDialog(true);
         }}
         className="text-muted-foreground hover:text-foreground hover:bg-muted relative rounded-md p-1.5 transition-colors"
+        aria-label="Settings"
         title="Settings"
       >
         <svg
@@ -1670,27 +3269,27 @@ export const Settings: React.FC<SettingsProps> = ({
         !themePreview &&
         createPortal(
           <div
+            role="presentation"
             className="bg-background/80 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
-            onClick={() => {
-              setShowDialog(false);
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                setShowDialog(false);
+              }
             }}
-          >
-            <div
-              className="bg-card border-border relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border shadow-2xl"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="plannotator-settings-title"
-              onClick={(e) => {
-                e.stopPropagation();
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape" || event.defaultPrevented) {
-                  return;
-                }
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented) {
                 event.preventDefault();
                 event.stopPropagation();
                 setShowDialog(false);
-              }}
+              }
+            }}
+          >
+            <dialog
+              open
+              className="bg-card border-border relative static m-0 flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border text-inherit shadow-2xl"
+
+              aria-modal="true"
+              aria-labelledby="plannotator-settings-title"
             >
               {taterMode && <TaterSpritePullup />}
               <div className="border-border flex items-center justify-between border-b p-4">
@@ -1729,6 +3328,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <nav className="border-border flex flex-shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5 md:hidden">
                   {[...mainTabs, ...integrationTabs].map((tab) => (
                     <button
+                      type="button"
                       key={tab.id}
                       onClick={() => {
                         setActiveTab(tab.id);
@@ -1749,6 +3349,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <div className="space-y-0.5">
                     {mainTabs.map((tab) => (
                       <button
+                        type="button"
                         key={tab.id}
                         onClick={() => {
                           setActiveTab(tab.id);
@@ -1772,6 +3373,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       <div className="space-y-0.5">
                         {integrationTabs.map((tab) => (
                           <button
+                            type="button"
                             key={tab.id}
                             onClick={() => {
                               setActiveTab(tab.id);
@@ -1804,331 +3406,36 @@ export const Settings: React.FC<SettingsProps> = ({
                           <div className="text-muted-foreground text-xs">
                             Used when sharing annotations with others
                           </div>
-                          <div className="flex items-center gap-2">
-                            {identityEditable ? (
-                              <input
-                                key={identity}
-                                type="text"
-                                defaultValue={identity}
-                                onBlur={(e) => {
-                                  handleIdentitySave(e.target.value);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    handleIdentitySave(
-                                      (e.target as HTMLInputElement).value
-                                    );
-                                    (e.target as HTMLInputElement).blur();
-                                  }
-                                }}
-                                className="bg-muted focus:border-primary/50 flex-1 truncate rounded-lg border border-transparent px-3 py-2 font-mono text-xs transition-colors focus:outline-none"
-                                placeholder="Enter your name..."
-                              />
-                            ) : (
-                              <div className="bg-muted flex-1 truncate rounded-lg border border-transparent px-3 py-2 font-mono text-xs">
-                                {identity}
-                              </div>
-                            )}
-                            {identityEditable && gitUser && (
-                              <button
-                                onClick={handleUseGitName}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                }}
-                                className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-lg p-2 transition-colors"
-                                title={`Use git identity: ${gitUser}`}
-                              >
-                                <GitUser className="h-5 w-5" />
-                              </button>
-                            )}
-                            {identityEditable && (
-                              <button
-                                onClick={handleRegenerateIdentity}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                }}
-                                className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-lg p-2 transition-colors"
-                                title="Regenerate random identity"
-                              >
-                                <svg
-                                  className="h-4 w-4"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  stroke="currentColor"
-                                  strokeWidth={2}
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                                  />
-                                </svg>
-                              </button>
-                            )}
-                          </div>
+                          {renderGeneralOptions()}
                         </div>
 
                         {/* Update notices: on by default. Writes updateCheck to
                         ~/.plannotator/config.json; off makes no request to GitHub. */}
-                        {updateCheckSetting && (
-                          <>
-                            <div className="border-border border-t" />
-                            <ToggleSwitch
-                              checked={updateChecksOn}
-                              onChange={(v) => {
-                                updateCheckSetting.onChange(v);
-                              }}
-                              disabled={updateCheckSetting.env !== undefined}
-                              label="Tell me when a new version is out"
-                              description={
-                                updateCheckSetting.env === undefined
-                                  ? "This computer asks GitHub once a day, never your browser. Off makes no request at all."
-                                  : "Set by PLANNOTATOR_UPDATE_CHECK in your environment."
-                              }
-                            />
-                          </>
-                        )}
+                        {renderUpdateChecks()}
 
                         {/* Auto-update (#1634): opt-in, default off. Writes
                         autoUpdate to ~/.plannotator/config.json. It needs
                         update checks, so it is locked while they are off. */}
-                        {autoUpdateSetting && (
-                          <>
-                            <div className="border-border border-t" />
-                            <ToggleSwitch
-                              checked={
-                                (autoUpdateSetting.env ?? autoUpdate) &&
-                                updateChecksOn
-                              }
-                              onChange={(v) => {
-                                configStore.set("autoUpdate", v);
-                              }}
-                              disabled={
-                                autoUpdateSetting.env !== undefined ||
-                                !updateChecksOn
-                              }
-                              label="Keep Plannotator up to date"
-                              description={
-                                autoUpdateSetting.env === undefined
-                                  ? updateChecksOn
-                                    ? "Installs new releases in the background, at most once a day, never while another review is open."
-                                    : "Needs update checks (above)."
-                                  : "Set by PLANNOTATOR_AUTO_UPDATE in your environment."
-                              }
-                            />
-                          </>
-                        )}
+                        {renderAutomaticUpdates()}
 
                         {/* The `plannotator` agent tool switch: only where the
                         server reports a tool host (Claude Code mod, Pi,
                         OpenCode 2). Writes agentTool to config.json; applies
                         to the next session. */}
-                        {agentToolSetting && onAgentToolChange && (
-                          <>
-                            <div className="border-border border-t" />
-                            <AgentToolSettingRow
-                              setting={agentToolSetting}
-                              onChange={onAgentToolChange}
-                            />
-                          </>
-                        )}
+                        {renderAgentTool()}
 
                         {/* Agent tools (WebMCP). Shown only when the browser
                         exposes document.modelContext; off unregisters the
                         tools for this browser. Cookie-only and idle at its
                         default: no cookie exists until the user opts out. */}
-                        {webmcpAvailable && (
-                          <>
-                            <div className="border-border border-t" />
-                            <div
-                              className="flex items-center justify-between"
-                              data-webmcp-setting="true"
-                            >
-                              <div>
-                                <div className="text-sm font-medium">
-                                  Agent tools
-                                </div>
-                                <div className="text-muted-foreground text-xs">
-                                  Let your browser's agent read this document
-                                  and leave comments. Approving and sending
-                                  feedback stay yours.
-                                </div>
-                              </div>
-                              <button
-                                role="switch"
-                                aria-checked={webmcpTools}
-                                aria-label="Agent tools"
-                                onClick={() => {
-                                  setWebMcpToolsEnabled(!webmcpTools);
-                                }}
-                                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                                  webmcpTools ? "bg-primary" : "bg-muted"
-                                }`}
-                              >
-                                <span
-                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                    webmcpTools
-                                      ? "translate-x-6"
-                                      : "translate-x-1"
-                                  }`}
-                                />
-                              </button>
-                            </div>
-                          </>
-                        )}
+                        {renderWebMcp()}
 
                         {/* Permission Mode (Claude Code only) */}
-                        {origin === "claude-code" && mode === "plan" && (
-                          <>
-                            <div className="border-border border-t" />
-                            <div className="space-y-2">
-                              <div>
-                                <div className="text-sm font-medium">
-                                  Permission Mode
-                                </div>
-                                <div className="text-muted-foreground text-xs">
-                                  Automation level after plan approval
-                                </div>
-                              </div>
-                              <select
-                                value={permissionMode}
-                                onChange={(e) => {
-                                  handlePermissionModeChange(
-                                    e.target.value as PermissionMode
-                                  );
-                                }}
-                                className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
-                              >
-                                {PERMISSION_MODE_OPTIONS.map((option) => (
-                                  <option
-                                    key={option.value}
-                                    value={option.value}
-                                  >
-                                    {option.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <div className="text-muted-foreground/70 text-[10px]">
-                                {
-                                  PERMISSION_MODE_OPTIONS.find(
-                                    (o) => o.value === permissionMode
-                                  )?.description
-                                }
-                              </div>
-                            </div>
-                          </>
-                        )}
+                        {renderClaudeOptions()}
 
                         {/* Agent Switching (OpenCode only). Applied on plan
                         approval only; annotate decisions never switch agents. */}
-                        {origin === "opencode" && !annotateDocumentTabs && (
-                          <>
-                            <div className="border-border border-t" />
-                            <div className="space-y-2">
-                              <div>
-                                <div className="text-sm font-medium">
-                                  Agent Switching
-                                </div>
-                                <div className="text-muted-foreground text-xs">
-                                  Which agent to switch to after plan approval
-                                </div>
-                              </div>
-
-                              {agentWarning && (
-                                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600 dark:text-amber-400">
-                                  <svg
-                                    className="mt-0.5 h-4 w-4 flex-shrink-0"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth={2}
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                                    />
-                                  </svg>
-                                  <span>{agentWarning}</span>
-                                </div>
-                              )}
-
-                              <select
-                                value={agent.switchTo}
-                                onChange={(e) => {
-                                  handleAgentChange(e.target.value);
-                                  setAgentWarning(null);
-                                }}
-                                className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
-                              >
-                                {availableAgents.length > 0 ? (
-                                  <>
-                                    {agent.switchTo !== "custom" &&
-                                      agent.switchTo !== "disabled" &&
-                                      !availableAgents.some(
-                                        (a) =>
-                                          a.id.toLowerCase() ===
-                                          agent.switchTo.toLowerCase()
-                                      ) && (
-                                        <option value={agent.switchTo} disabled>
-                                          {agent.switchTo} (not found)
-                                        </option>
-                                      )}
-                                    {availableAgents.map((a) => (
-                                      <option key={a.id} value={a.id}>
-                                        {a.name}
-                                      </option>
-                                    ))}
-                                    <option value="custom">Custom</option>
-                                    <option value="disabled">Disabled</option>
-                                  </>
-                                ) : (
-                                  AGENT_OPTIONS.map((option) => (
-                                    <option
-                                      key={option.value}
-                                      value={option.value}
-                                    >
-                                      {option.label}
-                                    </option>
-                                  ))
-                                )}
-                              </select>
-                              {agent.switchTo === "custom" && (
-                                <input
-                                  type="text"
-                                  value={agent.customName || ""}
-                                  onChange={(e) => {
-                                    const customName = e.target.value;
-                                    handleAgentChange("custom", customName);
-                                    if (
-                                      customName &&
-                                      availableAgents.length > 0
-                                    ) {
-                                      if (validateAgent(customName)) {
-                                        setAgentWarning(null);
-                                      } else {
-                                        setAgentWarning(
-                                          `Agent "${customName}" not found in OpenCode. It may cause errors.`
-                                        );
-                                      }
-                                    } else {
-                                      setAgentWarning(null);
-                                    }
-                                  }}
-                                  placeholder="Enter agent name..."
-                                  className="bg-muted focus:ring-primary/50 placeholder:text-muted-foreground/50 w-full rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
-                                />
-                              )}
-                              <div className="text-muted-foreground/70 text-[10px]">
-                                {agent.switchTo === "custom" && agent.customName
-                                  ? `Switch to "${agent.customName}" agent after approval`
-                                  : agent.switchTo === "disabled"
-                                    ? "Stay on current agent after approval"
-                                    : `Switch to ${agent.switchTo} agent after approval`}
-                              </div>
-                            </div>
-                          </>
-                        )}
+                        {renderOpenCodeOptions()}
 
                         {/* Agent TUI position. The same control lives in the
                         terminal's own Display popover, but that one is
@@ -2137,35 +3444,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         terminal actually being available in this session, so a
                         remote or runtime-less annotate never offers a dead
                         control. */}
-                        {mode === "annotate" && agentTerminalAvailable && (
-                          <>
-                            <div className="border-border border-t" />
-                            <div className="space-y-2">
-                              <div>
-                                <div className="text-sm font-medium">
-                                  Agent TUI Position
-                                </div>
-                                <div className="text-muted-foreground text-xs">
-                                  Which side the agent terminal docks on, or
-                                  Hidden to keep it out of the layout
-                                </div>
-                              </div>
-                              <SegmentedControl
-                                options={AGENT_TERMINAL_SIDE_OPTIONS}
-                                value={agentTerminalSide}
-                                onChange={(v) => {
-                                  configStore.set("agentTerminalSide", v);
-                                }}
-                              />
-                              {agentTerminalSide === "hidden" && (
-                                <div className="text-muted-foreground/70 text-[10px]">
-                                  You can still open it for this session from
-                                  the sidebar rail.
-                                </div>
-                              )}
-                            </div>
-                          </>
-                        )}
+                        {renderTerminalOptions()}
 
                         <div className="border-border border-t" />
 
@@ -2177,9 +3456,13 @@ export const Settings: React.FC<SettingsProps> = ({
                           <select
                             value={autoCloseDelay}
                             onChange={(e) => {
-                              const next = e.target.value as AutoCloseDelay;
-                              setAutoCloseDelayState(next);
+                              const next = choice(
+                                e.target.value,
+                                ["off", "0", "3", "5"],
+                                "off"
+                              );
                               setAutoCloseDelay(next);
+                              saveAutoCloseDelay(next);
                             }}
                             className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
                           >
@@ -2211,539 +3494,23 @@ export const Settings: React.FC<SettingsProps> = ({
                     )}
 
                     {/* === GIT TAB === */}
-                    {activeTab === "git" && mode === "review" && (
-                      <GitTab
-                        {...(sinceBaseUnavailable === undefined
-                          ? {}
-                          : { sinceBaseUnavailable })}
-                      />
-                    )}
+                    {renderGitTab()}
 
                     {/* === DISPLAY TAB === */}
-                    {activeTab === "display" && mode === "review" && (
-                      <ReviewDisplayTab
-                        isCompactTouchLayout={isCompactTouchLayout}
-                      />
-                    )}
+                    {renderReviewDisplay()}
 
-                    {activeTab === "analysis" && mode === "review" && (
-                      <ReviewAnalysisTab />
-                    )}
+                    {renderAnalysisTab()}
 
-                    {activeTab === "display" && mode !== "review" && (
-                      <>
-                        {/* Auto-open Sidebar */}
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">
-                              Auto-open Sidebar
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              Open sidebar with Table of Contents on load
-                            </div>
-                          </div>
-                          <button
-                            role="switch"
-                            aria-checked={uiPrefs.tocEnabled}
-                            onClick={() => {
-                              handleUIPrefsChange({
-                                tocEnabled: !uiPrefs.tocEnabled,
-                              });
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              uiPrefs.tocEnabled ? "bg-primary" : "bg-muted"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                uiPrefs.tocEnabled
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        <div className="border-border border-t" />
-
-                        {/* Sticky Actions */}
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">
-                              Sticky Actions
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              Keep action buttons visible while scrolling
-                            </div>
-                          </div>
-                          <button
-                            role="switch"
-                            aria-checked={uiPrefs.stickyActionsEnabled}
-                            onClick={() => {
-                              handleUIPrefsChange({
-                                stickyActionsEnabled:
-                                  !uiPrefs.stickyActionsEnabled,
-                              });
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              uiPrefs.stickyActionsEnabled
-                                ? "bg-primary"
-                                : "bg-muted"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                uiPrefs.stickyActionsEnabled
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        <div className="border-border border-t" />
-
-                        {/* Grid Background */}
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">
-                              Grid Background
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              Show the plan as a floating card on a grid
-                            </div>
-                          </div>
-                          <button
-                            role="switch"
-                            aria-checked={gridEnabled}
-                            onClick={() => {
-                              configStore.set("gridEnabled", !gridEnabled);
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${gridEnabled ? "bg-primary" : "bg-muted"}`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${gridEnabled ? "translate-x-6" : "translate-x-1"}`}
-                            />
-                          </button>
-                        </div>
-
-                        <div className="border-border border-t" />
-
-                        {/* Diagram Shadow */}
-                        <div className="space-y-3" data-diagram-shadow-setting>
-                          <div>
-                            <div className="text-sm font-medium">
-                              Diagram Shadow
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              Drop shadow under diagram nodes (100 = Mermaid's
-                              own)
-                            </div>
-                          </div>
-                          <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
-                            {DIAGRAM_SHADOW_OPTIONS.map((value) => (
-                              <button
-                                key={value}
-                                onClick={() => {
-                                  configStore.set("diagramShadow", value);
-                                }}
-                                aria-pressed={diagramShadow === value}
-                                className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors ${
-                                  diagramShadow === value
-                                    ? "bg-background text-foreground font-medium shadow-sm"
-                                    : "text-muted-foreground hover:text-foreground"
-                                }`}
-                              >
-                                {value === 0 ? "None" : String(value)}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="border-border border-t" />
-
-                        {/* Plan Width */}
-                        <div className="space-y-3">
-                          <div>
-                            <div className="flex items-center gap-2 text-sm font-medium">
-                              {mode === "annotate"
-                                ? "Document Width"
-                                : "Plan Width"}
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              {mode === "annotate"
-                                ? "Maximum width of the document card"
-                                : "Maximum width of the plan card"}
-                            </div>
-                          </div>
-                          <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
-                            {PLAN_WIDTH_OPTIONS.map((opt) => (
-                              <button
-                                key={opt.id}
-                                onClick={() => {
-                                  handleUIPrefsChange({ planWidth: opt.id });
-                                }}
-                                className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors ${
-                                  uiPrefs.planWidth === opt.id
-                                    ? "bg-background text-foreground font-medium shadow-sm"
-                                    : "text-muted-foreground hover:text-foreground"
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* Abstract layout preview — exaggerated proportions for visual clarity */}
-                          {(() => {
-                            const active =
-                              PLAN_WIDTH_OPTIONS.find(
-                                (o) => o.id === uiPrefs.planWidth
-                              ) ?? PLAN_WIDTH_OPTIONS[0];
-                            if (!active) {
-                              return null;
-                            }
-                            // Exaggerated proportions so the width difference is visually obvious in the small preview
-                            const sidebarPct = 14;
-                            const panelPct = 14;
-                            const cardPctMap: Record<PlanWidth, number> = {
-                              compact: 48,
-                              default: 70,
-                              wide: 94,
-                            };
-                            const cardPct = cardPctMap[active.id];
-                            return (
-                              <div className="space-y-2">
-                                <div className="border-border/40 bg-muted/20 overflow-hidden rounded-lg border px-2 py-3">
-                                  {/* Simulated header bar */}
-                                  <div className="mb-2 flex items-center justify-between px-1">
-                                    <div className="bg-foreground/15 h-0.5 w-8 rounded-full" />
-                                    <div className="flex gap-1">
-                                      <div className="bg-foreground/15 h-1 w-1 rounded-full" />
-                                      <div className="bg-foreground/15 h-1 w-1 rounded-full" />
-                                      <div className="bg-foreground/15 h-1 w-1 rounded-full" />
-                                    </div>
-                                  </div>
-                                  <div className="border-foreground/5 mb-2 border-t" />
-                                  {/* Three-column layout */}
-                                  <div
-                                    className="flex items-stretch gap-1"
-                                    style={{ minHeight: 64 }}
-                                  >
-                                    {/* Sidebar */}
-                                    <div
-                                      className="flex-shrink-0 space-y-1 pt-0.5 opacity-30"
-                                      style={{ width: `${sidebarPct}%` }}
-                                    >
-                                      <div className="bg-foreground h-0.5 w-full rounded-full" />
-                                      <div className="bg-foreground h-0.5 w-3/4 rounded-full" />
-                                      <div className="bg-foreground h-0.5 w-1/2 rounded-full" />
-                                      <div className="bg-foreground h-0.5 w-2/3 rounded-full" />
-                                      <div className="bg-foreground h-0.5 w-1/2 rounded-full" />
-                                    </div>
-                                    {/* Plan card — width animates */}
-                                    <div className="flex min-w-0 flex-1 justify-center">
-                                      <div
-                                        className="border-border/60 bg-card/50 space-y-1 rounded border p-1.5 transition-all duration-300 ease-out"
-                                        style={{
-                                          width: `${cardPct}%`,
-                                          minWidth: 0,
-                                        }}
-                                      >
-                                        {/* Heading */}
-                                        <div className="bg-foreground/25 h-1 w-2/5 rounded-full" />
-                                        {/* Prose lines */}
-                                        <div className="space-y-[2px]">
-                                          <div className="bg-foreground/10 h-[2px] w-full rounded-full" />
-                                          <div className="bg-foreground/10 h-[2px] w-11/12 rounded-full" />
-                                          <div className="bg-foreground/10 h-[2px] w-4/5 rounded-full" />
-                                        </div>
-                                        {/* Code block */}
-                                        <div className="bg-muted/60 space-y-[2px] rounded p-1">
-                                          <div className="bg-primary/20 h-[2px] w-full rounded-full" />
-                                          <div className="bg-primary/20 h-[2px] w-3/4 rounded-full" />
-                                          <div className="bg-primary/20 h-[2px] w-5/6 rounded-full" />
-                                        </div>
-                                        {/* More prose */}
-                                        <div className="space-y-[2px]">
-                                          <div className="bg-foreground/10 h-[2px] w-full rounded-full" />
-                                          <div className="bg-foreground/10 h-[2px] w-3/4 rounded-full" />
-                                        </div>
-                                      </div>
-                                    </div>
-                                    {/* Annotation panel */}
-                                    <div
-                                      className="flex-shrink-0 space-y-1 pt-0.5 opacity-20"
-                                      style={{ width: `${panelPct}%` }}
-                                    >
-                                      <div className="border-foreground/20 space-y-[2px] rounded border p-0.5">
-                                        <div className="bg-foreground h-[2px] w-full rounded-full" />
-                                        <div className="bg-foreground h-[2px] w-2/3 rounded-full" />
-                                      </div>
-                                      <div className="border-foreground/20 space-y-[2px] rounded border p-0.5">
-                                        <div className="bg-foreground h-[2px] w-full rounded-full" />
-                                        <div className="bg-foreground h-[2px] w-1/2 rounded-full" />
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="text-muted-foreground/70 text-[10px] leading-snug">
-                                  {active.px}px — {active.hint}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-
-                        <div className="border-border border-t" />
-
-                        {/* Tater Mode */}
-                        <div className="flex items-center justify-between">
-                          <div className="text-sm font-medium">Tater Mode</div>
-                          <button
-                            role="switch"
-                            aria-checked={taterMode}
-                            onClick={() => {
-                              onTaterModeChange(!taterMode);
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              taterMode ? "bg-primary" : "bg-muted"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                taterMode ? "translate-x-6" : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </>
-                    )}
+                    {renderDocumentDisplay()}
 
                     {/* === SAVING TAB === */}
-                    {activeTab === "saving" && (
-                      <>
-                        {/* Plan Saving — decision snapshots in plans/ are written
-                        on plan approve/deny only. */}
-                        {mode === "plan" && (
-                          <>
-                            <div className="space-y-3">
-                              <div className="flex items-center justify-between">
-                                <div>
-                                  <div className="text-sm font-medium">
-                                    Save Plans
-                                  </div>
-                                  <div className="text-muted-foreground text-xs">
-                                    Auto-save plans to the default data
-                                    directory
-                                  </div>
-                                </div>
-                                <button
-                                  role="switch"
-                                  aria-checked={planSave.enabled}
-                                  onClick={() => {
-                                    handlePlanSaveChange({
-                                      enabled: !planSave.enabled,
-                                    });
-                                  }}
-                                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                                    planSave.enabled ? "bg-primary" : "bg-muted"
-                                  }`}
-                                >
-                                  <span
-                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                      planSave.enabled
-                                        ? "translate-x-6"
-                                        : "translate-x-1"
-                                    }`}
-                                  />
-                                </button>
-                              </div>
-
-                              {planSave.enabled && (
-                                <div className="space-y-1.5 pl-0.5">
-                                  <label className="text-muted-foreground text-xs">
-                                    Custom Path (optional)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={planSave.customPath || ""}
-                                    onChange={(e) => {
-                                      handlePlanSaveChange({
-                                        customPath: e.target.value || null,
-                                      });
-                                    }}
-                                    placeholder="Leave empty for default"
-                                    className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                  />
-                                  <div className="text-muted-foreground/70 text-[10px]">
-                                    Leave empty to use default location
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="border-border border-t" />
-                          </>
-                        )}
-
-                        {/* Default Notes App */}
-                        <div className="space-y-2">
-                          <div>
-                            <div className="text-sm font-medium">
-                              Default Save Action
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              Used for keyboard shortcut ({modKey}+S)
-                            </div>
-                          </div>
-                          <select
-                            value={defaultNotesApp}
-                            onChange={(e) => {
-                              handleDefaultNotesAppChange(
-                                e.target.value as DefaultNotesApp
-                              );
-                            }}
-                            className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
-                          >
-                            <option value="ask">Ask each time</option>
-                            <option value="download">
-                              Download Annotations
-                            </option>
-                            {obsidianDefaultSaveAvailable && (
-                              <option value="obsidian">Obsidian</option>
-                            )}
-                            {bearDefaultSaveAvailable && (
-                              <option value="bear">Bear</option>
-                            )}
-                            {octarineDefaultSaveAvailable && (
-                              <option value="octarine">Octarine</option>
-                            )}
-                          </select>
-                          <div className="text-muted-foreground/70 text-[10px]">
-                            {defaultNotesApp === "ask"
-                              ? "Opens Export dialog with Notes tab"
-                              : defaultNotesApp === "download"
-                                ? `${modKey}+S downloads the annotations file`
-                                : `${modKey}+S saves directly to ${{ obsidian: "Obsidian", bear: "Bear", octarine: "Octarine" }[defaultNotesApp] ?? defaultNotesApp}`}
-                          </div>
-                        </div>
-
-                        <div className="border-border border-t" />
-
-                        {/* Integration links */}
-                        <div className="space-y-2">
-                          <div className="text-muted-foreground/50 text-[10px] font-semibold tracking-widest uppercase">
-                            Integrations
-                          </div>
-                          <button
-                            onClick={() => {
-                              setActiveTab("obsidian");
-                            }}
-                            className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
-                          >
-                            <span className="text-foreground">Obsidian</span>
-                            <span className="flex items-center gap-2">
-                              <span
-                                className={`text-[10px] font-medium ${obsidian.enabled ? "text-primary" : "text-muted-foreground/50"}`}
-                              >
-                                {obsidian.enabled ? "Enabled" : "Off"}
-                              </span>
-                              <svg
-                                className="text-muted-foreground/40 group-hover:text-muted-foreground h-3.5 w-3.5 transition-colors"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M9 5l7 7-7 7"
-                                />
-                              </svg>
-                            </span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              setActiveTab("bear");
-                            }}
-                            className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
-                          >
-                            <span className="text-foreground">Bear Notes</span>
-                            <span className="flex items-center gap-2">
-                              <span
-                                className={`text-[10px] font-medium ${bear.enabled ? "text-primary" : "text-muted-foreground/50"}`}
-                              >
-                                {bear.enabled ? "Enabled" : "Off"}
-                              </span>
-                              <svg
-                                className="text-muted-foreground/40 group-hover:text-muted-foreground h-3.5 w-3.5 transition-colors"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M9 5l7 7-7 7"
-                                />
-                              </svg>
-                            </span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              setActiveTab("octarine");
-                            }}
-                            className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
-                          >
-                            <span className="text-foreground">Octarine</span>
-                            <span className="flex items-center gap-2">
-                              <span
-                                className={`text-[10px] font-medium ${octarine.enabled ? "text-primary" : "text-muted-foreground/50"}`}
-                              >
-                                {octarine.enabled ? "Enabled" : "Off"}
-                              </span>
-                              <svg
-                                className="text-muted-foreground/40 group-hover:text-muted-foreground h-3.5 w-3.5 transition-colors"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M9 5l7 7-7 7"
-                                />
-                              </svg>
-                            </span>
-                          </button>
-                        </div>
-                      </>
-                    )}
+                    {renderSavingTab()}
 
                     {/* === LABELS TAB === */}
                     {activeTab === "labels" && <QuickLabelsTab />}
 
                     {/* === VIM TAB === */}
-                    {activeTab === "vim" && mode !== "review" && (
-                      <VimSettingsTab
-                        vimModeEnabled={vimModeEnabled}
-                        vimHudEnabled={vimHudEnabled}
-                        vimHudKeyPanelEnabled={vimHudKeyPanelEnabled}
-                        onVimModeChange={(enabled) => {
-                          configStore.set("vimModeEnabled", enabled);
-                        }}
-                        onVimHudChange={(enabled) => {
-                          configStore.set("vimHudEnabled", enabled);
-                        }}
-                        onVimHudKeyPanelChange={(enabled) => {
-                          configStore.set("vimHudKeyPanelEnabled", enabled);
-                        }}
-                      />
-                    )}
+                    {renderVimTab()}
 
                     {/* === SHORTCUTS TAB === */}
                     {activeTab === "shortcuts" && (
@@ -2767,131 +3534,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     )}
 
                     {/* === FILES TAB === */}
-                    {activeTab === "files" && (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">
-                              File Browser
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              Your project files are shown automatically. Add
-                              extra directories below.
-                            </div>
-                          </div>
-                          <button
-                            role="switch"
-                            aria-checked={fileBrowserSettings.enabled}
-                            onClick={() => {
-                              handleFileBrowserChange({
-                                enabled: !fileBrowserSettings.enabled,
-                              });
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              fileBrowserSettings.enabled
-                                ? "bg-primary"
-                                : "bg-muted"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                fileBrowserSettings.enabled
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        {fileBrowserSettings.enabled && (
-                          <>
-                            <div className="border-border border-t" />
-
-                            {/* Directory list */}
-                            {fileBrowserSettings.directories.length > 0 && (
-                              <div className="space-y-1">
-                                <label className="text-muted-foreground text-xs">
-                                  Directories
-                                </label>
-                                {fileBrowserSettings.directories.map((dir) => (
-                                  <div
-                                    key={dir}
-                                    className="group flex items-center gap-2"
-                                  >
-                                    <div
-                                      className="bg-muted flex-1 truncate rounded-lg px-3 py-2 font-mono text-xs"
-                                      title={dir}
-                                    >
-                                      {dir}
-                                    </div>
-                                    <button
-                                      onClick={() => {
-                                        handleFileBrowserChange({
-                                          directories:
-                                            fileBrowserSettings.directories.filter(
-                                              (d) => d !== dir
-                                            ),
-                                        });
-                                      }}
-                                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded p-1.5 opacity-0 transition-colors group-hover:opacity-100"
-                                      title="Remove directory"
-                                    >
-                                      <svg
-                                        className="h-3.5 w-3.5"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth={2}
-                                      >
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M6 18L18 6M6 6l12 12"
-                                        />
-                                      </svg>
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            {/* Add directory */}
-                            <div className="space-y-1.5">
-                              <label className="text-muted-foreground text-xs">
-                                Add Directory
-                              </label>
-                              <div className="flex gap-2">
-                                <input
-                                  type="text"
-                                  value={newDirPath}
-                                  onChange={(e) => {
-                                    setNewDirPath(e.target.value);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                      addDirectory();
-                                    }
-                                  }}
-                                  placeholder="/path/to/directory"
-                                  className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                />
-                                <button
-                                  onClick={addDirectory}
-                                  disabled={!newDirPath.trim()}
-                                  className="bg-primary text-primary-foreground rounded-lg px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                                >
-                                  Add
-                                </button>
-                              </div>
-                              <div className="text-muted-foreground/70 text-[10px]">
-                                Add directories outside your project that
-                                contain markdown files.
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </>
-                    )}
+                    {renderFilesTab()}
 
                     {/* === HOOKS TAB === */}
                     {activeTab === "hooks" && <HooksTab />}
@@ -2911,6 +3554,8 @@ export const Settings: React.FC<SettingsProps> = ({
                             </div>
                           </div>
                           <button
+                            aria-label="Obsidian integration"
+                            type="button"
                             role="switch"
                             aria-checked={obsidian.enabled}
                             onClick={() => {
@@ -2932,579 +3577,19 @@ export const Settings: React.FC<SettingsProps> = ({
                           </button>
                         </div>
 
-                        {obsidian.enabled && (
-                          <>
-                            <div className="border-border border-t" />
-
-                            <div className="space-y-3">
-                              <div className="flex gap-3">
-                                <div className="flex-1 space-y-1.5">
-                                  <label className="text-muted-foreground text-xs">
-                                    Vault
-                                  </label>
-                                  {vaultsLoading ? (
-                                    <div className="bg-muted text-muted-foreground w-full rounded-lg px-3 py-2 text-xs">
-                                      Detecting...
-                                    </div>
-                                  ) : detectedVaults.length > 0 ? (
-                                    <>
-                                      <select
-                                        value={obsidian.vaultPath}
-                                        onChange={(e) => {
-                                          handleObsidianChange({
-                                            vaultPath: e.target.value,
-                                          });
-                                        }}
-                                        className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                      >
-                                        {detectedVaults.map((vault) => (
-                                          <option key={vault} value={vault}>
-                                            {vault.split("/").pop() || vault}
-                                          </option>
-                                        ))}
-                                        <option value={CUSTOM_PATH_SENTINEL}>
-                                          Custom path...
-                                        </option>
-                                      </select>
-                                      {obsidian.vaultPath ===
-                                        CUSTOM_PATH_SENTINEL && (
-                                        <input
-                                          type="text"
-                                          value={obsidian.customPath || ""}
-                                          onChange={(e) => {
-                                            handleObsidianChange({
-                                              customPath: e.target.value,
-                                            });
-                                          }}
-                                          placeholder="/path/to/vault"
-                                          className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 mt-2 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                        />
-                                      )}
-                                    </>
-                                  ) : (
-                                    <input
-                                      type="text"
-                                      value={obsidian.vaultPath}
-                                      onChange={(e) => {
-                                        handleObsidianChange({
-                                          vaultPath: e.target.value,
-                                        });
-                                      }}
-                                      placeholder="/path/to/vault"
-                                      className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                    />
-                                  )}
-                                </div>
-
-                                <div className="w-44 space-y-1.5">
-                                  <label className="text-muted-foreground text-xs">
-                                    Folder
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={obsidian.folder}
-                                    onChange={(e) => {
-                                      handleObsidianChange({
-                                        folder: e.target.value,
-                                      });
-                                    }}
-                                    placeholder="plannotator"
-                                    className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <label className="text-muted-foreground text-xs">
-                                  Filename Format
-                                </label>
-                                <input
-                                  type="text"
-                                  value={obsidian.filenameFormat || ""}
-                                  onChange={(e) => {
-                                    handleObsidianChange({
-                                      filenameFormat:
-                                        e.target.value || undefined,
-                                    });
-                                  }}
-                                  placeholder={DEFAULT_FILENAME_FORMAT}
-                                  className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                                />
-                                <div className="text-muted-foreground/70 text-[10px]">
-                                  Variables:{" "}
-                                  <code className="text-[10px]">
-                                    {"{title}"}
-                                  </code>{" "}
-                                  <code className="text-[10px]">
-                                    {"{YYYY}"}
-                                  </code>{" "}
-                                  <code className="text-[10px]">{"{MM}"}</code>{" "}
-                                  <code className="text-[10px]">{"{DD}"}</code>{" "}
-                                  <code className="text-[10px]">{"{Mon}"}</code>{" "}
-                                  <code className="text-[10px]">{"{D}"}</code>{" "}
-                                  <code className="text-[10px]">{"{HH}"}</code>{" "}
-                                  <code className="text-[10px]">{"{h}"}</code>{" "}
-                                  <code className="text-[10px]">{"{hh}"}</code>{" "}
-                                  <code className="text-[10px]">{"{mm}"}</code>{" "}
-                                  <code className="text-[10px]">{"{ss}"}</code>{" "}
-                                  <code className="text-[10px]">
-                                    {"{ampm}"}
-                                  </code>
-                                </div>
-                                <div className="text-muted-foreground/70 text-[10px]">
-                                  Preview:{" "}
-                                  {(() => {
-                                    const fmt =
-                                      obsidian.filenameFormat?.trim() ||
-                                      DEFAULT_FILENAME_FORMAT;
-                                    const now = new Date();
-                                    const months = [
-                                      "Jan",
-                                      "Feb",
-                                      "Mar",
-                                      "Apr",
-                                      "May",
-                                      "Jun",
-                                      "Jul",
-                                      "Aug",
-                                      "Sep",
-                                      "Oct",
-                                      "Nov",
-                                      "Dec",
-                                    ];
-                                    const h24 = now.getHours();
-                                    const h12 = h24 % 12 || 12;
-                                    const vars: Record<string, string> = {
-                                      title: "My Plan Title",
-                                      YYYY: String(now.getFullYear()),
-                                      MM: String(now.getMonth() + 1).padStart(
-                                        2,
-                                        "0"
-                                      ),
-                                      DD: String(now.getDate()).padStart(
-                                        2,
-                                        "0"
-                                      ),
-                                      Mon: months[now.getMonth()] ?? "",
-                                      D: String(now.getDate()),
-                                      HH: String(h24).padStart(2, "0"),
-                                      h: String(h12),
-                                      hh: String(h12).padStart(2, "0"),
-                                      mm: String(now.getMinutes()).padStart(
-                                        2,
-                                        "0"
-                                      ),
-                                      ss: String(now.getSeconds()).padStart(
-                                        2,
-                                        "0"
-                                      ),
-                                      ampm: h24 >= 12 ? "pm" : "am",
-                                    };
-                                    let preview = `${fmt.replaceAll(
-                                      /\{(\w+)\}/gu,
-                                      (m, k) => vars[k] ?? m
-                                    )}.md`;
-                                    if (obsidian.filenameSeparator === "dash") {
-                                      preview = preview.replaceAll(" ", "-");
-                                    } else if (
-                                      obsidian.filenameSeparator ===
-                                      "underscore"
-                                    ) {
-                                      preview = preview.replaceAll(" ", "_");
-                                    }
-                                    return preview;
-                                  })()}
-                                </div>
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <label className="text-muted-foreground text-xs">
-                                  Filename Separator
-                                </label>
-                                <select
-                                  value={obsidian.filenameSeparator || "space"}
-                                  onChange={(e) => {
-                                    handleObsidianChange({
-                                      filenameSeparator: e.target.value as
-                                        | "space"
-                                        | "dash"
-                                        | "underscore",
-                                    });
-                                  }}
-                                  className="bg-muted focus:ring-primary/50 w-full rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
-                                >
-                                  <option value="space">
-                                    Spaces (default)
-                                  </option>
-                                  <option value="dash">Dashes (-)</option>
-                                  <option value="underscore">
-                                    Underscores (_)
-                                  </option>
-                                </select>
-                                <div className="text-muted-foreground/70 text-[10px]">
-                                  Replaces spaces in the generated filename.
-                                  Useful when working with CLI tools in your
-                                  vault.
-                                </div>
-                              </div>
-
-                              <div className="text-muted-foreground/70 text-[10px]">
-                                {mode === "annotate"
-                                  ? "Saved to"
-                                  : "Plans saved to"}
-                                :{" "}
-                                {obsidian.vaultPath === CUSTOM_PATH_SENTINEL
-                                  ? obsidian.customPath || "..."
-                                  : obsidian.vaultPath || "..."}
-                                /{obsidian.folder || "plannotator"}/
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <label className="text-muted-foreground text-xs">
-                                  Frontmatter (auto-generated)
-                                </label>
-                                <pre className="bg-muted/50 text-muted-foreground overflow-x-auto rounded-lg px-3 py-2 font-mono text-[10px]">
-                                  {`---
-created: ${new Date().toISOString().slice(0, 19)}Z
-source: plannotator
-tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
----`}
-                                </pre>
-                              </div>
-
-                              <div className="border-border/30 border-t" />
-
-                              {mode === "plan" && (
-                                <>
-                                  <div className="flex items-center justify-between">
-                                    <div>
-                                      <div className="text-xs font-medium">
-                                        Auto-save on Plan Arrival
-                                      </div>
-                                      <div className="text-muted-foreground text-[10px]">
-                                        Automatically save to Obsidian when a
-                                        plan loads, before you approve or deny
-                                      </div>
-                                    </div>
-                                    <button
-                                      role="switch"
-                                      aria-checked={obsidian.autoSave}
-                                      onClick={() => {
-                                        handleObsidianChange({
-                                          autoSave: !obsidian.autoSave,
-                                        });
-                                      }}
-                                      className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                                        obsidian.autoSave
-                                          ? "bg-primary"
-                                          : "bg-muted"
-                                      }`}
-                                    >
-                                      <span
-                                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                          obsidian.autoSave
-                                            ? "translate-x-6"
-                                            : "translate-x-1"
-                                        }`}
-                                      />
-                                    </button>
-                                  </div>
-                                </>
-                              )}
-
-                              <div className="flex items-center justify-between">
-                                <div>
-                                  <div className="text-xs font-medium">
-                                    Vault Browser
-                                  </div>
-                                  <div className="text-muted-foreground text-[10px]">
-                                    Browse and annotate vault files from the
-                                    sidebar
-                                  </div>
-                                </div>
-                                <button
-                                  role="switch"
-                                  aria-checked={obsidian.vaultBrowserEnabled}
-                                  onClick={() => {
-                                    handleObsidianChange({
-                                      vaultBrowserEnabled:
-                                        !obsidian.vaultBrowserEnabled,
-                                    });
-                                  }}
-                                  className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                                    obsidian.vaultBrowserEnabled
-                                      ? "bg-primary"
-                                      : "bg-muted"
-                                  }`}
-                                >
-                                  <span
-                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                      obsidian.vaultBrowserEnabled
-                                        ? "translate-x-6"
-                                        : "translate-x-1"
-                                    }`}
-                                  />
-                                </button>
-                              </div>
-                            </div>
-                          </>
-                        )}
+                        {renderObsidianOptions()}
                       </>
                     )}
 
                     {/* === BEAR TAB === */}
-                    {activeTab === "bear" && (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">
-                              Bear Notes
-                            </div>
-                            <div className="text-muted-foreground text-xs">
-                              {mode === "annotate"
-                                ? "Save documents to Bear from the Options menu. When on, plan review also saves each approved plan here."
-                                : "Auto-save approved plans to Bear"}
-                            </div>
-                          </div>
-                          <button
-                            role="switch"
-                            aria-checked={bear.enabled}
-                            onClick={() => {
-                              handleBearChange({ enabled: !bear.enabled });
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              bear.enabled ? "bg-primary" : "bg-muted"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                bear.enabled ? "translate-x-6" : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                        {bear.enabled && (
-                          <div className="mt-3 space-y-3">
-                            <div className="space-y-1.5 pl-0.5">
-                              <label className="text-muted-foreground text-xs">
-                                Custom Tags
-                              </label>
-                              <input
-                                type="text"
-                                value={bear.customTags}
-                                onChange={(e) => {
-                                  handleBearChange({
-                                    customTags: e.target.value,
-                                  });
-                                }}
-                                onBlur={(e) => {
-                                  handleBearChange({
-                                    customTags: normalizeTags(e.target.value),
-                                  });
-                                }}
-                                placeholder="plan, work"
-                                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                              />
-                              <div className="text-muted-foreground text-[10px]">
-                                Comma-separated, kebab-case. Leave empty for
-                                auto-generated tags.
-                              </div>
-                            </div>
-                            <div className="space-y-1.5 pl-0.5">
-                              <label className="text-muted-foreground text-xs">
-                                Tag Position
-                              </label>
-                              <select
-                                value={bear.tagPosition}
-                                onChange={(e) => {
-                                  handleBearChange({
-                                    tagPosition: e.target.value as
-                                      | "prepend"
-                                      | "append",
-                                  });
-                                }}
-                                className="bg-muted focus:ring-primary/50 w-full rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
-                              >
-                                <option value="append">
-                                  Append (end of note)
-                                </option>
-                                <option value="prepend">
-                                  Prepend (after title)
-                                </option>
-                              </select>
-                            </div>
-
-                            {mode === "plan" && (
-                              <>
-                                <div className="border-border/30 border-t" />
-
-                                <div className="flex items-center justify-between">
-                                  <div>
-                                    <div className="text-xs font-medium">
-                                      Auto-save on Plan Arrival
-                                    </div>
-                                    <div className="text-muted-foreground text-[10px]">
-                                      Automatically save to Bear when a plan
-                                      loads, before you approve or deny
-                                    </div>
-                                  </div>
-                                  <button
-                                    role="switch"
-                                    aria-checked={bear.autoSave}
-                                    onClick={() => {
-                                      handleBearChange({
-                                        autoSave: !bear.autoSave,
-                                      });
-                                    }}
-                                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                                      bear.autoSave ? "bg-primary" : "bg-muted"
-                                    }`}
-                                  >
-                                    <span
-                                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                        bear.autoSave
-                                          ? "translate-x-6"
-                                          : "translate-x-1"
-                                      }`}
-                                    />
-                                  </button>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </>
-                    )}
+                    {renderBearTab()}
 
                     {/* === OCTARINE TAB === */}
-                    {activeTab === "octarine" && (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">Octarine</div>
-                            <div className="text-muted-foreground text-xs">
-                              {mode === "annotate"
-                                ? "Save documents to Octarine from the Options menu. When on, plan review also saves each approved plan here."
-                                : "Auto-save approved plans to Octarine"}
-                            </div>
-                          </div>
-                          <button
-                            role="switch"
-                            aria-checked={octarine.enabled}
-                            onClick={() => {
-                              handleOctarineChange({
-                                enabled: !octarine.enabled,
-                              });
-                            }}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              octarine.enabled ? "bg-primary" : "bg-muted"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                octarine.enabled
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                        {octarine.enabled && (
-                          <div className="mt-3 space-y-3">
-                            <div className="space-y-1.5 pl-0.5">
-                              <label className="text-muted-foreground text-xs">
-                                Workspace Name
-                              </label>
-                              <input
-                                type="text"
-                                value={octarine.workspace}
-                                onChange={(e) => {
-                                  handleOctarineChange({
-                                    workspace: e.target.value,
-                                  });
-                                }}
-                                placeholder="My Workspace"
-                                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                              />
-                              <div className="text-muted-foreground text-[10px]">
-                                The Octarine workspace name to save plans into.
-                              </div>
-                            </div>
-                            <div className="space-y-1.5 pl-0.5">
-                              <label className="text-muted-foreground text-xs">
-                                Folder
-                              </label>
-                              <input
-                                type="text"
-                                value={octarine.folder}
-                                onChange={(e) => {
-                                  handleOctarineChange({
-                                    folder: e.target.value,
-                                  });
-                                }}
-                                placeholder="plannotator"
-                                className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
-                              />
-                              <div className="text-muted-foreground text-[10px]">
-                                Subfolder within the workspace for saved plans.
-                              </div>
-                            </div>
-
-                            <div className="text-muted-foreground/70 text-[10px]">
-                              {mode === "annotate"
-                                ? "Saved to"
-                                : "Plans saved to"}
-                              : {octarine.workspace || "..."} /{" "}
-                              {octarine.folder || "plannotator"}/
-                            </div>
-
-                            {mode === "plan" && (
-                              <>
-                                <div className="border-border/30 border-t" />
-
-                                <div className="flex items-center justify-between">
-                                  <div>
-                                    <div className="text-xs font-medium">
-                                      Auto-save on Plan Arrival
-                                    </div>
-                                    <div className="text-muted-foreground text-[10px]">
-                                      Automatically save to Octarine when a plan
-                                      loads, before you approve or deny
-                                    </div>
-                                  </div>
-                                  <button
-                                    role="switch"
-                                    aria-checked={octarine.autoSave}
-                                    onClick={() => {
-                                      handleOctarineChange({
-                                        autoSave: !octarine.autoSave,
-                                      });
-                                    }}
-                                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                                      octarine.autoSave
-                                        ? "bg-primary"
-                                        : "bg-muted"
-                                    }`}
-                                  >
-                                    <span
-                                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                                        octarine.autoSave
-                                          ? "translate-x-6"
-                                          : "translate-x-1"
-                                      }`}
-                                    />
-                                  </button>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </>
-                    )}
+                    {renderOctarineTab()}
                   </div>
                 </OverlayScrollArea>
               </div>
-            </div>
+            </dialog>
           </div>,
           document.body
         )}
@@ -3514,6 +3599,7 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
           <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col">
             <div className="flex-1" />
             <div
+              role="presentation"
               className="bg-card border-primary/30 pointer-events-auto flex max-h-[35vh] w-full flex-col overflow-hidden border-t-2 shadow-[0_-4px_20px_rgba(0,0,0,0.4)]"
               onClick={(e) => {
                 e.stopPropagation();
@@ -3524,6 +3610,7 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                   Theme Preview
                 </span>
                 <button
+                  type="button"
                   onClick={() => {
                     setThemePreview(false);
                     setShowDialog(true);
@@ -3542,4 +3629,5 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
         )}
     </>
   );
+  return renderSettings();
 };

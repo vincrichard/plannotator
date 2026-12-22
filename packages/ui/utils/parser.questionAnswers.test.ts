@@ -120,7 +120,7 @@ I've reviewed this plan and have 1 piece of feedback:
     const broken = {
       ...answer(q1, { selected: ["x"] }),
       questionAnswer: { v: 9 },
-    } as unknown as Annotation;
+    };
     const out = exportAnnotations(blocks, [broken]);
     expect(out).not.toContain("Answers to your questions");
     expect(out).toContain("have 1 piece of feedback");

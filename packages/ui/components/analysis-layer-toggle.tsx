@@ -19,6 +19,7 @@ export const AnalysisLayerToggle = ({
   className = "",
 }: AnalysisLayerToggleProps) => (
   <button
+    aria-label={typeof label === "string" ? label : description}
     type="button"
     role="switch"
     aria-checked={checked}

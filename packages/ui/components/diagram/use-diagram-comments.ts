@@ -7,9 +7,19 @@ import type {
   DiagramFamily,
   DiagramTarget,
 } from "@plannotator/core/diagram-anchor";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
+import { useChanged } from "../../hooks/use-changed";
+import { runWithCleanup } from "../../utils/async";
 import type { DiagramFinder } from "../../utils/diagram-anchor";
+import type { CallbackResult } from "../../utils/values";
 
 /**
  * Diagram comments: the html-annotation grammar adapted to an app-owned
@@ -44,7 +54,7 @@ export type DiagramCreateComment = (
   anchor: DiagramAnchor,
   text: string,
   additionalTargets: readonly DiagramTarget[]
-) => void | Promise<unknown>;
+) => CallbackResult<Promise<unknown>>;
 
 export interface ResolvedDiagramComment {
   readonly id: string;
@@ -85,7 +95,6 @@ export const useDiagramComments = ({
   maxAdditionalTargets,
   canCreate,
   onCreateComment,
-  onSelectComment,
   onUnanchoredChange,
   onResolutionChange,
   familyOf,
@@ -141,16 +150,22 @@ export const useDiagramComments = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const composerOpenRef = useRef(false);
-  composerOpenRef.current = composer !== null;
+  useLayoutEffect(() => {
+    composerOpenRef.current = composer !== null;
+  });
 
   // Resolve every comment's parts against the current render. The
   // renderVersion dependency is the re-resolution after a re-render: the
   // elements are new objects even when the ids did not change.
+  const render = useMemo(
+    () => ({ renderId, renderVersion, svgRoot }),
+    [renderId, renderVersion, svgRoot]
+  );
   const resolved = useMemo<readonly ResolvedDiagramComment[]>(() => {
-    renderVersion;
+    const { svgRoot: root, renderId: id } = render;
     return comments.map((comment, index) => {
       const { anchor } = comment;
-      if (svgRoot === null || renderId === null) {
+      if (root === null || id === null) {
         return {
           id: comment.id,
           number: index + 1,
@@ -161,9 +176,9 @@ export const useDiagramComments = ({
           whole: anchor.kind === "diagram",
         };
       }
-      const element = finder.findTarget(svgRoot, anchor, renderId);
+      const element = finder.findTarget(root, anchor, id);
       const additional = (comment.additionalTargets ?? [])
-        .map((target) => finder.findTarget(svgRoot, target, renderId))
+        .map((target) => finder.findTarget(root, target, id))
         .filter((el): el is Element => el !== null);
       return {
         id: comment.id,
@@ -175,7 +190,7 @@ export const useDiagramComments = ({
         whole: anchor.kind === "diagram",
       };
     });
-  }, [comments, finder, renderId, renderVersion, svgRoot]);
+  }, [comments, finder, render]);
 
   const lastResolutionRef = useRef<string | null>(null);
   useEffect(() => {
@@ -207,7 +222,7 @@ export const useDiagramComments = ({
         .filter((entry) => entry.element === null)
         .map((entry) => entry.id)
     );
-    const key = [...ids].sort().join("\n");
+    const key = [...ids].toSorted().join("\n");
     if (key === lastReportedRef.current) {
       return;
     }
@@ -217,7 +232,7 @@ export const useDiagramComments = ({
 
   // A re-render drops stale element references from the draft and the
   // hover; the composer re-opens at the same part when it still exists.
-  useEffect(() => {
+  if (useChanged(finder, renderId, renderVersion, svgRoot)) {
     setHover(null);
     setComposer((current) => {
       if (current === null || svgRoot === null || renderId === null) {
@@ -240,7 +255,7 @@ export const useDiagramComments = ({
         }),
       };
     });
-  }, [finder, renderId, renderVersion, svgRoot]);
+  }
 
   const describe = useCallback(
     (element: Element | null): DiagramHover | null => {
@@ -383,30 +398,34 @@ export const useDiagramComments = ({
       }
       setSubmitting(true);
       setSubmitError(null);
-      try {
-        await onCreateComment(
-          buildDiagramAnchorValue(composer.primary.target, composer.sourceLine),
-          text,
-          composer.additional.map((extra) => extra.target)
-        );
-        setComposer(null);
-      } catch (error) {
-        // The draft stays open with its text; the person retries.
-        setSubmitError(
-          error instanceof Error && error.message
-            ? error.message
-            : "Couldn't save the comment. Try again."
-        );
-      } finally {
-        setSubmitting(false);
-      }
+      await runWithCleanup(
+        async () => {
+          try {
+            await onCreateComment(
+              buildDiagramAnchorValue(
+                composer.primary.target,
+                composer.sourceLine
+              ),
+              text,
+              composer.additional.map((extra) => extra.target)
+            );
+            setComposer(null);
+          } catch (error) {
+            // The draft stays open with its text; the person retries.
+            setSubmitError(
+              error instanceof Error && error.message
+                ? error.message
+                : "Couldn't save the comment. Try again."
+            );
+          }
+        },
+        () => {
+          setSubmitting(false);
+        }
+      );
     },
     [composer, onCreateComment, sourceDirty, submitting]
   );
-
-  // Selecting through a badge is the host's selection, so the panel and
-  // the ring agree.
-  onSelectComment;
 
   return {
     resolved,

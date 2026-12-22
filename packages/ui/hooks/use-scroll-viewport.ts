@@ -1,6 +1,8 @@
 import { createContext, useContext, createElement } from "react";
 import type { ReactNode } from "react";
 
+import { asInstance } from "../utils/values";
+
 /** Return whether this element is the browser's page-scrolling element. */
 export const isDocumentScrollViewport = (
   viewport: HTMLElement | null
@@ -10,7 +12,8 @@ export const isDocumentScrollViewport = (
 /** Resolve the document scroller without assuming whether WebKit chose html or body. */
 export const getDocumentScrollViewport = (
   targetDocument: Document = document
-): HTMLElement | null => targetDocument.scrollingElement as HTMLElement | null;
+): HTMLElement | null =>
+  asInstance(targetDocument.scrollingElement, HTMLElement);
 
 /**
  * Page scrolling needs viewport geometry, not the document element's full

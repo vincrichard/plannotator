@@ -74,7 +74,7 @@ const render = async (
   id = "diagram-gv"
 ): Promise<SVGSVGElement> => {
   const result = await renderDiagram("graphviz", id, source, THEME);
-  if (result.ok === false) {
+  if (!result.ok) {
     throw new Error(`render failed: ${result.message}`);
   }
   return result.svgNode;
@@ -85,7 +85,7 @@ const titled = (
   selector: string,
   title: string
 ): Element | null => {
-  for (const el of [...svg.querySelectorAll(selector)]) {
+  for (const el of svg.querySelectorAll(selector)) {
     const t = [...el.children].find((c) => c.tagName.toLowerCase() === "title");
     if ((t?.textContent ?? "").trim() === title) {
       return el;
@@ -100,7 +100,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
     expect(svg.tagName.toLowerCase()).toBe("svg");
     expect(svg.querySelector("g.graph > title")?.textContent).toBe("G");
     const parts = new Map<string, unknown>();
-    for (const el of [...svg.querySelectorAll(GRAPHVIZ_TARGET_SELECTOR)]) {
+    for (const el of svg.querySelectorAll(GRAPHVIZ_TARGET_SELECTOR)) {
       const target = graphvizTargetFromElement(svg, el);
       if (target !== null) {
         parts.set(el.id, target);
@@ -256,7 +256,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
     expect(svg.querySelector("script")).toBeNull();
     expect(svg.querySelector("a[href], a[xlink\\:href]")).toBeNull();
     expect(svg.querySelector("[onclick], [onload], [onerror]")).toBeNull();
-    expect(svg.outerHTML).not.toContain("javascript:");
+    expect(svg.outerHTML).not.toMatch(/javascript:/iu);
     expect(svg.outerHTML).not.toContain("example.com");
     expect(svg.textContent).toContain("Approve");
     expect(
@@ -323,7 +323,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       THEME
     );
     expect(result.ok).toBe(false);
-    if (result.ok !== false) {
+    if (result.ok) {
       return;
     }
     expect(result.message).toMatch(/syntax error/u);
@@ -351,7 +351,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       THEME
     );
     expect(result.ok).toBe(true);
-    if (result.ok !== true) {
+    if (!result.ok) {
       return;
     }
     expect(result.findTarget).toBe(GRAPHVIZ_FINDER.findTarget);

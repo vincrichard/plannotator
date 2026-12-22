@@ -1,3 +1,6 @@
+import { requireRecord, isRecord } from "@plannotator/core/project";
+
+import { noteServerSessionMismatch, withServerSession } from "./server-session";
 /**
  * Update notices in plan review, annotate and code review (design:
  * .product/approved/plannotator-updates/ §4.5, owner's answers 1 and 3).
@@ -9,9 +12,8 @@
  * versions, remembered in a cookie that every localhost port shares), and
  * words the toast for the host that launched the session.
  */
-
-import { noteServerSessionMismatch, withServerSession } from "./server-session";
 import { getItem, setItem } from "./storage";
+import { unreachable, hasText } from "./values";
 
 export type UpdateAction = "script" | "copy" | "pi" | "opencode";
 
@@ -30,14 +32,21 @@ export const UPDATE_TOAST_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
 
 const TOAST_KEY = "plannotator-update-toast";
 const VERSION = /^\d{1,9}\.\d{1,9}\.\d{1,9}$/u;
-const ACTIONS: readonly UpdateAction[] = ["script", "copy", "pi", "opencode"];
+const ACTIONS: ReadonlySet<string> = new Set([
+  "script",
+  "copy",
+  "pi",
+  "opencode",
+] satisfies UpdateAction[]);
+const isUpdateAction = (action: string): action is UpdateAction =>
+  ACTIONS.has(action);
 
 /** The server's advert, validated (anything malformed is no advert). */
 export const parseUpdateAdvert = (value: unknown): UpdateAdvert | null => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return null;
   }
-  const v = value as Record<string, unknown>;
+  const v = value;
   if (typeof v.version !== "string" || !VERSION.test(v.version)) {
     return null;
   }
@@ -50,10 +59,7 @@ export const parseUpdateAdvert = (value: unknown): UpdateAdvert | null => {
   ) {
     return null;
   }
-  if (
-    typeof v.action !== "string" ||
-    !ACTIONS.includes(v.action as UpdateAction)
-  ) {
+  if (typeof v.action !== "string" || !isUpdateAction(v.action)) {
     return null;
   }
   if (typeof v.command !== "string" || !v.command || v.command.length > 500) {
@@ -63,7 +69,7 @@ export const parseUpdateAdvert = (value: unknown): UpdateAdvert | null => {
     version: v.version,
     current: v.current,
     releaseUrl: v.releaseUrl,
-    action: v.action as UpdateAction,
+    action: v.action,
     command: v.command,
     ...(typeof v.publishedAt === "string" && { publishedAt: v.publishedAt }),
   };
@@ -71,7 +77,7 @@ export const parseUpdateAdvert = (value: unknown): UpdateAdvert | null => {
 
 const readToastRecord = (): { version: string; at: number } | null => {
   const raw = getItem(TOAST_KEY);
-  if (!raw) {
+  if (!hasText(raw)) {
     return null;
   }
   const at = raw.lastIndexOf("@");
@@ -148,6 +154,9 @@ export const describeUpdateToast = (
         primary: "copy",
       };
     }
+    default: {
+      return unreachable(advert.action);
+    }
   }
 };
 
@@ -168,16 +177,16 @@ export const requestUpdateNow = async (): Promise<
           "This review was replaced by a newer Plannotator session. Reload the page.",
       };
     }
-    const body = (await res.json().catch(() => ({}))) as {
-      version?: string;
-      error?: string;
-    };
+    const body = requireRecord(await res.json().catch(() => ({})));
     if (res.ok && typeof body.version === "string") {
       return { ok: true, version: body.version };
     }
     return {
       ok: false,
-      error: body.error ?? `The update could not start (HTTP ${res.status}).`,
+      error:
+        typeof body.error === "string"
+          ? body.error
+          : `The update could not start (HTTP ${res.status}).`,
     };
   } catch {
     return {

@@ -11,12 +11,15 @@
  * Requires DOM — runs under bun test with the happy-dom preload (DOM_TESTS=1).
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at } from "../test-setup/assert";
+import { nextFrame, actAndFlush } from "../test-setup/act";
+import { valueSetter, at } from "../test-setup/assert";
+import { requireInstance } from "../utils/values";
 import { CommentPopover } from "./comment-popover";
 import type { CommentTargetChip } from "./comment-popover";
 
@@ -28,7 +31,7 @@ let host: HTMLDivElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -47,7 +50,7 @@ const mountPopover = async (props: PopoverProps = {}) => {
   document.body.append(host);
   const r = createRoot(host);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 50, 20)}
@@ -62,7 +65,7 @@ const mountPopover = async (props: PopoverProps = {}) => {
 };
 
 const remount = async (props: PopoverProps) => {
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 50, 20)}
@@ -98,6 +101,8 @@ const CHIPS: CommentTargetChip[] = [
   { key: "t1", label: "Paragraph", excerpt: "Primary text" },
   { key: "t2", label: "Button", excerpt: "Create" },
 ];
+const getThumbnails = () =>
+  document.querySelectorAll("[data-comment-popover] [data-quick-look-good]");
 
 describe.if(hasDom)("CommentPopover multi-target seams", () => {
   test("default composer renders none of the multi-target DOM", async () => {
@@ -111,19 +116,23 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     const hovered: string[] = [];
     await mountPopover({
       targetChips: CHIPS,
-      onRemoveTargetChip: (key) => removed.push(key),
-      onHoverTargetChip: (key) => hovered.push(key),
+      onRemoveTargetChip: (key) => {
+        removed.push(key);
+      },
+      onHoverTargetChip: (key) => {
+        hovered.push(key);
+      },
     });
 
     const chips = [
       ...document.querySelectorAll<HTMLElement>("[data-target-chip]"),
     ];
     expect(chips.length).toBe(2);
-    expect(at(chips, 0).getAttribute("data-target-chip-primary")).toBe("true");
+    expect(at(chips, 0).dataset.targetChipPrimary).toBe("true");
     expect(at(chips, 0).textContent).toContain("Paragraph");
     expect(at(chips, 1).textContent).toContain("Create");
 
-    await act(async () => {
+    await actAndFlush(() => {
       at(chips, 1).dispatchEvent(
         new MouseEvent("mouseenter", { bubbles: false })
       );
@@ -131,7 +140,7 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     // React attaches mouseenter via its own delegation of mouseout/mouseover;
     // fall back to mouseover which React maps for onMouseEnter in tests.
     if (hovered.length === 0) {
-      await act(async () => {
+      await actAndFlush(() => {
         at(chips, 1).dispatchEvent(
           new MouseEvent("mouseover", { bubbles: true })
         );
@@ -145,7 +154,7 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     if (!removeButton) {
       throw new Error("remove button missing");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       removeButton.click();
     });
     expect(removed).toEqual(["t2"]);
@@ -169,7 +178,7 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
       bubbles: true,
       cancelable: true,
     });
-    await act(async () => {
+    await actAndFlush(() => {
       document.body.dispatchEvent(stray);
     });
     expect(stray.defaultPrevented).toBe(true);
@@ -182,7 +191,7 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
       bubbles: true,
       cancelable: true,
     });
-    await act(async () => {
+    await actAndFlush(() => {
       el.dispatchEvent(focused);
     });
     expect(focused.defaultPrevented).toBe(false);
@@ -192,15 +201,15 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     await mountPopover({ targetChips: CHIPS, captureStrayKeys: true });
     const el = textarea();
     // Type 'held' through React, then park the caret between 'he' and 'ld'.
-    const setter = Object.getOwnPropertyDescriptor(
-      Object.getPrototypeOf(el),
-      "value"
-    )?.set;
-    await act(async () => {
+    const setter = valueSetter(
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+    );
+    await actAndFlush(() => {
       setter?.call(el, "held");
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    el.selectionStart = el.selectionEnd = 2;
+    el.selectionEnd = 2;
+    el.selectionStart = 2;
     el.blur();
 
     const stray = new KeyboardEvent("keydown", {
@@ -208,17 +217,13 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
       bubbles: true,
       cancelable: true,
     });
-    await act(async () => {
+    await actAndFlush(() => {
       document.body.dispatchEvent(stray);
     });
     expect(stray.defaultPrevented).toBe(true);
     expect(el.value).toBe("heXld");
     await act(async () => {
-      await new Promise((r) => {
-        requestAnimationFrame(() => {
-          r(null);
-        });
-      });
+      await nextFrame();
     });
     expect(el.selectionStart).toBe(3);
   });
@@ -226,17 +231,18 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
   test("the one-click thumbs-up is opt-in: absent (markdown composers) renders none", async () => {
     // Only the HTML pinpoint composer passes onQuickLookGood; a markdown or
     // global composer growing a 👍 would be a regression.
-    const thumbs = () =>
-      document.querySelectorAll(
-        "[data-comment-popover] [data-quick-look-good]"
-      );
+
     await mountPopover();
-    expect(thumbs().length).toBe(0);
+    expect(getThumbnails().length).toBe(0);
     let fired = 0;
-    await remount({ onQuickLookGood: () => fired++ });
-    expect(thumbs().length).toBe(1);
-    await act(async () => {
-      (thumbs()[0] as HTMLButtonElement).click();
+    await remount({
+      onQuickLookGood: () => {
+        fired += 1;
+      },
+    });
+    expect(getThumbnails().length).toBe(1);
+    await actAndFlush(() => {
+      requireInstance(getThumbnails()[0], HTMLButtonElement).click();
     });
     expect(fired).toBe(1);
   });
@@ -254,16 +260,16 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     if (!thumbs) {
       throw new Error("thumbs-up missing");
     }
-    thumbs.focus();
+    // Let the mount timer focus the textarea before the user moves to the action.
     await act(async () => {
+      await delay(0);
+    });
+    thumbs.focus();
+    await actAndFlush(() => {
       thumbs.click();
     });
     await act(async () => {
-      await new Promise((r) => {
-        requestAnimationFrame(() => {
-          r(null);
-        });
-      });
+      await nextFrame();
     });
     expect(document.activeElement).toBe(opener);
   });

@@ -1,6 +1,8 @@
+import { hasText } from "./values";
+
 export const decodeAnchorHash = (hash: string): string | null => {
   const raw = hash.replace(/^#/u, "").split("?")[0]?.trim();
-  if (!raw) {
+  if (!hasText(raw)) {
     return null;
   }
 

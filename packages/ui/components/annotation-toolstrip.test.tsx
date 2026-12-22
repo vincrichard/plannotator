@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import type { EditorMode, InputMethod } from "../types";
 import { AnnotationToolstrip } from "./annotation-toolstrip";
 
@@ -21,7 +22,7 @@ let root: Root | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -64,7 +65,7 @@ const mount = async (hideQuickLabel?: boolean): Promise<void> => {
   document.body.append(host);
   root = createRoot(host);
 
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <ControlledToolstrip
         {...(hideQuickLabel === undefined ? {} : { hideQuickLabel })}
@@ -78,7 +79,7 @@ const press = async (label: string): Promise<void> => {
   if (!button) {
     throw new Error(`Expected ${label} button to render`);
   }
-  await act(async () => {
+  await actAndFlush(() => {
     button.click();
   });
   expect(buttonFor(label)?.getAttribute("aria-pressed")).toBe("true");

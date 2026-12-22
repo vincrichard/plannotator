@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { PermissionModeSetup } from "./permission-mode-setup";
 
 /**
@@ -18,7 +19,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -35,7 +36,7 @@ describe.if(hasDom)("PermissionModeSetup shell", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(<PermissionModeSetup isOpen onComplete={() => {}} />);
     });
 

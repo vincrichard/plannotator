@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { ImageAnnotator } from "./index";
 
 const hasDom = typeof document !== "undefined";
@@ -22,7 +23,7 @@ const selectedTool = (title: string): boolean => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -38,7 +39,7 @@ describe("ImageAnnotator shortcut ownership", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           <ImageAnnotator
             imageSrc="data:image/png;base64,"
@@ -58,7 +59,7 @@ describe("ImageAnnotator shortcut ownership", () => {
       }
       expect(selectedTool("Pen (1)")).toBe(true);
 
-      await act(async () => {
+      await actAndFlush(() => {
         input.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "2",
@@ -71,7 +72,7 @@ describe("ImageAnnotator shortcut ownership", () => {
       expect(selectedTool("Pen (1)")).toBe(true);
       expect(selectedTool("Arrow (2)")).toBe(false);
 
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "2",

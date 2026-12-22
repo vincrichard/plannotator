@@ -7,10 +7,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { Settings } from "./settings";
 
 const hasDom = typeof document !== "undefined";
@@ -23,7 +24,7 @@ const setObsidianEnabled = async (enabled: boolean) => {
     'button[role="switch"]'
   );
   if (toggle && (toggle.getAttribute("aria-checked") === "true") !== enabled) {
-    await act(async () => {
+    await actAndFlush(() => {
       toggle.click();
     });
   }
@@ -41,7 +42,7 @@ const openTab = async (label: string) => {
   if (!tab) {
     throw new Error(`Tab "${label}" did not render`);
   }
-  await act(async () => {
+  await actAndFlush(() => {
     tab.click();
   });
 };
@@ -55,7 +56,7 @@ const mountSettings = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <Settings
         taterMode={false}
@@ -73,7 +74,7 @@ describe("Settings annotate/plan parity", () => {
   afterEach(async () => {
     const mounted = root;
     if (mounted) {
-      await act(async () => {
+      await actAndFlush(() => {
         mounted.unmount();
       });
     }
@@ -156,7 +157,7 @@ describe("Settings annotate/plan parity", () => {
         'button[role="switch"]'
       ).length;
       const annotateSelects = document.querySelectorAll("select").length;
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
       root = null;
@@ -187,7 +188,7 @@ describe("Settings annotate/plan parity", () => {
       const annotateCopy = document.body.textContent ?? "";
       expect(annotateCopy).toContain("approved plan");
       expect(annotateCopy).not.toContain("Plans saved to");
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
       root = null;
@@ -213,7 +214,7 @@ describe("Settings annotate/plan parity", () => {
       const annotateHasSwitch = [...document.querySelectorAll("option")].some(
         (o) => o.value === "disabled"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
       root = null;

@@ -17,13 +17,16 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { requestUrl, stubFetch } from "../test-setup/assert";
+import { requireValue } from "../utils/values";
 import * as useFileBrowserModule from "./use-file-browser";
 
 // Capture real function references at import time.
 const { setFileTreeBackend } = useFileBrowserModule;
 const { resetFileTreeBackend } = useFileBrowserModule;
 const { useFileBrowser } = useFileBrowserModule;
-type UseFileBrowserReturn = useFileBrowserModule.UseFileBrowserReturn;
+type UseFileBrowserReturn = ReturnType<typeof useFileBrowser>;
 type FileTreeBackend = useFileBrowserModule.FileTreeBackend;
 
 const hasDom = typeof document !== "undefined";
@@ -46,7 +49,10 @@ const Harness = ({
 }: {
   resultRef: { current: UseFileBrowserReturn | null };
 }) => {
-  resultRef.current = useFileBrowser();
+  const result = useFileBrowser();
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -58,14 +64,14 @@ const mountHook = async (): Promise<{
   document.body.append(host);
   const resultRef: { current: UseFileBrowserReturn | null } = { current: null };
   let root: Root;
-  await act(async () => {
+  await actAndFlush(() => {
     root = createRoot(host);
     root.render(<Harness resultRef={resultRef} />);
   });
   return {
     result: resultRef,
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -89,14 +95,19 @@ describe("FileTreeBackend seam", () => {
       const fakeBackend: FileTreeBackend = {
         loadTree: async (path: string) => {
           loadTreeCalls.push(path);
-          return new Response(JSON.stringify({ tree: [] }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
+          return await Promise.resolve(
+            Response.json(
+              { tree: [] },
+              {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              }
+            )
+          );
         },
         loadVaultTree: async () =>
-          new Response(JSON.stringify({ tree: [] }), { status: 200 }),
-        watchTrees: () => undefined,
+          await Promise.resolve(Response.json({ tree: [] }, { status: 200 })),
+        watchTrees: () => {},
       };
 
       setFileTreeBackend(fakeBackend);
@@ -104,9 +115,7 @@ describe("FileTreeBackend seam", () => {
       const session = await mountHook();
 
       await act(async () => {
-        await (session.result.current!.fetchTree(
-          dirPath
-        ) as unknown as Promise<void>);
+        await requireValue(session.result.current).fetchTree(dirPath);
       });
 
       expect(loadTreeCalls).toContain(dirPath);
@@ -123,10 +132,11 @@ describe("FileTreeBackend seam", () => {
       const fakeBackend: FileTreeBackend = {
         loadTree: async (path: string) => {
           fakeCalls.push(path);
-          return new Response("{}", { status: 200 });
+          return await Promise.resolve(new Response("{}", { status: 200 }));
         },
-        loadVaultTree: async () => new Response("{}", { status: 200 }),
-        watchTrees: () => undefined,
+        loadVaultTree: async () =>
+          await Promise.resolve(new Response("{}", { status: 200 })),
+        watchTrees: () => {},
       };
 
       setFileTreeBackend(fakeBackend);
@@ -135,20 +145,23 @@ describe("FileTreeBackend seam", () => {
       // After reset, the default backend calls fetch(/api/reference/files...).
       const fetchCalls: string[] = [];
       const realFetch = globalThis.fetch;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        fetchCalls.push(String(input));
-        return new Response(JSON.stringify({ tree: [] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }) as typeof fetch;
+      globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+        fetchCalls.push(requestUrl(input));
+        return await Promise.resolve(
+          Response.json(
+            { tree: [] },
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }
+          )
+        );
+      });
 
       const session = await mountHook();
 
       await act(async () => {
-        await (session.result.current!.fetchTree(
-          "/some/dir"
-        ) as unknown as Promise<void>);
+        await requireValue(session.result.current).fetchTree("/some/dir");
       });
 
       globalThis.fetch = realFetch;

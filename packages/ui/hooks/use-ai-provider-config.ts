@@ -8,6 +8,7 @@ import {
   saveAIProviderSelection,
 } from "../utils/ai-provider";
 import type { AIProviderOption } from "../utils/ai-provider";
+import { hasText } from "../utils/values";
 
 /**
  * Shared AI provider/model/reasoning-effort selection state for the plan and
@@ -54,7 +55,7 @@ export const useAIProviderConfig = ({
     const pid = saved.providerId;
     return {
       providerId: pid,
-      model: pid ? (saved.preferredModels[pid] ?? null) : null,
+      model: hasText(pid) ? (saved.preferredModels[pid] ?? null) : null,
       reasoningEffort: null,
       // Reasoning effort is tracked per model so switching models can't carry a
       // stale (possibly unsupported) level across to a different model.
@@ -73,7 +74,7 @@ export const useAIProviderConfig = ({
       return;
     }
     const saved = getAIProviderSettings();
-    const sessionPick = sessionPickRef.current
+    const sessionPick = hasText(sessionPickRef.current)
       ? (providers.find((p) => p.id === sessionPickRef.current) ?? null)
       : null;
     const selection = sessionPick
@@ -99,7 +100,7 @@ export const useAIProviderConfig = ({
         ...prev,
         providerId: selection.providerId,
         model: selection.model,
-        reasoningEffort: selection.model
+        reasoningEffort: hasText(selection.model)
           ? (prev.reasoningEffortByModel[selection.model] ?? null)
           : null,
       };
@@ -118,7 +119,7 @@ export const useAIProviderConfig = ({
       options?: { persist?: boolean }
     ) => {
       const persist = options?.persist !== false;
-      if (!persist && config.providerId) {
+      if (!persist && hasText(config.providerId)) {
         sessionPickRef.current = config.providerId;
       } else if (persist && config.providerId !== undefined) {
         sessionPickRef.current = null;
@@ -131,25 +132,31 @@ export const useAIProviderConfig = ({
           config.providerId !== undefined &&
           config.providerId !== prev.providerId;
         const provider = providers.find((p) => p.id === providerId) ?? null;
-        const model = providerChanged
-          ? config.model === undefined
-            ? resolveAIModelForProvider(provider, saved.preferredModels)
-            : config.model
-          : config.model === undefined
-            ? prev.model
-            : config.model;
+        const getModel = () => {
+          if (providerChanged) {
+            if (config.model === undefined) {
+              return resolveAIModelForProvider(provider, saved.preferredModels);
+            }
+            return config.model;
+          }
+          if (config.model === undefined) {
+            return prev.model;
+          }
+          return config.model;
+        };
+        const model = getModel();
         // Per-model reasoning effort: record an explicit change against the
         // current model, then derive the effective level from the (possibly new)
         // model — so a provider/model switch never carries a stale level across.
         const reasoningEffortByModel = { ...prev.reasoningEffortByModel };
-        if (config.reasoningEffort !== undefined && prev.model) {
+        if (config.reasoningEffort !== undefined && hasText(prev.model)) {
           if (config.reasoningEffort === null) {
-            delete reasoningEffortByModel[prev.model];
+            Reflect.deleteProperty(reasoningEffortByModel, prev.model);
           } else {
             reasoningEffortByModel[prev.model] = config.reasoningEffort;
           }
         }
-        const reasoningEffort = model
+        const reasoningEffort = hasText(model)
           ? (reasoningEffortByModel[model] ?? null)
           : null;
         const next = {

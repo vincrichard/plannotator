@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { PlanHeaderMenu } from "./plan-header-menu";
 import { ThemeProvider } from "./theme-provider";
@@ -42,7 +43,7 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <ThemeProvider defaultTheme="dark">
           <PlanHeaderMenu
@@ -89,9 +90,9 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
       host.querySelector<HTMLButtonElement>('button[aria-label="Options"]'),
       "Options button"
     );
-    expect(trigger.getAttribute("data-pn-touch-target")).not.toBeNull();
+    expect(trigger.dataset.pnTouchTarget).not.toBeNull();
     expect(trigger.id).toBe("pn-compact-plan-options-trigger");
-    await act(async () => {
+    await actAndFlush(() => {
       trigger.click();
     });
 
@@ -108,12 +109,12 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
       ),
       "Edit document button"
     );
-    await act(async () => {
+    await actAndFlush(() => {
       edit.click();
     });
     expect(selected).toEqual(["edit"]);
     expect(host.textContent).not.toContain("Edit document");
-    await act(async () => {
+    await actAndFlush(() => {
       root.unmount();
     });
   });
@@ -123,7 +124,7 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
     document.body.append(host);
     const root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <ThemeProvider defaultTheme="dark">
           <PlanHeaderMenu
@@ -135,7 +136,7 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
         </ThemeProvider>
       );
     });
-    await act(async () => {
+    await actAndFlush(() => {
       must(
         host.querySelector<HTMLButtonElement>('button[aria-label="Options"]'),
         "Options button"
@@ -144,7 +145,7 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
 
     expect(host.textContent).not.toContain("Approve");
     expect(host.textContent).toContain("Settings");
-    await act(async () => {
+    await actAndFlush(() => {
       root.unmount();
     });
   });

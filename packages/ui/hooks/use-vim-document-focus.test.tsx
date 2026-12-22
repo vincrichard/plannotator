@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act, useCallback, useRef } from "react";
+import React, { useCallback, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import {
   requestVimDocumentFocus,
   useVimDocumentFocus,
@@ -34,7 +35,11 @@ const Harness = ({ enabled = true, blocked = false }: HarnessProps) => {
 
   useVimDocumentFocus({ enabled, blocked, focusDocument });
 
-  return <button ref={documentRef}>Document surface</button>;
+  return (
+    <button type="button" ref={documentRef}>
+      Document surface
+    </button>
+  );
 };
 
 const mountHarness = async (
@@ -43,7 +48,7 @@ const mountHarness = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<Harness {...props} />);
   });
   const documentButton = host.querySelector<HTMLButtonElement>("button");
@@ -67,7 +72,7 @@ describe("useVimDocumentFocus", () => {
   afterEach(async () => {
     const mountedRoot = root;
     if (mountedRoot) {
-      await act(async () => {
+      await actAndFlush(() => {
         mountedRoot.unmount();
       });
     }
@@ -85,7 +90,7 @@ describe("useVimDocumentFocus", () => {
       const documentButton = await mountHarness();
       expect(document.activeElement).toBe(documentButton);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
       root = null;

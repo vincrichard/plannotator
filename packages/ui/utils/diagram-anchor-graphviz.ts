@@ -38,7 +38,8 @@ export const GRAPHVIZ_TARGET_SELECTOR = "g.node, g.edge, g.cluster";
  * own), which is the DOT name of the part. Entities (`&#45;&gt;`) come back
  * decoded by the parser. */
 const titleOf = (el: Element): string | null => {
-  for (const child of [...el.children]) {
+  const childrenSnapshot = [...el.children];
+  for (const child of childrenSnapshot) {
     if (child.tagName.toLowerCase() === "title") {
       return (child.textContent ?? "").trim();
     }
@@ -59,7 +60,7 @@ const labelOf = (el: Element): string =>
  * at the FIRST operator: an unquoted DOT id never contains one, and a
  * quoted name that does is not worth a grammar of its own. */
 const splitEdgeTitle = (title: string): { from: string; to: string } | null => {
-  const m = /^(.*?)(?:->|--)(.*)$/u.exec(title);
+  const m = /^(?<part1>.*?)(?:->|--)(?<part2>.*)$/u.exec(title);
   if (m === null) {
     return null;
   }
@@ -117,7 +118,7 @@ export const graphvizFindTarget = (
   if (target.kind === "diagram") {
     return svg;
   }
-  for (const el of [...svg.querySelectorAll(GRAPHVIZ_TARGET_SELECTOR)]) {
+  for (const el of svg.querySelectorAll(GRAPHVIZ_TARGET_SELECTOR)) {
     const candidate = graphvizTargetFromElement(svg, el);
     if (candidate !== null && sameTarget(candidate, target)) {
       return el;

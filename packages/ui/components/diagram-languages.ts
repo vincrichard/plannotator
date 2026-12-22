@@ -1,3 +1,5 @@
+import { hasText } from "../utils/values";
+
 const GRAPHVIZ_LANGUAGES = new Set(["dot", "graphviz", "gv"]);
 
 const getFenceLanguage = (language?: string): string | undefined =>
@@ -8,7 +10,7 @@ export const isMermaidLanguage = (language?: string): boolean =>
 
 export const isGraphvizLanguage = (language?: string): boolean => {
   const normalizedLanguage = getFenceLanguage(language);
-  return normalizedLanguage
+  return hasText(normalizedLanguage)
     ? GRAPHVIZ_LANGUAGES.has(normalizedLanguage)
     : false;
 };

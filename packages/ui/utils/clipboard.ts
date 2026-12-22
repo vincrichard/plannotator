@@ -1,3 +1,5 @@
+import { isPresent } from "./values";
+
 const copyTextWithFallback = (
   text: string,
   focusOwner?: HTMLElement
@@ -29,7 +31,7 @@ const copyTextWithFallback = (
   try {
     // Success requires BOTH: our handler actually wrote the payload via
     // setData, AND execCommand reported the copy command ran.
-    copied = document.execCommand("copy") && copied;
+    copied = legacyCopy(document) && copied;
   } catch {
     copied = false;
   } finally {
@@ -42,12 +44,12 @@ const copyTextWithFallback = (
     // Marker so focus-sensitive surfaces (PopoutDialog's focus-out close
     // guard) can recognize the transient fallback textarea and not treat the
     // focus shift as leaving the dialog.
-    textarea.setAttribute("data-clipboard-fallback", "true");
+    textarea.dataset.clipboardFallback = "true";
     textarea.value = text;
     document.body.append(textarea);
     textarea.select();
     try {
-      copied = document.execCommand("copy");
+      copied = legacyCopy(document);
     } catch {
       // Clipboard access can be denied by the embedding browser. The caller
       // still regains the same document focus and selection below.
@@ -56,16 +58,16 @@ const copyTextWithFallback = (
     textarea.remove();
   }
 
-  if (activeElement?.isConnected) {
+  if (activeElement?.isConnected === true) {
     activeElement.focus({ preventScroll: true });
-  } else if (focusOwner?.isConnected) {
+  } else if (focusOwner?.isConnected === true) {
     focusOwner.focus({ preventScroll: true });
   }
   if (selection && savedRanges.length > 0) {
     selection.removeAllRanges();
-    savedRanges.forEach((range) => {
+    for (const range of savedRanges) {
       selection.addRange(range);
-    });
+    }
   }
 
   return copied;
@@ -81,7 +83,7 @@ export const copyTextPreservingFocus = (
 ): void => {
   try {
     const clipboardWrite = navigator.clipboard?.writeText(text);
-    if (clipboardWrite) {
+    if (isPresent(clipboardWrite)) {
       void clipboardWrite.catch(() => {
         copyTextWithFallback(text, focusOwner);
       });
@@ -103,7 +105,7 @@ export const copyTextPreservingFocus = (
 export const copyTextToClipboard = async (text: string): Promise<boolean> => {
   try {
     const clipboardWrite = navigator.clipboard?.writeText(text);
-    if (clipboardWrite) {
+    if (isPresent(clipboardWrite)) {
       await clipboardWrite;
       return true;
     }
@@ -117,3 +119,8 @@ export const copyTextToClipboard = async (text: string): Promise<boolean> => {
     return false;
   }
 };
+
+// Older webviews and insecure HTTP origins lack the async Clipboard API.
+// Keep the legacy capability optional for browsers that have removed it.
+const legacyCopy = (host: { execCommand?: (command: string) => boolean }) =>
+  host.execCommand?.("copy") === true;

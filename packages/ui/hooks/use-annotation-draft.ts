@@ -1,5 +1,14 @@
+import { requireRecord, isRecord } from "@plannotator/core/project";
 import type { SourceSaveCapability } from "@plannotator/core/source-save";
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
+
+import type { Annotation, CodeAnnotation, ImageAttachment } from "../types";
 /**
  * Auto-save annotation drafts to the server.
  *
@@ -15,12 +24,20 @@ import { useState, useEffect, useCallback, useRef } from "react";
  *
  * Backward compatible: loads old tuple-serialized drafts via fromShareable().
  */
-
-import type { Annotation, CodeAnnotation, ImageAttachment } from "../types";
 import { createComposerDraftStore } from "../utils/composer-drafts";
+import {
+  isAnnotation,
+  isCodeAnnotation,
+  isAttachment,
+  isEditableSource,
+  readList,
+} from "../utils/draft-payload";
 import { noteServerSessionMismatch } from "../utils/server-session";
+import { readSharePayload } from "../utils/share-payload";
 import { fromShareable, parseShareableImages } from "../utils/sharing";
 import type { ShareableAnnotation } from "../utils/sharing";
+import type { CallbackResult } from "../utils/values";
+import { requireValue } from "../utils/values";
 
 const DEBOUNCE_MS = 500;
 
@@ -54,15 +71,15 @@ const DEBOUNCE_MS = 500;
 export interface DraftTransport {
   /** GET the draft. `data` is the raw stored body (null if none). `generation`
       is the store's reported generation when there is no draft (null otherwise). */
-  load(): Promise<{ data: unknown | null; generation: number | null }>;
+  load: () => Promise<{ data: unknown; generation: number | null }>;
   /** Persist the draft body. `keepalive` requests best-effort delivery on close.
       Resolves `{ staleGeneration }` when the store refused the body as stale. */
-  save(
+  save: (
     body: object,
     opts: { keepalive: boolean }
-  ): Promise<void | DraftSaveRefused>;
+  ) => Promise<CallbackResult<DraftSaveRefused>>;
   /** Generation-gated tombstone delete. */
-  remove(generation: number, opts: { keepalive: boolean }): Promise<void>;
+  remove: (generation: number, opts: { keepalive: boolean }) => Promise<void>;
 }
 
 /** A save the store refused as stale: the highest generation it knows. */
@@ -85,15 +102,25 @@ export const stageCodeDraftRecovery = (body: object): void => {
   if (draftRequestHeaders) {
     pendingCodeDraft.set("pending", {
       base: codeDraftBaseline,
-      body: body as Record<string, unknown>,
+      body: requireRecord(body),
     });
   }
 };
+
+const byId = (value: unknown) => {
+  const index = new Map<string, unknown>();
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (isRecord(item) && typeof item.id === "string") {
+        index.set(item.id, item);
+      }
+    }
+  }
+  return index;
+};
+
 const recoveredCodeDraft = (remote: unknown) => {
-  codeDraftBaseline =
-    remote && typeof remote === "object"
-      ? (remote as Record<string, unknown>)
-      : {};
+  codeDraftBaseline = isRecord(remote) ? remote : {};
   const pending = draftRequestHeaders && pendingCodeDraft.get("pending");
   if (!pending) {
     return remote;
@@ -104,14 +131,6 @@ const recoveredCodeDraft = (remote: unknown) => {
     "descriptionAnnotations",
     "commentAnnotations",
   ]) {
-    const byId = (value: unknown) =>
-      new Map<string, unknown>(
-        Array.isArray(value)
-          ? value
-              .filter((item) => item && typeof item.id === "string")
-              .map((item) => [item.id, item])
-          : []
-      );
     const before = byId(pending.base[field]);
     const local = byId(pending.body[field]);
     const latest = byId(codeDraftBaseline[field]);
@@ -154,13 +173,13 @@ const defaultDraftTransport: DraftTransport = {
     const data = (await res.json().catch(() => null)) as unknown;
     if (!res.ok) {
       const generation = readDraftGeneration(
-        (data as MissingDraftData | null)?.draftGeneration
+        isRecord(data) ? data.draftGeneration : undefined
       );
       return { data: recoveredCodeDraft(null), generation };
     }
     return { data: recoveredCodeDraft(data), generation: null };
   },
-  save(body, { keepalive }) {
+  async save(body, { keepalive }): Promise<CallbackResult<DraftSaveRefused>> {
     if (draftRequestHeaders && !pendingCodeDraft.has("pending")) {
       stageCodeDraftRecovery(body);
     }
@@ -170,71 +189,69 @@ const defaultDraftTransport: DraftTransport = {
       "Content-Type": "application/json",
       ...draftRequestHeaders?.(),
     };
-    return fetch("/api/draft", {
+    const res = await fetch("/api/draft", {
       method: "POST",
       headers,
       body: payload,
       keepalive,
-    }).then(async (res): Promise<void | DraftSaveRefused> => {
-      if (draftRequestHeaders) {
-        if (await noteServerSessionMismatch(res)) {
-          throw new Error(
-            "Review session changed; unsaved comments are kept for recovery"
-          );
-        }
-        if (!res.ok) {
-          throw new Error(
-            "Could not save comments; unsaved comments are kept for recovery"
-          );
-        }
-        codeDraftBaseline = body as Record<string, unknown>;
-        if (pendingCodeDraft.get("pending") === pending) {
-          pendingCodeDraft.delete("pending");
-        }
-        return;
-      }
-      if (res.status !== 409) {
-        return;
-      }
-      const data = (await res.json().catch(() => null)) as
-        | (MissingDraftData & { decided?: boolean })
-        | null;
-      // The review was decided: saving again would put back comments that
-      // were just sent, so a decided refusal is never retried.
-      if (data?.decided === true) {
-        return;
-      }
-      const staleGeneration = readDraftGeneration(data?.draftGeneration);
-      return staleGeneration === null ? undefined : { staleGeneration };
     });
+    if (draftRequestHeaders) {
+      if (await noteServerSessionMismatch(res)) {
+        throw new Error(
+          "Review session changed; unsaved comments are kept for recovery"
+        );
+      }
+      if (!res.ok) {
+        throw new Error(
+          "Could not save comments; unsaved comments are kept for recovery"
+        );
+      }
+      codeDraftBaseline = requireRecord(body);
+      if (pendingCodeDraft.get("pending") === pending) {
+        pendingCodeDraft.delete("pending");
+      }
+      return;
+    }
+    if (res.status !== 409) {
+      return;
+    }
+    const refusal: unknown = await res.json().catch(() => null);
+    const data = isRecord(refusal) ? refusal : null;
+    // The review was decided: saving again would put back comments that
+    // were just sent, so a decided refusal is never retried.
+    if (data?.decided === true) {
+      return;
+    }
+    const staleGeneration = readDraftGeneration(data?.draftGeneration);
+    if (staleGeneration === null) {
+      return;
+    }
+    return { staleGeneration };
   },
-  remove(generation, { keepalive }) {
+  async remove(generation, { keepalive }) {
     const pending = pendingCodeDraft.get("pending");
-    return fetch(`/api/draft?generation=${generation}`, {
+    const res = await fetch(`/api/draft?generation=${generation}`, {
       method: "DELETE",
       keepalive,
       ...(draftRequestHeaders && { headers: draftRequestHeaders() }),
-    }).then(
-      async (res) => {
-        if (!draftRequestHeaders) {
-          return;
-        }
-        if ((await noteServerSessionMismatch(res)) || !res.ok) {
-          throw new Error(
-            "Could not clear saved comments; reload to recover changes"
-          );
-        }
-        codeDraftBaseline = {};
-        if (pendingCodeDraft.get("pending") === pending) {
-          pendingCodeDraft.delete("pending");
-        }
-      },
-      (error) => {
-        if (draftRequestHeaders) {
-          throw error;
-        }
+    }).catch((error: unknown) => {
+      if (draftRequestHeaders) {
+        throw error;
       }
-    );
+      return null;
+    });
+    if (!draftRequestHeaders || !res) {
+      return;
+    }
+    if ((await noteServerSessionMismatch(res)) || !res.ok) {
+      throw new Error(
+        "Could not clear saved comments; reload to recover changes"
+      );
+    }
+    codeDraftBaseline = {};
+    if (pendingCodeDraft.get("pending") === pending) {
+      pendingCodeDraft.delete("pending");
+    }
   },
 };
 
@@ -295,35 +312,26 @@ interface DraftData {
   ts: number;
 }
 
-interface MissingDraftData {
-  found?: false;
-  draftGeneration?: number;
-}
-
 /** Old format: compact tuples (for backward compat on load). */
 interface LegacyDraftData {
   a: ShareableAnnotation[];
-  g?: unknown[];
+  g?: NonNullable<Parameters<typeof parseShareableImages>[0]>;
   d?: (string | null)[];
   ts: number;
 }
 
-const isLegacyDraft = (data: unknown): data is LegacyDraftData =>
-  !!data &&
-  typeof data === "object" &&
-  "a" in data &&
-  Array.isArray((data as LegacyDraftData).a);
+const isLegacyDraft = (
+  data: DraftData | LegacyDraftData
+): data is LegacyDraftData => "a" in data;
 
 const parseDraftEditedDocument = (
   value: unknown
 ): DraftEditedDocument | null => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return null;
   }
-  const doc = value as Partial<DraftEditedDocument>;
-  const sourceSave = doc.sourceSave as
-    | Partial<DraftSourceSaveCapability>
-    | undefined;
+  const doc = value;
+  const { sourceSave } = doc;
   if (!(
     typeof doc.key === "string" &&
     typeof doc.sessionOpenText === "string" &&
@@ -348,14 +356,14 @@ const isDraftSavedFileChange = (
   value: unknown
 ): value is DraftSavedFileChange => parseDraftSavedFileChange(value) !== null;
 
-function parseDraftSavedFileChange(
+const parseDraftSavedFileChange = (
   value: unknown,
   fallbackSourceSave?: DraftSourceSaveCapability
-): DraftSavedFileChange | null {
-  if (!value || typeof value !== "object") {
+): DraftSavedFileChange | null => {
+  if (!isRecord(value)) {
     return null;
   }
-  const change = value as Partial<DraftSavedFileChange>;
+  const change = value;
   if (!(
     typeof change.key === "string" &&
     typeof change.path === "string" &&
@@ -386,29 +394,14 @@ function parseDraftSavedFileChange(
     ...(change.afterHash === undefined ? {} : { afterHash: change.afterHash }),
     sourceSave,
   };
-}
+};
 
-function isDraftSourceSaveCapability(
-  value: unknown
-): value is DraftSourceSaveCapability {
-  const sourceSave = value as Partial<DraftSourceSaveCapability> | undefined;
-  return (
-    !!sourceSave &&
-    sourceSave.enabled === true &&
-    typeof sourceSave.path === "string" &&
-    typeof sourceSave.basename === "string" &&
-    typeof sourceSave.hash === "string" &&
-    typeof sourceSave.mtimeMs === "number" &&
-    typeof sourceSave.size === "number" &&
-    typeof sourceSave.eol === "string"
-  );
-}
+const isDraftSourceSaveCapability = isEditableSource;
 
-function readDraftGeneration(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0
+const readDraftGeneration = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : null;
-}
 
 const formatTimeAgo = (ts: number): string => {
   const seconds = Math.floor((Date.now() - ts) / 1000);
@@ -498,17 +491,21 @@ export const useAnnotationDraft = ({
     getEditedDocuments,
     getSavedFileChanges,
   });
-  latestRef.current = {
-    annotations,
-    codeAnnotations,
-    globalAttachments,
-    getEditedMarkdown,
-    getEditedDocuments,
-    getSavedFileChanges,
-  };
+  useLayoutEffect(() => {
+    latestRef.current = {
+      annotations,
+      codeAnnotations,
+      globalAttachments,
+      getEditedMarkdown,
+      getEditedDocuments,
+      getSavedFileChanges,
+    };
+  });
   const canPersist = isApiMode && !isSharedSession && !submitted;
   const canPersistRef = useRef(canPersist);
-  canPersistRef.current = canPersist;
+  useLayoutEffect(() => {
+    canPersistRef.current = canPersist;
+  });
 
   // Load draft on mount
   useEffect(() => {
@@ -516,73 +513,71 @@ export const useAnnotationDraft = ({
       return;
     }
 
-    getDraftTransport()
-      .load()
-      .then(({ data, generation }) => {
+    (async () => {
+      const data: DraftData | LegacyDraftData | null = await getDraftTransport()
+        .load()
+        .then(({ data: storedDraft, generation }) => {
+          if (generation !== null) {
+            draftGenerationRef.current = Math.max(
+              draftGenerationRef.current,
+              generation
+            );
+          }
+          return readPlanDraft(storedDraft);
+        });
+
+      if (!data) {
+        hasMountedRef.current = true;
+        return;
+      }
+
+      let restoredAnnotations: Annotation[];
+      let restoredCodeAnnotations: CodeAnnotation[] = [];
+      let restoredGlobal: ImageAttachment[];
+
+      if (isLegacyDraft(data)) {
+        // Old tuple format — deserialize via fromShareable
+        restoredAnnotations =
+          data.a.length > 0 ? fromShareable(data.a, data.d) : [];
+        restoredGlobal = data.g ? (parseShareableImages(data.g) ?? []) : [];
+      } else if (Array.isArray(data.annotations)) {
+        // New direct-object format
+        const generation = readDraftGeneration(data.draftGeneration);
         if (generation !== null) {
           draftGenerationRef.current = Math.max(
             draftGenerationRef.current,
             generation
           );
         }
-        return data as DraftData | LegacyDraftData | null;
-      })
-      .then((data: DraftData | LegacyDraftData | null) => {
-        if (!data) {
-          hasMountedRef.current = true;
-          return;
+        restoredAnnotations = data.annotations;
+        restoredCodeAnnotations = Array.isArray(data.codeAnnotations)
+          ? data.codeAnnotations
+          : [];
+        restoredGlobal = Array.isArray(data.globalAttachments)
+          ? data.globalAttachments
+          : [];
+      } else if (
+        Array.isArray(data.codeAnnotations) &&
+        data.codeAnnotations.length > 0
+      ) {
+        const generation = readDraftGeneration(data.draftGeneration);
+        if (generation !== null) {
+          draftGenerationRef.current = Math.max(
+            draftGenerationRef.current,
+            generation
+          );
         }
+        restoredAnnotations = [];
+        restoredCodeAnnotations = requireValue(data.codeAnnotations);
+        restoredGlobal = Array.isArray(data.globalAttachments)
+          ? data.globalAttachments
+          : [];
+      } else {
+        hasMountedRef.current = true;
+        return;
+      }
 
-        let restoredAnnotations: Annotation[];
-        let restoredCodeAnnotations: CodeAnnotation[] = [];
-        let restoredGlobal: ImageAttachment[];
-
-        if (isLegacyDraft(data)) {
-          // Old tuple format — deserialize via fromShareable
-          restoredAnnotations =
-            data.a.length > 0 ? fromShareable(data.a, data.d) : [];
-          restoredGlobal = data.g
-            ? (parseShareableImages(
-                data.g as Parameters<typeof parseShareableImages>[0]
-              ) ?? [])
-            : [];
-        } else if (Array.isArray(data.annotations)) {
-          // New direct-object format
-          const generation = readDraftGeneration(data.draftGeneration);
-          if (generation !== null) {
-            draftGenerationRef.current = Math.max(
-              draftGenerationRef.current,
-              generation
-            );
-          }
-          restoredAnnotations = data.annotations;
-          restoredCodeAnnotations = Array.isArray(data.codeAnnotations)
-            ? data.codeAnnotations
-            : [];
-          restoredGlobal = Array.isArray(data.globalAttachments)
-            ? data.globalAttachments
-            : [];
-        } else if (
-          Array.isArray(data.codeAnnotations) &&
-          data.codeAnnotations.length > 0
-        ) {
-          const generation = readDraftGeneration(data.draftGeneration);
-          if (generation !== null) {
-            draftGenerationRef.current = Math.max(
-              draftGenerationRef.current,
-              generation
-            );
-          }
-          restoredAnnotations = [];
-          restoredCodeAnnotations = data.codeAnnotations!;
-          restoredGlobal = Array.isArray(data.globalAttachments)
-            ? data.globalAttachments
-            : [];
-        } else {
-          hasMountedRef.current = true;
-          return;
-        }
-
+      const readEdits = () => {
         const restoredEdited =
           !isLegacyDraft(data) && typeof data.editedMarkdown === "string"
             ? data.editedMarkdown
@@ -598,10 +593,22 @@ export const useAnnotationDraft = ({
             ? data.savedFileChanges.filter(isDraftSavedFileChange)
             : [];
 
-        const totalCount =
-          restoredAnnotations.length +
-          restoredCodeAnnotations.length +
-          restoredGlobal.length;
+        return {
+          restoredEdited,
+          restoredEditedDocuments,
+          restoredSavedFileChanges,
+        };
+      };
+      const {
+        restoredEdited,
+        restoredEditedDocuments,
+        restoredSavedFileChanges,
+      } = readEdits();
+      const totalCount =
+        restoredAnnotations.length +
+        restoredCodeAnnotations.length +
+        restoredGlobal.length;
+      const offerRecovery = () => {
         if (
           totalCount > 0 ||
           restoredEdited !== null ||
@@ -625,14 +632,18 @@ export const useAnnotationDraft = ({
               restoredSavedFileChanges.length > 0,
           });
         }
-        hasMountedRef.current = true;
-      })
-      .catch(() => {
-        hasMountedRef.current = true;
-      });
+      };
+      offerRecovery();
+      hasMountedRef.current = true;
+    })().catch(() => {
+      hasMountedRef.current = true;
+    });
   }, [isApiMode, isSharedSession]);
 
-  const persistNow = useCallback((keepalive: boolean, retried = false) => {
+  const persistNow = useCallback(function persist(
+    keepalive: boolean,
+    retried = false
+  ): void {
     // Re-check: the session may have been submitted while the debounce was
     // pending — a save landing after submit would resurrect a draft the
     // server just deleted, ghosting it into the next session for this plan.
@@ -640,21 +651,21 @@ export const useAnnotationDraft = ({
       return;
     }
     const {
-      annotations,
-      codeAnnotations,
-      globalAttachments,
-      getEditedMarkdown,
-      getEditedDocuments,
-      getSavedFileChanges,
+      annotations: currentAnnotations,
+      codeAnnotations: currentCodeAnnotations,
+      globalAttachments: currentGlobalAttachments,
+      getEditedMarkdown: currentGetEditedMarkdown,
+      getEditedDocuments: currentGetEditedDocuments,
+      getSavedFileChanges: currentGetSavedFileChanges,
     } = latestRef.current;
-    const editedMarkdown = getEditedMarkdown?.() ?? null;
-    const editedDocuments = getEditedDocuments?.() ?? [];
-    const savedFileChanges = getSavedFileChanges?.() ?? [];
+    const editedMarkdown = currentGetEditedMarkdown?.() ?? null;
+    const editedDocuments = currentGetEditedDocuments?.() ?? [];
+    const savedFileChanges = currentGetSavedFileChanges?.() ?? [];
 
     if (
-      annotations.length === 0 &&
-      codeAnnotations.length === 0 &&
-      globalAttachments.length === 0 &&
+      currentAnnotations.length === 0 &&
+      currentCodeAnnotations.length === 0 &&
+      currentGlobalAttachments.length === 0 &&
       editedMarkdown === null &&
       editedDocuments.length === 0 &&
       savedFileChanges.length === 0
@@ -666,16 +677,18 @@ export const useAnnotationDraft = ({
       draftGenerationRef.current = deletedGeneration;
       getDraftTransport()
         .remove(deletedGeneration, { keepalive })
-        .catch(() => {});
+        .catch(() => {
+          /* No action required. */
+        });
       return;
     }
 
     const draftGeneration = draftGenerationRef.current + 1;
     draftGenerationRef.current = draftGeneration;
     const payload: DraftData = {
-      annotations,
-      codeAnnotations,
-      globalAttachments,
+      annotations: currentAnnotations,
+      codeAnnotations: currentCodeAnnotations,
+      globalAttachments: currentGlobalAttachments,
       ...(editedMarkdown === null ? {} : { editedMarkdown }),
       ...(editedDocuments.length > 0 ? { editedDocuments } : {}),
       ...(savedFileChanges.length > 0 ? { savedFileChanges } : {}),
@@ -691,7 +704,7 @@ export const useAnnotationDraft = ({
     // the store's generation and save again, so the reviewer's comments are
     // not silently left unsaved. Only while this is still the latest save,
     // and only once per save.
-    const retryIfRefused = (result: void | DraftSaveRefused) => {
+    const retryIfRefused = (result: CallbackResult<DraftSaveRefused>) => {
       if (!result || retried) {
         return;
       }
@@ -705,28 +718,31 @@ export const useAnnotationDraft = ({
         draftGenerationRef.current,
         result.staleGeneration
       );
-      persistNowRef.current(false, true);
+      persist(false, true);
     };
 
-    getDraftTransport()
-      .save(payload, { keepalive })
-      .then(retryIfRefused, () => {
-        // Chromium caps keepalive bodies (~64KB); retry without it. Completes
-        // fine when the page was only backgrounded, best-effort on close.
+    const save = async () => {
+      let response: CallbackResult<DraftSaveRefused>;
+      try {
+        response = await getDraftTransport().save(payload, { keepalive });
+      } catch {
         if (
-          keepalive &&
-          canPersistRef.current &&
-          draftGenerationRef.current === draftGeneration
+          !keepalive ||
+          !canPersistRef.current ||
+          draftGenerationRef.current !== draftGeneration
         ) {
-          getDraftTransport()
-            .save(payload, { keepalive: false })
-            .then(retryIfRefused, () => {});
+          return;
         }
-        // Otherwise silent failure — draft is best-effort.
-      });
+        response = await getDraftTransport().save(payload, {
+          keepalive: false,
+        });
+      }
+      retryIfRefused(response);
+    };
+    save().catch(() => {
+      /* Best effort when the page closes. */
+    });
   }, []);
-  const persistNowRef = useRef(persistNow);
-  persistNowRef.current = persistNow;
 
   const scheduleDraftSave = useCallback(() => {
     if (!canPersistRef.current || !hasMountedRef.current) {
@@ -793,20 +809,23 @@ export const useAnnotationDraft = ({
   // attempt finishes and flips the gate back open, we should not recreate a
   // draft that was just deleted unless the user actually changes feedback again.
   useEffect(() => {
-    if (!isApiMode || isSharedSession || submitted) {
-      return;
+    const { current } = latestRef;
+    if (
+      isApiMode &&
+      !isSharedSession &&
+      current.annotations === annotations &&
+      current.codeAnnotations === codeAnnotations &&
+      current.globalAttachments === globalAttachments
+    ) {
+      scheduleDraftSave();
     }
-    if (!hasMountedRef.current) {
-      return;
-    }
-    scheduleDraftSave();
   }, [
     annotations,
     codeAnnotations,
     globalAttachments,
+    scheduleDraftSave,
     isApiMode,
     isSharedSession,
-    scheduleDraftSave,
   ]);
 
   // Clear any pending save on unmount.
@@ -850,7 +869,9 @@ export const useAnnotationDraft = ({
 
     getDraftTransport()
       .remove(deletedGeneration, { keepalive: false })
-      .catch(() => {});
+      .catch(() => {
+        /* No action required. */
+      });
   }, []);
 
   return {
@@ -861,5 +882,40 @@ export const useAnnotationDraft = ({
     getDraftGeneration,
     dismissDraft,
     flushPendingSave,
+  };
+};
+
+const readPlanDraft = (value: unknown): DraftData | LegacyDraftData | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const ts = typeof value.ts === "number" ? value.ts : 0;
+  if (Array.isArray(value.a)) {
+    const { a, g, d } = readSharePayload({ ...value, p: "" });
+    return { a, ts, ...(g ? { g } : {}), ...(d ? { d } : {}) };
+  }
+  if (
+    !Array.isArray(value.annotations) &&
+    !Array.isArray(value.codeAnnotations)
+  ) {
+    return null;
+  }
+  return {
+    ts,
+    annotations: readList(value.annotations, isAnnotation),
+    globalAttachments: readList(value.globalAttachments, isAttachment),
+    codeAnnotations: readList(value.codeAnnotations, isCodeAnnotation),
+    editedDocuments: readList(
+      value.editedDocuments,
+      (entry): entry is DraftEditedDocument =>
+        parseDraftEditedDocument(entry) !== null
+    ),
+    savedFileChanges: readList(value.savedFileChanges, isDraftSavedFileChange),
+    ...(typeof value.editedMarkdown === "string"
+      ? { editedMarkdown: value.editedMarkdown }
+      : {}),
+    ...(typeof value.draftGeneration === "number"
+      ? { draftGeneration: value.draftGeneration }
+      : {}),
   };
 };

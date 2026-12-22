@@ -7,6 +7,8 @@ import React, {
 } from "react";
 
 import type { SkillCatalogEntry } from "../utils/skill-references";
+import { asInstance } from "../utils/values";
+import { PickerList, PickerOption } from "./ui/picker";
 
 /** Which skill root a row came from, shown as the right-aligned source column. */
 const ROOT_LABELS: Record<SkillCatalogEntry["root"], string> = {
@@ -62,14 +64,19 @@ const computeMenuPlacement = (
     MENU_VIEWPORT_MARGIN -
     chromeHeight;
   const needed = Math.min(naturalListHeight, MAX_LIST_HEIGHT);
-  const direction: MenuPlacement["direction"] =
-    needed <= spaceAbove
-      ? "above"
-      : needed <= spaceBelow
-        ? "below"
-        : spaceAbove >= spaceBelow
-          ? "above"
-          : "below";
+  const getDirection = () => {
+    if (needed <= spaceAbove) {
+      return "above";
+    }
+    if (needed <= spaceBelow) {
+      return "below";
+    }
+    if (spaceAbove >= spaceBelow) {
+      return "above";
+    }
+    return "below";
+  };
+  const direction: MenuPlacement["direction"] = getDirection();
   const available = direction === "above" ? spaceAbove : spaceBelow;
   return {
     direction,
@@ -165,15 +172,16 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
       return;
     }
     const list = listRef.current;
-    const row = list?.children[activeIndex] as HTMLElement | undefined;
+    const row =
+      asInstance(list?.children[activeIndex], HTMLElement) ?? undefined;
     row?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
   return (
-    <div
+    <PickerList
       ref={menuRef}
       id={id}
-      role="listbox"
+
       data-skill-menu="true"
       data-skill-menu-placement={placement.direction}
       data-popover-layer="true"
@@ -190,12 +198,12 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
         style={{ maxHeight: placement.maxListHeight }}
       >
         {items.map((item, index) => (
-          <button
+          <PickerOption
             key={item.name}
-            type="button"
+
             id={`${id}-option-${index}`}
-            role="option"
-            aria-selected={index === activeIndex}
+
+            selected={index === activeIndex}
             tabIndex={-1}
             data-skill-item={item.name}
             data-skill-item-active={index === activeIndex ? "true" : undefined}
@@ -222,10 +230,10 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
             <span className="text-muted-foreground/80 shrink-0 pl-3 text-xs">
               {ROOT_LABELS[item.root]}
             </span>
-          </button>
+          </PickerOption>
         ))}
       </div>
-    </div>
+    </PickerList>
   );
 };
 

@@ -8,8 +8,10 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
+
+import { actAndFlush } from "../test-setup/act";
 
 const hasDom = typeof document !== "undefined";
 const lightboxModule = hasDom ? await import("./image-lightbox") : null;
@@ -20,7 +22,7 @@ afterEach(async () => {
   if (!hasDom) {
     return;
   }
-  await act(async () => {
+  await actAndFlush(() => {
     for (const cleanup of cleanups.splice(0)) {
       cleanup();
     }
@@ -36,7 +38,7 @@ const mount = async (onClose: () => void) => {
     throw new Error("lightboxModule missing");
   }
   const { ImageLightbox } = lightboxModule;
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(
       <ImageLightbox
         src="/api/html-assets/t/x.png"
@@ -53,7 +55,9 @@ const mount = async (onClose: () => void) => {
 
 const behindTheLightbox = () => {
   const seen: string[] = [];
-  const listener = (e: KeyboardEvent) => seen.push(e.key);
+  const listener = (e: KeyboardEvent) => {
+    seen.push(e.key);
+  };
   window.addEventListener("keydown", listener);
   cleanups.push(() => {
     window.removeEventListener("keydown", listener);
@@ -80,7 +84,7 @@ describe.if(hasDom)("ImageLightbox", () => {
       closed += 1;
     });
     const seen = behindTheLightbox();
-    await act(async () => {
+    await actAndFlush(() => {
       press("Escape");
     });
     expect(closed).toBe(1);
@@ -106,7 +110,7 @@ describe.if(hasDom)("ImageLightbox", () => {
 
   test("once closed, keys reach the page again", async () => {
     await mount(() => {});
-    await act(async () => {
+    await actAndFlush(() => {
       for (const cleanup of cleanups.splice(0)) {
         cleanup();
       }

@@ -15,8 +15,12 @@ import { markTerminalToolsAnnouncementSeen } from "./terminal-tools-announcement
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 const showable = (overrides: Partial<AskSessionAnnouncementGateState> = {}) =>
@@ -34,6 +38,14 @@ const showable = (overrides: Partial<AskSessionAnnouncementGateState> = {}) =>
 afterEach(() => {
   memory.clear();
   resetStorageBackend();
+});
+
+const bridge = (
+  host: string,
+  status: "ready" | "busy" | "blocked" | "gone"
+) => ({
+  name: "session-bridge",
+  sessionBridge: { host, status, modes: { turn: true, transient: false } },
 });
 
 describe("Ask this session announcement gate", () => {
@@ -70,13 +82,6 @@ describe("Ask this session announcement gate", () => {
   });
 
   test("only a live session bridge counts as connected", () => {
-    const bridge = (
-      host: string,
-      status: "ready" | "busy" | "blocked" | "gone"
-    ) => ({
-      name: "session-bridge",
-      sessionBridge: { host, status, modes: { turn: true, transient: false } },
-    });
     const sdk = { name: "claude-agent-sdk" };
 
     expect(connectedAskSessionAgent([bridge("claude-code", "ready")])).toBe(

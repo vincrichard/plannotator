@@ -11,6 +11,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { HTML_ASSET_ROUTE_PREFIX as SERVER_HTML_ASSET_ROUTE_PREFIX } from "../../shared/html-assets";
+import { scriptUrl } from "../test-setup/assert";
 import {
   documentRendersHtml,
   HTML_ASSET_ROUTE_PREFIX,
@@ -135,7 +136,7 @@ describe("resolveHtmlLinkIntent — absolute URLs", () => {
 describe("resolveHtmlLinkIntent — refused", () => {
   test("non-http(s) schemes are dropped rather than followed", () => {
     for (const href of [
-      "javascript:alert(1)",
+      scriptUrl("alert(1)"),
       "data:text/html,<script>alert(1)</script>",
       "file:///etc/passwd",
       "mailto:a@b.c",

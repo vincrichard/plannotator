@@ -2,6 +2,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 
 import type { ResizeHandleProps as BaseProps } from "../hooks/use-resizable-panel";
+import { hasText } from "../utils/values";
 
 interface Props extends BaseProps {
   className?: string;
@@ -56,11 +57,25 @@ export const ResizeHandle: React.FC<Props> = ({
   onCollapse,
 }) => {
   const [tip, setTip] = React.useState<{ x: number; y: number } | null>(null);
-  const showTip = tooltip != null && tip != null && !isDragging;
+  const showTip =
+    tooltip !== null &&
+    tooltip !== undefined &&
+    tip !== null &&
+    tip !== undefined &&
+    !isDragging;
 
+  const getSideLeftClassName = () => {
+    if (side === "left") {
+      return "-right-2 -left-1";
+    }
+    if (side === "right") {
+      return "-right-3 left-0";
+    }
+    return "-inset-x-2";
+  };
   return (
     <div
-      className={`relative w-0 flex-shrink-0 cursor-col-resize group${className ? ` ${className}` : ""}`}
+      className={`relative w-0 flex-shrink-0 cursor-col-resize group${hasText(className) ? ` ${className}` : ""}`}
     >
       {/* Visible track — 4px wide, centered on the zero-width layout box,
           invisible until hover/drag. `data-resize-track` + `trackClassName` are
@@ -68,34 +83,28 @@ export const ResizeHandle: React.FC<Props> = ({
       <div
         data-resize-track={side ?? ""}
         className={`absolute inset-y-0 -right-0.5 -left-0.5 transition-colors ${
-          isDragging || hideHoverTrack
+          isDragging || hideHoverTrack === true
             ? "bg-transparent"
             : "group-hover:bg-border"
-        }${trackClassName ? ` ${trackClassName}` : ""}`}
+        }${hasText(trackClassName) ? ` ${trackClassName}` : ""}`}
       />
       {/* Wider grab/touch zone — must never have zero width (see `side` docs).
           Pointer events + setPointerCapture live here; touch-action:none (from
           style) stops touch drags from scroll-hijacking. */}
       <div
-        className={`absolute inset-y-0 ${
-          side === "left"
-            ? "-right-2 -left-1"
-            : side === "right"
-              ? "-right-3 left-0"
-              : "-inset-x-2"
-        }`}
+        className={`absolute inset-y-0 ${getSideLeftClassName()}`}
         style={style}
         onPointerDown={onPointerDown}
         onDoubleClick={onDoubleClick}
         onPointerMove={
-          tooltip != null && !isDragging
+          tooltip !== null && tooltip !== undefined && !isDragging
             ? (e) => {
                 setTip({ x: e.clientX, y: e.clientY });
               }
             : undefined
         }
         onPointerLeave={
-          tooltip == null
+          tooltip === null || tooltip === undefined
             ? undefined
             : () => {
                 setTip(null);

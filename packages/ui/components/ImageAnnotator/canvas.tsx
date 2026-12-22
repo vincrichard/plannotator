@@ -40,9 +40,9 @@ export const Canvas: React.FC<CanvasProps> = ({
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     // Render completed strokes
-    strokes.forEach((stroke) => {
+    for (const stroke of strokes) {
       renderStroke(ctx, stroke);
-    });
+    }
 
     // Render current stroke
     if (currentStroke) {
@@ -89,7 +89,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   const handlePointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     isDrawing.current = true;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     onStrokeStart(getPoint(e));
   };
 

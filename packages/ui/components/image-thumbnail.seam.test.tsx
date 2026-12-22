@@ -14,6 +14,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { actAndFlush } from "../test-setup/act";
 import * as ImageThumbnailModule from "./image-thumbnail";
 
 // Capture real function references at import time (before configure.test.ts's
@@ -30,6 +31,7 @@ afterEach(() => {
     document.body.innerHTML = "";
   }
 });
+const fakeImageUrl = (p: string) => `https://cdn.example.com/${p}`;
 
 describe("ImageSrcResolver seam", () => {
   test("fake resolver is called with the image path (via getImageSrc)", () => {
@@ -62,8 +64,7 @@ describe("ImageSrcResolver seam", () => {
   });
 
   test("resetImageSrcResolver restores the default /api/image behavior", () => {
-    const fake = (p: string) => `https://cdn.example.com/${p}`;
-    setImageSrcResolver(fake);
+    setImageSrcResolver(fakeImageUrl);
     resetImageSrcResolver();
 
     // After reset, the default resolver builds /api/image?path=... URLs for local paths.
@@ -84,9 +85,10 @@ describe("ImageSrcResolver seam", () => {
   test.skipIf(!hasDom)(
     "rendered <ImageThumbnail> img src reflects the installed fake resolver",
     async () => {
-      const React = (await import("react")).default;
+      const importResult = await import("react");
+      const React = importResult.default;
       const { createRoot } = await import("react-dom/client");
-      const { act } = await import("react");
+
       const { ImageThumbnail } = await import("./image-thumbnail");
 
       const calls: string[] = [];
@@ -97,7 +99,7 @@ describe("ImageSrcResolver seam", () => {
 
       const host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
+      await actAndFlush(() => {
         const root = createRoot(host);
         root.render(
           React.createElement(ImageThumbnail, { path: "/foo/img.png" })

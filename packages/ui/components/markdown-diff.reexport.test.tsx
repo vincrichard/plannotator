@@ -57,7 +57,10 @@ describe("MarkdownDiff module: public re-export surface", () => {
       className: "host-outer",
       onLinkClick: () => {},
       extensions: [
-        wikiLinks({ suggest: async () => [], resolve: async () => null }),
+        wikiLinks({
+          suggest: async () => await Promise.resolve([]),
+          resolve: async () => await Promise.resolve(null),
+        }),
         EditorView.editorAttributes.of({ "data-host-probe": "ok" }),
       ],
     };

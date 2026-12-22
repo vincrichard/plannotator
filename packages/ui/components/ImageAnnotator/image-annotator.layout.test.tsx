@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { ImageAnnotator } from "./index";
 
 const hasDom = typeof document !== "undefined";
@@ -12,7 +13,7 @@ let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -27,7 +28,7 @@ describe.if(hasDom)("ImageAnnotator compact toolbar layout", () => {
     document.body.append(host);
     root = createRoot(host);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <ImageAnnotator
           imageSrc="data:image/png;base64,"

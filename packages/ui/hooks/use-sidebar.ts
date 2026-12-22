@@ -1,3 +1,4 @@
+import { useState, useCallback } from "react";
 /**
  * Sidebar Hook
  *
@@ -6,7 +7,7 @@
  * and the review editor (right sidebar).
  */
 
-import { useState, useCallback } from "react";
+import { hasText } from "../utils/values";
 
 export type SidebarTab = "toc" | "versions" | "files" | "archive" | "messages";
 
@@ -24,16 +25,20 @@ export interface UseSidebarReturn<T extends string = SidebarTab> {
   toggleTab: (tab: T) => void;
 }
 
-export const useSidebar = <T extends string = SidebarTab>(
+export function useSidebar<T extends string = SidebarTab>(
   initialOpen: boolean,
   defaultTab?: T
-): UseSidebarReturn<T> => {
+): UseSidebarReturn<T>;
+export function useSidebar(
+  initialOpen: boolean,
+  defaultTab?: string
+): UseSidebarReturn<string> {
   const [isOpen, setIsOpen] = useState(initialOpen);
-  const [activeTab, setActiveTab] = useState<T>((defaultTab ?? "toc") as T);
+  const [activeTab, setActiveTab] = useState(defaultTab ?? "toc");
 
-  const open = useCallback((tab?: T) => {
+  const open = useCallback((tab?: string) => {
     setIsOpen(true);
-    if (tab) {
+    if (hasText(tab)) {
       setActiveTab(tab);
     }
   }, []);
@@ -43,7 +48,7 @@ export const useSidebar = <T extends string = SidebarTab>(
   }, []);
 
   const toggleTab = useCallback(
-    (tab: T) => {
+    (tab: string) => {
       if (!isOpen) {
         setIsOpen(true);
         setActiveTab(tab);
@@ -57,4 +62,4 @@ export const useSidebar = <T extends string = SidebarTab>(
   );
 
   return { isOpen, activeTab, open, close, toggleTab };
-};
+}

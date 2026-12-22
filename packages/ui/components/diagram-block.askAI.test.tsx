@@ -23,14 +23,20 @@ import {
   expect,
   test,
 } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, at, must } from "../test-setup/assert";
+import {
+  capturedTransform,
+  capturedBounds,
+  fixtureMermaid,
+} from "../test-setup/diagram-fixture";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import type { Annotation, Block } from "../types";
 import {
@@ -42,35 +48,6 @@ import type { CommentAskAIContext } from "./comment-popover";
 import { MermaidBlock } from "./mermaid-block";
 
 const hasDom = typeof document !== "undefined";
-const FIXTURES = join(
-  import.meta.dir,
-  "..",
-  "test-setup",
-  "fixtures",
-  "diagrams"
-);
-const CAPTURE_ID = "diagram-fixture";
-const SVG = readFileSync(
-  join(FIXTURES, "06-flowchart-review-decision.svg"),
-  "utf-8"
-);
-const GEOMETRY = JSON.parse(
-  readFileSync(
-    join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
-    "utf-8"
-  )
-) as {
-  elements: Record<
-    string,
-    {
-      bbox: { x: number; y: number; width: number; height: number };
-      ctm: DOMMatrix;
-    }
-  >;
-};
-const CAPTURED = Object.entries(GEOMETRY.elements).map(
-  ([id, entry]) => [id.slice(CAPTURE_ID.length), entry] as const
-);
 
 const MARKDOWN = [
   "# Plan",
@@ -94,56 +71,32 @@ let host: HTMLElement | null = null;
 let restoreParser: (() => void) | null = null;
 // happy-dom defines the two geometry methods on SVGGraphicsElement, which
 // would shadow a stub on SVGElement; install where the engine defines them.
-const svgProto = (hasDom
-  ? (
-      (globalThis as { SVGGraphicsElement?: typeof SVGElement })
-        .SVGGraphicsElement ?? SVGElement
-    ).prototype
-  : {}) as unknown as Record<string, unknown>;
-const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
-  string,
-  unknown
->;
+const svgProto = requireRecord(
+  hasDom
+    ? (
+        (globalThis as { SVGGraphicsElement?: typeof SVGElement })
+          .SVGGraphicsElement ?? SVGElement
+      ).prototype
+    : {}
+);
+const elementProto = requireRecord(hasDom ? Element.prototype : {});
 const saved = {
   getBBox: svgProto.getBBox,
   getScreenCTM: svgProto.getScreenCTM,
 };
 const noop = (): void => {};
 
-beforeAll(() => {
+beforeAll(async () => {
   if (!hasDom) {
     return;
   }
   restoreParser = installInertDiagramSvgParser();
-  setMermaidRuntime(
-    {
-      initialize: noop,
-      render: (id: string) =>
-        Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
-    } as unknown as Parameters<typeof setMermaidRuntime>[0],
-    "host"
-  );
+  setMermaidRuntime(await fixtureMermaid(), "host");
   elementProto.setPointerCapture ??= noop;
   elementProto.releasePointerCapture ??= noop;
   elementProto.hasPointerCapture ??= () => false;
-  svgProto.getBBox = function getBBox(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { x: 0, y: 0, width: 452, height: 182 };
-    }
-    const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
-    if (found === undefined) {
-      throw new Error(`no captured geometry for ${this.id}`);
-    }
-    return { ...found[1].bbox };
-  };
-  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-    }
-    return (
-      CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
-    );
-  };
+  svgProto.getBBox = capturedBounds;
+  svgProto.getScreenCTM = capturedTransform;
 });
 
 afterAll(() => {
@@ -159,7 +112,7 @@ afterAll(() => {
 afterEach(async () => {
   if (root !== null) {
     const finished = root;
-    await act(async () => {
+    await actAndFlush(() => {
       finished.unmount();
     });
     root = null;
@@ -184,31 +137,27 @@ const mount = async (element: React.ReactElement): Promise<void> => {
   document.body.append(nextHost);
   const nextRoot = createRoot(nextHost);
   root = nextRoot;
-  await act(async () => {
+  await actAndFlush(() => {
     nextRoot.render(element);
   });
 };
 
 const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await delay(ms);
   });
 };
 
 const waitFor = async (check: () => void, tries = 40): Promise<void> => {
-  let lastError: unknown;
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      check();
-      return;
-    } catch (error) {
-      lastError = error;
-      await settle();
+  try {
+    check();
+  } catch (error) {
+    await settle();
+    if (tries <= 1) {
+      throw error;
     }
+    await waitFor(check, tries - 1);
   }
-  throw lastError;
 };
 
 const pointer = (type: string, target: Element): void => {
@@ -232,13 +181,16 @@ const clickNodeD = async (scope: ParentNode | null): Promise<void> => {
   if (node === null) {
     throw new Error("no node D");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     pointer("pointerdown", node);
     pointer("pointerup", node);
   });
 };
 
-const typeText = (scope: ParentNode | null, text: string): Promise<void> => {
+const typeText = async (
+  scope: ParentNode | null,
+  text: string
+): Promise<void> => {
   const textarea = must(scope, "scope").querySelector<HTMLTextAreaElement>(
     "[data-diagram-composer] textarea"
   );
@@ -246,11 +198,12 @@ const typeText = (scope: ParentNode | null, text: string): Promise<void> => {
     throw new Error("no composer");
   }
   const setter = must(
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
-      ?.set,
+    valueSetter(
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+    ),
     "textarea value setter"
   );
-  return act(async () => {
+  await actAndFlush(() => {
     setter.call(textarea, text);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -266,6 +219,9 @@ interface Asked {
   context: CommentAskAIContext;
 }
 
+const uninitializedRelease = (): never => {
+  throw new Error("Expected a pending operation");
+};
 describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
   test("the button waits for text, and the question carries the part identity and the fence source", async () => {
     const block = fence();
@@ -275,7 +231,9 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       <MermaidBlock
         block={block}
         annotations={[]}
-        onAddAnnotation={(ann) => added.push(ann)}
+        onAddAnnotation={(ann) => {
+          added.push(ann);
+        }}
         onAskAI={(question, context) => {
           asked.push({ question, context });
           return true;
@@ -293,7 +251,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
     expect(must(askButton(getHost()), "ask button").disabled).toBe(true);
     await typeText(getHost(), "Why does Revise loop back?");
     expect(must(askButton(getHost()), "ask button").disabled).toBe(false);
-    await act(async () => {
+    await actAndFlush(() => {
       must(askButton(getHost()), "ask button").click();
     });
     await waitFor(() => {
@@ -334,7 +292,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       expect(askButton(getHost())).not.toBeNull();
     });
     await typeText(getHost(), "still here?");
-    await act(async () => {
+    await actAndFlush(() => {
       must(askButton(getHost()), "ask button").click();
     });
     await settle();
@@ -348,17 +306,19 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
   test("while a question is pending, Comment and Enter cannot also save it as a comment", async () => {
     const block = fence();
     const added: Annotation[] = [];
-    let release: (accepted: boolean) => void = () => {};
+    let release: (accepted: boolean) => void = uninitializedRelease;
     await mount(
       <MermaidBlock
         block={block}
         annotations={[]}
-        onAddAnnotation={(ann) => added.push(ann)}
-        onAskAI={() =>
-          new Promise<boolean>((resolve) => {
-            release = resolve;
-          })
-        }
+        onAddAnnotation={(ann) => {
+          added.push(ann);
+        }}
+        onAskAI={async () => {
+          const pending = Promise.withResolvers<boolean>();
+          release = pending.resolve;
+          return await pending.promise;
+        }}
       />
     );
     await waitFor(() => {
@@ -369,7 +329,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       expect(askButton(getHost())).not.toBeNull();
     });
     await typeText(getHost(), "pending question");
-    await act(async () => {
+    await actAndFlush(() => {
       must(askButton(getHost()), "ask button").click();
     });
     const composer = must(
@@ -383,7 +343,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       "Comment button"
     );
     expect(comment.disabled).toBe(true);
-    await act(async () => {
+    await actAndFlush(() => {
       must(composer.querySelector("textarea"), "textarea").dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Enter",
@@ -395,7 +355,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
     await settle();
     expect(added).toEqual([]);
     // Refused: the draft is editable and savable again.
-    await act(async () => {
+    await actAndFlush(() => {
       release(false);
     });
     await settle();
@@ -433,7 +393,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
     await waitFor(() => {
       expect(getHost().querySelector("[data-diagram-expand]")).not.toBeNull();
     });
-    await act(async () => {
+    await actAndFlush(() => {
       must(
         getHost().querySelector<HTMLButtonElement>("[data-diagram-expand]"),
         "expand button"
@@ -453,7 +413,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       expect(askButton(popout)).not.toBeNull();
     });
     await typeText(popout, "from the popout");
-    await act(async () => {
+    await actAndFlush(() => {
       must(askButton(popout), "popout ask button").click();
     });
     await waitFor(() => {

@@ -42,7 +42,9 @@ export const useUpdateCheckSetting = (): {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ updateCheck: next }),
-    }).catch(() => {});
+    }).catch(() => {
+      /* No action required. */
+    });
   }, []);
 
   return {

@@ -14,6 +14,7 @@ import React, {
 
 import { useConfigValue } from "../config";
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { useChanged } from "../hooks/use-changed";
 import { AnnotationType } from "../types";
 import type { Annotation, Block } from "../types";
 import { diagramAskAIContext } from "../utils/diagram-ask-ai";
@@ -21,6 +22,7 @@ import type { DiagramTheme } from "../utils/diagram-render";
 import { diagramShadowAmount } from "../utils/diagram-shadow";
 import { getIdentity } from "../utils/identity";
 import { createRuntimeRetryEpoch } from "../utils/runtime-retry";
+import { isPresent } from "../utils/values";
 import type { CommentAskAIHandler } from "./comment-popover";
 import {
   DiagramAnchorClaims,
@@ -68,9 +70,10 @@ const LABELS: Record<DiagramKind, string> = {
 /** The full-size popout is only ever reached by pressing Expand, so it loads
  * then and not with the document. Its fallback is null: the overlay simply
  * has not opened yet, and nothing in the document flow moves. */
-const DiagramPopout = lazy(async () => ({
-  default: (await import("./diagram/diagram-popout")).DiagramPopout,
-}));
+const DiagramPopout = lazy(async () => {
+  const module = await import("./diagram/diagram-popout");
+  return { default: module.DiagramPopout };
+});
 
 /** The inline box height from the diagram's aspect at a nominal width, so
  * a wide flowchart is not letterboxed in a tall box and a tall state
@@ -91,7 +94,7 @@ const inlineHeight = (state: DiagramRenderState | null): string => {
 
 const newAnnotationId = (): string => {
   const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === "function") {
+  if (isPresent(c) && typeof c.randomUUID === "function") {
     return c.randomUUID();
   }
   return `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -169,8 +172,10 @@ export const DiagramBlock: React.FC<
   // failure was the shared engine import; a healthy block or a diagram
   // syntax error is left alone.
   const runtimeUnavailableRef = useRef(false);
-  runtimeUnavailableRef.current =
-    renderState?.error?.runtimeUnavailable ?? false;
+  React.useLayoutEffect(() => {
+    runtimeUnavailableRef.current =
+      renderState?.error?.runtimeUnavailable ?? false;
+  });
   useEffect(
     () =>
       RETRY_EPOCHS[kind].subscribe(() => {
@@ -182,9 +187,9 @@ export const DiagramBlock: React.FC<
     [kind]
   );
 
-  useEffect(() => {
+  if (useChanged(block.content)) {
     setIsExpanded(false);
-  }, [block.content]);
+  }
 
   // Comments that name no diagram block of the document (an external POST
   // carries `blockId: "external"`; a deleted fence leaves a dead id) belong
@@ -208,7 +213,10 @@ export const DiagramBlock: React.FC<
   const ownAnnotations = useMemo(
     () =>
       annotations.filter(
-        (ann) => ann.diagramAnchor != null && ann.blockId === block.id
+        (ann) =>
+          ann.diagramAnchor !== null &&
+          ann.diagramAnchor !== undefined &&
+          ann.blockId === block.id
       ),
     [annotations, block.id]
   );
@@ -216,7 +224,8 @@ export const DiagramBlock: React.FC<
     () =>
       annotations.filter(
         (ann) =>
-          ann.diagramAnchor != null &&
+          ann.diagramAnchor !== null &&
+          ann.diagramAnchor !== undefined &&
           ann.blockId !== block.id &&
           !claims.blockIds.includes(ann.blockId) &&
           // A Graphviz anchor names a DOT part; it is never a Mermaid one.
@@ -228,7 +237,9 @@ export const DiagramBlock: React.FC<
   // The comments on this fence, in document order (the badge numbers): its
   // own, then the unowned ones it shows or is still trying.
   const comments = useMemo<readonly DiagramComment[]>(() => {
-    claimsVersion;
+    if (claims.getVersion() !== claimsVersion) {
+      return [];
+    }
     const tried = unownedAnnotations.filter((ann) => {
       const owner = claims.owner(ann.id);
       return owner === undefined || owner === block.id;
@@ -262,9 +273,11 @@ export const DiagramBlock: React.FC<
     rootRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [selectedCommentId]);
 
-  const handleCreate = useMemo<DiagramCreateComment | undefined>(() => {
+  const handleCreate = useMemo<DiagramCreateComment | undefined>(():
+    | DiagramCreateComment
+    | undefined => {
     if (readOnly || onAddAnnotation === undefined) {
-      return;
+      return undefined;
     }
     return (anchor, text) => {
       onAddAnnotation({
@@ -286,11 +299,13 @@ export const DiagramBlock: React.FC<
   // overrides it with 0 (see Block.diagramSourceLineOffset).
   const sourceLineOffset = block.diagramSourceLineOffset ?? block.startLine;
 
-  const handleAskAI = useMemo<DiagramAskAI | undefined>(() => {
+  const handleAskAI = useMemo<DiagramAskAI | undefined>(():
+    | DiagramAskAI
+    | undefined => {
     if (readOnly || onAskAI === undefined) {
-      return;
+      return undefined;
     }
-    return (question, anchor, additionalTargets) =>
+    return (question, anchor, additionalTargets): ReturnType<DiagramAskAI> =>
       onAskAI(
         question,
         diagramAskAIContext({
@@ -315,9 +330,11 @@ export const DiagramBlock: React.FC<
 
   // The popout covers the panel the answer streams into, so a question
   // asked there closes it once the host takes the question.
-  const handlePopoutAskAI = useMemo<DiagramAskAI | undefined>(() => {
+  const handlePopoutAskAI = useMemo<DiagramAskAI | undefined>(():
+    | DiagramAskAI
+    | undefined => {
     if (handleAskAI === undefined) {
-      return;
+      return undefined;
     }
     return async (question, anchor, additionalTargets) => {
       const accepted = await handleAskAI(question, anchor, additionalTargets);
@@ -332,7 +349,8 @@ export const DiagramBlock: React.FC<
     string,
     boolean
   > | null>(null);
-  const svgReady = renderState?.svgNode != null;
+  const svgReady =
+    renderState?.svgNode !== null && renderState?.svgNode !== undefined;
   const renderFailed =
     renderState !== null && renderState.error !== null && !svgReady;
 
@@ -347,7 +365,7 @@ export const DiagramBlock: React.FC<
     for (const ann of unownedAnnotations) {
       if (renderFailed) {
         results.set(ann.id, false);
-      } else if (resolution?.has(ann.id)) {
+      } else if (resolution?.has(ann.id) === true) {
         results.set(ann.id, resolution.get(ann.id) === true);
       }
     }
@@ -364,6 +382,9 @@ export const DiagramBlock: React.FC<
       onRestoreReport === undefined ||
       (resolution === null && !renderFailed)
     ) {
+      return;
+    }
+    if (claims.getVersion() !== claimsVersion) {
       return;
     }
     const attempted: string[] = [];

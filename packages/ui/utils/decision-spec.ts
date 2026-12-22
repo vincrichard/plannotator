@@ -245,9 +245,10 @@ const buildEmptySpec = (
           // unchanged (the full payload still posts, because the outer agent
           // on stdout may never have seen the terminal delivery), so the
           // tooltip must not claim "no feedback". Free prose, NOT frozen.
-          title: input.feedbackDelivered
-            ? "Finish: sends the session record (feedback already shared in the terminal)"
-            : "Finish: records that you reviewed with no feedback",
+          title:
+            input.feedbackDelivered === true
+              ? "Finish: sends the session record (feedback already shared in the terminal)"
+              : "Finish: records that you reviewed with no feedback",
           // Maintainer ruling (post-demo): Done without a gate is a positive
           // finish, NOT an approval — no success tone, no check icon, so it
           // can never be mistaken for the gate/review Approve.
@@ -372,7 +373,6 @@ const buildPlatformSpec = (
   input: DecisionSpecInput,
   platform: DecisionPlatformInput
 ): DecisionSpec => {
-  const { count } = input;
   const { selfAuthored } = platform;
   const noun = platform.mrLabel === "MR" ? "merge request" : "pull request";
   // Frozen copy (maintainer-approved): the self-approval mute reason.
@@ -386,6 +386,15 @@ const buildPlatformSpec = (
   const postsAsComment = `Posts as a comment; ${platform.label} has no request-changes review`;
 
   if (!input.hasFeedback) {
+    const getRequestChangesMutedSubtitle = () => {
+      if (requestChangesMuted) {
+        return selfRequestChangesShort;
+      }
+      if (requestChangesUnsupported) {
+        return postsAsComment;
+      }
+      return "Overall feedback, zero line comments, via the dialog";
+    };
     return {
       primary: {
         id: "primary",
@@ -413,11 +422,7 @@ const buildPlatformSpec = (
           id: "request-changes",
           // Frozen copy (maintainer-approved): 'Request changes…'.
           label: "Request changes…",
-          subtitle: requestChangesMuted
-            ? selfRequestChangesShort
-            : requestChangesUnsupported
-              ? postsAsComment
-              : "Overall feedback, zero line comments, via the dialog",
+          subtitle: getRequestChangesMutedSubtitle(),
           tone: "primary",
           icon: "send",
           dividerBefore: true,
@@ -441,6 +446,15 @@ const buildPlatformSpec = (
     };
   }
 
+  const getRequestChangesUnsupportedSubtitle = () => {
+    if (requestChangesUnsupported) {
+      return postsAsComment;
+    }
+    if (requestChangesMuted) {
+      return `Posts as a neutral comment; you can't request changes on your own ${platform.mrLabel}`;
+    }
+    return "Request changes or stay neutral, chosen in the dialog";
+  };
   return {
     primary: {
       id: "primary",
@@ -466,11 +480,7 @@ const buildPlatformSpec = (
       {
         id: "note-with-feedback",
         label: "Post comments, then…",
-        subtitle: requestChangesUnsupported
-          ? postsAsComment
-          : requestChangesMuted
-            ? `Posts as a neutral comment; you can't request changes on your own ${platform.mrLabel}`
-            : "Request changes or stay neutral, chosen in the dialog",
+        subtitle: getRequestChangesUnsupportedSubtitle(),
         tone: "primary",
         icon: "send",
         dividerBefore: true,

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import {
   COMPACT_TOUCH_LAYOUT_MEDIA_QUERY,
   useCompactTouchLayout,
@@ -21,7 +22,7 @@ const Harness = () => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -47,11 +48,13 @@ describe("useCompactTouchLayout", () => {
     async () => {
       originalMatchMedia = window.matchMedia;
       let matches = false;
-      const listeners = new Set<(event: MediaQueryListEvent) => void>();
+      const listeners = new Set<EventListener>();
 
       // SAFETY: The test double implements the MediaQueryList surface consumed by the hook.
-      window.matchMedia = (query: string): MediaQueryList => ({
-        matches,
+      const matchMedia = (query: string) => ({
+        get matches() {
+          return matches;
+        },
         media: query,
         onchange: null,
         addEventListener: (
@@ -74,31 +77,28 @@ describe("useCompactTouchLayout", () => {
         removeListener: () => {},
         dispatchEvent: () => true,
       });
+      window.matchMedia = matchMedia;
 
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(<Harness />);
       });
 
-      expect(
-        document.querySelector("output")?.getAttribute("data-compact")
-      ).toBe("false");
+      expect(document.querySelector("output")?.dataset.compact).toBe("false");
       expect(listeners.size).toBe(1);
 
       matches = true;
-      await act(async () => {
+      await actAndFlush(() => {
         // SAFETY: The hook reads only `matches` from this synthetic media event.
         for (const listener of listeners) {
-          listener({ matches } as MediaQueryListEvent);
+          listener(Object.assign(new Event("change"), { matches }));
         }
       });
-      expect(
-        document.querySelector("output")?.getAttribute("data-compact")
-      ).toBe("true");
+      expect(document.querySelector("output")?.dataset.compact).toBe("true");
 
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
       root = null;

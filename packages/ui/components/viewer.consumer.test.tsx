@@ -7,13 +7,15 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { forEachInOrder, valueSetter, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Block } from "../types";
+import { requireValue } from "../utils/values";
 // CI uses this consumer contract as the entry point for the scoped DOM suite.
 // Keep the adjacent public theme/menu contracts in that same DOM run without
 // requiring workflow-only test-path maintenance.
@@ -59,7 +61,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(ui);
@@ -69,7 +71,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -138,6 +140,12 @@ describe("Viewer consumer props", () => {
   test.skipIf(!hasDom)(
     "readOnly fenced code never opens composers or mutates the rendered code",
     async () => {
+      const { ensureHighlight } = await import("../utils/code-highlight");
+      const { resolveFenceTheme } = await import("../utils/syntax-theme");
+      await ensureHighlight(
+        "typescript",
+        resolveFenceTheme("plannotator", "dark")
+      );
       const { Viewer } = must(viewerMod, "viewerMod");
       const additions: unknown[] = [];
       await mount(
@@ -146,7 +154,9 @@ describe("Viewer consumer props", () => {
           blocks={fencedCodeBlocks}
           markdown={"```typescript\nconst archived = true;\n```"}
           readOnly
-          onAddAnnotation={(annotation) => additions.push(annotation)}
+          onAddAnnotation={(annotation) => {
+            additions.push(annotation);
+          }}
         />
       );
 
@@ -159,7 +169,7 @@ describe("Viewer consumer props", () => {
       }
       const renderedCode = code.innerHTML;
 
-      await act(async () => {
+      await actAndFlush(() => {
         codeBlock.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         codeBlock.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -171,33 +181,58 @@ describe("Viewer consumer props", () => {
       expect(code.innerHTML).toBe(renderedCode);
       expect(additions).toEqual([]);
 
-      for (const mode of ["comment", "redline", "quickLabel"] as const) {
-        await act(async () => {
-          root?.render(
-            <Viewer
-              {...viewerProps}
-              blocks={fencedCodeBlocks}
-              markdown={"```typescript\nconst archived = true;\n```"}
-              inputMethod="pinpoint"
-              mode={mode}
-              readOnly
-              onAddAnnotation={(annotation) => additions.push(annotation)}
-            />
-          );
-        });
-        await act(async () => {
-          codeBlock.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        });
+      await forEachInOrder(
+        ["comment", "redline", "quickLabel"] as const,
+        async (mode) => {
+          await actAndFlush(() => {
+            root?.render(
+              <Viewer
+                {...viewerProps}
+                blocks={fencedCodeBlocks}
+                markdown={"```typescript\nconst archived = true;\n```"}
+                inputMethod="pinpoint"
+                mode={mode}
+                readOnly
+                onAddAnnotation={(annotation) => {
+                  additions.push(annotation);
+                }}
+              />
+            );
+          });
+          await actAndFlush(() => {
+            codeBlock.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+          });
 
-        expect(document.querySelector("textarea")).toBeNull();
-        expect(document.querySelector("[data-quick-label-picker]")).toBeNull();
-        expect(code.querySelector("mark")).toBeNull();
-        expect(code.innerHTML).toBe(renderedCode);
-        expect(additions).toEqual([]);
-      }
+          expect(document.querySelector("textarea")).toBeNull();
+          expect(
+            document.querySelector("[data-quick-label-picker]")
+          ).toBeNull();
+          expect(code.querySelector("mark")).toBeNull();
+          expect(code.innerHTML).toBe(renderedCode);
+          expect(additions).toEqual([]);
+        }
+      );
     }
   );
 });
+
+const dispatchSelection = (modeOverride?: "redline"): void => {
+  const iframe = document.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      source: iframe.contentWindow,
+      data: {
+        type: "plannotator-bridge-selection",
+        text: "raw document",
+        rect: { top: 10, left: 10, width: 100, height: 20 },
+        modeOverride,
+      },
+    })
+  );
+};
 
 describe("HtmlViewer consumer props", () => {
   const htmlViewerProps = {
@@ -212,24 +247,6 @@ describe("HtmlViewer consumer props", () => {
     onRemoveGlobalAttachment: () => {},
   };
 
-  const dispatchSelection = (modeOverride?: "redline"): void => {
-    const iframe = document.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) {
-      throw new Error("HTML iframe missing");
-    }
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        source: iframe.contentWindow,
-        data: {
-          type: "plannotator-bridge-selection",
-          text: "raw document",
-          rect: { top: 10, left: 10, width: 100, height: 20 },
-          modeOverride,
-        },
-      })
-    );
-  };
-
   test.skipIf(!hasDom)(
     "default remains writable for raw-HTML annotate surfaces",
     async () => {
@@ -240,7 +257,7 @@ describe("HtmlViewer consumer props", () => {
         document.querySelector('button[title="Attachments"]')
       ).not.toBeNull();
 
-      await act(async () => {
+      await actAndFlush(() => {
         dispatchSelection();
       });
       expect(document.querySelector("textarea")).not.toBeNull();
@@ -256,17 +273,19 @@ describe("HtmlViewer consumer props", () => {
         <HtmlViewer
           {...htmlViewerProps}
           readOnly
-          onAddAnnotation={(annotation) => additions.push(annotation)}
+          onAddAnnotation={(annotation) => {
+            additions.push(annotation);
+          }}
         />
       );
       expect(globalCommentButton()).toBeNull();
       expect(document.querySelector('button[title="Attachments"]')).toBeNull();
 
-      await act(async () => {
+      await actAndFlush(() => {
         dispatchSelection();
       });
       expect(document.querySelector("textarea")).toBeNull();
-      await act(async () => {
+      await actAndFlush(() => {
         dispatchSelection("redline");
       });
       expect(additions).toEqual([]);
@@ -274,13 +293,14 @@ describe("HtmlViewer consumer props", () => {
   );
 });
 
+const makeAnchor = (): HTMLElement => {
+  const el = document.createElement("span");
+  el.textContent = "anchor";
+  document.body.append(el);
+  return el;
+};
+
 describe("CommentPopover allowImages", () => {
-  const makeAnchor = (): HTMLElement => {
-    const el = document.createElement("span");
-    el.textContent = "anchor";
-    document.body.append(el);
-    return el;
-  };
   const popoverProps = {
     contextText: "ctx",
     isGlobal: true,
@@ -321,19 +341,23 @@ describe("CommentPopover allowImages", () => {
           {...popoverProps}
           anchorEl={makeAnchor()}
           allowImages={false}
-          onSubmit={(text, images) => submitted.push({ text, images })}
+          onSubmit={(text, images) => {
+            submitted.push({ text, images });
+          }}
         />
       );
-      const textarea = document.querySelector(
-        "textarea"
-      ) as HTMLTextAreaElement;
-      await act(async () => {
-        const proto = Object.getPrototypeOf(textarea);
-        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      const textarea = requireValue(
+        document.querySelector<HTMLTextAreaElement>("textarea")
+      );
+      await actAndFlush(() => {
+        const proto: object = HTMLTextAreaElement.prototype;
+        const setter = valueSetter(
+          Object.getOwnPropertyDescriptor(proto, "value")
+        );
         setter?.call(textarea, "a comment");
         textarea.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      await act(async () => {
+      await actAndFlush(() => {
         textarea.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Enter",
@@ -348,4 +372,6 @@ describe("CommentPopover allowImages", () => {
 });
 
 // Keep the import shape honest: AnnotationType is part of the tested surface.
-AnnotationType;
+test("the consumer can import annotation types", () => {
+  expect(AnnotationType.COMMENT).toBeDefined();
+});

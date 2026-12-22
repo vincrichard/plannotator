@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at } from "../test-setup/assert";
+import { elementData } from "../utils/values";
 import {
   TERMINAL_TOOLS_DEMOS,
   TerminalToolsAnnouncementDialog,
@@ -24,7 +26,7 @@ const mountDialog = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <TerminalToolsAnnouncementDialog
         isOpen
@@ -53,7 +55,7 @@ const mountHarness = async (onDismiss: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<Harness onDismiss={onDismiss} />);
   });
 };
@@ -86,10 +88,15 @@ const tab = (label: string): HTMLButtonElement => {
   return match;
 };
 
+const watchLink = () =>
+  [...document.querySelectorAll<HTMLAnchorElement>(`${DIALOG} a[href]`)].find(
+    (link) => link.textContent?.trim() === "Watch on X"
+  );
+
 describe("TerminalToolsAnnouncementDialog", () => {
   afterEach(async () => {
     if (root) {
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
     }
@@ -107,12 +114,16 @@ describe("TerminalToolsAnnouncementDialog", () => {
       await mountDialog();
 
       const dialog = document.querySelector(DIALOG);
-      expect(dialog?.getAttribute("role")).toBe("dialog");
+      expect(dialog?.matches("dialog[open]")).toBe(true);
       expect(dialog?.getAttribute("aria-modal")).toBe("true");
       const labelledBy = dialog?.getAttribute("aria-labelledby");
       const describedBy = dialog?.getAttribute("aria-describedby");
-      expect(document.getElementById(labelledBy ?? "")).not.toBeNull();
-      expect(document.getElementById(describedBy ?? "")).not.toBeNull();
+      expect(
+        document.querySelector<HTMLElement>(`[id="${labelledBy ?? ""}"]`)
+      ).not.toBeNull();
+      expect(
+        document.querySelector<HTMLElement>(`[id="${describedBy ?? ""}"]`)
+      ).not.toBeNull();
 
       // One primary way out, so the announcement can never read as a choice.
       const completions = [
@@ -168,7 +179,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       // for none, while the tag itself stays.
       const tag = document.querySelector(`${DIALOG} [data-terminal-tools-tag]`);
       expect(tag).not.toBeNull();
-      expect(tag?.getAttribute("data-shimmer")).toBe("off");
+      expect(elementData(tag).shimmer).toBe("off");
       expect(
         tag?.classList.contains("terminal-tools-announcement-tag--sheen")
       ).toBe(false);
@@ -178,7 +189,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
   test.skipIf(!hasDom)("the footage tag shimmers by default", async () => {
     await mountDialog();
     const tag = document.querySelector(`${DIALOG} [data-terminal-tools-tag]`);
-    expect(tag?.getAttribute("data-shimmer")).toBe("on");
+    expect(elementData(tag).shimmer).toBe("on");
     expect(
       tag?.classList.contains("terminal-tools-announcement-tag--sheen")
     ).toBe(true);
@@ -195,21 +206,17 @@ describe("TerminalToolsAnnouncementDialog", () => {
         throw new Error("Both demos must be defined");
       }
 
-      expect(video().getAttribute("data-terminal-tools-demo")).toBe("full");
-      const watchLink = () =>
-        [
-          ...document.querySelectorAll<HTMLAnchorElement>(`${DIALOG} a[href]`),
-        ].find((link) => link.textContent?.trim() === "Watch on X");
+      expect(video().dataset.terminalToolsDemo).toBe("full");
       expect(watchLink()?.getAttribute("href")).toBe(full.watchUrl);
       expect(tab("Full").getAttribute("aria-selected")).toBe("true");
 
-      await act(async () => {
+      await actAndFlush(() => {
         tab("Lite").click();
       });
 
       // The X link has to follow the footage: "Watch on X" under the Lite demo
       // pointing at the Full post would be a lie.
-      expect(video().getAttribute("data-terminal-tools-demo")).toBe("lite");
+      expect(video().dataset.terminalToolsDemo).toBe("lite");
       expect(watchLink()?.getAttribute("href")).toBe(lite.watchUrl);
       expect(tab("Lite").getAttribute("aria-selected")).toBe("true");
       expect(tab("Full").getAttribute("aria-selected")).toBe("false");
@@ -238,14 +245,14 @@ describe("TerminalToolsAnnouncementDialog", () => {
     async () => {
       const onDismiss = mock(() => {});
       await mountHarness(onDismiss);
-      await act(async () => {
+      await actAndFlush(() => {
         gotItButton().click();
       });
       expect(onDismiss).toHaveBeenCalledTimes(1);
       expect(document.querySelector(DIALOG)).toBeNull();
 
       if (root) {
-        await act(async () => {
+        await actAndFlush(() => {
           root?.unmount();
         });
       }
@@ -254,7 +261,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
 
       const onEscape = mock(() => {});
       await mountHarness(onEscape);
-      await act(async () => {
+      await actAndFlush(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
@@ -263,7 +270,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       expect(document.querySelector(DIALOG)).toBeNull();
 
       if (root) {
-        await act(async () => {
+        await actAndFlush(() => {
           root?.unmount();
         });
       }
@@ -276,7 +283,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       if (!backdrop) {
         throw new Error("Backdrop did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         backdrop.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
       expect(onBackdrop).toHaveBeenCalledTimes(1);
@@ -294,7 +301,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       if (!panel) {
         throw new Error("Dialog did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         panel.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
 
@@ -310,7 +317,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       document.addEventListener("keydown", appHandler);
       try {
         await mountDialog();
-        await act(async () => {
+        await actAndFlush(() => {
           gotItButton().dispatchEvent(
             new KeyboardEvent("keydown", {
               key: "Enter",
@@ -352,14 +359,14 @@ describe("TerminalToolsAnnouncementDialog", () => {
         const last = at(focusable, focusable.length - 1);
 
         last.focus();
-        await act(async () => {
+        await actAndFlush(() => {
           document.dispatchEvent(
             new KeyboardEvent("keydown", { key: "Tab", bubbles: true })
           );
         });
         expect(document.activeElement).toBe(first);
 
-        await act(async () => {
+        await actAndFlush(() => {
           document.dispatchEvent(
             new KeyboardEvent("keydown", {
               key: "Tab",
@@ -379,7 +386,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <TerminalToolsAnnouncementDialog isOpen={false} onDismiss={() => {}} />
       );

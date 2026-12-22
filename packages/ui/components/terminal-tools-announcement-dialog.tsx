@@ -55,7 +55,7 @@ const HERDR_BRAND_VARS = {
   "--announce-brand": "#312b52",
   "--announce-brand-text": "#c9c6f1",
   "--announce-brand-accent": "#B9C0FF",
-} as React.CSSProperties;
+};
 
 export const TERMINAL_TOOLS_DEMOS: readonly TerminalToolsDemo[] = [
   {
@@ -175,7 +175,9 @@ const DemoPlayer = ({ demo, reducedMotion }: DemoPlayerProps) => {
     }
     if (video.paused) {
       // Autoplay policies can reject play(); the button simply stays put.
-      void video.play().catch(() => {});
+      void video.play().catch(() => {
+        /* No action required. */
+      });
     } else {
       video.pause();
     }
@@ -343,9 +345,7 @@ export const TerminalToolsAnnouncementDialog = ({
   const onDismissRef = useRef(onDismiss);
   const [activeDemoId, setActiveDemoId] =
     useState<TerminalToolsDemo["id"]>("full");
-  const [motionPreference] = useState(
-    () => reducedMotion ?? prefersReducedMotion()
-  );
+  const motionPreference = React.useMemo(() => prefersReducedMotion(), []);
   const reduced = reducedMotion ?? motionPreference;
   const activeDemo =
     TERMINAL_TOOLS_DEMOS.find((demo) => demo.id === activeDemoId) ??
@@ -355,9 +355,9 @@ export const TerminalToolsAnnouncementDialog = ({
     onDismissRef.current = onDismiss;
   }, [onDismiss]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
 
     previousFocusRef.current =
@@ -398,8 +398,8 @@ export const TerminalToolsAnnouncementDialog = ({
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const [first] = focusable;
+      const last = focusable.at(-1);
       if (!first || !last) {
         return;
       }
@@ -426,6 +426,7 @@ export const TerminalToolsAnnouncementDialog = ({
 
   return createPortal(
     <div
+      role="presentation"
       className="terminal-tools-announcement-backdrop bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
       // Dismissing from the backdrop is safe here because the dialog collects
       // no decision: there is nothing to lose by closing it the impatient way.
@@ -435,9 +436,10 @@ export const TerminalToolsAnnouncementDialog = ({
         }
       }}
     >
-      <div
+      <dialog
+        open
         data-terminal-tools-announcement-dialog
-        role="dialog"
+
         aria-modal="true"
         aria-labelledby="terminal-tools-announcement-title"
         aria-describedby="terminal-tools-announcement-description"
@@ -449,7 +451,7 @@ export const TerminalToolsAnnouncementDialog = ({
           ...HERDR_BRAND_VARS,
           width: `min(1120px, 100%, calc((100dvh - 2rem - 12rem) * ${DEMO_ASPECT}))`,
         }}
-        className="terminal-tools-announcement-dialog border-border bg-card flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="terminal-tools-announcement-dialog border-border bg-card static m-0 flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden rounded-xl border text-inherit shadow-2xl"
       >
         <div
           id="terminal-tools-announcement-demo"
@@ -514,7 +516,7 @@ export const TerminalToolsAnnouncementDialog = ({
             </button>
           </div>
         </div>
-      </div>
+      </dialog>
     </div>,
     document.body
   );

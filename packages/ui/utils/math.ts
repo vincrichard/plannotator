@@ -25,7 +25,7 @@ import { loadDefaultMathRenderer } from "./math-default-loader";
 
 /** The subset of KaTeX's API the renderer needs. `katex` itself satisfies it. */
 export interface MathRenderer {
-  renderToString(tex: string, options?: KatexOptions): string;
+  renderToString: (tex: string, options?: KatexOptions) => string;
 }
 
 export type MathRendererLoader = () => Promise<MathRenderer>;
@@ -116,9 +116,9 @@ export const getMathRendererLoader = (): MathRendererLoader | null => loader;
  * a load in flight is shared, and a rejected load is dropped so the next call
  * retries instead of failing forever on a transient chunk error.
  */
-export const loadMathRenderer = (): Promise<MathRenderer> => {
+export const loadMathRenderer = async (): Promise<MathRenderer> => {
   if (renderer) {
-    return Promise.resolve(renderer);
+    return await Promise.resolve(renderer);
   }
   if (!pending) {
     const epoch = resetEpoch;
@@ -130,17 +130,19 @@ export const loadMathRenderer = (): Promise<MathRenderer> => {
           setMathRenderer(loaded, "loader");
         }
         return loaded;
-      },
-      (error: unknown) => {
-        if (pending === attempt) {
-          pending = null;
-        }
-        throw error;
       }
     );
     pending = attempt;
   }
-  return pending;
+  const active = pending;
+  try {
+    return await active;
+  } catch (error) {
+    if (pending === active) {
+      pending = null;
+    }
+    throw error;
+  }
 };
 
 /**

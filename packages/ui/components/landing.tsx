@@ -1,7 +1,7 @@
-/// <reference path="../globals.d.ts" />
 import React from "react";
 
 import logoImage from "../plannotator.webp";
+import { nonEmpty } from "../utils/values";
 import { ModeToggle } from "./mode-toggle";
 
 interface LandingProps {
@@ -10,7 +10,7 @@ interface LandingProps {
 }
 
 export const Landing: React.FC<LandingProps> = ({ onEnter, shareBaseUrl }) => {
-  const demoUrl = shareBaseUrl || "https://share.plannotator.ai";
+  const demoUrl = nonEmpty(shareBaseUrl) ?? "https://share.plannotator.ai";
   return (
     <div className="bg-background text-foreground min-h-screen">
       {/* Nav */}
@@ -97,6 +97,7 @@ export const Landing: React.FC<LandingProps> = ({ onEnter, shareBaseUrl }) => {
                 {/* Open Demo button */}
                 {onEnter ? (
                   <button
+                    type="button"
                     onClick={onEnter}
                     className="bg-primary text-primary-foreground inline-flex items-center gap-2 rounded-lg px-5 py-2.5 font-medium transition-opacity hover:opacity-90"
                   >

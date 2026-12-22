@@ -20,7 +20,7 @@
 import { normalizeMarkdownExtensions } from "@plannotator/core/annotatable";
 
 /** Built-in extensions the renderer treats as openable local documents. */
-const BUILTIN_LINKED_DOC_REGEX = /\.(mdx?|txt|html?)$/iu;
+const BUILTIN_LINKED_DOC_REGEX = /\.(?<part1>mdx?|txt|html?)$/iu;
 
 let extraExtensions: string[] = [];
 
@@ -48,7 +48,8 @@ export const hasLinkedDocExtension = (
   options?: { allowFragment?: boolean }
 ): boolean => {
   const trimmed = target.trim();
-  const path = options?.allowFragment ? trimmed.replace(/#.*$/u, "") : trimmed;
+  const path =
+    options?.allowFragment === true ? trimmed.replace(/#.*$/u, "") : trimmed;
   if (BUILTIN_LINKED_DOC_REGEX.test(path)) {
     return true;
   }

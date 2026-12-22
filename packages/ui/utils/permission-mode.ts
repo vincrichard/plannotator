@@ -1,3 +1,4 @@
+import { storage } from "./storage";
 /**
  * Permission Mode Settings Utility (Claude Code only)
  *
@@ -10,8 +11,7 @@
  * - bypassPermissions: Auto-approve all tool calls
  * - default: Manually approve each tool call
  */
-
-import { storage } from "./storage";
+import { choice } from "./values";
 
 const STORAGE_KEY_MODE = "plannotator-permission-mode";
 const STORAGE_KEY_CONFIGURED = "plannotator-permission-mode-configured";
@@ -63,11 +63,15 @@ const DEFAULT_MODE: PermissionMode = "acceptEdits";
  * Get current permission mode settings from storage
  */
 export const getPermissionModeSettings = (): PermissionModeSettings => {
-  const mode = storage.getItem(STORAGE_KEY_MODE) as PermissionMode | null;
+  const mode = storage.getItem(STORAGE_KEY_MODE);
   const configured = storage.getItem(STORAGE_KEY_CONFIGURED) === "true";
 
   return {
-    mode: mode || DEFAULT_MODE,
+    mode: choice(
+      mode,
+      PERMISSION_MODE_OPTIONS.map((option) => option.value),
+      DEFAULT_MODE
+    ),
     configured,
   };
 };

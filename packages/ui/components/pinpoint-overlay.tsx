@@ -4,6 +4,7 @@ import {
   addScrollViewportListener,
   useScrollViewport,
 } from "../hooks/use-scroll-viewport";
+import { requireValue } from "../utils/values";
 
 interface PinpointOverlayProps {
   target: { element: HTMLElement; label: string } | null;
@@ -25,14 +26,16 @@ export const PinpointOverlay: React.FC<PinpointOverlayProps> = ({
   const rafRef = useRef<number>(0);
   const scrollViewport = useScrollViewport();
 
-  useLayoutEffect(() => {
+  useLayoutEffect((): (() => void) | undefined => {
     if (!target || !containerRef.current) {
       setPosition(null);
-      return;
+      return undefined;
     }
 
     const updatePosition = () => {
-      const containerRect = containerRef.current!.getBoundingClientRect();
+      const containerRect = requireValue(
+        containerRef.current
+      ).getBoundingClientRect();
       const targetRect = target.element.getBoundingClientRect();
 
       setPosition({

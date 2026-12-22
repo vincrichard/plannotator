@@ -13,7 +13,7 @@
  * - the host fallback breaks: with no theme tokens on the document the block
  *   must not call `initialize` at all.
  *
- * The runtime is a stand-in (no real Mermaid); the tokens are injected as a
+ * The runtime is a stand-in (initialization and drawing are stubbed); the tokens are injected as a
  * stylesheet under the same `theme-*` / `light` classes ThemeProvider sets.
  *
  * DOM-gated (DOM_TESTS=1).
@@ -27,12 +27,16 @@ import {
   expect,
   test,
 } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { configStore } from "../config";
+import { actAndFlush } from "../test-setup/act";
+import { mustString, forEachInOrder } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import type { Block } from "../types";
 import { DEFAULT_DIAGRAM_SHADOW } from "../utils/diagram-shadow";
@@ -80,7 +84,7 @@ interface Recorded {
   renders: number;
 }
 
-const fakeRuntime = (): { runtime: any; recorded: Recorded } => {
+const fakeRuntime = () => {
   const recorded: Recorded = { initialize: [], renders: 0 };
   const runtime = {
     initialize(config: unknown) {
@@ -88,7 +92,7 @@ const fakeRuntime = (): { runtime: any; recorded: Recorded } => {
     },
     async render() {
       recorded.renders += 1;
-      return { svg: SVG };
+      return await Promise.resolve({ svg: SVG, diagramType: "flowchart" });
     },
   };
   return { runtime, recorded };
@@ -102,7 +106,9 @@ let setModeFromTest: ((mode: "dark" | "light") => void) | null = null;
 
 const ModeHandle = (): null => {
   const { setMode } = useTheme();
-  setModeFromTest = setMode;
+  React.useLayoutEffect(() => {
+    setModeFromTest = setMode;
+  });
   return null;
 };
 
@@ -114,7 +120,7 @@ const mount = async (
   document.body.append(host);
   const r = createRoot(host);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       withProvider ? (
         <ThemeProvider defaultTheme="dark" defaultColorTheme="github">
@@ -122,7 +128,7 @@ const mount = async (
           {children}
         </ThemeProvider>
       ) : (
-        <>{children}</>
+        children
       )
     );
   });
@@ -130,13 +136,14 @@ const mount = async (
 
 const settle = async (): Promise<void> => {
   // The render effect awaits the (already resolved) runtime, then the render.
-  for (let i = 0; i < 4; i += 1) {
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 5);
+  await forEachInOrder(
+    Array.from({ length: 4 }, (_, index) => index),
+    async () => {
+      await act(async () => {
+        await delay(5);
       });
-    });
-  }
+    }
+  );
 };
 
 const svgCount = (): number =>
@@ -169,7 +176,7 @@ describe("MermaidBlock theming", () => {
     }
     if (root) {
       const r = root;
-      await act(async () => {
+      await actAndFlush(() => {
         r.unmount();
       });
     }
@@ -179,7 +186,8 @@ describe("MermaidBlock theming", () => {
     styleEl?.remove();
     styleEl = null;
     setModeFromTest = null;
-    for (const cls of [...document.documentElement.classList]) {
+    const classListSnapshot = [...document.documentElement.classList];
+    for (const cls of classListSnapshot) {
       if (cls.startsWith("theme-") || cls === "light") {
         document.documentElement.classList.remove(cls);
       }
@@ -193,9 +201,13 @@ describe("MermaidBlock theming", () => {
     "initializes for the palette on screen before rendering, and re-renders on a mode change without a second initialize per block",
     async () => {
       const { runtime, recorded } = fakeRuntime();
-      __setMermaidRuntimeLoaderForTests(async () => runtime, {
-        retryDelayMs: 5,
-      });
+      const { default: mermaid } = await import("mermaid");
+      __setMermaidRuntimeLoaderForTests(
+        async () => await Promise.resolve({ ...mermaid, ...runtime }),
+        {
+          retryDelayMs: 5,
+        }
+      );
 
       await mount(
         <>
@@ -209,26 +221,19 @@ describe("MermaidBlock theming", () => {
       expect(recorded.renders).toBe(2);
       // One initialize for two blocks under one (palette, mode).
       expect(recorded.initialize).toHaveLength(1);
-      const dark = recorded.initialize[0] as {
-        theme: string;
-        themeVariables: Record<string, string>;
-        securityLevel: string;
-      };
+      const dark = readConfig(recorded.initialize[0]);
       expect(dark.theme).toBe("dark");
       expect(dark.securityLevel).toBe("strict");
       expect(dark.themeVariables.nodeBkg).toBe("#1f2428");
 
-      await act(async () => {
+      await actAndFlush(() => {
         setModeFromTest?.("light");
       });
       await settle();
 
       expect(document.documentElement.classList.contains("light")).toBe(true);
       expect(recorded.initialize).toHaveLength(2);
-      const light = recorded.initialize[1] as {
-        theme: string;
-        themeVariables: Record<string, string>;
-      };
+      const light = readConfig(recorded.initialize[1]);
       expect(light.theme).toBe("default");
       expect(light.themeVariables.nodeBkg).toBe("#f6f8fa");
       // Both diagrams were re-rendered under the new theme.
@@ -241,37 +246,37 @@ describe("MermaidBlock theming", () => {
     "the diagram shadow setting reaches the runtime and re-renders mounted diagrams",
     async () => {
       const { runtime, recorded } = fakeRuntime();
-      __setMermaidRuntimeLoaderForTests(async () => runtime, {
-        retryDelayMs: 5,
-      });
+      const { default: mermaid } = await import("mermaid");
+      __setMermaidRuntimeLoaderForTests(
+        async () => await Promise.resolve({ ...mermaid, ...runtime }),
+        {
+          retryDelayMs: 5,
+        }
+      );
 
       await mount(<MermaidBlock block={block} />);
       await settle();
 
-      const first = recorded.initialize[0] as {
-        themeVariables: Record<string, unknown>;
-      };
+      const first = readConfig(recorded.initialize[0]);
       // The shipped default: a toned-down shadow derived from the palette.
-      expect(first.themeVariables.dropShadow as string).toStartWith(
+      expect(mustString(first.themeVariables.dropShadow)).toStartWith(
         "drop-shadow(0.79px "
       );
 
       try {
-        await act(async () => {
+        await actAndFlush(() => {
           configStore.set("diagramShadow", 0);
         });
         await settle();
 
         expect(recorded.initialize).toHaveLength(2);
-        const off = recorded.initialize[1] as {
-          themeVariables: Record<string, unknown>;
-        };
+        const off = readConfig(recorded.initialize[1]);
         expect(off.themeVariables.dropShadow).toBe(false);
         // The mounted diagram was re-rendered, not left on the old shadow.
         expect(recorded.renders).toBe(2);
         expect(svgCount()).toBe(1);
       } finally {
-        await act(async () => {
+        await actAndFlush(() => {
           configStore.set("diagramShadow", DEFAULT_DIAGRAM_SHADOW);
         });
       }
@@ -284,9 +289,13 @@ describe("MermaidBlock theming", () => {
       styleEl?.remove();
       styleEl = null;
       const { runtime, recorded } = fakeRuntime();
-      __setMermaidRuntimeLoaderForTests(async () => runtime, {
-        retryDelayMs: 5,
-      });
+      const { default: mermaid } = await import("mermaid");
+      __setMermaidRuntimeLoaderForTests(
+        async () => await Promise.resolve({ ...mermaid, ...runtime }),
+        {
+          retryDelayMs: 5,
+        }
+      );
 
       await mount(<MermaidBlock block={block} />, false);
       await settle();
@@ -297,3 +306,12 @@ describe("MermaidBlock theming", () => {
     }
   );
 });
+
+const readConfig = (value: unknown) => {
+  const { theme, themeVariables, securityLevel } = requireRecord(value);
+  return {
+    theme,
+    themeVariables: requireRecord(themeVariables),
+    securityLevel,
+  };
+};

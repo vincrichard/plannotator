@@ -22,14 +22,20 @@ import {
   expect,
   test,
 } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import {
+  capturedTransform,
+  capturedGeometry as CAPTURED,
+  fixtureMermaid,
+} from "../test-setup/diagram-fixture";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
@@ -42,36 +48,6 @@ const hasDom = typeof document !== "undefined";
 const viewerMod = hasDom ? await import("./viewer") : null;
 const panelMod = hasDom ? await import("./annotation-panel") : null;
 const mermaidMod = hasDom ? await import("./mermaid-block") : null;
-
-const FIXTURES = join(
-  import.meta.dir,
-  "..",
-  "test-setup",
-  "fixtures",
-  "diagrams"
-);
-const CAPTURE_ID = "diagram-fixture";
-const SVG = readFileSync(
-  join(FIXTURES, "06-flowchart-review-decision.svg"),
-  "utf-8"
-);
-const GEOMETRY = JSON.parse(
-  readFileSync(
-    join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
-    "utf-8"
-  )
-) as {
-  elements: Record<
-    string,
-    {
-      bbox: { x: number; y: number; width: number; height: number };
-      ctm: DOMMatrix;
-    }
-  >;
-};
-const CAPTURED = Object.entries(GEOMETRY.elements).map(
-  ([id, entry]) => [id.slice(CAPTURE_ID.length), entry] as const
-);
 
 const PROSE_AFTER = "Some prose after the diagram.";
 const MARKDOWN = [
@@ -94,8 +70,8 @@ const FENCE_ID = hasDom
   ? (BLOCKS.find((b) => b.type === "code")?.id ?? "")
   : "";
 
-const row = (id: string, diagramAnchor: unknown): Annotation =>
-  ({
+const row = (id: string, diagramAnchor: unknown): Annotation => {
+  const annotation: Annotation = {
     id,
     blockId: FENCE_ID,
     startOffset: 0,
@@ -105,8 +81,15 @@ const row = (id: string, diagramAnchor: unknown): Annotation =>
     originalText: "Approve?",
     createdA: 1,
     source: "linter",
-    diagramAnchor,
-  }) as unknown as Annotation;
+  };
+  Object.defineProperty(annotation, "diagramAnchor", {
+    value: diagramAnchor,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+  return annotation;
+};
 
 /** Exactly the shapes an unvalidated PATCH could store. `null` is the one
  *  that threw; the rest are inert today and must stay that way. */
@@ -136,22 +119,30 @@ const HOSTILE: Annotation[] = [
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let restoreParser: (() => void) | null = null;
-const svgProto = (hasDom
-  ? (
-      (globalThis as { SVGGraphicsElement?: typeof SVGElement })
-        .SVGGraphicsElement ?? SVGElement
-    ).prototype
-  : {}) as unknown as Record<string, unknown>;
-const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
-  string,
-  unknown
->;
+const svgProto = requireRecord(
+  hasDom
+    ? (
+        (globalThis as { SVGGraphicsElement?: typeof SVGElement })
+          .SVGGraphicsElement ?? SVGElement
+      ).prototype
+    : {}
+);
+const elementProto = requireRecord(hasDom ? Element.prototype : {});
 const saved = {
   getBBox: svgProto.getBBox,
   getScreenCTM: svgProto.getScreenCTM,
 };
 const noop = (): void => {};
 
+const mockGetBBox = function mockGetBBox(this: Element) {
+  if (this.tagName.toLowerCase() === "svg") {
+    return { x: 0, y: 0, width: 452, height: 182 };
+  }
+  const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
+  return found === undefined
+    ? { x: 0, y: 0, width: 0, height: 0 }
+    : { ...found[1].bbox };
+};
 beforeAll(() => {
   if (!hasDom) {
     return;
@@ -160,29 +151,10 @@ beforeAll(() => {
   elementProto.setPointerCapture ??= noop;
   elementProto.releasePointerCapture ??= noop;
   elementProto.hasPointerCapture ??= () => false;
-  svgProto.getBBox = function getBBox(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { x: 0, y: 0, width: 452, height: 182 };
-    }
-    const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
-    return found === undefined
-      ? { x: 0, y: 0, width: 0, height: 0 }
-      : { ...found[1].bbox };
-  };
-  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-    }
-    return (
-      CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
-    );
-  };
+  svgProto.getBBox = mockGetBBox;
+  svgProto.getScreenCTM = capturedTransform;
   must(mermaidMod, "mermaidMod").__setMermaidRuntimeLoaderForTests(
-    (async () => ({
-      initialize: noop,
-      render: (id: string) =>
-        Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
-    })) as never
+    async () => await fixtureMermaid()
   );
 });
 
@@ -199,7 +171,7 @@ afterAll(() => {
 afterEach(async () => {
   if (root !== null) {
     const finished = root;
-    await act(async () => {
+    await actAndFlush(() => {
       finished.unmount();
     });
     root = null;
@@ -213,9 +185,7 @@ afterEach(async () => {
 
 const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await delay(ms);
   });
 };
 
@@ -229,7 +199,7 @@ describe.if(hasDom)(
       host = el;
       document.body.append(el);
 
-      await act(async () => {
+      await actAndFlush(() => {
         const r = createRoot(el);
         root = r;
         r.render(

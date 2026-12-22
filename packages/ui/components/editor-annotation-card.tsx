@@ -2,6 +2,7 @@ import React from "react";
 
 import { cn } from "../lib/utils";
 import type { EditorAnnotation } from "../types";
+import { hasText } from "../utils/values";
 
 // EditorAnnotationCard is SHARED across surfaces:
 //  - the plan/annotate AnnotationPanel (flat surface-1 cards), and
@@ -52,11 +53,13 @@ export const EditorAnnotationCard: React.FC<EditorAnnotationCardProps> = ({
         </span>
         {onDelete && (
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onDelete();
             }}
             className="text-muted-foreground hover:text-destructive relative ml-auto rounded-md p-1.5 opacity-0 transition-colors group-hover:opacity-100 before:absolute before:-inset-1.5 before:content-[''] [@media(hover:none)]:opacity-100"
+            aria-label="Delete annotation"
             title="Delete annotation"
           >
             <svg
@@ -82,7 +85,7 @@ export const EditorAnnotationCard: React.FC<EditorAnnotationCardProps> = ({
       </p>
 
       {/* Comment */}
-      {annotation.comment && (
+      {hasText(annotation.comment) && (
         <p className="text-foreground/90 text-[13px] leading-relaxed whitespace-pre-wrap">
           {annotation.comment}
         </p>

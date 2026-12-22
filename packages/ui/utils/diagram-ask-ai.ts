@@ -126,30 +126,39 @@ const sourceWindow = (
   let last = center;
   let growDown = true;
   let growUp = true;
-  while ((growDown || growUp) && count < MAX_ASK_AI_DIAGRAM_SOURCE_LINES) {
-    if (growDown) {
-      const next = last + 1;
-      const cost = (lines[next - 1] ?? "").length + 1;
-      if (next > wholeLast || chars + cost > MAX_ASK_AI_DIAGRAM_SOURCE_CHARS) {
-        growDown = false;
-      } else {
-        last = next;
-        chars += cost;
-        count += 1;
+  const expandWindow = () => {
+    while ((growDown || growUp) && count < MAX_ASK_AI_DIAGRAM_SOURCE_LINES) {
+      if (growDown) {
+        const next = last + 1;
+        const cost = (lines[next - 1] ?? "").length + 1;
+        if (
+          next > wholeLast ||
+          chars + cost > MAX_ASK_AI_DIAGRAM_SOURCE_CHARS
+        ) {
+          growDown = false;
+        } else {
+          last = next;
+          chars += cost;
+          count += 1;
+        }
+      }
+      if (growUp && count < MAX_ASK_AI_DIAGRAM_SOURCE_LINES) {
+        const next = first - 1;
+        const cost = (lines[next - 1] ?? "").length + 1;
+        if (
+          next < wholeFirst ||
+          chars + cost > MAX_ASK_AI_DIAGRAM_SOURCE_CHARS
+        ) {
+          growUp = false;
+        } else {
+          first = next;
+          chars += cost;
+          count += 1;
+        }
       }
     }
-    if (growUp && count < MAX_ASK_AI_DIAGRAM_SOURCE_LINES) {
-      const next = first - 1;
-      const cost = (lines[next - 1] ?? "").length + 1;
-      if (next < wholeFirst || chars + cost > MAX_ASK_AI_DIAGRAM_SOURCE_CHARS) {
-        growUp = false;
-      } else {
-        first = next;
-        chars += cost;
-        count += 1;
-      }
-    }
-  }
+  };
+  expandWindow();
   const body = [
     ...lines.slice(first - 1, center - 1),
     centerText,
@@ -185,8 +194,10 @@ export const diagramIdentityForAskAI = (input: DiagramAskAIInput): string => {
       docLast > docFirst ? `lines ${docFirst}–${docLast}` : `line ${docFirst}`;
     const partial = window.excerpt ? " (excerpt)" : "";
     const fence = fenceFor(body);
-    out.push(`Diagram source${partial}, document ${range}:`);
-    out.push(`${fence}${FENCE_LANGUAGE[kind]}\n${body}\n${fence}`);
+    out.push(
+      `Diagram source${partial}, document ${range}:`,
+      `${fence}${FENCE_LANGUAGE[kind]}\n${body}\n${fence}`
+    );
   }
   return out.join("\n");
 };

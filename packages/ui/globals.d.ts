@@ -3,7 +3,7 @@ declare module "*.css";
 
 // Image asset imports (sprites, screenshots). Consumers compiling this shipped
 // source need these ambient declarations too — each asset-importing component
-// carries a /// <reference> to this file so any program that includes it gets them.
+// has a colocated declaration for consumers without these ambient declarations.
 declare module "*.png" {
   const src: string;
   export default src;

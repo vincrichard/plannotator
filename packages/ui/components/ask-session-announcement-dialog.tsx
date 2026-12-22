@@ -107,7 +107,9 @@ const DemoPlayer = ({ reducedMotion }: { readonly reducedMotion: boolean }) => {
     }
     if (video.paused) {
       // Autoplay policies can reject play(); the button simply stays put.
-      void video.play().catch(() => {});
+      void video.play().catch(() => {
+        /* No action required. */
+      });
     } else {
       video.pause();
     }
@@ -198,9 +200,7 @@ export const AskSessionAnnouncementDialog = ({
   const dismissRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onDismissRef = useRef(onDismiss);
-  const [motionPreference] = useState(
-    () => reducedMotion ?? prefersReducedMotion()
-  );
+  const motionPreference = React.useMemo(() => prefersReducedMotion(), []);
   const reduced = reducedMotion ?? motionPreference;
   const copy = AGENT_COPY[agent];
 
@@ -208,9 +208,9 @@ export const AskSessionAnnouncementDialog = ({
     onDismissRef.current = onDismiss;
   }, [onDismiss]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
 
     previousFocusRef.current =
@@ -251,8 +251,8 @@ export const AskSessionAnnouncementDialog = ({
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const [first] = focusable;
+      const last = focusable.at(-1);
       if (!first || !last) {
         return;
       }
@@ -279,6 +279,7 @@ export const AskSessionAnnouncementDialog = ({
 
   return createPortal(
     <div
+      role="presentation"
       className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
       // The dialog collects no decision, so closing it from the backdrop loses nothing.
       onMouseDown={(event) => {
@@ -287,10 +288,11 @@ export const AskSessionAnnouncementDialog = ({
         }
       }}
     >
-      <div
+      <dialog
+        open
         data-ask-session-announcement-dialog
         data-ask-session-agent={agent}
-        role="dialog"
+
         aria-modal="true"
         aria-labelledby="ask-session-announcement-title"
         aria-describedby="ask-session-announcement-description"
@@ -301,7 +303,7 @@ export const AskSessionAnnouncementDialog = ({
         style={{
           width: `min(1120px, 100%, calc((100dvh - 2rem - 12rem) * ${DEMO_ASPECT}))`,
         }}
-        className="border-border bg-card flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="border-border bg-card static m-0 flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden rounded-xl border text-inherit shadow-2xl"
       >
         <div className="border-border shrink-0 border-b">
           <DemoPlayer reducedMotion={reduced} />
@@ -355,7 +357,7 @@ export const AskSessionAnnouncementDialog = ({
                 data-ask-session-learn-more
                 className={OUTBOUND_ACTION_CLASS}
               >
-                Learn more
+                Learn more about Ask this session
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
               <button
@@ -369,7 +371,7 @@ export const AskSessionAnnouncementDialog = ({
             </div>
           </div>
         </div>
-      </div>
+      </dialog>
     </div>,
     document.body
   );

@@ -16,6 +16,7 @@ import {
   elementContextExportBlock,
   resolveReferenceLinks,
 } from "./parser";
+import { hasText } from "./values";
 
 /** Tiny factory for list-item blocks used by computeListIndices tests. */
 const li = (level: number, ordered: boolean, orderedStart?: number): Block => ({
@@ -956,24 +957,29 @@ describe("parseMarkdownToBlocks — ordered lists", () => {
   });
 });
 
+const typesParseMarkdown = (md: string) =>
+  parseMarkdownToBlocks(md).map((b) => [b.type, b.content, b.level]);
 describe("parseMarkdownToBlocks — heading rule (CommonMark ATX)", () => {
-  const types = (md: string) =>
-    parseMarkdownToBlocks(md).map((b) => [b.type, b.content, b.level]);
-
   test("`#` with no following space is text, not a heading", () => {
-    expect(types("#123 fixed")).toEqual([["paragraph", "#123 fixed", 0]]);
-    expect(types("#hashtag")).toEqual([["paragraph", "#hashtag", 0]]);
-    expect(types("#!/bin/sh")).toEqual([["paragraph", "#!/bin/sh", 0]]);
+    expect(typesParseMarkdown("#123 fixed")).toEqual([
+      ["paragraph", "#123 fixed", 0],
+    ]);
+    expect(typesParseMarkdown("#hashtag")).toEqual([
+      ["paragraph", "#hashtag", 0],
+    ]);
+    expect(typesParseMarkdown("#!/bin/sh")).toEqual([
+      ["paragraph", "#!/bin/sh", 0],
+    ]);
   });
 
   test("seven hashes are text", () => {
-    expect(at(at(types("####### seven"), 0), 0)).toBe("paragraph");
+    expect(at(at(typesParseMarkdown("####### seven"), 0), 0)).toBe("paragraph");
   });
 
   test("one to six hashes with a space, or alone, are headings", () => {
-    expect(types("# Title")).toEqual([["heading", "Title", 1]]);
-    expect(types("###### Six")).toEqual([["heading", "Six", 6]]);
-    expect(types("###")).toEqual([["heading", "", 3]]);
+    expect(typesParseMarkdown("# Title")).toEqual([["heading", "Title", 1]]);
+    expect(typesParseMarkdown("###### Six")).toEqual([["heading", "Six", 6]]);
+    expect(typesParseMarkdown("###")).toEqual([["heading", "", 3]]);
   });
 
   test("inside a quote the same rule applies", () => {
@@ -987,6 +993,14 @@ describe("parseMarkdownToBlocks — heading rule (CommonMark ATX)", () => {
     ]);
   });
 });
+
+// A run of `>` lines is ONE quote whose content is the quote's own
+// markdown (the `>` and one space stripped per line, one content line per
+// source line); the renderer parses it again for the blocks inside.
+const quoteBody = (block: { content: string } | undefined) =>
+  parseMarkdownToBlocks(must(block, "quote block").content, {
+    frontmatter: false,
+  }).map((b) => [b.type, b.content]);
 
 describe("parseMarkdownToBlocks — blockquotes", () => {
   test("consecutive '>' lines merge into one blockquote block", () => {
@@ -1032,14 +1046,6 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     expect(at(blocks, 0).type).toBe("blockquote");
     expect(at(blocks, 0).content).toBe("just one");
   });
-
-  // A run of `>` lines is ONE quote whose content is the quote's own
-  // markdown (the `>` and one space stripped per line, one content line per
-  // source line); the renderer parses it again for the blocks inside.
-  const quoteBody = (block: { content: string } | undefined) =>
-    parseMarkdownToBlocks(must(block, "quote block").content, {
-      frontmatter: false,
-    }).map((b) => [b.type, b.content]);
 
   test("a code fence inside a quote stays inside one quote block (the reported case)", () => {
     const md = [
@@ -1251,16 +1257,17 @@ describe("parseMarkdownToBlocks — GitHub alerts", () => {
   });
 
   test("detects each GitHub alert kind, case-insensitive", () => {
-    for (const kind of ["NOTE", "TIP", "WARNING", "CAUTION", "IMPORTANT"]) {
-      const blocks = parseMarkdownToBlocks(`> [!${kind}]\n> body`);
-      expect(at(blocks, 0).alertKind).toBe(
-        kind.toLowerCase() as
-          | "note"
-          | "tip"
-          | "warning"
-          | "caution"
-          | "important"
+    for (const kind of [
+      "note",
+      "tip",
+      "warning",
+      "caution",
+      "important",
+    ] as const) {
+      const blocks = parseMarkdownToBlocks(
+        `> [!${kind.toUpperCase()}]\n> body`
       );
+      expect(at(blocks, 0).alertKind).toBe(kind);
     }
     const lower = parseMarkdownToBlocks("> [!note]\n> body");
     expect(at(lower, 0).alertKind).toBe("note");
@@ -2330,18 +2337,18 @@ describe("exportAnnotations — line labels", () => {
   });
 });
 
-describe("exportAnnotations — multi-target raw-HTML comments", () => {
-  // HTML-surface annotations have blockId '' — no blocks apply.
-  const htmlAnn = (extra: object = {}) => ({
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: "COMMENT",
-    text: "Unify these",
-    originalText: "Primary chip",
-    ...extra,
-  });
+// HTML-surface annotations have blockId '' — no blocks apply.
+const htmlAnn = (extra: object = {}) => ({
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: "COMMENT",
+  text: "Unify these",
+  originalText: "Primary chip",
+  ...extra,
+});
 
+describe("exportAnnotations — multi-target raw-HTML comments", () => {
   test("additional targets are listed with label + excerpt, primary first", () => {
     const output = exportAnnotations(
       [],
@@ -2456,22 +2463,22 @@ describe("exportAnnotations — multi-target raw-HTML comments", () => {
   });
 });
 
-describe("exportAnnotations — live-app page grouping (heading hierarchy)", () => {
-  // Live sessions stamp annotations with the page they were made on; the
-  // export groups entries under per-page headers. The headers must OUTRANK
-  // the entries (## Page over ### N.) or every page section renders nested
-  // under the previous entry.
-  const liveAnn = (num: string, pageUrl?: string, extra: object = {}) => ({
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: "COMMENT",
-    text: `note ${num}`,
-    originalText: `target ${num}`,
-    ...(pageUrl ? { pageUrl } : {}),
-    ...extra,
-  });
+// Live sessions stamp annotations with the page they were made on; the
+// export groups entries under per-page headers. The headers must OUTRANK
+// the entries (## Page over ### N.) or every page section renders nested
+// under the previous entry.
+const liveAnn = (num: string, pageUrl?: string, extra: object = {}) => ({
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: "COMMENT",
+  text: `note ${num}`,
+  originalText: `target ${num}`,
+  ...(hasText(pageUrl) ? { pageUrl } : {}),
+  ...extra,
+});
 
+describe("exportAnnotations — live-app page grouping (heading hierarchy)", () => {
   test("page headers are ## and entries demote to ###, so entries nest below their page", () => {
     const output = exportAnnotations(
       [],
@@ -2600,6 +2607,27 @@ describe("parseMarkdownToBlocks — non-markdown plain text (#1029)", () => {
     expect(shouldStripFrontmatter("https://example.com/page")).toBe(true);
   });
 });
+const headingImage = (context: object, originalText: string) => ({
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: "COMMENT",
+  text: "swap this",
+  originalText,
+  htmlAnchor: { selector: "#hero", tagName: "img", text: "" },
+  elementContext: { tag: "img", role: "img", ...context },
+});
+
+const pinpointImage = (context: object, originalText: string) => ({
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: "COMMENT",
+  text: "swap this",
+  originalText,
+  htmlAnchor: { selector: "#hero", tagName: "img", text: "" },
+  elementContext: { tag: "img", role: "img", ...context },
+});
 
 describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)", () => {
   // Failures to catch: the element block silently disappearing (back to a
@@ -2666,20 +2694,10 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
   });
 
   test("an image pinpoint's heading names which image: alt text, and the file when there is no alt", () => {
-    const img = (context: object, originalText: string) => ({
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "swap this",
-      originalText,
-      htmlAnchor: { selector: "#hero", tagName: "img", text: "" },
-      elementContext: { tag: "img", role: "img", ...context },
-    });
     const withAlt = exportAnnotations(
       [],
       [
-        img(
+        pinpointImage(
           {
             name: "Team photo",
             attrs: [
@@ -2700,7 +2718,7 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
     const noAlt = exportAnnotations(
       [],
       [
-        img(
+        pinpointImage(
           { attrs: [["src", "/assets/avatars/jane.png?…"]] },
           "[element: Image (jane.png)]"
         ),
@@ -2710,7 +2728,7 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
     const inline = exportAnnotations(
       [],
       [
-        img(
+        pinpointImage(
           { attrs: [["src", "data:image/png;base64,…"]] },
           "[element: Image (data:image/png)]"
         ),
@@ -2725,20 +2743,16 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
   // only, a lazy data: placeholder with the file in data-src, <picture>, a
   // video poster) exported as a bare "<img> element" or "(data:image/png)"
   // while the composer quote named the real file.
+
   test("an image heading names the file the bridge resolved, not the src attribute alone", () => {
-    const img = (context: object, originalText: string) => ({
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "swap this",
-      originalText,
-      htmlAnchor: { selector: "#hero", tagName: "img", text: "" },
-      elementContext: { tag: "img", role: "img", ...context },
-    });
     const srcsetOnly = exportAnnotations(
       [],
-      [img({ sourceName: "hero-480.jpg" }, "[element: Image (hero-480.jpg)]")]
+      [
+        headingImage(
+          { sourceName: "hero-480.jpg" },
+          "[element: Image (hero-480.jpg)]"
+        ),
+      ]
     );
     expect(srcsetOnly).toContain(
       "## 1. Feedback on the <img> element (hero-480.jpg)\n"
@@ -2747,7 +2761,7 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
     const lazy = exportAnnotations(
       [],
       [
-        img(
+        headingImage(
           {
             sourceName: "hero-banner.webp",
             attrs: [["src", "data:image/gif;base64,…"]],
@@ -2764,7 +2778,7 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
     const same = exportAnnotations(
       [],
       [
-        img(
+        headingImage(
           { name: "logo.svg", sourceName: "logo.svg" },
           '[element: Image "logo.svg"]'
         ),

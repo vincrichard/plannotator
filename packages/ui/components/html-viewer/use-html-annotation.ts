@@ -1,9 +1,9 @@
 import {
   parseHtmlElementContext,
-  MAX_ELEMENT_CONTEXT_BYTES,
   MAX_PAGE_URL_LENGTH,
 } from "@plannotator/core/html-anchor";
 import {
+  useMemo,
   useState,
   useEffect,
   useLayoutEffect,
@@ -28,9 +28,11 @@ import type {
   HtmlElementContext,
   ImageAttachment,
 } from "../../types";
+import { hasControlChars } from "../../utils/html-link-navigation";
 import { getIdentity } from "../../utils/identity";
 import { THUMBS_UP_LABEL } from "../../utils/quick-labels";
 import type { QuickLabel } from "../../utils/quick-labels";
+import { isPresent, hasText, nonEmpty } from "../../utils/values";
 import { BRIDGE_PROTOCOL_VERSION } from "./bridge-script";
 
 const PREFIX = "plannotator-bridge-";
@@ -71,7 +73,7 @@ export const formatBridgeProtocolWarning = (
 ): string => {
   const reported =
     verdict.reported === undefined ? "none" : String(verdict.reported);
-  const source = bridgeScriptUrl
+  const source = hasText(bridgeScriptUrl)
     ? `the bridge script at ${bridgeScriptUrl}`
     : "the bridge script";
   return `[plannotator] HTML bridge protocol version mismatch: this viewer expects ${verdict.expected}, ${source} reported ${reported}. Serve the bridge-script asset from the same @plannotator/ui version as the viewer.`;
@@ -80,11 +82,16 @@ export const formatBridgeProtocolWarning = (
 // Collision-proof annotation ids. `Date.now()` alone repeats within a millisecond,
 // so two quick annotations could share a data-bind-id and clobber each other.
 let htmlAnnSeq = 0;
+const nextSequence = () => {
+  const value = htmlAnnSeq;
+  htmlAnnSeq += 1;
+  return value;
+};
 const nextHtmlAnnId = (): string =>
-  `html-ann-${Date.now().toString(36)}-${(htmlAnnSeq++).toString(36)}`;
+  `html-ann-${Date.now().toString(36)}-${nextSequence().toString(36)}`;
 
 // Ids minted for locally created annotations (create-mark) live per hook
-// instance (mintedIdsRef below), not per module: the unanchored union only
+// instance (mintedIds below), not per module: the unanchored union only
 // consults them against the bridge of the instance that minted them (a
 // remounted viewer restores from the host's list and never reports an id it
 // was not asked for), and a module-wide set leaked every id ever minted into
@@ -163,7 +170,6 @@ export interface HtmlLiveSession {
 /** Cap for a link href relayed out of the framed document. */
 const MAX_LINK_HREF_LENGTH = 2048;
 /** Control characters never appear in a real href; they are how structure gets smuggled. */
-const LINK_CONTROL_CHARS = /[\u0000-\u001F\u007F]/u;
 
 /** True when a live-session message event fails the origin or token check.
  * Exported for protocol tests. */
@@ -272,9 +278,8 @@ const parseEditorMode = (value: unknown): EditorMode | undefined =>
     ? value
     : undefined;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
 // Size caps for the anchor DTO — the bridge script runs inside a sandboxed
 // iframe rendering arbitrary HTML, so everything it posts is validated and
@@ -302,7 +307,7 @@ export const capSelectionText = (text: string): string => {
     return text;
   }
   let cut = MAX_SELECTION_TEXT_LENGTH;
-  const last = text.charCodeAt(cut - 1);
+  const last = text[cut - 1]?.codePointAt(0) ?? 0;
   if (last >= 0xd8_00 && last <= 0xdb_ff) {
     cut -= 1;
   }
@@ -394,7 +399,7 @@ export {
   parseHtmlElementContext,
   MAX_ELEMENT_CONTEXT_BYTES,
   MAX_PAGE_URL_LENGTH,
-};
+} from "@plannotator/core/html-anchor";
 
 const parseBridgeRect = (value: unknown): BridgeRect | null => {
   if (!isRecord(value)) {
@@ -419,127 +424,144 @@ export const parseBridgeMessage = (value: unknown): BridgeMessage | null => {
     return null;
   }
 
-  switch (value.type) {
+  const { type } = value;
+  switch (type) {
     case `${PREFIX}selection`: {
-      const rect = parseBridgeRect(value.rect);
-      if (typeof value.text !== "string" || !rect) {
-        return null;
-      }
-      const modeOverride = parseEditorMode(value.modeOverride);
-      const anchor = parseHtmlElementAnchor(value.anchor);
-      const targetKey = parseTargetKey(value.targetKey);
-      const targetLabel = parseTargetLabel(value.targetLabel);
-      const context = parseHtmlElementContext(value.context);
-      return {
-        type: value.type,
-        text: capSelectionText(value.text),
-        rect,
-        ...(modeOverride === undefined ? {} : { modeOverride }),
-        ...(anchor === null ? {} : { anchor }),
-        pinpoint: value.pinpoint === true,
-        ...(targetKey === null ? {} : { targetKey }),
-        ...(targetLabel === undefined ? {} : { targetLabel }),
-        ...(context === undefined ? {} : { context }),
+      const parseSelection = (): BridgeMessage | null => {
+        const rect = parseBridgeRect(value.rect);
+        if (typeof value.text !== "string" || !rect) {
+          return null;
+        }
+        const modeOverride = parseEditorMode(value.modeOverride);
+        const anchor = parseHtmlElementAnchor(value.anchor);
+        const targetKey = parseTargetKey(value.targetKey);
+        const targetLabel = parseTargetLabel(value.targetLabel);
+        const context = parseHtmlElementContext(value.context);
+        return {
+          type,
+          text: capSelectionText(value.text),
+          rect,
+          ...(modeOverride === undefined ? {} : { modeOverride }),
+          ...(anchor === null ? {} : { anchor }),
+          pinpoint: value.pinpoint === true,
+          ...(targetKey === null ? {} : { targetKey }),
+          ...(targetLabel === undefined ? {} : { targetLabel }),
+          ...(context === undefined ? {} : { context }),
+        };
       };
+      return parseSelection();
     }
     case `${PREFIX}multi-target-added`: {
-      const key = parseTargetKey(value.key);
-      if (!key || typeof value.text !== "string") {
-        return null;
-      }
-      const label = parseTargetLabel(value.label);
-      const anchor = parseHtmlElementAnchor(value.anchor);
-      const context = parseHtmlElementContext(value.context);
-      return {
-        type: value.type,
-        key,
-        ...(label === undefined ? {} : { label }),
-        text: capSelectionText(value.text),
-        ...(anchor === null ? {} : { anchor }),
-        ...(context === undefined ? {} : { context }),
+      const parseAddedTarget = (): BridgeMessage | null => {
+        const key = parseTargetKey(value.key);
+        if (!hasText(key) || typeof value.text !== "string") {
+          return null;
+        }
+        const label = parseTargetLabel(value.label);
+        const anchor = parseHtmlElementAnchor(value.anchor);
+        const context = parseHtmlElementContext(value.context);
+        return {
+          type,
+          key,
+          ...(label === undefined ? {} : { label }),
+          text: capSelectionText(value.text),
+          ...(anchor === null ? {} : { anchor }),
+          ...(context === undefined ? {} : { context }),
+        };
       };
+      return parseAddedTarget();
     }
     case `${PREFIX}multi-target-removed`: {
       const key = parseTargetKey(value.key);
-      return key ? { type: value.type, key } : null;
+      return hasText(key) ? { type, key } : null;
     }
     case `${PREFIX}pointer`: {
-      return typeof value.x === "number" &&
+      const parsePointer = (): BridgeMessage | null =>
+        typeof value.x === "number" &&
         Number.isFinite(value.x) &&
         typeof value.y === "number" &&
         Number.isFinite(value.y)
-        ? {
-            type: value.type,
-            x: value.x,
-            y: value.y,
-            shift: value.shift === true,
-          }
-        : null;
+          ? {
+              type,
+              x: value.x,
+              y: value.y,
+              shift: value.shift === true,
+            }
+          : null;
+      return parsePointer();
     }
     case `${PREFIX}selection-clear`: {
-      return { type: value.type };
+      return { type };
     }
     case `${PREFIX}selection-rect`: {
       const rect = parseBridgeRect(value.rect);
-      return rect ? { type: value.type, rect } : null;
+      return rect ? { type, rect } : null;
     }
     case `${PREFIX}keytype`: {
-      return typeof value.key === "string"
-        ? { type: value.type, key: value.key }
-        : null;
+      return typeof value.key === "string" ? { type, key: value.key } : null;
     }
     case `${PREFIX}mark-click`: {
       // The id is page-controlled like every other bridge string: cap it like
       // the bridge's own sync validation does (256) so a hostile page cannot
       // ship an unbounded string into parent state via a forged mark-click.
-      return typeof value.id === "string" && value.id.length <= 256
-        ? { type: value.type, id: value.id }
-        : null;
+      const parseClick = (): BridgeMessage | null =>
+        typeof value.id === "string" && value.id.length <= 256
+          ? { type, id: value.id }
+          : null;
+      return parseClick();
     }
     case `${PREFIX}unanchored`: {
-      // Bounded like the bridge's own emission (512 ids, 256 chars each); any
-      // out-of-contract entry rejects the whole report — the real bridge
-      // never sends one, so a violation means a forged message.
-      if (!Array.isArray(value.ids) || value.ids.length > 512) {
-        return null;
-      }
-      const unanchoredIds: string[] = [];
-      for (const entry of value.ids) {
-        if (typeof entry !== "string" || entry.length > 256) {
+      const parseUnanchored = (): BridgeMessage | null => {
+        // Bounded like the bridge's own emission (512 ids, 256 chars each); any
+        // out-of-contract entry rejects the whole report — the real bridge
+        // never sends one, so a violation means a forged message.
+        if (!Array.isArray(value.ids) || value.ids.length > 512) {
           return null;
         }
-        unanchoredIds.push(entry);
-      }
-      return { type: value.type, ids: unanchoredIds };
+        const unanchoredIds: string[] = [];
+        for (const entry of value.ids) {
+          if (typeof entry !== "string" || entry.length > 256) {
+            return null;
+          }
+          unanchoredIds.push(entry);
+        }
+        return { type, ids: unanchoredIds };
+      };
+      return parseUnanchored();
     }
     case `${PREFIX}resize`: {
       return typeof value.height === "number" && Number.isFinite(value.height)
-        ? { type: value.type, height: value.height }
+        ? { type, height: value.height }
         : null;
     }
     case `${PREFIX}link-click`: {
-      // The raw href of a link the framed document just swallowed. It is
-      // page-controlled text, so it is bounded and screened here — the trust
-      // boundary — before the host resolves it into a path or a URL.
-      if (typeof value.href !== "string") {
-        return null;
-      }
-      const href = value.href.trim();
-      if (!href || href.length > MAX_LINK_HREF_LENGTH) {
-        return null;
-      }
-      if (LINK_CONTROL_CHARS.test(href)) {
-        return null;
-      }
-      return { type: value.type, href };
+      const parseLink = (): BridgeMessage | null => {
+        // The raw href of a link the framed document just swallowed. It is
+        // page-controlled text, so it is bounded and screened here — the trust
+        // boundary — before the host resolves it into a path or a URL.
+        if (typeof value.href !== "string") {
+          return null;
+        }
+        const href = value.href.trim();
+        if (!href || href.length > MAX_LINK_HREF_LENGTH) {
+          return null;
+        }
+        if (hasControlChars(href)) {
+          return null;
+        }
+        return { type, href };
+      };
+      return parseLink();
     }
     case `${PREFIX}page-change`: {
-      // Live-mode SPA navigation report. Bounded like every bridge string.
-      return typeof value.pageUrl === "string" &&
+      const parsePage = (): BridgeMessage | null =>
+        // Live-mode SPA navigation report. Bounded like every bridge string.
+        typeof value.pageUrl === "string" &&
         value.pageUrl.length > 0 &&
         value.pageUrl.length <= MAX_PAGE_URL_LENGTH
-        ? { type: value.type, pageUrl: value.pageUrl }
-        : null;
+          ? { type, pageUrl: value.pageUrl }
+          : null;
+      return parsePage();
     }
     default: {
       return null;
@@ -603,47 +625,83 @@ export const useHtmlAnnotation = ({
   const pendingAnchorRef = useRef<HtmlElementAnchor | null>(null);
   const pendingContextRef = useRef<HtmlElementContext | null>(null);
   const draftTargetsRef = useRef<HtmlDraftTarget[]>(draftTargets);
-  draftTargetsRef.current = draftTargets;
+  useLayoutEffect(() => {
+    draftTargetsRef.current = draftTargets;
+  });
   const onBridgePointerRef = useRef(onBridgePointer);
-  onBridgePointerRef.current = onBridgePointer;
+  useLayoutEffect(() => {
+    onBridgePointerRef.current = onBridgePointer;
+  });
   const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
+  useLayoutEffect(() => {
+    enabledRef.current = enabled;
+  });
   const modeRef = useRef(mode);
-  modeRef.current = mode;
+  useLayoutEffect(() => {
+    modeRef.current = mode;
+  });
   // Ids this instance minted (see the module comment above nextHtmlAnnId);
   // released on unmount so nothing outlives the viewer that created it.
-  const mintedIdsRef = useRef<Set<string>>(new Set());
+  const mintedIds = useMemo(() => {
+    const ids = new Set<string>();
+    return {
+      ids,
+      remember: (id: string) => {
+        ids.add(id);
+      },
+    };
+  }, []);
   useEffect(() => {
-    const minted = mintedIdsRef.current;
+    const minted = mintedIds.ids;
     return () => {
       minted.clear();
     };
-  }, []);
+  }, [mintedIds]);
   // Mirror toolbar visibility into a ref so the (stable) message handler can gate
   // type-to-comment on "the markup toolbar is showing", like AnnotationToolbar does.
   const toolbarStateRef = useRef(toolbarState);
-  toolbarStateRef.current = toolbarState;
+  useLayoutEffect(() => {
+    toolbarStateRef.current = toolbarState;
+  });
   // Mirror the open comment/quick-label state so the selection-clear handler can
   // tell whether the user is mid-compose and must keep the captured text alive.
   const commentPopoverRef = useRef(commentPopover);
-  commentPopoverRef.current = commentPopover;
+  useLayoutEffect(() => {
+    commentPopoverRef.current = commentPopover;
+  });
   const quickLabelPickerRef = useRef(quickLabelPicker);
-  quickLabelPickerRef.current = quickLabelPicker;
+  useLayoutEffect(() => {
+    quickLabelPickerRef.current = quickLabelPicker;
+  });
 
   const onAddRef = useRef(onAddAnnotation);
-  onAddRef.current = onAddAnnotation;
+  useLayoutEffect(() => {
+    onAddRef.current = onAddAnnotation;
+  });
   const onSelectRef = useRef(onSelectAnnotation);
-  onSelectRef.current = onSelectAnnotation;
+  useLayoutEffect(() => {
+    onSelectRef.current = onSelectAnnotation;
+  });
   const onUnanchoredChangeRef = useRef(onUnanchoredChange);
-  onUnanchoredChangeRef.current = onUnanchoredChange;
+  useLayoutEffect(() => {
+    onUnanchoredChangeRef.current = onUnanchoredChange;
+  });
   const liveRef = useRef<HtmlLiveSession | null>(live ?? null);
-  liveRef.current = live ?? null;
+  useLayoutEffect(() => {
+    liveRef.current = live ?? null;
+  });
   const onPageChangeRef = useRef(onPageChange);
-  onPageChangeRef.current = onPageChange;
+  useLayoutEffect(() => {
+    onPageChangeRef.current = onPageChange;
+  });
   const onLinkClickRef = useRef(onLinkClick);
-  onLinkClickRef.current = onLinkClick;
+  useLayoutEffect(() => {
+    onLinkClickRef.current = onLinkClick;
+  });
   const onHostDraftRef = useRef(onHostDraft);
-  onHostDraftRef.current = onHostDraft;
+  useLayoutEffect(() => {
+    onHostDraftRef.current = onHostDraft;
+  });
   // The id of the draft the host holds, so a stale cancel cannot drop a newer one.
   const hostDraftIdRef = useRef<string | null>(null);
   // The effective cap and whether the host set one: only an explicit cap
@@ -651,9 +709,13 @@ export const useHtmlAnnotation = ({
   const maxTargetsRef = useRef(
     resolveMaxAdditionalTargets(maxAdditionalTargets)
   );
-  maxTargetsRef.current = resolveMaxAdditionalTargets(maxAdditionalTargets);
+  useLayoutEffect(() => {
+    maxTargetsRef.current = resolveMaxAdditionalTargets(maxAdditionalTargets);
+  });
   const hostCapRef = useRef(maxAdditionalTargets !== undefined);
-  hostCapRef.current = maxAdditionalTargets !== undefined;
+  useLayoutEffect(() => {
+    hostCapRef.current = maxAdditionalTargets !== undefined;
+  });
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -697,7 +759,7 @@ export const useHtmlAnnotation = ({
       if (index === 0) {
         // Primary removed — promote the next target: the comment's quoted
         // text and restoration anchor now belong to it.
-        const next = remaining[0];
+        const [next] = remaining;
         if (next) {
           pendingTextRef.current = next.text;
           pendingAnchorRef.current = next.anchor;
@@ -790,101 +852,151 @@ export const useHtmlAnnotation = ({
       }
 
       if (type === `${PREFIX}selection`) {
-        pendingTextRef.current = message.text;
-        pendingAnchorRef.current = message.anchor ?? null;
-        pendingContextRef.current = message.context ?? null;
-        // a new selection always starts a fresh draft
-        setDraftTargets([]);
-        const reportDraft = onHostDraftRef.current;
-        if (reportDraft) {
-          // The host composes: HTML is comment-only, so every selection or
-          // pin is a comment draft, and nothing of ours opens.
-          const id = nextHtmlAnnId();
-          hostDraftIdRef.current = id;
-          reportDraft({
-            annotation: {
-              id,
-              blockId: "",
-              startOffset: 0,
-              endOffset: 0,
-              type: AnnotationType.COMMENT,
-              text: "",
-              originalText: message.text,
-              author: getIdentity(),
-              createdA: Date.now(),
-              ...(message.anchor === undefined
-                ? {}
-                : { htmlAnchor: message.anchor }),
-              ...(message.context === undefined
-                ? {}
-                : { elementContext: message.context }),
-            },
-            intent: message.pinpoint ? "compose" : "selection",
-            ...(message.targetLabel === undefined
-              ? {}
-              : { label: message.targetLabel }),
-            cancel: () => {
-              if (hostDraftIdRef.current !== id) {
-                return;
-              }
-              hostDraftIdRef.current = null;
-              post({ type: `${PREFIX}cancel-selection` });
-              pendingTextRef.current = "";
-              pendingAnchorRef.current = null;
-              pendingContextRef.current = null;
-            },
-          });
-          return;
-        }
-        const anchor = positionAnchor(message.rect);
-        if (!anchor) {
-          return;
-        }
-
-        // HTML and live-app surfaces are COMMENT-ONLY: redline (auto-DELETION)
-        // and quickLabel are markdown-surface features, so both the host's
-        // mode and any bridge-posted modeOverride clamp to the plain selection
-        // flow here (a hostile page can post modeOverride, so the clamp sits
-        // at the trust boundary, not in the host). Persisted DELETION
-        // annotations still restore through applyAnnotations — only CREATION
-        // is comment-only.
-        const requestedMode = message.modeOverride ?? modeRef.current;
-        const currentMode =
-          requestedMode === "redline" || requestedMode === "quickLabel"
-            ? "selection"
-            : requestedMode;
-
-        if (
-          currentMode === "comment" ||
-          // Pinpoint click-to-pin: the click already chose the target, so skip
-          // the intermediate toolbar and go straight to the comment composer.
-          (message.pinpoint && currentMode === "selection")
-        ) {
-          // Release iframe focus so the popover's textarea autofocus lands in the
-          // parent (otherwise the iframe keeps focus and swallows further keys).
-          iframeRef.current?.blur();
-          setCommentPopover({
-            anchorEl: anchor,
-            contextText: message.text,
-            selectedText: message.text,
-            draftKey: htmlCommentDraftKey(
-              message.text,
-              message.anchor,
-              message.targetKey
-            ),
-          });
-          // Pinpoint drafts arm shift-click multi-select: the clicked element
-          // becomes the primary target of the (single) draft comment. The
-          // bridge only accepts shift-toggles once THIS explicit arm arrives,
-          // so drafts the composer does not mirror (quickLabel, redline) can
-          // never accumulate pins the saved annotation would not carry.
-          if (message.pinpoint && message.targetKey) {
-            setDraftTargets([
-              {
-                key: message.targetKey,
-                ...(message.targetLabel === undefined
+        const startDraft = () => {
+          pendingTextRef.current = message.text;
+          pendingAnchorRef.current = message.anchor ?? null;
+          pendingContextRef.current = message.context ?? null;
+          // a new selection always starts a fresh draft
+          setDraftTargets([]);
+          const reportDraft = onHostDraftRef.current;
+          if (reportDraft) {
+            // The host composes: HTML is comment-only, so every selection or
+            // pin is a comment draft, and nothing of ours opens.
+            const id = nextHtmlAnnId();
+            hostDraftIdRef.current = id;
+            reportDraft({
+              annotation: {
+                id,
+                blockId: "",
+                startOffset: 0,
+                endOffset: 0,
+                type: AnnotationType.COMMENT,
+                text: "",
+                originalText: message.text,
+                author: getIdentity(),
+                createdA: Date.now(),
+                ...(message.anchor === undefined
                   ? {}
-                  : { label: message.targetLabel }),
+                  : { htmlAnchor: message.anchor }),
+                ...(message.context === undefined
+                  ? {}
+                  : { elementContext: message.context }),
+              },
+              intent: message.pinpoint === true ? "compose" : "selection",
+              ...(message.targetLabel === undefined
+                ? {}
+                : { label: message.targetLabel }),
+              cancel: () => {
+                if (hostDraftIdRef.current !== id) {
+                  return;
+                }
+                hostDraftIdRef.current = null;
+                post({ type: `${PREFIX}cancel-selection` });
+                pendingTextRef.current = "";
+                pendingAnchorRef.current = null;
+                pendingContextRef.current = null;
+              },
+            });
+            return true;
+          }
+          return false;
+        };
+        if (startDraft()) {
+          return;
+        }
+        const presentSelection = () => {
+          const anchor = positionAnchor(message.rect);
+          if (!anchor) {
+            return;
+          }
+
+          // HTML and live-app surfaces are COMMENT-ONLY: redline (auto-DELETION)
+          // and quickLabel are markdown-surface features, so both the host's
+          // mode and any bridge-posted modeOverride clamp to the plain selection
+          // flow here (a hostile page can post modeOverride, so the clamp sits
+          // at the trust boundary, not in the host). Persisted DELETION
+          // annotations still restore through applyAnnotations — only CREATION
+          // is comment-only.
+          const requestedMode = message.modeOverride ?? modeRef.current;
+          const currentMode =
+            requestedMode === "redline" || requestedMode === "quickLabel"
+              ? "selection"
+              : requestedMode;
+
+          if (
+            currentMode === "comment" ||
+            // Pinpoint click-to-pin: the click already chose the target, so skip
+            // the intermediate toolbar and go straight to the comment composer.
+            (message.pinpoint === true && currentMode === "selection")
+          ) {
+            // Release iframe focus so the popover's textarea autofocus lands in the
+            // parent (otherwise the iframe keeps focus and swallows further keys).
+            iframeRef.current?.blur();
+            setCommentPopover({
+              anchorEl: anchor,
+              contextText: message.text,
+              selectedText: message.text,
+              draftKey: htmlCommentDraftKey(
+                message.text,
+                message.anchor,
+                message.targetKey
+              ),
+            });
+            // Pinpoint drafts arm shift-click multi-select: the clicked element
+            // becomes the primary target of the (single) draft comment. The
+            // bridge only accepts shift-toggles once THIS explicit arm arrives,
+            // so drafts the composer does not mirror (quickLabel, redline) can
+            // never accumulate pins the saved annotation would not carry.
+            if (message.pinpoint === true && hasText(message.targetKey)) {
+              setDraftTargets([
+                {
+                  key: message.targetKey,
+                  ...(message.targetLabel === undefined
+                    ? {}
+                    : { label: message.targetLabel }),
+                  text: message.text,
+                  anchor: message.anchor ?? null,
+                  ...(message.context === undefined
+                    ? {}
+                    : { context: message.context }),
+                },
+              ]);
+              post({
+                type: `${PREFIX}arm-multi-select`,
+                key: message.targetKey,
+                ...(hostCapRef.current ? { max: maxTargetsRef.current } : {}),
+              });
+            }
+          } else {
+            setToolbarState({
+              element: anchor,
+              source: null,
+              selectionText: message.text,
+            });
+          }
+        };
+        presentSelection();
+      }
+
+      if (type === `${PREFIX}multi-target-added`) {
+        const addDraftTarget = () => {
+          // Only meaningful while a pinpoint draft composer is open. The array
+          // cap is enforced HERE, at the trust boundary — a hostile page cannot
+          // grow the draft past MAX_ADDITIONAL_TARGETS extra targets.
+          const targets = draftTargetsRef.current;
+          if (
+            commentPopoverRef.current &&
+            targets.length > 0 &&
+            targets.length < 1 + maxTargetsRef.current &&
+            !targets.some((t) => t.key === message.key)
+          ) {
+            setDraftTargets([
+              ...targets,
+              {
+                key: message.key,
+                ...(message.label === undefined
+                  ? {}
+                  : { label: message.label }),
                 text: message.text,
                 anchor: message.anchor ?? null,
                 ...(message.context === undefined
@@ -892,46 +1004,10 @@ export const useHtmlAnnotation = ({
                   : { context: message.context }),
               },
             ]);
-            post({
-              type: `${PREFIX}arm-multi-select`,
-              key: message.targetKey,
-              ...(hostCapRef.current ? { max: maxTargetsRef.current } : {}),
-            });
+            setComposerFocusToken((t) => t + 1);
           }
-        } else {
-          setToolbarState({
-            element: anchor,
-            source: null,
-            selectionText: message.text,
-          });
-        }
-      }
-
-      if (type === `${PREFIX}multi-target-added`) {
-        // Only meaningful while a pinpoint draft composer is open. The array
-        // cap is enforced HERE, at the trust boundary — a hostile page cannot
-        // grow the draft past MAX_ADDITIONAL_TARGETS extra targets.
-        const targets = draftTargetsRef.current;
-        if (
-          commentPopoverRef.current &&
-          targets.length > 0 &&
-          targets.length < 1 + maxTargetsRef.current &&
-          !targets.some((t) => t.key === message.key)
-        ) {
-          setDraftTargets([
-            ...targets,
-            {
-              key: message.key,
-              ...(message.label === undefined ? {} : { label: message.label }),
-              text: message.text,
-              anchor: message.anchor ?? null,
-              ...(message.context === undefined
-                ? {}
-                : { context: message.context }),
-            },
-          ]);
-          setComposerFocusToken((t) => t + 1);
-        }
+        };
+        addDraftTarget();
       }
 
       if (type === `${PREFIX}multi-target-removed`) {
@@ -942,83 +1018,92 @@ export const useHtmlAnnotation = ({
         onBridgePointerRef.current?.(message.x, message.y, message.shift);
       }
 
-      if (type === `${PREFIX}selection-clear`) {
-        if (onHostDraftRef.current && hostDraftIdRef.current) {
-          hostDraftIdRef.current = null;
-          onHostDraftRef.current(null);
+      const updateSelection = () => {
+        if (type === `${PREFIX}selection-clear`) {
+          if (onHostDraftRef.current && hasText(hostDraftIdRef.current)) {
+            hostDraftIdRef.current = null;
+            onHostDraftRef.current(null);
+          }
+          setToolbarState(null);
+          // Keep the captured text alive while a comment/quick-label is open: the user
+          // is composing, and the selection collapsing or scrolling out of view must
+          // not drop the annotation on submit. It's overwritten on the next selection.
+          if (!commentPopoverRef.current && !quickLabelPickerRef.current) {
+            pendingTextRef.current = "";
+            pendingAnchorRef.current = null;
+            pendingContextRef.current = null;
+          }
         }
-        setToolbarState(null);
-        // Keep the captured text alive while a comment/quick-label is open: the user
-        // is composing, and the selection collapsing or scrolling out of view must
-        // not drop the annotation on submit. It's overwritten on the next selection.
-        if (!commentPopoverRef.current && !quickLabelPickerRef.current) {
-          pendingTextRef.current = "";
-          pendingAnchorRef.current = null;
-          pendingContextRef.current = null;
-        }
-      }
 
-      if (type === `${PREFIX}selection-rect`) {
-        // The iframe content scrolled — move the anchor to the selection's new
-        // position and nudge the toolbar/popover (which listen to window scroll) to
-        // recompute, so they stay attached to the selection.
-        const iframe = iframeRef.current;
-        const anchor = anchorRef.current;
-        if (!iframe || !anchor) {
-          return;
+        if (type === `${PREFIX}selection-rect`) {
+          // The iframe content scrolled — move the anchor to the selection's new
+          // position and nudge the toolbar/popover (which listen to window scroll) to
+          // recompute, so they stay attached to the selection.
+          const iframe = iframeRef.current;
+          const anchor = anchorRef.current;
+          if (!isPresent(iframe) || !anchor) {
+            return;
+          }
+          const r = message.rect;
+          const iframeRect = iframe.getBoundingClientRect();
+          anchor.style.top = `${iframeRect.top + r.top}px`;
+          anchor.style.left = `${iframeRect.left + r.left + r.width / 2}px`;
+          window.dispatchEvent(new Event("scroll"));
         }
-        const r = message.rect;
-        const iframeRect = iframe.getBoundingClientRect();
-        anchor.style.top = `${iframeRect.top + r.top}px`;
-        anchor.style.left = `${iframeRect.left + r.left + r.width / 2}px`;
-        window.dispatchEvent(new Event("scroll"));
-      }
+      };
+      updateSelection();
 
       if (type === `${PREFIX}keytype`) {
-        // Type-to-comment: only when the markup toolbar is showing (matches the
-        // markdown path, where AnnotationToolbar owns this keydown). Open a comment
-        // pre-filled with the typed char.
-        if (!toolbarStateRef.current) {
-          return;
+        const handleTypedKey = () => {
+          // Type-to-comment: only when the markup toolbar is showing (matches the
+          // markdown path, where AnnotationToolbar owns this keydown). Open a comment
+          // pre-filled with the typed char.
+          if (!toolbarStateRef.current) {
+            return;
+          }
+          const { key } = message;
+          const text = pendingTextRef.current;
+          if (!key || !text) {
+            return;
+          }
+          const anchor = anchorRef.current ?? getOrCreateAnchor();
+          // Release iframe focus so the popover textarea can take it (and the rest of
+          // the typing) — otherwise the iframe keeps focus and the bridge eats keys.
+          iframeRef.current?.blur();
+          setToolbarState(null);
+          setCommentPopover({
+            anchorEl: anchor,
+            contextText: text,
+            selectedText: text,
+            initialText: key,
+            draftKey: htmlCommentDraftKey(text, pendingAnchorRef.current),
+          });
+        };
+        handleTypedKey();
+      }
+
+      const notifyHost = () => {
+        if (type === `${PREFIX}mark-click`) {
+          onSelectRef.current?.(message.id);
         }
-        const { key } = message;
-        const text = pendingTextRef.current;
-        if (!key || !text) {
-          return;
+
+        if (type === `${PREFIX}unanchored`) {
+          onUnanchoredChangeRef.current?.(message.ids);
         }
-        const anchor = anchorRef.current ?? getOrCreateAnchor();
-        // Release iframe focus so the popover textarea can take it (and the rest of
-        // the typing) — otherwise the iframe keeps focus and the bridge eats keys.
-        iframeRef.current?.blur();
-        setToolbarState(null);
-        setCommentPopover({
-          anchorEl: anchor,
-          contextText: text,
-          selectedText: text,
-          initialText: key,
-          draftKey: htmlCommentDraftKey(text, pendingAnchorRef.current),
-        });
-      }
 
-      if (type === `${PREFIX}mark-click`) {
-        onSelectRef.current?.(message.id);
-      }
+        if (type === `${PREFIX}resize`) {
+          onResize?.(message.height);
+        }
 
-      if (type === `${PREFIX}unanchored`) {
-        onUnanchoredChangeRef.current?.(message.ids);
-      }
+        if (type === `${PREFIX}page-change`) {
+          onPageChangeRef.current?.(message.pageUrl);
+        }
 
-      if (type === `${PREFIX}resize`) {
-        onResize?.(message.height);
-      }
-
-      if (type === `${PREFIX}page-change`) {
-        onPageChangeRef.current?.(message.pageUrl);
-      }
-
-      if (type === `${PREFIX}link-click`) {
-        onLinkClickRef.current?.(message.href);
-      }
+        if (type === `${PREFIX}link-click`) {
+          onLinkClickRef.current?.(message.href);
+        }
+      };
+      notifyHost();
     };
 
     window.addEventListener("message", handler);
@@ -1038,14 +1123,23 @@ export const useHtmlAnnotation = ({
     applyTargetRemoval,
   ]);
 
-  useEffect(() => {
-    if (enabled) {
-      return;
-    }
+  if (
+    !enabled &&
+    (toolbarState ||
+      commentPopover ||
+      quickLabelPicker ||
+      draftTargets.length > 0)
+  ) {
     setToolbarState(null);
     setCommentPopover(null);
     setQuickLabelPicker(null);
     setDraftTargets([]);
+  }
+  useEffect(() => {
+    if (enabled) {
+      return;
+    }
+
     pendingTextRef.current = "";
     pendingAnchorRef.current = null;
     anchorRef.current?.remove();
@@ -1054,7 +1148,7 @@ export const useHtmlAnnotation = ({
   }, [enabled, post]);
 
   useEffect(() => {
-    if (selectedAnnotationId) {
+    if (hasText(selectedAnnotationId)) {
       post({
         type: `${PREFIX}scroll-to`,
         id: selectedAnnotationId,
@@ -1081,7 +1175,7 @@ export const useHtmlAnnotation = ({
       }
 
       const id = nextHtmlAnnId();
-      mintedIdsRef.current.add(id);
+      mintedIds.remember(id);
       post({ type: `${PREFIX}create-mark`, id, annotationType: "deletion" });
       onAddRef.current?.({
         id,
@@ -1105,7 +1199,7 @@ export const useHtmlAnnotation = ({
       pendingAnchorRef.current = null;
       pendingContextRef.current = null;
     },
-    [post]
+    [mintedIds, post]
   );
 
   const handleRequestComment = useCallback(
@@ -1149,7 +1243,8 @@ export const useHtmlAnnotation = ({
       // Prefer the text captured when the popover opened — it can't be clobbered by
       // a later selection change or clear while the user is composing the comment.
       const text =
-        commentPopoverRef.current?.selectedText || pendingTextRef.current;
+        nonEmpty(commentPopoverRef.current?.selectedText) ??
+        pendingTextRef.current;
       if (!text) {
         return;
       }
@@ -1167,7 +1262,7 @@ export const useHtmlAnnotation = ({
           : undefined;
 
       const id = nextHtmlAnnId();
-      mintedIdsRef.current.add(id);
+      mintedIds.remember(id);
       post({ type: `${PREFIX}create-mark`, id, annotationType: "comment" });
       onAddRef.current?.({
         id,
@@ -1196,7 +1291,7 @@ export const useHtmlAnnotation = ({
       pendingAnchorRef.current = null;
       pendingContextRef.current = null;
     },
-    [post]
+    [mintedIds, post]
   );
 
   const handleCommentSubmit = useCallback(
@@ -1275,7 +1370,7 @@ export const useHtmlAnnotation = ({
         return;
       }
       const id = nextHtmlAnnId();
-      mintedIdsRef.current.add(id);
+      mintedIds.remember(id);
       post({ type: `${PREFIX}create-mark`, id, annotationType: "comment" });
       onAddRef.current?.({
         id,
@@ -1301,7 +1396,7 @@ export const useHtmlAnnotation = ({
       pendingAnchorRef.current = null;
       pendingContextRef.current = null;
     },
-    [post]
+    [mintedIds, post]
   );
 
   const handleQuickLabel = useCallback(
@@ -1391,6 +1486,6 @@ export const useHtmlAnnotation = ({
     removeDraftTarget,
     flashDraftTarget,
     composerFocusToken,
-    createdAnnotationIds: mintedIdsRef.current,
+    createdAnnotationIds: mintedIds.ids,
   };
 };

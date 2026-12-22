@@ -9,10 +9,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { AgentToolAnnouncementDialog } from "./agent-tool-announcement-dialog";
 
 const hasDom = typeof document !== "undefined";
@@ -24,7 +25,7 @@ const mount = async (onTurnOn: () => Promise<void>, onDismiss: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <AgentToolAnnouncementDialog
         isOpen
@@ -52,10 +53,13 @@ const button = (label: string): HTMLButtonElement => {
   return found;
 };
 
+const uninitializedFinish = (): never => {
+  throw new Error("Expected a pending operation");
+};
 describe("AgentToolAnnouncementDialog", () => {
   afterEach(async () => {
     if (root) {
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
     }
@@ -81,14 +85,14 @@ describe("AgentToolAnnouncementDialog", () => {
         button("No, I’ll just use slash commands")
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         press("Escape");
       });
       expect(dismissed).toBe(1);
 
       const backdrop =
         document.querySelector<HTMLElement>(DIALOG)?.parentElement;
-      await act(async () => {
+      await actAndFlush(() => {
         backdrop?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
       expect(dismissed).toBe(2);
@@ -99,27 +103,30 @@ describe("AgentToolAnnouncementDialog", () => {
     "cannot be closed while the save is in flight",
     async () => {
       let dismissed = 0;
-      let finish: () => void = () => {};
+      let finish: () => void = uninitializedFinish;
       await mount(
-        () =>
-          new Promise<void>((resolve) => {
-            finish = resolve;
-          }),
+        async () => {
+          const pending = Promise.withResolvers<undefined>();
+          finish = () => {
+            pending.resolve(undefined);
+          };
+          await pending.promise;
+        },
         () => {
           dismissed += 1;
         }
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         button("Yes, turn it on").click();
       });
       expect(button("Turning on…").disabled).toBe(true);
-      await act(async () => {
+      await actAndFlush(() => {
         press("Escape");
       });
       expect(dismissed).toBe(0);
 
-      await act(async () => {
+      await actAndFlush(() => {
         finish();
       });
       expect(

@@ -1,5 +1,8 @@
 import { parseCodePath } from "@plannotator/core/code-file";
+import { requireRecord } from "@plannotator/core/project";
 import { useState, useCallback } from "react";
+
+import { hasText } from "../../utils/values";
 
 interface CodeFileState {
   filepath: string;
@@ -50,21 +53,13 @@ export const useCodeFilePopout = (
       const parsed = parseCodePath(codePath);
       try {
         const res = await fetch(buildUrl(codePath));
-        const data = (await res.json()) as {
-          codeFile?: boolean;
-          contents?: string;
-          filepath?: string;
-          prerenderedHTML?: string;
-          error?: string;
-          line?: number;
-          lineEnd?: number;
-        };
+        const data = readCodeFile(await res.json());
         if (
           !res.ok ||
-          data.error ||
-          !data.codeFile ||
+          hasText(data.error) ||
+          !(data.codeFile === true) ||
           typeof data.contents !== "string" ||
-          !data.filepath
+          !hasText(data.filepath)
         ) {
           setState({
             filepath: codePath,
@@ -97,7 +92,9 @@ export const useCodeFilePopout = (
   );
 
   return {
-    open,
+    open: (codePath) => {
+      void open(codePath);
+    },
     close,
     isLoading,
     popoutProps: state
@@ -113,5 +110,27 @@ export const useCodeFilePopout = (
           lineEnd: state.lineEnd,
         }
       : null,
+  };
+};
+
+const readCodeFile = (input: unknown) => {
+  const {
+    codeFile,
+    contents,
+    filepath,
+    prerenderedHTML,
+    error,
+    line,
+    lineEnd,
+  } = requireRecord(input);
+  return {
+    codeFile,
+    contents,
+    filepath: typeof filepath === "string" ? filepath : undefined,
+    prerenderedHTML:
+      typeof prerenderedHTML === "string" ? prerenderedHTML : undefined,
+    error: typeof error === "string" ? error : undefined,
+    line: typeof line === "number" ? line : undefined,
+    lineEnd: typeof lineEnd === "number" ? lineEnd : undefined,
   };
 };

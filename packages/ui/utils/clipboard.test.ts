@@ -18,8 +18,6 @@ import { copyTextToClipboard } from "./clipboard";
 
 const hasDom = typeof document !== "undefined";
 
-type AnyRecord = Record<string, unknown>;
-
 const restorers: (() => void)[] = [];
 
 /** Override a property (saving whatever was there) and restore it afterEach. */
@@ -34,7 +32,7 @@ const override = (target: object, key: string, value: unknown): void => {
     if (original) {
       Object.defineProperty(target, key, original);
     } else {
-      delete (target as AnyRecord)[key];
+      Reflect.deleteProperty(target, key);
     }
   });
 };
@@ -53,7 +51,7 @@ describe("copyTextToClipboard", () => {
       const execCommand = mock(() => true);
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(true);
+      expect(await copyTextToClipboard("hello")).toBe(true);
       expect(execCommand).toHaveBeenCalledWith("copy");
     }
   );
@@ -65,7 +63,7 @@ describe("copyTextToClipboard", () => {
       const execCommand = mock(() => false);
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(false);
+      expect(await copyTextToClipboard("hello")).toBe(false);
       // First the copy-event attempt, then the hidden-textarea retry.
       expect(execCommand.mock.calls.length).toBe(2);
     }
@@ -74,14 +72,14 @@ describe("copyTextToClipboard", () => {
   test.skipIf(!hasDom)(
     "writeText rejects: falls back to the legacy path",
     async () => {
-      const writeText = mock(() =>
-        Promise.reject(new Error("insecure context"))
+      const writeText = mock(
+        async () => await Promise.reject(new Error("insecure context"))
       );
       override(navigator, "clipboard", { writeText });
       const execCommand = mock(() => true);
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(true);
+      expect(await copyTextToClipboard("hello")).toBe(true);
       expect(writeText).toHaveBeenCalledWith("hello");
       expect(execCommand).toHaveBeenCalledWith("copy");
     }
@@ -97,7 +95,7 @@ describe("copyTextToClipboard", () => {
       const execCommand = mock(() => true);
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(true);
+      expect(await copyTextToClipboard("hello")).toBe(true);
       expect(execCommand).toHaveBeenCalledWith("copy");
     }
   );
@@ -105,12 +103,14 @@ describe("copyTextToClipboard", () => {
   test.skipIf(!hasDom)(
     "writeText resolves: returns true without invoking the fallback",
     async () => {
-      const writeText = mock(() => Promise.resolve());
+      const writeText = mock(async () => {
+        await Promise.resolve();
+      });
       override(navigator, "clipboard", { writeText });
       const execCommand = mock(() => true);
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(true);
+      expect(await copyTextToClipboard("hello")).toBe(true);
       expect(writeText).toHaveBeenCalledWith("hello");
       expect(execCommand).not.toHaveBeenCalled();
     }
@@ -119,20 +119,22 @@ describe("copyTextToClipboard", () => {
   test.skipIf(!hasDom)(
     "everything fails: resolves false and never throws",
     async () => {
-      const writeText = mock(() => Promise.reject(new Error("denied")));
+      const writeText = mock(
+        async () => await Promise.reject(new Error("denied"))
+      );
       override(navigator, "clipboard", { writeText });
       const execCommand = mock(() => {
         throw new Error("execCommand denied");
       });
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(false);
+      expect(await copyTextToClipboard("hello")).toBe(false);
     }
   );
 
   test.skipIf(!hasDom)(
     "fallback runs synchronously when navigator.clipboard is absent",
-    () => {
+    async () => {
       // execCommand('copy') is only honored inside the user-gesture window, so
       // the fallback must fire before the call returns its promise. An inserted
       // await ahead of the fallback would defer it past the gesture and
@@ -144,9 +146,7 @@ describe("copyTextToClipboard", () => {
 
       const promise = copyTextToClipboard("sync payload");
       expect(execCommand).toHaveBeenCalledWith("copy");
-      return promise.then((result) => {
-        expect(result).toBe(true);
-      });
+      expect(await promise).toBe(true);
     }
   );
 
@@ -174,7 +174,7 @@ describe("copyTextToClipboard", () => {
       });
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(false);
+      expect(await copyTextToClipboard("hello")).toBe(false);
       expect(execCommand.mock.calls.length).toBe(2);
     }
   );
@@ -203,7 +203,7 @@ describe("copyTextToClipboard", () => {
       });
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("hello")).resolves.toBe(true);
+      expect(await copyTextToClipboard("hello")).toBe(true);
       expect(sawTaggedTextarea).toBe(true);
       // The transient textarea must be gone once the copy resolves.
       expect(
@@ -223,7 +223,7 @@ describe("copyTextToClipboard", () => {
         if (command !== "copy") {
           return false;
         }
-        const event = new Event("copy", { cancelable: true }) as ClipboardEvent;
+        const event = new Event("copy", { cancelable: true });
         Object.defineProperty(event, "clipboardData", {
           value: {
             setData: (_type: string, data: string) => {
@@ -236,7 +236,7 @@ describe("copyTextToClipboard", () => {
       });
       override(document, "execCommand", execCommand);
 
-      await expect(copyTextToClipboard("payload text")).resolves.toBe(true);
+      expect(await copyTextToClipboard("payload text")).toBe(true);
       expect(captured.value).toBe("payload text");
     }
   );

@@ -2,11 +2,12 @@ import React from "react";
 
 import type { AlertKind } from "../../types";
 import { parseAlertTitleLine } from "../../utils/alert-title";
+import { hasText } from "../../utils/values";
 import { InlineMarkdown } from "../inline-markdown";
 import { renderProseBody } from "./prose-body";
 
 interface AlertBlockProps {
-  blockId: string;
+  blockId: string | undefined;
   kind: AlertKind;
   body: string;
   onOpenLinkedDoc?: ((path: string) => void) | undefined;
@@ -91,6 +92,9 @@ const Icon: React.FC<{ kind: AlertKind }> = ({ kind }) => {
         </svg>
       );
     }
+    default: {
+      return null;
+    }
   }
 };
 
@@ -124,16 +128,31 @@ export const AlertBlock: React.FC<AlertBlockProps> = ({
   const titleLine = parseAlertTitleLine(body);
   // The emoji wins outright: the host renderer is consulted only for a title
   // line that carries an icon comment and no emoji (the seam contract).
-  const icon = titleLine?.emoji ? (
+  const icon = hasText(titleLine?.emoji) ? (
     <span aria-hidden="true" className="alert-emoji text-base leading-none">
       {titleLine.emoji}
     </span>
   ) : (
-    ((titleLine?.icon && alertIconRenderer
+    ((hasText(titleLine?.icon) && alertIconRenderer
       ? alertIconRenderer(titleLine.icon)
       : null) ?? <Icon kind={kind} />)
   );
 
+  const renderTitleLineContent = (): React.ReactNode => {
+    if (titleLine) {
+      if (titleLine.rest.trim()) {
+        return (
+          // Indent the body by the icon's width plus the row gap so it starts
+          // at the title's left edge (16px icon + 8px gap = pl-6).
+          <div className="alert-body pl-6">
+            {renderProseBody({ body: titleLine.rest, ...proseProps })}
+          </div>
+        );
+      }
+      return null;
+    }
+    return renderProseBody({ body, ...proseProps });
+  };
   return (
     <div
       className={`alert alert-${kind} my-4 border-l-[3px] py-2 pr-3 pl-4`}
@@ -144,7 +163,7 @@ export const AlertBlock: React.FC<AlertBlockProps> = ({
       <div className="alert-title mb-1 flex items-center gap-2 font-semibold">
         {icon}
         <span>
-          {titleLine?.title ? (
+          {hasText(titleLine?.title) ? (
             <>
               {/* The type word stays part of the accessible name. A visually
                     hidden span is read by every engine; an aria-label on this
@@ -164,17 +183,7 @@ export const AlertBlock: React.FC<AlertBlockProps> = ({
           )}
         </span>
       </div>
-      {titleLine ? (
-        titleLine.rest.trim() ? (
-          // Indent the body by the icon's width plus the row gap so it starts
-          // at the title's left edge (16px icon + 8px gap = pl-6).
-          <div className="alert-body pl-6">
-            {renderProseBody({ body: titleLine.rest, ...proseProps })}
-          </div>
-        ) : null
-      ) : (
-        renderProseBody({ body, ...proseProps })
-      )}
+      {renderTitleLineContent()}
     </div>
   );
 };

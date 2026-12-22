@@ -1,3 +1,4 @@
+import { hasText } from "./values";
 /**
  * Compose the per-message "changes under review" preamble for Ask AI.
  *
@@ -18,7 +19,7 @@ export const buildReviewContextPreamble = (
   opts: { changed: boolean }
 ): string => {
   const ctx = reviewContext?.trim();
-  if (!ctx) {
+  if (!hasText(ctx)) {
     return "";
   }
   if (opts.changed) {
@@ -47,18 +48,18 @@ export const buildSessionReviewIdentity = (review: {
 }): string => {
   const files: string[] = [];
   for (const match of (review.patch ?? "").matchAll(
-    /^diff --git a\/.+? b\/(.+)$/gmu
+    /^diff --git a\/.+? b\/(?<part1>.+)$/gmu
   )) {
     if (match[1] !== undefined) {
       files.push(match[1]);
     }
   }
   const lines: string[] = [];
-  if (review.diffType) {
+  if (hasText(review.diffType)) {
     lines.push(
-      `Diff on screen: ${review.diffType}${review.base ? ` (against ${review.base})` : ""}`
+      `Diff on screen: ${review.diffType}${hasText(review.base) ? ` (against ${review.base})` : ""}`
     );
-  } else if (review.base) {
+  } else if (hasText(review.base)) {
     lines.push(`Diff on screen: against ${review.base}`);
   }
   if (files.length > 0) {

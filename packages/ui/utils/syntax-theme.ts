@@ -1,3 +1,4 @@
+import { hasText, nonEmpty } from "./values";
 /**
  * Maps a Plannotator colour theme onto the Shiki theme that renders code in it.
  *
@@ -81,12 +82,12 @@ export const resolveSyntaxTheme = (
   mode: "dark" | "light"
 ): { dark: string; light: string } | undefined => {
   const map = SHIKI_THEME_MAP[colorTheme];
-  if (!map || !map[mode]) {
+  if (!map || !hasText(map[mode])) {
     return undefined;
   }
   return {
-    dark: map.dark || DEFAULT_SYNTAX_THEME.dark,
-    light: map.light || DEFAULT_SYNTAX_THEME.light,
+    dark: nonEmpty(map.dark) ?? DEFAULT_SYNTAX_THEME.dark,
+    light: nonEmpty(map.light) ?? DEFAULT_SYNTAX_THEME.light,
   };
 };
 

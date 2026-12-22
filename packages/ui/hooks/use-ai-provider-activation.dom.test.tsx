@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { requestUrl, stubFetch } from "../test-setup/assert";
 import type { AIProviderOption } from "../utils/ai-provider";
 
 const hasDom = typeof document !== "undefined";
@@ -57,14 +58,16 @@ const mount = (
 
 const recordFetches = (): string[] => {
   const urls: string[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    urls.push(String(input));
-    return Response.json({
-      available: true,
-      providers: [],
-      defaultProvider: null,
-    });
-  }) as typeof fetch;
+  globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+    urls.push(requestUrl(input));
+    return await Promise.resolve(
+      Response.json({
+        available: true,
+        providers: [],
+        defaultProvider: null,
+      })
+    );
+  });
   return urls;
 };
 

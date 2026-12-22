@@ -39,7 +39,7 @@ const info = (over: Partial<UpdateInfo>): UpdateInfo => ({
   ...over,
 });
 
-function render(updateInfo: UpdateInfo | null) {
+const render = (updateInfo: UpdateInfo | null) => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -56,7 +56,7 @@ function render(updateInfo: UpdateInfo | null) {
     );
   });
   return host;
-}
+};
 
 const buttonNamed = (el: HTMLElement, name: string) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent === name);

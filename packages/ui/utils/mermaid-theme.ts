@@ -87,6 +87,7 @@ import {
 } from "./css-color";
 import type { RgbColor } from "./css-color";
 import { MERMAID_CONFIG } from "./mermaid";
+import { isPresent, requireValue, hasText, nonEmpty } from "./values";
 
 export type MermaidThemeMode = "light" | "dark";
 
@@ -198,7 +199,7 @@ export const readThemeTokens = (
     return undefined;
   }
   const target = el ?? document.documentElement;
-  if (!target) {
+  if (!isPresent(target)) {
     return undefined;
   }
   let computed: CSSStyleDeclaration;
@@ -252,7 +253,7 @@ export const readThemeTokens = (
   } finally {
     probe?.remove();
   }
-  if (!tokens.background || !tokens.foreground) {
+  if (!hasText(tokens.background) || !hasText(tokens.foreground)) {
     return undefined;
   }
   return tokens;
@@ -335,10 +336,13 @@ const resolvePalette = (tokens: MermaidThemeTokens): Palette | null => {
     primaryForeground: over(tokens["primary-foreground"], opaqueBackground),
     secondary: over(tokens.secondary, muted),
     accent: over(tokens.accent, primary),
-    destructive: over(tokens.destructive, parseCssColor("#e5484d") as RgbColor),
-    success: over(tokens.success, parseCssColor("#3fb950") as RgbColor),
-    warning: over(tokens.warning, parseCssColor("#d29922") as RgbColor),
-    fontFamily: font || undefined,
+    destructive: over(
+      tokens.destructive,
+      requireValue(parseCssColor("#e5484d"))
+    ),
+    success: over(tokens.success, requireValue(parseCssColor("#3fb950"))),
+    warning: over(tokens.warning, requireValue(parseCssColor("#d29922"))),
+    fontFamily: nonEmpty(font) ?? undefined,
   };
 };
 
@@ -400,11 +404,11 @@ const WHITE: RgbColor = { r: 1, g: 1, b: 1, a: 1 };
 export const isDarkBackground = (background: RgbColor): boolean =>
   relativeLuminance(background) < 0.179;
 
+const ch = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+
 /** `rgba()` from an RgbColor plus an explicit alpha. */
-const rgba = (c: RgbColor, alpha: number): string => {
-  const ch = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
-  return `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Math.round(alpha * 1000) / 1000})`;
-};
+const rgba = (c: RgbColor, alpha: number): string =>
+  `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Math.round(alpha * 1000) / 1000})`;
 
 /**
  * The node drop shadow, as the `drop-shadow(x y blur colour)` string Mermaid's
@@ -432,6 +436,7 @@ const rgba = (c: RgbColor, alpha: number): string => {
  *
  * Pure. `ground` is the page's opaque background.
  */
+const roundChannel = (v: number) => Math.round(v * 100) / 100;
 export const buildMermaidShadow = (
   ground: RgbColor | undefined,
   amount: number
@@ -440,8 +445,8 @@ export const buildMermaidShadow = (
   if (a <= 0) {
     return false;
   }
-  const round = (v: number) => Math.round(v * 100) / 100;
-  const geometry = `${round(0.3 + 0.7 * a)}px ${round(0.6 + 1.4 * a)}px ${round(0.6 + 1.4 * a)}px`;
+
+  const geometry = `${roundChannel(0.3 + 0.7 * a)}px ${roundChannel(0.6 + 1.4 * a)}px ${roundChannel(0.6 + 1.4 * a)}px`;
   const usable =
     ground !== undefined &&
     Number.isFinite(ground.r) &&
@@ -542,9 +547,9 @@ export const buildCategoricalScale = (
   }
   // A grey palette (no chromatic seed) still gets a scale: start from a
   // mid-chroma blue-violet so slices stay tellable apart.
-  const firstOut = out[0];
+  const [firstOut] = out;
   const base: RgbColor = firstOut ?? {
-    ...withOklchLightness(parseCssColor("#7c7cff") as RgbColor, targetL),
+    ...withOklchLightness(requireValue(parseCssColor("#7c7cff")), targetL),
     a: 1,
   };
   if (!out.length) {
@@ -602,15 +607,24 @@ export const buildMermaidThemeVariables = (
   const lineMin = MERMAID_LINE_CONTRAST_MIN + GUARD_HEADROOM;
   const text = (color: RgbColor, fill: RgbColor): RgbColor =>
     ensureContrast(color, fill, textMin, inks);
-  const textOnSurfaces = (color: RgbColor): RgbColor =>
-    surfaces.reduce(
-      (c, surface) => ensureContrast(c, surface, textMin, inks),
-      quantize(color)
-    );
-  const line = (color: RgbColor): RgbColor =>
-    [p.canvas, p.canvasOnBackground, p.muted, p.card].reduce(
-      (c, surface) => ensureContrast(c, surface, lineMin, inks),
-      quantize(color)
+  const contrastOn = (
+    color: RgbColor,
+    backgrounds: readonly RgbColor[],
+    min: number
+  ) => {
+    let adjusted = quantize(color);
+    for (const surface of backgrounds) {
+      adjusted = ensureContrast(adjusted, surface, min, inks);
+    }
+    return adjusted;
+  };
+  const textOnSurfaces = (color: RgbColor) =>
+    contrastOn(color, surfaces, textMin);
+  const line = (color: RgbColor) =>
+    contrastOn(
+      color,
+      [p.canvas, p.canvasOnBackground, p.muted, p.card],
+      lineMin
     );
   const stroke = (color: RgbColor): RgbColor =>
     ensureContrast(color, p.canvas, MERMAID_BORDER_CONTRAST_MIN, [
@@ -650,7 +664,7 @@ export const buildMermaidThemeVariables = (
   const shadow = buildMermaidShadow(p.background, shadowAmount);
   const vars: Record<string, unknown> = {
     darkMode: mode === "dark",
-    ...(p.fontFamily ? { fontFamily: p.fontFamily } : {}),
+    ...(hasText(p.fontFamily) ? { fontFamily: p.fontFamily } : {}),
 
     // General
     background: h(canvas),
@@ -961,7 +975,7 @@ const modeFromKey = (key: string): MermaidThemeMode =>
 
 /** The amount a key carries, the default when it carries none. */
 export const shadowAmountFromKey = (key: string): number => {
-  const match = /#s(\d*\.?\d+)$/u.exec(key);
+  const match = /#s(?<part1>\d*\.?\d+)$/u.exec(key);
   return match
     ? clampShadowAmount(Number(match[1]))
     : DEFAULT_MERMAID_SHADOW_AMOUNT;

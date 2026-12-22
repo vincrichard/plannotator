@@ -1,29 +1,36 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { requestUrl, stubFetch, at, must } from "../test-setup/assert";
 import type { VaultNode } from "../types";
+import { isPresent } from "../utils/values";
 import { useFileBrowser } from "./use-file-browser";
-import type { UseFileBrowserReturn } from "./use-file-browser";
+
+type UseFileBrowserReturn = ReturnType<typeof useFileBrowser>;
 
 const hasDom = typeof document !== "undefined";
 const realFetch = globalThis.fetch;
 const realEventSource = globalThis.EventSource;
 
-class MockEventSource {
+class MockEventSource extends EventTarget {
   static instances: MockEventSource[] = [];
-  onmessage: ((event: MessageEvent) => void) | null = null;
+  readonly url: string;
   closed = false;
 
-  constructor(public readonly url: string) {
+  constructor(url: string) {
+    super();
+    this.url = url;
     MockEventSource.instances.push(this);
   }
 
   emit(data: unknown): void {
-    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
+    this.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify(data) })
+    );
   }
 
   close(): void {
@@ -32,7 +39,7 @@ class MockEventSource {
 }
 
 const response = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
+  Response.json(body, {
     status,
     headers: { "Content-Type": "application/json" },
   });
@@ -40,11 +47,13 @@ const response = (body: unknown, status = 200): Response =>
 const installFetchResponses = (responses: Response[]): string[] => {
   const calls: string[] = [];
   const nextFetch = async () =>
-    responses.shift() ?? response({ error: "unexpected fetch" }, 500);
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    calls.push(String(input));
+    await Promise.resolve(
+      responses.shift() ?? response({ error: "unexpected fetch" }, 500)
+    );
+  globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+    calls.push(requestUrl(input));
     return await nextFetch();
-  }) as unknown as typeof fetch;
+  });
   return calls;
 };
 
@@ -53,42 +62,34 @@ const installDeferredFetch = (): {
   resolve: (response: Response) => void;
 } => {
   const calls: string[] = [];
-  let resolve: (response: Response) => void = () => {};
-  const pending = new Promise<Response>((next) => {
-    resolve = next;
-  });
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    calls.push(String(input));
+  const { promise: pending, resolve } = Promise.withResolvers<Response>();
+  globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+    calls.push(requestUrl(input));
     return await pending;
-  }) as unknown as typeof fetch;
+  });
   return { calls, resolve };
 };
 
 const installMockEventSource = (): void => {
   MockEventSource.instances = [];
-  globalThis.EventSource = MockEventSource as unknown as typeof EventSource;
+  Object.assign(globalThis, { EventSource: MockEventSource });
 };
 
 const deferred = <T,>(): {
   promise: Promise<T>;
   resolve: (value: T) => void;
   reject: (reason?: unknown) => void;
-} => {
-  let resolve: (value: T) => void = () => {};
-  let reject: (reason?: unknown) => void = () => {};
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-};
+} => Promise.withResolvers<T>();
 
 const Harness = ({
   resultRef,
 }: {
   resultRef: { current: UseFileBrowserReturn | null };
 }) => {
-  resultRef.current = useFileBrowser();
+  const result = useFileBrowser();
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -100,7 +101,7 @@ const mountHook = async (): Promise<{
   document.body.append(host);
   const resultRef: { current: UseFileBrowserReturn | null } = { current: null };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(<Harness resultRef={resultRef} />);
   });
   return {
@@ -110,7 +111,7 @@ const mountHook = async (): Promise<{
       },
     },
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -124,20 +125,19 @@ const fetchTree = async (
   options?: { quiet?: boolean }
 ): Promise<void> => {
   await act(async () => {
-    await (browser.fetchTree(dirPath, options) as unknown as Promise<void>);
+    await browser.fetchTree(dirPath, options);
   });
 };
 
-const tick = (ms: number) =>
-  act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+const tick = async (ms: number) => {
+  await act(async () => {
+    await delay(ms);
   });
+};
 
 afterEach(() => {
   globalThis.fetch = realFetch;
-  if (realEventSource) {
+  if (isPresent(realEventSource)) {
     globalThis.EventSource = realEventSource;
   } else {
     delete (globalThis as Record<string, unknown>).EventSource;
@@ -156,13 +156,13 @@ describe("useFileBrowser", () => {
       const dirPath = "/tmp/plannotator-docs";
       const pending = deferred<Response>();
       const calls: string[] = [];
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        calls.push(String(input));
+      globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+        calls.push(requestUrl(input));
         return await pending.promise;
-      }) as unknown as typeof fetch;
+      });
 
       const session = await mountHook();
-      await act(async () => {
+      await actAndFlush(() => {
         session.result.current.fetchAll([dirPath]);
       });
       await tick(0);
@@ -204,14 +204,14 @@ describe("useFileBrowser", () => {
       const second = deferred<Response>();
       const pending = [first.promise, second.promise];
       const calls: string[] = [];
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        calls.push(String(input));
+      globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+        calls.push(requestUrl(input));
         return await (pending.shift() ??
           response({ error: "unexpected fetch" }, 500));
-      }) as unknown as typeof fetch;
+      });
 
       const session = await mountHook();
-      await act(async () => {
+      await actAndFlush(() => {
         session.result.current.fetchAll([firstDir, secondDir]);
       });
       await tick(0);
@@ -366,22 +366,22 @@ describe("useFileBrowser", () => {
       installMockEventSource();
       const dirPath = "/tmp/plannotator-docs";
       const tree: VaultNode[] = [{ type: "file", name: "a.md", path: "a.md" }];
-      const deferred = installDeferredFetch();
+      const pendingFetch = installDeferredFetch();
 
       const session = await mountHook();
       await act(async () => {
-        session.result.current.fetchTree(dirPath);
+        void session.result.current.fetchTree(dirPath);
         await Promise.resolve();
       });
 
-      expect(deferred.calls).toHaveLength(1);
+      expect(pendingFetch.calls).toHaveLength(1);
       expect(session.result.current.dirs[0]).toMatchObject({
         path: dirPath,
         isLoading: true,
       });
       expect(MockEventSource.instances).toHaveLength(0);
 
-      deferred.resolve(response({ tree }));
+      pendingFetch.resolve(response({ tree }));
       await tick(0);
 
       expect(session.result.current.dirs[0]).toMatchObject({

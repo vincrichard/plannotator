@@ -3,6 +3,7 @@ import React from "react";
 import { cn } from "../lib/utils";
 import { questionProgress } from "../utils/question-answers";
 import type { QuestionPanelRow } from "../utils/question-answers";
+import { hasText } from "../utils/values";
 
 /**
  * The annotations panel's Questions section (the approved Card mock): a
@@ -123,7 +124,7 @@ export const QuestionsPanelSection: React.FC<QuestionsPanelSectionProps> = ({
                   ok ? "text-success" : "text-muted-foreground"
                 )}
               >
-                {row.number ? `Q${row.number}` : "Q"}
+                {(row.number ?? 0) === 0 ? "Q" : `Q${row.number}`}
               </span>
               <span className="text-foreground min-w-0 text-[12.5px] leading-[1.4]">
                 {row.prompt}
@@ -132,7 +133,7 @@ export const QuestionsPanelSection: React.FC<QuestionsPanelSectionProps> = ({
               <span
                 className={cn(
                   "col-start-2 col-end-4 text-xs",
-                  row.answerText && row.status !== "skipped"
+                  hasText(row.answerText) && row.status !== "skipped"
                     ? "text-foreground"
                     : "text-muted-foreground"
                 )}

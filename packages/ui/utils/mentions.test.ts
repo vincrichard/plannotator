@@ -65,29 +65,36 @@ describe("mentionTrigger", () => {
   });
 });
 
+const triggerForQuery = (query: string) => ({
+  query,
+  from: 0,
+  to: query.length + 1,
+});
 describe("mentionMatches", () => {
-  const trigger = (query: string) => ({ query, from: 0, to: query.length + 1 });
-
   test("an empty query offers every user", () => {
     expect(
-      mentionMatches([marcus, dana], trigger(""), new Set()).map((p) => p.id)
+      mentionMatches([marcus, dana], triggerForQuery(""), new Set()).map(
+        (p) => p.id
+      )
     ).toEqual(["user_1", "user_2"]);
   });
 
   test("agents are never taggable in a comment", () => {
     expect(
-      mentionMatches([marcus, bot], trigger(""), new Set()).map((p) => p.id)
+      mentionMatches([marcus, bot], triggerForQuery(""), new Set()).map(
+        (p) => p.id
+      )
     ).toEqual(["user_1"]);
   });
 
   test("a query filters on label OR detail", () => {
     expect(
-      mentionMatches([marcus, dana], trigger("chen"), new Set()).map(
+      mentionMatches([marcus, dana], triggerForQuery("chen"), new Set()).map(
         (p) => p.id
       )
     ).toEqual(["user_1"]);
     expect(
-      mentionMatches([marcus, dana], trigger("dana@"), new Set()).map(
+      mentionMatches([marcus, dana], triggerForQuery("dana@"), new Set()).map(
         (p) => p.id
       )
     ).toEqual(["user_2"]);
@@ -95,9 +102,11 @@ describe("mentionMatches", () => {
 
   test("someone already tagged in this draft is not offered again", () => {
     expect(
-      mentionMatches([marcus, dana], trigger(""), new Set(["user_1"])).map(
-        (p) => p.id
-      )
+      mentionMatches(
+        [marcus, dana],
+        triggerForQuery(""),
+        new Set(["user_1"])
+      ).map((p) => p.id)
     ).toEqual(["user_2"]);
   });
 });

@@ -110,10 +110,11 @@ describe("buildNudges", () => {
       new AnnotationChangeTracker(),
       toolName
     );
+    expect(typeof nudges[0]?.message).toBe("string");
     expect(nudges).toEqual([
       {
         code: "composer_open",
-        message: expect.any(String),
+        message: nudges[0]?.message ?? "",
         section: "auth-changes",
       },
     ]);
@@ -175,8 +176,9 @@ describe("buildNudges", () => {
       tracker,
       toolName
     );
+    expect(typeof nudges[0]?.message).toBe("string");
     expect(nudges).toEqual([
-      { code: "page_changed", message: expect.any(String), path: "/b" },
+      { code: "page_changed", message: nudges[0]?.message ?? "", path: "/b" },
     ]);
   });
 
@@ -196,9 +198,10 @@ describe("buildNudges", () => {
     );
     const others = nudges.filter((n) => n.code === "other_document_active");
     expect(others.length).toBe(10);
+    expect(typeof others[0]?.message).toBe("string");
     expect(others[0]).toEqual({
       code: "other_document_active",
-      message: expect.any(String),
+      message: others[0]?.message ?? "",
       path: "docs/0.md",
       action: {
         tool: "plannotator.read_document",
@@ -206,7 +209,7 @@ describe("buildNudges", () => {
       },
     });
     // A quiet sibling (nothing new, no composer, not just opened) is silent.
-    const firstDoc = docs[0];
+    const [firstDoc] = docs;
     if (!firstDoc) {
       throw new Error("missing firstDoc");
     }

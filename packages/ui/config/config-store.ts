@@ -1,3 +1,4 @@
+import { hasText } from "../utils/values";
 /**
  * ConfigStore — Unified config resolver for Plannotator
  *
@@ -10,9 +11,8 @@
  * Server-synced settings automatically write back to ~/.plannotator/config.json
  * via a debounced POST /api/config.
  */
-
 import { SETTINGS } from "./settings";
-import type { SettingName, SettingsMap } from "./settings";
+import type { SettingDef, SettingName, SettingsMap } from "./settings";
 
 type Listener = () => void;
 
@@ -22,18 +22,8 @@ const deepMerge = (
   source: Record<string, unknown>
 ): void => {
   for (const key of Object.keys(source)) {
-    if (
-      typeof target[key] === "object" &&
-      target[key] !== null &&
-      !Array.isArray(target[key]) &&
-      typeof source[key] === "object" &&
-      source[key] !== null &&
-      !Array.isArray(source[key])
-    ) {
-      deepMerge(
-        target[key] as Record<string, unknown>,
-        source[key] as Record<string, unknown>
-      );
+    if (isPlainObject(target[key]) && isPlainObject(source[key])) {
+      deepMerge(target[key], source[key]);
     } else {
       target[key] = source[key];
     }
@@ -60,10 +50,10 @@ const deletePaths = (
       const child = target[key];
       deletePaths(child, shape[key]);
       if (Object.keys(child).length === 0) {
-        delete target[key];
+        Reflect.deleteProperty(target, key);
       }
     } else {
-      delete target[key];
+      Reflect.deleteProperty(target, key);
     }
   }
 };
@@ -80,20 +70,35 @@ const defaultServerSync: ServerSyncFn = (payload) => {
     body: JSON.stringify(payload),
     keepalive: true,
     // best-effort
-  }).catch(() => {});
+  }).catch(() => {
+    /* No action required. */
+  });
 };
 
 /** Infer the value type from a SettingDef */
-type SettingValue<K extends SettingName> = SettingsMap[K] extends {
-  defaultValue: infer D;
-}
-  ? D extends (...args: unknown[]) => infer R
-    ? R
-    : D
-  : never;
+type DefaultValue<D> = D extends () => infer R ? R : D;
+type SettingValues = {
+  [K in SettingName]: DefaultValue<SettingsMap[K]["defaultValue"]>;
+};
+type SettingValue<K extends SettingName> = SettingValues[K];
+
+// Keep each codec paired with its value type even when enumerating the registry.
+const definitions: { [K in SettingName]: SettingDef<SettingValue<K>> } =
+  SETTINGS;
+const isSetting = (key: string): key is SettingName =>
+  Object.hasOwn(SETTINGS, key);
+const visitSettings = (
+  visit: <K extends SettingName>(key: K, def: (typeof definitions)[K]) => void
+) => {
+  for (const key of Object.keys(SETTINGS)) {
+    if (isSetting(key)) {
+      visit(key, definitions[key]);
+    }
+  }
+};
 
 class ConfigStore {
-  private readonly values = new Map<string, unknown>();
+  private readonly values: Partial<SettingValues> = {};
   private readonly listeners = new Set<Listener>();
   private version = 0;
   private pendingServerWrites: Record<string, unknown> = {};
@@ -122,19 +127,19 @@ class ConfigStore {
       return;
     }
     this.loaded = true;
-    for (const [name, def] of Object.entries(SETTINGS)) {
+    visitSettings((name, def) => {
       const fromCookie = def.fromCookie();
       const defaultVal =
         typeof def.defaultValue === "function"
-          ? (def.defaultValue as () => unknown)()
+          ? def.defaultValue()
           : def.defaultValue;
       const resolved = fromCookie ?? defaultVal;
-      this.values.set(name, resolved);
+      this.values[name] = resolved;
       // Persist generated defaults to cookie so the value is stable across calls
       if (fromCookie === undefined) {
-        def.toCookie(resolved as never);
+        def.toCookie(resolved);
       }
-    }
+    });
   }
 
   /**
@@ -148,7 +153,7 @@ class ConfigStore {
    */
   loadFromBackend(): void {
     this.ensureLoaded();
-    for (const [name, def] of Object.entries(SETTINGS)) {
+    visitSettings((name, def) => {
       const fromBackend = def.fromCookie();
       if (fromBackend === undefined) {
         // Seed the host backend with the resolved default. This matters when
@@ -159,11 +164,11 @@ class ConfigStore {
         // defaults (e.g. displayName) regenerate on every reload. In the normal
         // configure-at-startup flow ensureLoaded() above already resolved
         // through the host backend and this loop is a no-op re-read.
-        def.toCookie(this.values.get(name) as never);
+        def.toCookie(this.get(name));
       } else {
-        this.values.set(name, fromBackend);
+        this.values[name] = fromBackend;
       }
-    }
+    });
     this.notify();
   }
 
@@ -177,26 +182,23 @@ class ConfigStore {
   init(serverConfig?: Record<string, unknown>): void {
     this.ensureLoaded();
     if (serverConfig) {
-      for (const [name, def] of Object.entries(SETTINGS)) {
-        if (def.serverKey && def.fromServer) {
+      visitSettings((name, def) => {
+        if (hasText(def.serverKey) && def.fromServer) {
           const fromServer = def.fromServer(serverConfig);
           if (fromServer !== undefined) {
-            this.values.set(name, fromServer);
-            def.toCookie(fromServer as never);
+            this.values[name] = fromServer;
+            def.toCookie(fromServer);
             this.serverOverridden.add(name);
             // Retract any write still queued for the leaves the server just
             // spoke for. Without this, a write queued before init() flushes
             // AFTER it and pushes the pre-init value back to the config file,
             // which the next session would then restore over the cookie.
-            if (def.toServer) {
-              deletePaths(
-                this.pendingServerWrites,
-                def.toServer(fromServer as never)
-              );
+            if (def.toServer !== undefined) {
+              deletePaths(this.pendingServerWrites, def.toServer(fromServer));
             }
           }
         }
-      }
+      });
     }
     this.notify();
   }
@@ -213,9 +215,8 @@ class ConfigStore {
     if (this.serverOverridden.has(key)) {
       return;
     }
-    const def = SETTINGS[key];
-    this.values.set(key, value);
-    def.toCookie(value as never);
+    this.values[key] = value;
+    definitions[key].toCookie(value);
     this.notify();
   }
 
@@ -231,27 +232,30 @@ class ConfigStore {
       return;
     }
     this.ensureLoaded();
-    const def = SETTINGS[key];
-    this.values.set(key, value);
-    def.toCookie(value as never);
+    this.values[key] = value;
+    definitions[key].toCookie(value);
     this.notify();
   }
 
   /** Get a resolved config value. Works outside React. */
   get<K extends SettingName>(key: K): SettingValue<K> {
     this.ensureLoaded();
-    return this.values.get(key) as SettingValue<K>;
+    const value = this.values[key];
+    if (value === undefined) {
+      throw new Error(`Missing default for setting ${key}`);
+    }
+    return value;
   }
 
   /** Set a config value. Writes cookie (sync), queues server write-back if applicable. */
   set<K extends SettingName>(key: K, value: SettingValue<K>): void {
     this.ensureLoaded();
-    const def = SETTINGS[key];
-    this.values.set(key, value);
-    def.toCookie(value as never);
+    const def = definitions[key];
+    this.values[key] = value;
+    def.toCookie(value);
 
-    if (def.serverKey && def.toServer) {
-      deepMerge(this.pendingServerWrites, def.toServer(value as never));
+    if (hasText(def.serverKey) && def.toServer) {
+      deepMerge(this.pendingServerWrites, def.toServer(value));
       this.scheduleServerSync();
     }
 
@@ -261,7 +265,9 @@ class ConfigStore {
   /** Subscribe to changes. Returns unsubscribe function. */
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   /** Override the server write-back transport (default = inline POST /api/config). */
@@ -320,7 +326,9 @@ class ConfigStore {
 export const configStore = new ConfigStore();
 export type { SettingValue };
 
-/** @internal Exported for tests only — lets the lazy-resolution contract be
+/** Exported for tests only — lets the lazy-resolution contract be
     verified on a fresh instance without depending on module-graph isolation
-    (the singleton may already be resolved by the time a given test file runs). */
+    (the singleton may already be resolved by the time a given test file runs).
+ * @internal
+ */
 export { ConfigStore as ConfigStoreForTest };

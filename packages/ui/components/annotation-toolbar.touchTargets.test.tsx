@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { AnnotationType } from "../types";
 import { AnnotationToolbar } from "./annotation-toolbar";
 
@@ -22,7 +23,7 @@ let anchor: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -36,6 +37,11 @@ afterEach(async () => {
   }
 });
 
+const find = (label: string) =>
+  document.querySelector<HTMLButtonElement>(
+    `.annotation-toolbar button[title="${label}"]`
+  );
+
 describe.if(hasDom)("AnnotationToolbar touch targets", () => {
   test("every action carries the icon touch-target markers", async () => {
     const anchorEl = document.createElement("p");
@@ -46,7 +52,7 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <AnnotationToolbar
           element={anchorEl}
@@ -67,8 +73,8 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
     const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
-      expect(button.getAttribute("data-pn-touch-target")).toBe("true");
-      expect(button.getAttribute("data-pn-touch-target-icon")).toBe("true");
+      expect(button.dataset.pnTouchTarget).toBe("true");
+      expect(button.dataset.pnTouchTargetIcon).toBe("true");
     }
 
     // The row the compact-scoped gap rule keys on.
@@ -88,7 +94,7 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <AnnotationToolbar
           element={anchorEl}
@@ -103,15 +109,10 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
       );
     });
 
-    const find = (label: string) =>
-      document.querySelector<HTMLButtonElement>(
-        `.annotation-toolbar button[title="${label}"]`
-      );
-
-    await act(async () => {
+    await actAndFlush(() => {
       find("Delete")?.click();
     });
-    await act(async () => {
+    await actAndFlush(() => {
       find("Cancel")?.click();
     });
     expect(annotated).toEqual([AnnotationType.DELETION]);

@@ -1,5 +1,8 @@
+import { isRecord } from "@plannotator/core/project";
+
 import { isStalePreference } from "./preference-ttl";
 import { storage } from "./storage";
+import { hasText } from "./values";
 
 /**
  * Cross-session sidebar/panel state for raw-HTML annotate sessions.
@@ -54,15 +57,15 @@ export const resolveHtmlChromeState = (
   raw: string | null,
   now: number = Date.now()
 ): HtmlChromeState => {
-  if (!raw) {
+  if (!hasText(raw)) {
     return DEFAULT_HTML_CHROME_STATE;
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
+    if (!isRecord(parsed)) {
       return DEFAULT_HTML_CHROME_STATE;
     }
-    const record = parsed as Record<string, unknown>;
+    const record = parsed;
     if (isStalePreference(record.savedAt, now)) {
       return DEFAULT_HTML_CHROME_STATE;
     }

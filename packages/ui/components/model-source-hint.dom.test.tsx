@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import type { AIProviderOption } from "../utils/ai-provider";
 
 const hasDom = typeof document !== "undefined";
@@ -38,7 +39,7 @@ const renderBar = async (
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <AIProviderBar
         providers={[provider]}

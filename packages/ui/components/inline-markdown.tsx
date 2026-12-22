@@ -5,6 +5,7 @@ import {
   parseCodePath,
 } from "@plannotator/core/code-file";
 import { forgeRefLinks } from "@plannotator/core/forge-refs";
+import { isRecord } from "@plannotator/core/project";
 import React, {
   useState,
   useRef,
@@ -16,11 +17,12 @@ import { createPortal } from "react-dom";
 
 import { useFenceTheme } from "../hooks/use-fence-theme";
 import { useMathRenderer } from "../hooks/use-math-renderer";
-import type { ValidationEntry } from "../hooks/use-validated-code-paths";
 import { ensureHighlight, highlightToHtml } from "../utils/code-highlight";
 import { transformPlainText } from "../utils/inline-transforms";
 import { hasLinkedDocExtension } from "../utils/markdown-extensions";
 import { normalizeMathTex, renderMathToHtml } from "../utils/math";
+import { mathMarkup } from "../utils/math-markup";
+import { requireValue, hasText, nonEmpty } from "../utils/values";
 import { CodeFilePicker } from "./code-file-picker";
 import { useCodePathValidation } from "./code-path-validation-context";
 import type { CodePathValidationContextValue } from "./code-path-validation-context";
@@ -50,11 +52,19 @@ export type DocPreviewFetcher = (
  */
 const defaultDocPreviewFetcher: DocPreviewFetcher = async (path, base) => {
   const params = new URLSearchParams({ path });
-  if (base) {
+  if (hasText(base)) {
     params.set("base", base);
   }
   const res = await fetch(`/api/doc?${params}`);
-  return await res.json();
+  const data: unknown = await res.json();
+  if (!isRecord(data)) {
+    return null;
+  }
+  return {
+    ...(typeof data.contents === "string" && { contents: data.contents }),
+    ...(typeof data.markdown === "string" && { markdown: data.markdown }),
+    ...(typeof data.filepath === "string" && { filepath: data.filepath }),
+  };
 };
 
 // Module-level fetcher, stable identity. Defaults to Plannotator's `/api/doc`.
@@ -104,15 +114,13 @@ const gateCodePath = (
     case "found": {
       return {
         render: "link",
-        resolved: (entry as Extract<ValidationEntry, { status: "found" }>)
-          .resolved,
+        resolved: entry.resolved,
       };
     }
     case "ambiguous": {
       return {
         render: "ambiguous-link",
-        matches: (entry as Extract<ValidationEntry, { status: "ambiguous" }>)
-          .matches,
+        matches: entry.matches,
       };
     }
     case "unavailable": {
@@ -156,7 +164,7 @@ const extToLanguage = (filepath: string): string | undefined => {
     swift: "swift",
     kt: "kotlin",
   };
-  return ext ? map[ext] : undefined;
+  return hasText(ext) ? map[ext] : undefined;
 };
 
 const CodeSnippetPreview: React.FC<{
@@ -188,16 +196,18 @@ const CodeSnippetPreview: React.FC<{
   const [highlighterGeneration, setHighlighterGeneration] = useState(0);
   const lang = extToLanguage(filepath);
 
-  useEffect(() => {
-    if (!lang) {
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (!hasText(lang)) {
+      return undefined;
     }
     let cancelled = false;
-    void ensureHighlight(lang, fenceTheme).then((ok) => {
+    const warmHighlight = async () => {
+      const ok = await ensureHighlight(lang, fenceTheme);
       if (ok && !cancelled) {
         setHighlighterGeneration((n) => n + 1);
       }
-    });
+    };
+    void warmHighlight();
     return () => {
       cancelled = true;
     };
@@ -210,7 +220,7 @@ const CodeSnippetPreview: React.FC<{
     // span, so the split is exact.
     // highlighterGeneration is the "grammar just became available" signal.
     const html =
-      lang && highlighterGeneration >= 0
+      hasText(lang) && highlighterGeneration >= 0
         ? highlightToHtml(snippet, lang, fenceTheme)
         : null;
     if (html !== null) {
@@ -218,8 +228,8 @@ const CodeSnippetPreview: React.FC<{
     }
     return snippet
       .split("\n")
-      .map((line) =>
-        line
+      .map((snippetLine) =>
+        snippetLine
           .replaceAll("&", "&amp;")
           .replaceAll("<", "&lt;")
           .replaceAll(">", "&gt;")
@@ -253,7 +263,7 @@ const CodeSnippetPreview: React.FC<{
       <div className="border-border/50 text-muted-foreground flex flex-shrink-0 items-center justify-between gap-4 border-b px-3 py-1.5 font-mono text-[10px]">
         <span>{filepath.split("/").pop()}</span>
         <span className="opacity-60">
-          {lineEnd && lineEnd !== line
+          {Boolean(lineEnd) && lineEnd !== line
             ? `lines ${line}–${lineEnd}`
             : `line ${line}`}
         </span>
@@ -274,8 +284,11 @@ const CodeSnippetPreview: React.FC<{
                 </td>
                 <td
                   className="py-0 pr-3 font-mono whitespace-pre"
-                  dangerouslySetInnerHTML={{
-                    __html: highlightedLines[i] ?? "",
+                  aria-label={snippet.split("\n")[i]}
+                  ref={(cell) => {
+                    if (cell) {
+                      cell.innerHTML = highlightedLines[i] ?? "";
+                    }
                   }}
                 />
               </tr>
@@ -302,12 +315,14 @@ const CodeFileLink: React.FC<{
     filepath: string;
   } | null>(null);
   const hoverPreviewRef = useRef(hoverPreview);
-  hoverPreviewRef.current = hoverPreview;
-  const anchorRef = useRef<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    hoverPreviewRef.current = hoverPreview;
+  });
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const parsed = parseCodePath(candidate);
-  const hasLineRef = parsed.line != null;
+  const hasLineRef = parsed.line !== null && parsed.line !== undefined;
 
   const cancelHide = useCallback(() => {
     if (hideTimerRef.current) {
@@ -331,16 +346,21 @@ const CodeFileLink: React.FC<{
     if (hoverPreviewRef.current) {
       return;
     }
-    showTimerRef.current = setTimeout(async () => {
+    const showPreview = async () => {
       try {
         const data = await docPreviewFetcher(candidate, baseDir);
-        if (data?.contents) {
+        if (hasText(data?.contents)) {
           setHoverPreview({
             contents: data.contents,
             filepath: data.filepath ?? candidate,
           });
         }
-      } catch {}
+      } catch {
+        /* A failed preview leaves the link usable. */
+      }
+    };
+    showTimerRef.current = setTimeout(() => {
+      void showPreview();
     }, 150);
   }, [candidate, hasLineRef, gate.render, cancelHide, baseDir]);
 
@@ -382,9 +402,9 @@ const CodeFileLink: React.FC<{
 
   const isAmbiguous = gate.render === "ambiguous-link";
   const lineSuffix =
-    parsed.line == null
+    parsed.line === null || parsed.line === undefined
       ? ""
-      : `:${parsed.line}${parsed.lineEnd == null ? "" : `-${parsed.lineEnd}`}`;
+      : `:${parsed.line}${parsed.lineEnd === null || parsed.lineEnd === undefined ? "" : `-${parsed.lineEnd}`}`;
   const handleClick = () => {
     handleMouseLeave();
     if (isAmbiguous) {
@@ -392,9 +412,11 @@ const CodeFileLink: React.FC<{
       return;
     }
     const resolvedPath =
-      gate.render === "link" && gate.resolved ? gate.resolved : candidate;
+      gate.render === "link" && hasText(gate.resolved)
+        ? gate.resolved
+        : candidate;
     onOpenCodeFile(
-      gate.render === "link" && gate.resolved
+      gate.render === "link" && hasText(gate.resolved)
         ? resolvedPath + lineSuffix
         : candidate
     );
@@ -402,20 +424,11 @@ const CodeFileLink: React.FC<{
 
   return (
     <>
-      <code
-        ref={(el) => {
-          anchorRef.current = el;
-        }}
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
+        ref={setAnchor}
         data-ambiguous={isAmbiguous ? "true" : undefined}
         onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className="code-file-link bg-muted hover:text-primary inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-mono text-sm transition-colors"
@@ -427,13 +440,13 @@ const CodeFileLink: React.FC<{
         <CodeFileIcon />
         {isAmbiguous && (
           <sup className="-ml-0.5 text-[0.6rem] opacity-70">
-            {(gate as { matches: string[] }).matches.length}
+            {gate.matches.length}
           </sup>
         )}
-      </code>
-      {hoverPreview && parsed.line != null && (
+      </button>
+      {hoverPreview && parsed.line !== null && parsed.line !== undefined && (
         <CodeSnippetPreview
-          anchorEl={anchorRef.current}
+          anchorEl={anchor}
           contents={hoverPreview.contents}
           filepath={hoverPreview.filepath}
           line={parsed.line}
@@ -444,8 +457,8 @@ const CodeFileLink: React.FC<{
       )}
       {pickerOpen && isAmbiguous && (
         <CodeFilePicker
-          anchorEl={anchorRef.current}
-          matches={(gate as { matches: string[] }).matches}
+          anchorEl={anchor}
+          matches={gate.matches}
           onPick={(path) => {
             setPickerOpen(false);
             onOpenCodeFile(path + lineSuffix);
@@ -459,7 +472,7 @@ const CodeFileLink: React.FC<{
   );
 };
 
-const DANGEROUS_PROTOCOL = /^\s*(javascript|data|vbscript|file)\s*:/iu;
+const DANGEROUS_PROTOCOL = /^\s*(?:javascript|data|vbscript|file)\s*:/iu;
 const sanitizeLinkUrl = (url: string): string | null => {
   if (DANGEROUS_PROTOCOL.test(url)) {
     return null;
@@ -487,25 +500,14 @@ const CodeFileIcon = () => (
 const InlineMath: React.FC<{ tex: string }> = ({ tex }) => {
   const normalizedTex = normalizeMathTex(tex);
   const renderer = useMathRenderer();
-  const html = useMemo(
-    () => renderMathToHtml(normalizedTex, false, renderer),
+  const content = useMemo(
+    () =>
+      mathMarkup(
+        renderMathToHtml(normalizedTex, false, renderer),
+        normalizedTex
+      ),
     [normalizedTex, renderer]
   );
-
-  // Same wrapper in both branches (see MathBlock): the placeholder carries the
-  // attributes annotation restore keys on, with the TeX as a text child.
-  if (html === null) {
-    return (
-      <span
-        className="math-inline math-annotatable text-foreground"
-        data-math-tex={normalizedTex}
-        data-math-display="false"
-        aria-label={normalizedTex}
-      >
-        {normalizedTex}
-      </span>
-    );
-  }
 
   return (
     <span
@@ -513,8 +515,9 @@ const InlineMath: React.FC<{ tex: string }> = ({ tex }) => {
       data-math-tex={normalizedTex}
       data-math-display="false"
       aria-label={normalizedTex}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    >
+      {content}
+    </span>
   );
 };
 
@@ -533,25 +536,27 @@ const canRenderSpacedDollarMath = (tex: string): boolean => {
   );
 };
 
+const balanced = (u: string, close: string, open: string): boolean => {
+  let closes = 0;
+  let opens = 0;
+  for (const c of u) {
+    if (c === open) {
+      opens += 1;
+    } else if (c === close) {
+      closes += 1;
+    }
+  }
+  return opens >= closes;
+};
+
 // Trim trailing sentence punctuation from a bare URL, but keep closing
 // brackets when they balance an opener inside the URL (Wikipedia-style
 // https://…/Function_(mathematics) should keep its closing paren).
-export const trimUrlTail = (url: string): string => {
-  const balanced = (u: string, close: string, open: string): boolean => {
-    let closes = 0;
-    let opens = 0;
-    for (const c of u) {
-      if (c === open) {
-        opens += 1;
-      } else if (c === close) {
-        closes += 1;
-      }
-    }
-    return opens >= closes;
-  };
+export const trimUrlTail = (input: string): string => {
+  let url = input;
   while (url.length > 0) {
-    const last = url[url.length - 1];
-    if (!last || !/[.,;:!?)\]}>"']/u.test(last)) {
+    const last = url.at(-1);
+    if (!hasText(last) || !/[.,;:!?)\]}>"']/u.test(last)) {
       break;
     }
     if (last === ")" && balanced(url, ")", "(")) {
@@ -584,66 +589,69 @@ const emitPlainTextWithBareUrls = (
     return;
   }
 
-  type Span =
-    | { start: number; end: number; kind: "url"; value: string }
-    | { start: number; end: number; kind: "path"; value: string };
-  const spans: Span[] = [];
+  const collectSpans = () => {
+    type Span =
+      | { start: number; end: number; kind: "url"; value: string }
+      | { start: number; end: number; kind: "path"; value: string };
+    const spans: Span[] = [];
 
-  // Collect bare URLs
-  const urlRe = /https?:\/\/[^\s<>"']+/gu;
-  let m: RegExpExecArray | null;
-  while ((m = urlRe.exec(text)) !== null) {
-    const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
-    if (/\w/u.test(before)) {
-      continue;
-    }
-    const url = trimUrlTail(m[0]);
-    const safe = url.length > 0 ? sanitizeLinkUrl(url) : null;
-    if (!safe) {
-      continue;
-    }
-    spans.push({
-      start: m.index,
-      end: m.index + url.length,
-      kind: "url",
-      value: url,
-    });
-    urlRe.lastIndex = m.index + url.length;
-  }
-
-  // Collect bare code file paths (require /)
-  if (onOpenCodeFile) {
-    const pathRe = new RegExp(CODE_PATH_BARE_REGEX.source, "g");
-    while ((m = pathRe.exec(text)) !== null) {
+    // Collect bare URLs
+    const urlRe = /https?:\/\/[^\s<>"']+/gu;
+    let m: RegExpExecArray | null;
+    while ((m = urlRe.exec(text)) !== null) {
       const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
       if (/\w/u.test(before)) {
         continue;
       }
-      const candidate = m[0];
-      if (!isCodeFilePathStrict(candidate)) {
-        continue;
-      }
-      const overlaps = spans.some(
-        (s) => m!.index < s.end && m!.index + candidate.length > s.start
-      );
-      if (overlaps) {
+      const url = trimUrlTail(m[0]);
+      const safe = url.length > 0 ? sanitizeLinkUrl(url) : null;
+      if (!hasText(safe)) {
         continue;
       }
       spans.push({
         start: m.index,
-        end: m.index + candidate.length,
-        kind: "path",
-        value: candidate,
+        end: m.index + url.length,
+        kind: "url",
+        value: url,
       });
+      urlRe.lastIndex = m.index + url.length;
     }
-  }
+
+    // Collect bare code file paths (require /)
+    if (onOpenCodeFile) {
+      const pathRe = new RegExp(CODE_PATH_BARE_REGEX.source, "gu");
+      while ((m = pathRe.exec(text)) !== null) {
+        const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
+        if (/\w/u.test(before)) {
+          continue;
+        }
+        const [candidate] = m;
+        if (!isCodeFilePathStrict(candidate)) {
+          continue;
+        }
+        const { index } = m;
+        const overlaps = spans.some(
+          (s) => index < s.end && index + candidate.length > s.start
+        );
+        if (overlaps) {
+          continue;
+        }
+        spans.push({
+          start: m.index,
+          end: m.index + candidate.length,
+          kind: "path",
+          value: candidate,
+        });
+      }
+    }
+    return spans.toSorted((a, b) => a.start - b.start);
+  };
+  const spans = collectSpans();
 
   if (spans.length === 0) {
     parts.push(transformPlainText(text));
     return;
   }
-
-  spans.sort((a, b) => a.start - b.start);
 
   let last = 0;
   for (const span of spans) {
@@ -674,7 +682,7 @@ const emitPlainTextWithBareUrls = (
             key={nextKey()}
             candidate={cleanPath}
             display={span.value}
-            onOpenCodeFile={onOpenCodeFile!}
+            onOpenCodeFile={requireValue(onOpenCodeFile)}
             baseDir={baseDir}
           />
         );
@@ -687,14 +695,15 @@ const emitPlainTextWithBareUrls = (
   }
 };
 
-/** An image a host resolver chose; a load failure shows the placeholder. */
-const HostResolvedImage: React.FC<{
+/** Host-resolved images show a placeholder after a load failure. */
+const MarkdownImage: React.FC<{
+  placeholderOnError: boolean;
   src: string;
   alt: string;
   onImageClick?: ((src: string, alt: string) => void) | undefined;
-}> = ({ src, alt, onImageClick }) => {
+}> = ({ src, alt, onImageClick, placeholderOnError }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  if (failedSrc === src) {
+  if (placeholderOnError && failedSrc === src) {
     return (
       <span
         className={UNAVAILABLE_IMAGE_CLASS}
@@ -705,20 +714,36 @@ const HostResolvedImage: React.FC<{
       </span>
     );
   }
-  return (
+  const image = (
     <img
       src={src}
       alt={alt}
       className="my-2 max-w-full cursor-zoom-in rounded"
       loading="lazy"
-      onError={() => {
-        setFailedSrc(src);
-      }}
-      onClick={(e) => {
-        e.stopPropagation();
-        onImageClick?.(src, alt);
-      }}
+      onError={
+        placeholderOnError
+          ? () => {
+              setFailedSrc(src);
+            }
+          : undefined
+      }
     />
+  );
+  if (!onImageClick) {
+    return image;
+  }
+  return (
+    <button
+      type="button"
+      className="max-w-full cursor-zoom-in"
+      aria-label={alt || "Zoom image"}
+      onClick={(event) => {
+        event.stopPropagation();
+        onImageClick(src, alt);
+      }}
+    >
+      {image}
+    </button>
   );
 };
 
@@ -730,7 +755,7 @@ const HostResolvedImage: React.FC<{
  * escapes. Plain-text chunks outside these patterns pass through
  * `transformPlainText` for emoji shortcodes + smart punctuation.
  */
-export const InlineMarkdown: React.FC<{
+interface InlineMarkdownProps {
   text: string;
   onOpenLinkedDoc?: ((path: string) => void) | undefined;
   /**
@@ -761,20 +786,31 @@ export const InlineMarkdown: React.FC<{
   githubRepo?: string | undefined;
   /** Host of that repo's git remote; picks the forge refs link to. Absent means github.com. */
   repoHost?: string | undefined;
-}> = ({
-  text,
-  onOpenLinkedDoc,
-  resolveLinkedDoc,
-  onOpenCodeFile,
-  onNavigateAnchor,
-  imageBaseDir,
-  onImageClick,
-  githubRepo,
-  repoHost,
-}) => {
+}
+
+export const InlineMarkdown: React.FC<InlineMarkdownProps> = (props) => {
   const validation = useCodePathValidation();
   const resolveLocalLink = useLocalLinkResolver();
   const resolveImage = useImageResolver();
+  return renderInline(props, validation, resolveLocalLink, resolveImage);
+};
+
+const renderInline = (
+  {
+    text,
+    onOpenLinkedDoc,
+    resolveLinkedDoc,
+    onOpenCodeFile,
+    onNavigateAnchor,
+    imageBaseDir,
+    onImageClick,
+    githubRepo,
+    repoHost,
+  }: InlineMarkdownProps,
+  validation: ReturnType<typeof useCodePathValidation>,
+  resolveLocalLink: ReturnType<typeof useLocalLinkResolver>,
+  resolveImage: ReturnType<typeof useImageResolver>
+): React.ReactNode[] => {
   const refLinks = forgeRefLinks({
     ...(githubRepo === undefined ? {} : { display: githubRepo }),
     ...(repoHost === undefined ? {} : { host: repoHost }),
@@ -782,9 +818,14 @@ export const InlineMarkdown: React.FC<{
   const parts: React.ReactNode[] = [];
   let remaining = text;
   let key = 0;
+  const nextKey = () => {
+    const value = key;
+    key += 1;
+    return value;
+  };
   let previousChar = "";
 
-  while (remaining.length > 0) {
+  const consumeCommentOrEscape = (): boolean => {
     // HTML comments: skip entirely — they should be invisible per CommonMark.
     // The parser doesn't recognize <!-- --> as a block-level construct, so
     // comments inside paragraphs land here. Without this, path detection
@@ -793,7 +834,7 @@ export const InlineMarkdown: React.FC<{
     if (match) {
       remaining = remaining.slice(match[0].length);
       previousChar = ">";
-      continue;
+      return true;
     }
 
     // Inline math: \( ... \) or $...$ — require non-space content and avoid
@@ -812,23 +853,26 @@ export const InlineMarkdown: React.FC<{
       if (end > 1) {
         const tex = remaining.slice(2, end);
         if (tex.trim()) {
-          parts.push(<InlineMath key={key++} tex={tex} />);
+          parts.push(<InlineMath key={nextKey()} tex={tex} />);
           remaining = remaining.slice(end + 2);
           previousChar = ")";
-          continue;
+          return true;
         }
       }
     }
 
     // Backslash escaping: \. \* \_ \` \[ \~ \$ etc. — emit literal char, hide backslash
-    match = /^\\([\\*_`\[\]~!.()\-#>+|{}&$])/u.exec(remaining);
+    match = /^\\(?<escaped>[\\*_`[\]~!.()\-#>+|{}&$])/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(match[1]);
       remaining = remaining.slice(2);
-      previousChar = match[1];
-      continue;
+      [, previousChar] = match;
+      return true;
     }
+    return false;
+  };
 
+  const consumeDollarMath = (): boolean => {
     // Inline math: $...$ — require non-space content and avoid $$ display fences.
     if (
       remaining.startsWith("$") &&
@@ -858,14 +902,17 @@ export const InlineMarkdown: React.FC<{
           afterClose !== undefined &&
           /\d/u.test(afterClose);
         if (!looksLikeMoney && canRenderSpacedDollarMath(tex)) {
-          parts.push(<InlineMath key={key++} tex={tex} />);
+          parts.push(<InlineMath key={nextKey()} tex={tex} />);
           remaining = remaining.slice(end + 1);
           previousChar = "$";
-          continue;
+          return true;
         }
       }
     }
+    return false;
+  };
 
+  const consumeAutolink = (): boolean => {
     // Bare URL autolink: https://… preceded by word boundary.
     // Trailing sentence punctuation is trimmed so "See https://x.com."
     // renders the period outside the link. Closing brackets are kept when
@@ -876,10 +923,10 @@ export const InlineMarkdown: React.FC<{
       if (bareMatch) {
         const url = trimUrlTail(bareMatch[0]);
         const safe = url.length > 0 ? sanitizeLinkUrl(url) : null;
-        if (safe) {
+        if (hasText(safe)) {
           parts.push(
             <a
-              key={key++}
+              key={nextKey()}
               href={safe}
               target="_blank"
               rel="noopener noreferrer"
@@ -889,19 +936,19 @@ export const InlineMarkdown: React.FC<{
             </a>
           );
           remaining = remaining.slice(url.length);
-          previousChar = url[url.length - 1] ?? previousChar;
-          continue;
+          previousChar = url.at(-1) ?? previousChar;
+          return true;
         }
       }
     }
 
     // Autolinks: <https://url> or <email@domain.com>
-    match = /^<(https?:\/\/[^>]+)>/u.exec(remaining);
+    let match = /^<(?<url>https?:\/\/[^>]+)>/u.exec(remaining);
     if (match) {
-      const url = match[1];
+      const [, url] = match;
       parts.push(
         <a
-          key={key++}
+          key={nextKey()}
           href={url}
           target="_blank"
           rel="noopener noreferrer"
@@ -912,14 +959,14 @@ export const InlineMarkdown: React.FC<{
       );
       remaining = remaining.slice(match[0].length);
       previousChar = ">";
-      continue;
+      return true;
     }
-    match = /^<([^@>\s]+@[^>\s]+)>/u.exec(remaining);
+    match = /^<(?<email>[^@>\s]+@[^>\s]+)>/u.exec(remaining);
     if (match) {
-      const email = match[1];
+      const [, email] = match;
       parts.push(
         <a
-          key={key++}
+          key={nextKey()}
           href={`mailto:${email}`}
           className="text-primary hover:text-primary/80 underline underline-offset-2"
         >
@@ -928,25 +975,30 @@ export const InlineMarkdown: React.FC<{
       );
       remaining = remaining.slice(match[0].length);
       previousChar = ">";
-      continue;
+      return true;
     }
 
     // Keep custom autolinks literal; their contents should not
     // recurse into markdown parsing.
-    match = /^<([A-Za-z][A-Za-z0-9.+-]{0,31}:[^\s<>]*)>/u.exec(remaining);
+    match = /^<(?<literal>[A-Za-z][A-Za-z0-9.+-]{0,31}:[^\s<>]*)>/u.exec(
+      remaining
+    );
     if (match) {
-      const content = match[1];
-      parts.push(<span key={key++}>{`<${content}>`}</span>);
+      const [, content] = match;
+      parts.push(<span key={nextKey()}>{`<${content}>`}</span>);
       remaining = remaining.slice(match[0].length);
       previousChar = ">";
-      continue;
+      return true;
     }
+    return false;
+  };
 
+  const consumeEmphasis = (): boolean => {
     // Strikethrough: ~~text~~
-    match = /^~~([\s\S]+?)~~/u.exec(remaining);
+    let match = /^~~(?<content>[\s\S]+?)~~/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <del key={key++}>
+        <del key={nextKey()}>
           <InlineMarkdown
             imageBaseDir={imageBaseDir}
             onImageClick={onImageClick}
@@ -961,15 +1013,15 @@ export const InlineMarkdown: React.FC<{
         </del>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     // Bold + italic: ***text***
-    match = /^\*\*\*([\s\S]+?)\*\*\*/u.exec(remaining);
+    match = /^\*\*\*(?<content>[\s\S]+?)\*\*\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <strong key={key++} className="font-semibold">
+        <strong key={nextKey()} className="font-semibold">
           <em>
             <InlineMarkdown
               imageBaseDir={imageBaseDir}
@@ -986,15 +1038,15 @@ export const InlineMarkdown: React.FC<{
         </strong>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     // Bold: **text** ([\s\S]+? allows matching across hard line breaks)
-    match = /^\*\*([\s\S]+?)\*\*/u.exec(remaining);
+    match = /^\*\*(?<content>[\s\S]+?)\*\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <strong key={key++} className="font-semibold">
+        <strong key={nextKey()} className="font-semibold">
           <InlineMarkdown
             imageBaseDir={imageBaseDir}
             onImageClick={onImageClick}
@@ -1009,15 +1061,15 @@ export const InlineMarkdown: React.FC<{
         </strong>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     // Italic: *text* or _text_ (avoid intraword underscores)
-    match = /^\*([\s\S]+?)\*/u.exec(remaining);
+    match = /^\*(?<content>[\s\S]+?)\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <em key={key++}>
+        <em key={nextKey()}>
           <InlineMarkdown
             imageBaseDir={imageBaseDir}
             onImageClick={onImageClick}
@@ -1032,16 +1084,16 @@ export const InlineMarkdown: React.FC<{
         </em>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     match = /\w/u.test(previousChar)
       ? null
-      : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/u.exec(remaining);
+      : /^_(?<content>[^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
-        <em key={key++}>
+        <em key={nextKey()}>
           <InlineMarkdown
             imageBaseDir={imageBaseDir}
             onImageClick={onImageClick}
@@ -1056,19 +1108,22 @@ export const InlineMarkdown: React.FC<{
         </em>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
+  const consumeCodeOrColor = (): boolean => {
     // Inline code: `code` — when the content is a code file path, render as clickable
-    match = /^`([^`]+)`/u.exec(remaining);
+    let match = /^`(?<code>[^`]+)`/u.exec(remaining);
     if (match && match[1] !== undefined) {
-      const codeContent = match[1];
+      const [, codeContent] = match;
       if (isCodeFilePath(codeContent) && onOpenCodeFile) {
         const cleanPath = codeContent.replace(/#.*$/u, "");
         parts.push(
           <CodeFileLink
-            key={key++}
+            key={nextKey()}
             candidate={cleanPath}
             display={codeContent}
             onOpenCodeFile={onOpenCodeFile}
@@ -1078,7 +1133,7 @@ export const InlineMarkdown: React.FC<{
       } else {
         parts.push(
           <code
-            key={key++}
+            key={nextKey()}
             className="bg-muted rounded px-1.5 py-0.5 font-mono text-sm"
           >
             {codeContent}
@@ -1086,20 +1141,20 @@ export const InlineMarkdown: React.FC<{
         );
       }
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
 
     // Hex color swatch — 3/4-digit forms need an a-f letter to avoid matching issue refs like #123.
     match =
-      /^(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{4}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{3}))(?![0-9a-fA-F\w])/u.exec(
+      /^(?<hex>#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{4}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{3}))(?![0-9a-fA-F\w])/u.exec(
         remaining
       );
     if (match) {
-      const hex = match[1];
+      const [, hex] = match;
       parts.push(
         <span
-          key={key++}
+          key={nextKey()}
           className="inline-flex items-center gap-1 align-middle"
         >
           <span
@@ -1113,23 +1168,26 @@ export const InlineMarkdown: React.FC<{
         </span>
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
+  const consumeForgeReference = (): boolean => {
     // Issue / PR reference: #123 — only at word boundary, digits only.
     // Hex-swatch branch above already consumed #fff / #123abc etc., so a bare
     // #\d+ here is safe to treat as an issue ref.
     if (!/\w/u.test(previousChar)) {
-      match = /^#(\d+)(?!\w)/u.exec(remaining);
+      const match = /^#(?<issue>\d+)(?!\w)/u.exec(remaining);
       if (match && match[1] !== undefined) {
-        const num = match[1];
+        const [, num] = match;
         const href = refLinks?.issue(num) ?? null;
         const label = `#${num}`;
         parts.push(
-          href ? (
+          hasText(href) ? (
             <a
-              key={key++}
+              key={nextKey()}
               href={href}
               target="_blank"
               rel="noopener noreferrer"
@@ -1138,28 +1196,30 @@ export const InlineMarkdown: React.FC<{
               {label}
             </a>
           ) : (
-            <span key={key++} className="text-primary font-medium">
+            <span key={nextKey()} className="text-primary font-medium">
               {label}
             </span>
           )
         );
         remaining = remaining.slice(match[0].length);
-        previousChar = match[0][match[0].length - 1] ?? previousChar;
-        continue;
+        previousChar = match[0].at(-1) ?? previousChar;
+        return true;
       }
     }
 
     // @mention — only at word boundary. GitHub-style handle pattern.
     if (!/\w/u.test(previousChar)) {
-      match = /^@([a-zA-Z][a-zA-Z0-9_-]{0,38})(?!\w)/u.exec(remaining);
+      const match = /^@(?<handle>[a-zA-Z][a-zA-Z0-9_-]{0,38})(?!\w)/u.exec(
+        remaining
+      );
       if (match && match[1] !== undefined) {
-        const handle = match[1];
+        const [, handle] = match;
         const href = refLinks?.user(handle) ?? null;
         const label = `@${handle}`;
         parts.push(
-          href ? (
+          hasText(href) ? (
             <a
-              key={key++}
+              key={nextKey()}
               href={href}
               target="_blank"
               rel="noopener noreferrer"
@@ -1168,26 +1228,32 @@ export const InlineMarkdown: React.FC<{
               {label}
             </a>
           ) : (
-            <span key={key++} className="text-primary font-medium">
+            <span key={nextKey()} className="text-primary font-medium">
               {label}
             </span>
           )
         );
         remaining = remaining.slice(match[0].length);
-        previousChar = match[0][match[0].length - 1] ?? previousChar;
-        continue;
+        previousChar = match[0].at(-1) ?? previousChar;
+        return true;
       }
     }
+    return false;
+  };
 
+  const consumeWikiLink = (): boolean => {
     // Wikilinks: [[filename]] or [[filename|display text]]
-    match = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/u.exec(remaining);
+    const match = /^\[\[(?<target>[^\]|]+)(?:\|(?<label>[^\]]+))?\]\]/u.exec(
+      remaining
+    );
     if (match && match[1] !== undefined) {
       const target = match[1].trim();
       const storedLabel = match[2]?.trim();
       // Host resolution gets the RAW target (pre-`.md` normalization): host
       // targets are opaque doc ids, not paths. null → today's rendering.
       const resolution = resolveLinkedDoc?.(target) ?? null;
-      const display = resolution?.label || storedLabel || target;
+      const display =
+        nonEmpty(resolution?.label) ?? nonEmpty(storedLabel) ?? target;
       const targetPath = hasLinkedDocExtension(target)
         ? target
         : `${target}.md`;
@@ -1197,7 +1263,7 @@ export const InlineMarkdown: React.FC<{
         // even when onOpenLinkedDoc is present.
         parts.push(
           <span
-            key={key++}
+            key={nextKey()}
             className="text-muted-foreground decoration-muted-foreground/60 line-through"
             title="Document deleted"
           >
@@ -1207,7 +1273,7 @@ export const InlineMarkdown: React.FC<{
       } else if (onOpenLinkedDoc) {
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={targetPath}
             onClick={(e) => {
               e.preventDefault();
@@ -1235,28 +1301,30 @@ export const InlineMarkdown: React.FC<{
         );
       } else {
         parts.push(
-          <span key={key++} className="text-primary">
+          <span key={nextKey()} className="text-primary">
             {display}
           </span>
         );
       }
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
+  const consumeImage = (): boolean => {
     // Images: ![alt](path)
-    match = /^!\[([^\]]*)\]\(([^)]+)\)/u.exec(remaining);
+    const match = /^!\[(?<alt>[^\]]*)\]\((?<src>[^)]+)\)/u.exec(remaining);
     if (match && match[1] !== undefined && match[2] !== undefined) {
-      const alt = match[1];
-      const src = match[2];
+      const [, alt, src] = match;
       // A host's resolver (RenderedMarkdown `resolveImage`) decides first;
       // null from it, or no resolver, keeps the default resolution.
       const resolvedImage = resolveImage ? resolveImage(src) : null;
       if (resolvedImage?.kind === "unavailable") {
         parts.push(
           <span
-            key={key++}
+            key={nextKey()}
             className={UNAVAILABLE_IMAGE_CLASS}
             title={resolvedImage.title}
             data-image-unavailable=""
@@ -1265,125 +1333,58 @@ export const InlineMarkdown: React.FC<{
           </span>
         );
         remaining = remaining.slice(match[0].length);
-        previousChar = match[0][match[0].length - 1] || previousChar;
-        continue;
+        previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+        return true;
       }
-      const imgSrc =
-        resolvedImage?.kind === "src"
-          ? resolvedImage.src
-          : /^(https?:\/\/|data:|blob:)/iu.test(src)
-            ? src
-            : getImageSrc(src, imageBaseDir);
+      const getImgSrc = () => {
+        if (resolvedImage?.kind === "src") {
+          return resolvedImage.src;
+        }
+        if (/^(?:https?:\/\/|data:|blob:)/iu.test(src)) {
+          return src;
+        }
+        return getImageSrc(src, imageBaseDir);
+      };
+      const imgSrc = getImgSrc();
       parts.push(
-        resolveImage ? (
-          // With a host resolver, an image that fails to load becomes the
-          // same placeholder instead of a broken-image icon.
-          <HostResolvedImage
-            key={key++}
-            src={imgSrc}
-            alt={alt}
-            onImageClick={onImageClick}
-          />
-        ) : (
-          <img
-            key={key++}
-            src={imgSrc}
-            alt={alt}
-            className="my-2 max-w-full cursor-zoom-in rounded"
-            loading="lazy"
-            onClick={(e) => {
-              e.stopPropagation();
-              onImageClick?.(imgSrc, alt);
-            }}
-          />
-        )
+        <MarkdownImage
+          key={nextKey()}
+          src={imgSrc}
+          alt={alt}
+          onImageClick={onImageClick}
+          placeholderOnError={Boolean(resolveImage)}
+        />
       );
       remaining = remaining.slice(match[0].length);
-      previousChar = match[0][match[0].length - 1] || previousChar;
-      continue;
+      previousChar = nonEmpty(match[0].at(-1)) ?? previousChar;
+      return true;
     }
+    return false;
+  };
 
+  const consumeLink = (): boolean => {
     // Links: [text](url) — url may contain balanced parens (e.g. Wikipedia
     // /Function_(mathematics)). Plain `[^)]+` would truncate at the first
     // inner close-paren, so we scan the destination manually tracking depth.
-    const linkParsed = (() => {
-      if (!remaining.startsWith("[")) {
-        return null;
-      }
-      let i = 1;
-      let depth = 1;
-      while (i < remaining.length && depth > 0) {
-        const ch = remaining[i];
-        if (ch === "\\" && i + 1 < remaining.length) {
-          i += 2;
-          continue;
-        }
-        if (ch === "[") {
-          depth += 1;
-        } else if (ch === "]") {
-          depth -= 1;
-        }
-        if (depth === 0) {
-          break;
-        }
-        i += 1;
-      }
-      if (depth !== 0 || remaining[i + 1] !== "(") {
-        return null;
-      }
-      const textEnd = i;
-      let j = i + 2;
-      let parenDepth = 1;
-      while (j < remaining.length && parenDepth > 0) {
-        const ch = remaining[j];
-        if (ch === "\\" && j + 1 < remaining.length) {
-          j += 2;
-          continue;
-        }
-        if (ch === "(") {
-          parenDepth += 1;
-        } else if (ch === ")") {
-          parenDepth -= 1;
-          if (parenDepth === 0) {
-            break;
-          }
-        } else if (ch === "\n") {
-          return null;
-        }
-        j += 1;
-      }
-      if (parenDepth !== 0) {
-        return null;
-      }
-      const linkText = remaining.slice(1, textEnd);
-      const linkUrl = remaining.slice(i + 2, j);
-      if (!linkText || !linkUrl) {
-        return null;
-      }
-      return { linkText, linkUrl, consumed: j + 1 };
-    })();
+    const linkParsed = parseInlineLink(remaining);
     if (linkParsed) {
       const { linkText, linkUrl, consumed } = linkParsed;
       const safeLinkUrl = sanitizeLinkUrl(linkUrl);
 
       // Dangerous protocol stripped — render as plain text, not a dead link
       if (safeLinkUrl === null) {
-        parts.push(<span key={key++}>{linkText}</span>);
+        parts.push(<span key={nextKey()}>{linkText}</span>);
         remaining = remaining.slice(consumed);
         previousChar = ")";
-        continue;
+        return true;
       }
 
       // Local doc: .md / .mdx / .txt / .html / .htm, optionally with #fragment.
       // Fragment is stripped before handing to onOpenLinkedDoc (overlay has
       // no anchor-scroll support today).
-      const isLocalDoc =
-        hasLinkedDocExtension(linkUrl, { allowFragment: true }) &&
-        !linkUrl.startsWith("http://") &&
-        !linkUrl.startsWith("https://");
+      const isLocalDoc = isLocalDocument(linkUrl);
       const isCodeFile = !isLocalDoc && isCodeFilePath(linkUrl);
-      const linkedDocPath = isLocalDoc ? linkUrl.replace(/#.*$/u, "") : linkUrl;
-      const codeFilePath = isCodeFile ? linkUrl.replace(/#.*$/u, "") : linkUrl;
+      const localPath = linkUrl.replace(/#.*$/u, "");
       const isInPageAnchor = safeLinkUrl.startsWith("#");
       // A host's resolver (Viewer `resolveLocalLink`) decides local paths
       // first; null from it, or no resolver, keeps the branches below.
@@ -1397,11 +1398,11 @@ export const InlineMarkdown: React.FC<{
         const hostHref = localLink.href;
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={hostHref ?? safeLinkUrl}
             onClick={(e) => {
               // With the host's own address, a new-tab click goes there.
-              if (hostHref && isNewTabClick(e)) {
+              if (hasText(hostHref) && isNewTabClick(e)) {
                 return;
               }
               e.preventDefault();
@@ -1410,7 +1411,7 @@ export const InlineMarkdown: React.FC<{
             }}
             // Without it, a middle click would open the path on the host's own origin.
             onAuxClick={
-              hostHref
+              hasText(hostHref)
                 ? undefined
                 : (e) => {
                     e.preventDefault();
@@ -1440,7 +1441,7 @@ export const InlineMarkdown: React.FC<{
       } else if (localLink?.kind === "unavailable") {
         parts.push(
           <span
-            key={key++}
+            key={nextKey()}
             className="text-muted-foreground underline decoration-dotted underline-offset-2"
             title={localLink.title}
             data-local-link="unavailable"
@@ -1451,7 +1452,7 @@ export const InlineMarkdown: React.FC<{
       } else if (isInPageAnchor) {
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={safeLinkUrl}
             onClick={
               onNavigateAnchor
@@ -1469,11 +1470,11 @@ export const InlineMarkdown: React.FC<{
       } else if (isLocalDoc && onOpenLinkedDoc) {
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={safeLinkUrl}
             onClick={(e) => {
               e.preventDefault();
-              onOpenLinkedDoc(linkedDocPath);
+              onOpenLinkedDoc(localPath);
             }}
             className="text-primary hover:text-primary/80 inline-flex cursor-pointer items-center gap-1 underline underline-offset-2"
             title={`Open: ${linkUrl}`}
@@ -1498,11 +1499,11 @@ export const InlineMarkdown: React.FC<{
       } else if (isCodeFile && onOpenCodeFile) {
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={safeLinkUrl}
             onClick={(e) => {
               e.preventDefault();
-              onOpenCodeFile(codeFilePath);
+              onOpenCodeFile(localPath);
             }}
             className="text-primary hover:text-primary/80 inline-flex cursor-pointer items-center gap-1 underline underline-offset-2"
             title={`View: ${linkUrl}`}
@@ -1515,7 +1516,7 @@ export const InlineMarkdown: React.FC<{
         // No handler — render as plain link (e.g., in shared/portal views)
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={safeLinkUrl}
             className="text-primary hover:text-primary/80 underline underline-offset-2"
           >
@@ -1525,7 +1526,7 @@ export const InlineMarkdown: React.FC<{
       } else {
         parts.push(
           <a
-            key={key++}
+            key={nextKey()}
             href={safeLinkUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -1537,17 +1538,20 @@ export const InlineMarkdown: React.FC<{
       }
       remaining = remaining.slice(consumed);
       previousChar = ")";
-      continue;
+      return true;
     }
+    return false;
+  };
 
+  const consumeBreak = (): boolean => {
     // Hard line break: two+ trailing spaces + newline, or backslash + newline
-    match = / {2,}\n|\\\n/u.exec(remaining);
+    const match = / {2,}\n|\\\n/u.exec(remaining);
     if (match && match.index !== undefined) {
       const before = remaining.slice(0, match.index);
       if (before) {
         parts.push(
           <InlineMarkdown
-            key={key++}
+            key={nextKey()}
             text={before}
             onOpenLinkedDoc={onOpenLinkedDoc}
             resolveLinkedDoc={resolveLinkedDoc}
@@ -1560,35 +1564,101 @@ export const InlineMarkdown: React.FC<{
           />
         );
       }
-      parts.push(<br key={key++} />);
+      parts.push(<br key={nextKey()} />);
       remaining = remaining.slice(match.index + match[0].length);
       previousChar = "\n";
+      return true;
+    }
+    return false;
+  };
+
+  while (remaining.length > 0) {
+    if (
+      consumeCommentOrEscape() ||
+      consumeDollarMath() ||
+      consumeAutolink() ||
+      consumeEmphasis() ||
+      consumeCodeOrColor() ||
+      consumeForgeReference() ||
+      consumeWikiLink() ||
+      consumeImage() ||
+      consumeLink() ||
+      consumeBreak()
+    ) {
       continue;
     }
-
     // Find next special character or consume one regular character.
     // `h` is intentionally NOT in this class — plain-text chunks may contain
     // `h` mid-word (e.g. ":heart:", "hello"), and splitting on it breaks
     // multi-char patterns like emoji shortcodes. Bare URLs are instead
     // detected inline via emitPlainTextWithBareUrls() below.
-    const nextSpecial = remaining.slice(1).search(/[\*_`\[!~\\<#@$]/u);
+    const nextSpecial = remaining.slice(1).search(/[*_`[!~\\<#@$]/u);
     const plainText =
       nextSpecial === -1 ? remaining : remaining.slice(0, nextSpecial + 1);
     emitPlainTextWithBareUrls(
       plainText,
       previousChar,
       parts,
-      () => key++,
+      nextKey,
       onOpenCodeFile,
       validation,
       imageBaseDir
     );
-    previousChar = plainText[plainText.length - 1] || previousChar;
+    previousChar = nonEmpty(plainText.at(-1)) ?? previousChar;
     if (nextSpecial === -1) {
       break;
     }
     remaining = remaining.slice(nextSpecial + 1);
   }
 
-  return <>{parts}</>;
+  return parts;
+};
+
+const isLocalDocument = (url: string) =>
+  hasLinkedDocExtension(url, { allowFragment: true }) &&
+  !url.startsWith("http://") &&
+  !url.startsWith("https://");
+
+const closingDelimiter = (
+  source: string,
+  start: number,
+  open: string,
+  close: string
+): number => {
+  let depth = 1;
+  for (let i = start + 1; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "\\") {
+      i += 1;
+    } else if (ch === open) {
+      depth += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) {
+        return i;
+      }
+    } else if (ch === "\n" && open === "(") {
+      return -1;
+    }
+  }
+  return -1;
+};
+
+const parseInlineLink = (source: string) => {
+  if (!source.startsWith("[")) {
+    return null;
+  }
+  const textEnd = closingDelimiter(source, 0, "[", "]");
+  if (textEnd < 2 || source[textEnd + 1] !== "(") {
+    return null;
+  }
+  const end = closingDelimiter(source, textEnd + 1, "(", ")");
+  if (end <= textEnd + 2) {
+    return null;
+  }
+  return {
+    linkText: source.slice(1, textEnd),
+    linkUrl: source.slice(textEnd + 2, end),
+    consumed: end + 1,
+  };
 };

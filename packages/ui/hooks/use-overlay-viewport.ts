@@ -26,10 +26,9 @@ export const useOverlayViewport = <T extends HTMLElement = HTMLElement>() => {
   const ref = useRef<T | null>(null);
   const [viewport, setViewport] = useState<T | null>(null);
 
-  const onViewportReady = useCallback((next: HTMLElement | null) => {
-    const el = next as T | null;
-    ref.current = el;
-    setViewport(el);
+  const onViewportReady = useCallback((next: T | null) => {
+    ref.current = next;
+    setViewport(next);
   }, []);
 
   return { ref, viewport, onViewportReady };

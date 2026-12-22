@@ -1,3 +1,4 @@
+import { configStore } from "../config";
 /**
  * Tater Identity System
  *
@@ -9,9 +10,8 @@
  * which handles: server config file > cookie > generated tater name.
  * This module provides the identity-specific API surface.
  */
-
-import { configStore } from "../config";
 import { generateIdentity } from "./generate-identity";
+import { hasText } from "./values";
 
 /**
  * Host-overridable identity provider.
@@ -23,9 +23,9 @@ import { generateIdentity } from "./generate-identity";
  */
 export interface IdentityProvider {
   /** Display name stamped as `author` on new annotations. */
-  getIdentity(): string;
+  getIdentity: () => string;
   /** Whether an annotation's `author` is the current user (drives the `(me)` badge). */
-  isCurrentUser(author: string | undefined): boolean;
+  isCurrentUser: (author: string | undefined) => boolean;
   /**
    * Whether the user may change their own display name from the Settings UI.
    * Default (Plannotator's cookie identity) is editable. A host whose identity
@@ -34,7 +34,7 @@ export interface IdentityProvider {
    * controls are hidden — preventing a locally-chosen name from diverging from
    * the server-stamped author. Optional for backward-compat: absent ⇒ editable.
    */
-  isEditable?(): boolean;
+  isEditable?: () => boolean;
 }
 
 /**
@@ -46,7 +46,7 @@ const defaultIdentityProvider: IdentityProvider = {
     return configStore.get("displayName");
   },
   isCurrentUser(author: string | undefined): boolean {
-    if (!author) {
+    if (!hasText(author)) {
       return false;
     }
     return author === configStore.get("displayName");
@@ -72,9 +72,7 @@ export const resetIdentityProvider = (): void => {
 /**
  * Get current identity. Delegates to the active provider (default = ConfigStore tater).
  */
-export function getIdentity(): string {
-  return identityProvider.getIdentity();
-}
+export const getIdentity = (): string => identityProvider.getIdentity();
 
 /**
  * Set a custom display name.
@@ -103,9 +101,8 @@ export const regenerateIdentity = (): string => {
 /**
  * Check if an identity belongs to the current user. Delegates to the active provider.
  */
-export function isCurrentUser(author: string | undefined): boolean {
-  return identityProvider.isCurrentUser(author);
-}
+export const isCurrentUser = (author: string | undefined): boolean =>
+  identityProvider.isCurrentUser(author);
 
 /**
  * Whether the current identity is user-editable (drives whether the Settings

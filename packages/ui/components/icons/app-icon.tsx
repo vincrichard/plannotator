@@ -1,5 +1,7 @@
 import React from "react";
 
+import { hasText } from "../../utils/values";
+
 /**
  * App brand icons for the "Open in app" picker.
  *
@@ -58,7 +60,7 @@ interface AppIconProps {
  */
 export const AppIcon: React.FC<AppIconProps> = ({ id, className }) => {
   const src = APP_ICON_DATA[id];
-  if (!src) {
+  if (!hasText(src)) {
     return null;
   }
   return (

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { actAndFlush } from "../../test-setup/act";
 import { SidebarContainer } from "./sidebar-container";
 
 const hasDom = typeof document !== "undefined";
@@ -42,7 +43,7 @@ const baseProps: React.ComponentProps<typeof SidebarContainer> = {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -59,17 +60,19 @@ describe("SidebarContainer compact presentation", () => {
     const html = renderToStaticMarkup(<SidebarContainer {...baseProps} />);
 
     // Class order means nothing to CSS, and the formatter sorts it.
-    const railClasses = /<aside class="([^"]*)"/u.exec(html)?.[1]?.split(" ");
-    expect(railClasses).toEqual(
-      expect.arrayContaining([
-        "hidden",
-        "lg:flex",
-        "flex-col",
-        "sticky",
-        "top-12",
-        "h-[calc(100vh-3rem)]",
-      ])
-    );
+    const railClasses = /<aside class="(?<part1>[^"]*)"/u
+      .exec(html)?.[1]
+      ?.split(" ");
+    for (const cls of [
+      "hidden",
+      "lg:flex",
+      "flex-col",
+      "sticky",
+      "top-12",
+      "h-[calc(100vh-3rem)]",
+    ]) {
+      expect(railClasses).toContain(cls);
+    }
     expect(html).toContain('style="width:var(--toc-w, 240px)"');
     expect(html).not.toContain("data-pn-plan-navigator");
     expect(html).not.toContain("Close navigator");
@@ -100,7 +103,7 @@ describe("SidebarContainer compact presentation", () => {
     expect(html).toContain(">Archive<");
 
     const theme = readFileSync(
-      resolve(import.meta.dir, "../../theme.css"),
+      nodePath.resolve(import.meta.dir, "../../theme.css"),
       "utf-8"
     );
     expect(theme).toContain(".pn-visible-viewport-stage");
@@ -144,7 +147,7 @@ describe("SidebarContainer compact presentation", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           <SidebarContainer
             {...baseProps}
@@ -164,7 +167,7 @@ describe("SidebarContainer compact presentation", () => {
       ].find((button) => button.textContent?.trim() === "Files");
 
       expect(document.activeElement).toBe(close);
-      await act(async () => {
+      await actAndFlush(() => {
         files?.click();
       });
       expect(onTabChange).toHaveBeenCalledWith("files");
@@ -175,7 +178,7 @@ describe("SidebarContainer compact presentation", () => {
         bubbles: true,
         cancelable: true,
       });
-      await act(async () => close?.dispatchEvent(reverseTab));
+      await act(() => close?.dispatchEvent(reverseTab));
       expect(reverseTab.defaultPrevented).toBe(true);
       if (!files) {
         throw new Error("missing files element");
@@ -187,11 +190,11 @@ describe("SidebarContainer compact presentation", () => {
         bubbles: true,
         cancelable: true,
       });
-      await act(async () => files?.dispatchEvent(escape));
+      await act(() => files?.dispatchEvent(escape));
       expect(escape.defaultPrevented).toBe(true);
       expect(onClose).toHaveBeenCalledTimes(1);
 
-      await act(async () => {
+      await actAndFlush(() => {
         close?.click();
       });
       expect(onClose).toHaveBeenCalledTimes(2);

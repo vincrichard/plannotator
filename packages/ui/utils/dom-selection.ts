@@ -24,7 +24,7 @@ const DOCUMENT_KEYBOARD_CONTROL_SELECTOR = [
   '[role="button"]',
   '[role="link"]',
   '[role="textbox"]',
-  '[role="dialog"]',
+  'dialog[open], [role="dialog"]',
 ].join(",");
 
 /**
@@ -40,9 +40,9 @@ export const getAnnotatableTextNodes = (element: Element): Text[] => {
       if (!parent || parent.closest(NON_ANNOTATABLE_SELECTOR)) {
         return NodeFilter.FILTER_REJECT;
       }
-      return node.textContent?.length
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_REJECT;
+      return (node.textContent?.length ?? 0) === 0
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT;
     },
   });
 
@@ -80,8 +80,8 @@ export const isDocumentKeyboardControl = (
  */
 export const createTextRange = (element: HTMLElement): Range | null => {
   const nodes = getAnnotatableTextNodes(element);
-  const firstNode = nodes[0];
-  const lastNode = nodes[nodes.length - 1];
+  const [firstNode] = nodes;
+  const lastNode = nodes.at(-1);
 
   if (!firstNode || !lastNode) {
     return null;

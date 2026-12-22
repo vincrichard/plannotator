@@ -13,6 +13,7 @@ import {
 import type { QuickLabel } from "../utils/quick-labels";
 import { buildSelectionActionContext } from "../utils/selection-actions";
 import type { SelectionAction } from "../utils/selection-actions";
+import { hasText, nonEmpty } from "../utils/values";
 import { FloatingQuickLabelPicker } from "./floating-quick-label-picker";
 import { FloatingSelectionActionsPicker } from "./selection-actions-dropdown";
 
@@ -28,7 +29,14 @@ const isEditableElement = (node: EventTarget | Element | null): boolean => {
   if (node.closest('[contenteditable]:not([contenteditable="false"])')) {
     return true;
   }
-  return (node as HTMLElement).isContentEditable;
+  return node instanceof HTMLElement && node.isContentEditable;
+};
+
+const isQuickLabelShortcut = (event: KeyboardEvent) => {
+  const isDigit =
+    (event.code >= "Digit1" && event.code <= "Digit9") ||
+    event.code === "Digit0";
+  return isDigit && !event.ctrlKey && !event.metaKey && event.altKey;
 };
 
 interface AnnotationToolbarProps {
@@ -103,12 +111,15 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     left?: number;
     right?: number;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedElement, setCopiedElement] = useState<HTMLElement | null>(null);
+  const copied = copiedElement === element;
   const [showQuickLabels, setShowQuickLabels] = useState(false);
   const [showSelectionActions, setShowSelectionActions] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const zapButtonRef = useRef<HTMLButtonElement>(null);
-  const actionsButtonRef = useRef<HTMLButtonElement>(null);
+  const [zapButton, setZapButton] = useState<HTMLButtonElement | null>(null);
+  const [actionsButton, setActionsButton] = useState<HTMLButtonElement | null>(
+    null
+  );
   const quickLabels = useMemo(() => getQuickLabels(), []);
 
   // A picker counts as open only while the button that opens it is actually
@@ -123,20 +134,16 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   const selectionActionsOpen = showSelectionActions && hasSelectionActions;
   const quickLabelsOpen = showQuickLabels && !commentOnly && quickLabelsEnabled;
 
-  useEffect(() => {
-    setCopied(false);
-  }, [element]);
-
   const handleCopy = async () => {
     let textToCopy = copyText;
-    if (!textToCopy) {
+    if (!hasText(textToCopy)) {
       const codeEl = element.querySelector("code");
-      textToCopy = codeEl?.textContent || element.textContent || "";
+      textToCopy = nonEmpty(codeEl?.textContent) ?? element.textContent ?? "";
     }
     if (await copyTextToClipboard(textToCopy)) {
-      setCopied(true);
+      setCopiedElement(element);
       setTimeout(() => {
-        setCopied(false);
+        setCopiedElement(null);
       }, 1500);
     }
   };
@@ -202,12 +209,10 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 
       // Alt+N applies quick label (picker closed). Comment-only surfaces
       // suppress this path: their only label affordance is the 👍 button.
-      const isDigit =
-        (e.code >= "Digit1" && e.code <= "Digit9") || e.code === "Digit0";
-      if (isDigit && !e.ctrlKey && !e.metaKey && e.altKey) {
+      if (isQuickLabelShortcut(e)) {
         e.preventDefault();
         if (!commentOnly && quickLabelsEnabled) {
-          const digit = Number.parseInt(e.code.slice(5), 10);
+          const digit = Number(e.code.slice(5));
           const index = quickLabelIndexForDigit(digit);
           const label = quickLabels[index];
           if (label) {
@@ -287,8 +292,122 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
       : "annotation-toolbar-in 0.15s ease-out",
   };
 
+  const renderCopy = () => {
+    if (hideCopyButton) {
+      return null;
+    }
+    return (
+      <>
+        <ToolbarButton
+          onClick={() => {
+            void handleCopy();
+          }}
+          icon={copied ? <CheckIcon /> : <CopyIcon />}
+          label={copied ? "Copied!" : "Copy"}
+          className={
+            copied
+              ? "text-success"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          }
+        />
+        <div className="bg-border mx-0.5 h-5 w-px" />
+      </>
+    );
+  };
+  const renderSelectionActions = () => (
+    <>
+      {hasSelectionActions && (
+        <ToolbarButton
+          ref={setActionsButton}
+          onClick={() => {
+            setShowSelectionActions((prev) => !prev);
+          }}
+          icon={selectionActionsIcon ?? <WandIcon />}
+          label="Actions"
+          className={
+            selectionActionsOpen
+              ? "text-primary bg-primary/10"
+              : "text-primary hover:bg-primary/10"
+          }
+          dataAttributes={{ "data-selection-actions": "true" }}
+        />
+      )}
+      {selectionActionsOpen && actionsButton && (
+        <FloatingSelectionActionsPicker
+          anchorEl={actionsButton}
+          actions={selectionActions}
+          onSelect={(action) => {
+            setShowSelectionActions(false);
+            // Read at invoke time, not on every render: a toolbar with no
+            // host actions must not walk the element's text at all.
+            const actionText =
+              copyText ??
+              element.querySelector("code")?.textContent ??
+              element.textContent ??
+              "";
+            action.onSelect(buildSelectionActionContext(element, actionText));
+            onClose();
+          }}
+          onDismiss={() => {
+            setShowSelectionActions(false);
+          }}
+        />
+      )}
+    </>
+  );
+  const renderQuickLabels = () => {
+    if (!onQuickLabel) {
+      return null;
+    }
+    return (
+      <>
+        {!commentOnly && quickLabelsEnabled && (
+          <ToolbarButton
+            ref={setZapButton}
+            onClick={() => {
+              setShowQuickLabels((prev) => !prev);
+            }}
+            icon={<ZapIcon />}
+            label="Quick label"
+            className={
+              showQuickLabels
+                ? "bg-amber-500/10 text-amber-500"
+                : "text-amber-500 hover:bg-amber-500/10"
+            }
+          />
+        )}
+        <ToolbarButton
+          onClick={() => {
+            onQuickLabel(THUMBS_UP_LABEL);
+          }}
+          icon={
+            <span className="block h-4 w-4 text-center text-sm leading-4">
+              👍
+            </span>
+          }
+          label="Looks good"
+          className="hover:bg-green-500/10"
+        />
+        {quickLabelsOpen && zapButton && (
+          <FloatingQuickLabelPicker
+            anchorEl={zapButton}
+            onSelect={(label) => {
+              setShowQuickLabels(false);
+              onQuickLabel(label);
+            }}
+            onDismiss={() => {
+              setShowQuickLabels(false);
+            }}
+          />
+        )}
+      </>
+    );
+  };
   return createPortal(
     <div
+      role="toolbar"
+      tabIndex={-1}
+      aria-label="Annotation actions"
       ref={toolbarRef}
       data-pn-annotation-toolbar-centered={isCentered ? "true" : undefined}
       className="annotation-toolbar bg-popover border-border fixed z-[100] rounded-lg border shadow-2xl"
@@ -313,21 +432,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         data-pn-annotation-toolbar-row="true"
         className="flex items-center gap-0.5 p-1"
       >
-        {!hideCopyButton && (
-          <>
-            <ToolbarButton
-              onClick={handleCopy}
-              icon={copied ? <CheckIcon /> : <CopyIcon />}
-              label={copied ? "Copied!" : "Copy"}
-              className={
-                copied
-                  ? "text-success"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }
-            />
-            <div className="bg-border mx-0.5 h-5 w-px" />
-          </>
-        )}
+        {renderCopy()}
         {!commentOnly && (
           <ToolbarButton
             onClick={() => {
@@ -346,86 +451,8 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           label="Comment"
           className="text-annotation-comment hover:bg-annotation-comment/10"
         />
-        {hasSelectionActions && (
-          <ToolbarButton
-            ref={actionsButtonRef}
-            onClick={() => {
-              setShowSelectionActions((prev) => !prev);
-            }}
-            icon={selectionActionsIcon ?? <WandIcon />}
-            label="Actions"
-            className={
-              selectionActionsOpen
-                ? "text-primary bg-primary/10"
-                : "text-primary hover:bg-primary/10"
-            }
-            dataAttributes={{ "data-selection-actions": "true" }}
-          />
-        )}
-        {selectionActionsOpen && actionsButtonRef.current && (
-          <FloatingSelectionActionsPicker
-            anchorEl={actionsButtonRef.current}
-            actions={selectionActions}
-            onSelect={(action) => {
-              setShowSelectionActions(false);
-              // Read at invoke time, not on every render: a toolbar with no
-              // host actions must not walk the element's text at all.
-              const actionText =
-                copyText ??
-                element.querySelector("code")?.textContent ??
-                element.textContent ??
-                "";
-              action.onSelect(buildSelectionActionContext(element, actionText));
-              onClose();
-            }}
-            onDismiss={() => {
-              setShowSelectionActions(false);
-            }}
-          />
-        )}
-        {onQuickLabel && (
-          <>
-            {!commentOnly && quickLabelsEnabled && (
-              <ToolbarButton
-                ref={zapButtonRef}
-                onClick={() => {
-                  setShowQuickLabels((prev) => !prev);
-                }}
-                icon={<ZapIcon />}
-                label="Quick label"
-                className={
-                  showQuickLabels
-                    ? "bg-amber-500/10 text-amber-500"
-                    : "text-amber-500 hover:bg-amber-500/10"
-                }
-              />
-            )}
-            <ToolbarButton
-              onClick={() => {
-                onQuickLabel(THUMBS_UP_LABEL);
-              }}
-              icon={
-                <span className="block h-4 w-4 text-center text-sm leading-4">
-                  👍
-                </span>
-              }
-              label="Looks good"
-              className="hover:bg-green-500/10"
-            />
-            {quickLabelsOpen && zapButtonRef.current && (
-              <FloatingQuickLabelPicker
-                anchorEl={zapButtonRef.current}
-                onSelect={(label) => {
-                  setShowQuickLabels(false);
-                  onQuickLabel(label);
-                }}
-                onDismiss={() => {
-                  setShowQuickLabels(false);
-                }}
-              />
-            )}
-          </>
-        )}
+        {renderSelectionActions()}
+        {renderQuickLabels()}
         <div className="bg-border mx-0.5 h-5 w-px" />
         <ToolbarButton
           onClick={onClose}
@@ -562,6 +589,7 @@ const ToolbarButton = React.forwardRef<
   }
 >(({ onClick, icon, label, className, dataAttributes }, ref) => (
   <button
+    type="button"
     ref={ref}
     // Icon-only controls: the markers are inert outside the compact touch
     // scope, where theme.css grows them to var(--pn-touch-target). Desktop
@@ -576,3 +604,4 @@ const ToolbarButton = React.forwardRef<
     {icon}
   </button>
 ));
+ToolbarButton.displayName = "ToolbarButton";

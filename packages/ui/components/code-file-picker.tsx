@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { useDismissOnOutsideAndEscape } from "../hooks/use-dismiss-on-outside-and-escape";
@@ -14,17 +14,12 @@ export const CodeFilePicker: React.FC<{
   onDismiss: () => void;
 }> = ({ anchorEl, matches, onPick, onDismiss }) => {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-
-  useEffect(() => {
+  const pos = useMemo(() => {
     if (!anchorEl) {
-      return;
+      return null;
     }
     const rect = anchorEl.getBoundingClientRect();
-    setPos({
-      top: rect.bottom + 4,
-      left: rect.left,
-    });
+    return { top: rect.bottom + 4, left: rect.left };
   }, [anchorEl]);
 
   useDismissOnOutsideAndEscape({

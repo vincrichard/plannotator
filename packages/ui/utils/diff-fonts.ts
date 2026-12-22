@@ -1,3 +1,4 @@
+import { hasText } from "./values";
 /**
  * Dynamic font loading for code review diff viewer.
  *
@@ -32,7 +33,7 @@ export const loadDiffFont = (fontFamily: string): void => {
     return;
   }
   const url = FONT_URLS[fontFamily];
-  if (!url) {
+  if (!hasText(url)) {
     return;
   }
 

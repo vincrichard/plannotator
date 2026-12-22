@@ -18,14 +18,17 @@ import type {
   IndexedQuestion,
   QuestionAnswer,
 } from "@plannotator/core/question-block";
-import React, { useState, act } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { at, must } from "../../test-setup/assert";
 import { parseMarkdownToBlocks } from "../../utils/parser";
+import type { CallbackResult } from "../../utils/values";
 import { BlockRenderer } from "../block-renderer";
 
+const emptyInitial = {};
 const hasDom = typeof document !== "undefined";
 
 const DOC = `:::question
@@ -59,7 +62,7 @@ Plain one?
 type SaveFn = (
   key: string,
   answer: QuestionAnswer | null
-) => void | Promise<unknown>;
+) => CallbackResult<Promise<unknown>>;
 
 let saves: [string, QuestionAnswer | null][] = [];
 
@@ -67,7 +70,7 @@ const Harness = ({
   readOnly = false,
   save,
   footer,
-  initial = {},
+  initial = emptyInitial,
   saveLabel,
 }: {
   saveLabel?: React.ComponentProps<
@@ -86,7 +89,7 @@ const Harness = ({
   const [answers, setAnswers] =
     useState<Record<string, QuestionAnswer>>(initial);
   const onSave: SaveFn | undefined = save
-    ? (key, answer) => {
+    ? (key, answer): ReturnType<SaveFn> => {
         saves.push([key, answer]);
         const result = save(key, answer);
         const apply = () => {
@@ -95,7 +98,7 @@ const Harness = ({
             if (answer) {
               next[key] = answer;
             } else {
-              delete next[key];
+              Reflect.deleteProperty(next, key);
             }
             return next;
           });
@@ -138,7 +141,7 @@ const mount = async (node: React.ReactElement) => {
   document.body.append(host);
   const nextRoot = createRoot(host);
   root = nextRoot;
-  await act(async () => {
+  await actAndFlush(() => {
     nextRoot.render(node);
   });
   return host;
@@ -147,7 +150,7 @@ const mount = async (node: React.ReactElement) => {
 afterEach(async () => {
   if (root) {
     const activeRoot = root;
-    await act(async () => {
+    await actAndFlush(() => {
       activeRoot.unmount();
     });
   }
@@ -181,15 +184,15 @@ const checkedLabel = (card: HTMLElement) =>
   card.querySelector<HTMLInputElement>("input:checked")?.closest("label")
     ?.textContent ?? null;
 
-async function click(el: Element | null | undefined) {
+const click = async (el: Element | null | undefined) => {
   const target = must(el, "click target");
   if (!(target instanceof HTMLElement)) {
-    throw new Error("Expected HTMLElement click target");
+    throw new TypeError("Expected HTMLElement click target");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     target.click();
   });
-}
+};
 
 describe("QuestionBlock decision lines", () => {
   test.skipIf(!hasDom)(
@@ -210,7 +213,7 @@ describe("QuestionBlock decision lines", () => {
     "a recorded decision links to its URL in a new tab",
     async () => {
       const el = await mount(<Harness />);
-      const linked = cards(el)[1];
+      const [, linked] = cards(el);
       expect(linked.dataset.questionDecision).toBe("recorded");
       const a = must(
         linked.querySelector<HTMLAnchorElement>(
@@ -235,7 +238,12 @@ describe("QuestionBlock footer slot", () => {
         seen.push([q.question.key, a?.selected]);
         // Sentinel label: only presence and clickability are under test.
         return q.number === 1 ? (
-          <button type="button" onClick={() => clicked++}>
+          <button
+            type="button"
+            onClick={() => {
+              clicked += 1;
+            }}
+          >
             host-action
           </button>
         ) : null;
@@ -267,18 +275,21 @@ describe("QuestionBlock footer slot", () => {
   );
 });
 
+const uninitializedResolveSave = (): never => {
+  throw new Error("Expected a pending operation");
+};
 describe("QuestionBlock explicit save mode", () => {
   test.skipIf(!hasDom)(
     "edits stay a draft until Save, which saves once; Skip is not offered",
     async () => {
       const el = await mount(<Harness save={() => {}} />);
-      let card = cards(el)[2];
+      let { 2: card } = cards(el);
       expect(button(card, "Skip")).toBeUndefined();
       expect(button(card, "Save answer")).toBeUndefined();
 
       await click(radio(card, "No"));
       expect(saves).toHaveLength(0);
-      card = cards(el)[2];
+      card = at(cards(el), 2);
       expect(checkedLabel(card)).toContain("No");
 
       await click(button(card, "Save answer"));
@@ -318,9 +329,9 @@ describe("QuestionBlock explicit save mode", () => {
       let fail = true;
       const el = await mount(
         <Harness
-          save={() =>
-            fail ? Promise.reject(new Error("412")) : Promise.resolve()
-          }
+          save={async () => {
+            await (fail ? Promise.reject(new Error("412")) : Promise.resolve());
+          }}
         />
       );
       await click(radio(cards(el)[2], "Yes"));
@@ -346,7 +357,7 @@ describe("QuestionBlock explicit save mode", () => {
         return `host-save:${q.prompt}`;
       };
       const el = await mount(<Harness save={() => {}} saveLabel={saveLabel} />);
-      const card = cards(el)[2];
+      const { 2: card } = cards(el);
       await click(radio(card, "No"));
       const { prompt } = at(
         indexQuestionBlocks(parseMarkdownToBlocks(DOC)),
@@ -364,20 +375,22 @@ describe("QuestionBlock explicit save mode", () => {
   test.skipIf(!hasDom)(
     "an edit made while a save is in flight survives the save",
     async () => {
-      let resolveSave: () => void = () => {};
+      let resolveSave: () => void = uninitializedResolveSave;
       const el = await mount(
         <Harness
-          save={() =>
-            new Promise<void>((r) => {
-              resolveSave = r;
-            })
-          }
+          save={async () => {
+            const pending = Promise.withResolvers<undefined>();
+            resolveSave = () => {
+              pending.resolve(undefined);
+            };
+            await pending.promise;
+          }}
         />
       );
       await click(radio(cards(el)[2], "Yes"));
       await click(button(cards(el)[2], "Save answer"));
       await click(radio(cards(el)[2], "No"));
-      await act(async () => {
+      await actAndFlush(() => {
         resolveSave();
       });
       // The host now holds Yes; the newer No is still an unsaved draft.

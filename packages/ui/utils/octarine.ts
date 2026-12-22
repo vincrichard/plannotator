@@ -1,11 +1,11 @@
+import { storage } from "./storage";
 /**
  * Octarine Notes Integration Utility
  *
  * Manages settings for auto-saving plans to Octarine.
  * Uses octarine:// URI scheme — no vault detection needed.
  */
-
-import { storage } from "./storage";
+import { nonEmpty } from "./values";
 
 const STORAGE_KEY_ENABLED = "plannotator-octarine-enabled";
 const STORAGE_KEY_WORKSPACE = "plannotator-octarine-workspace";
@@ -28,7 +28,7 @@ export interface OctarineSettings {
 export const getOctarineSettings = (): OctarineSettings => ({
   enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
   workspace: storage.getItem(STORAGE_KEY_WORKSPACE) ?? "",
-  folder: storage.getItem(STORAGE_KEY_FOLDER) || "plannotator",
+  folder: nonEmpty(storage.getItem(STORAGE_KEY_FOLDER)) ?? "plannotator",
   autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
 });
 

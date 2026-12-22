@@ -24,8 +24,7 @@
  * the suite rather than shipping.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import nodePath from "node:path";
 
 import {
   ANNOTATION_HIGHLIGHT_CSS,
@@ -38,8 +37,8 @@ export const BRIDGE_ASSET_FILENAME = "bridge-script.asset.js";
 export const BRIDGE_LITE_FILENAME = "bridge-script.lite.ts";
 
 /** Where the assets live in the package (beside their source module). */
-export const BRIDGE_ASSET_DIR = resolve(
-  dirname(fileURLToPath(import.meta.url)),
+export const BRIDGE_ASSET_DIR = nodePath.resolve(
+  import.meta.dirname,
   "../components/html-viewer"
 );
 
@@ -64,8 +63,8 @@ export const renderBridgeLiteModule = (): string =>
 /** Write both files into `dir`; returns the paths written. */
 export const writeBridgeAssets = (dir: string = BRIDGE_ASSET_DIR): string[] => {
   mkdirSync(dir, { recursive: true });
-  const asset = join(dir, BRIDGE_ASSET_FILENAME);
-  const lite = join(dir, BRIDGE_LITE_FILENAME);
+  const asset = nodePath.join(dir, BRIDGE_ASSET_FILENAME);
+  const lite = nodePath.join(dir, BRIDGE_LITE_FILENAME);
   writeFileSync(asset, renderBridgeAsset(), "utf-8");
   writeFileSync(lite, renderBridgeLiteModule(), "utf-8");
   return [asset, lite];

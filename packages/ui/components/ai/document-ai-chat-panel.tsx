@@ -15,6 +15,7 @@ import {
 import { hasNonInterruptibleSession } from "../../utils/ai-provider";
 import type { AIProviderOption } from "../../utils/ai-provider";
 import { submitHint } from "../../utils/platform";
+import { isPresent, hasText, nonEmpty } from "../../utils/values";
 import { OverlayScrollArea } from "../overlay-scroll-area";
 import { SparklesIcon } from "../sparkles-icon";
 import { AIProviderBar } from "./ai-provider-bar";
@@ -26,6 +27,8 @@ import {
 } from "./session-ask-notice";
 import type { SessionAskAction } from "./session-ask-notice";
 
+const emptyAiProviders: never[] = [];
+const emptyPermissionRequests: never[] = [];
 interface DocumentAIChatPanelProps {
   messages: AIChatEntry[];
   isCreatingSession: boolean;
@@ -71,7 +74,7 @@ const formatToolInput = (
   toolName: string,
   input: Record<string, unknown>
 ): string | null => {
-  if (!input || Object.keys(input).length === 0) {
+  if (!isPresent(input) || Object.keys(input).length === 0) {
     return null;
   }
 
@@ -101,7 +104,7 @@ const formatToolInput = (
   try {
     return truncate(JSON.stringify(input), 240);
   } catch {
-    return String(input);
+    return Object.prototype.toString.call(input);
   }
 };
 
@@ -111,9 +114,9 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
   isStreaming,
   onAskGeneral,
   onStop,
-  permissionRequests = [],
+  permissionRequests = emptyPermissionRequests,
   onRespondToPermission,
-  aiProviders = [],
+  aiProviders = emptyAiProviders,
   aiConfig,
   onAIConfigChange,
   onSessionAskAction,
@@ -123,11 +126,14 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
   const listenOnly = hasNonInterruptibleSession(aiProviders);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [generalInput, setGeneralInput] = useState("");
-  const latestMessage = messages[messages.length - 1];
+  const latestMessage = messages.at(-1);
   const latestResponseText = latestMessage?.response.text ?? "";
 
   useEffect(() => {
-    if (!scrollRef.current) {
+    if (
+      !scrollRef.current ||
+      (messages.length === 0 && latestResponseText === "")
+    ) {
       return;
     }
     const last = scrollRef.current.querySelector(
@@ -188,7 +194,7 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
 
       {/* Pending permission requests — pinned just above the input/model bar so
           the user sees them right where they act, not buried at the top. */}
-      {permissionRequests.filter((p) => !p.decided).length > 0 && (
+      {permissionRequests.some((p) => !p.decided) && (
         <div className="border-border/50 space-y-2 border-t p-2">
           {permissionRequests
             .filter((p) => !p.decided)
@@ -196,7 +202,12 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
               <PermissionCard
                 key={permission.requestId}
                 permission={permission}
-                onRespond={onRespondToPermission ?? (() => {})}
+                onRespond={
+                  onRespondToPermission ??
+                  (() => {
+                    /* No action required. */
+                  })
+                }
               />
             ))}
         </div>
@@ -243,11 +254,55 @@ const DocumentQAPair = memo<{
 }>(({ entry, onSessionAskAction, canInterrupt }) => {
   const { question, response } = entry;
   const renderedResponse = useMemo(
-    () => (response.text ? renderChatMarkdown(response.text) : null),
+    (): React.ReactNode =>
+      response.text ? renderChatMarkdown(response.text) : null,
     [response.text]
   );
   const { scope } = question;
 
+  const renderResponseContent = () => {
+    if (hasText(response.error)) {
+      return (
+        <>
+          <p className={`text-xs ${sessionAskErrorTone(response)}`}>
+            {response.error}
+          </p>
+          <SessionAskActions
+            response={response}
+            canInterrupt={canInterrupt}
+            onAction={
+              onSessionAskAction
+                ? (action) => {
+                    onSessionAskAction(question.id, action);
+                  }
+                : undefined
+            }
+          />
+        </>
+      );
+    }
+    if (response.text) {
+      return (
+        <div className="text-xs">
+          {renderedResponse}
+          {response.isStreaming && (
+            <span className="ai-streaming-cursor ml-0.5 inline-block" />
+          )}
+        </div>
+      );
+    }
+    if (response.status) {
+      return <SessionAskStatus response={response} />;
+    }
+    if (response.isStreaming) {
+      return (
+        <span className="text-muted-foreground text-xs">
+          <span className="ai-streaming-cursor" /> Thinking...
+        </span>
+      );
+    }
+    return null;
+  };
   return (
     <div
       data-ai-message
@@ -262,7 +317,7 @@ const DocumentQAPair = memo<{
                 selection
               </span>
             )}
-            {scope?.label && (
+            {hasText(scope?.label) && (
               <span className="text-muted-foreground truncate text-[10px]">
                 {scope.label}
               </span>
@@ -272,7 +327,7 @@ const DocumentQAPair = memo<{
             {formatRelativeTime(question.createdAt)}
           </span>
         </div>
-        {scope?.text && (
+        {hasText(scope?.text) && (
           <p className="text-muted-foreground/70 border-border mb-1.5 line-clamp-3 border-l pl-2 text-[10px]">
             {truncate(scope.text)}
           </p>
@@ -283,49 +338,22 @@ const DocumentQAPair = memo<{
       </div>
 
       <div className="group border-border/50 bg-popover/50 hover:bg-muted/30 relative rounded-lg border p-2.5 transition-colors">
-        {response.error ? (
-          <>
-            <p className={`text-xs ${sessionAskErrorTone(response)}`}>
-              {response.error}
-            </p>
-            <SessionAskActions
-              response={response}
-              canInterrupt={canInterrupt}
-              onAction={
-                onSessionAskAction
-                  ? (action) => {
-                      onSessionAskAction(question.id, action);
-                    }
-                  : undefined
-              }
-            />
-          </>
-        ) : response.text ? (
-          <div className="text-xs">
-            {renderedResponse}
-            {response.isStreaming && (
-              <span className="ai-streaming-cursor ml-0.5 inline-block" />
-            )}
-          </div>
-        ) : response.status ? (
-          <SessionAskStatus response={response} />
-        ) : response.isStreaming ? (
-          <span className="text-muted-foreground text-xs">
-            <span className="ai-streaming-cursor" /> Thinking...
-          </span>
-        ) : null}
-        {!response.error && <SessionAskNote response={response} />}
+        {renderResponseContent()}
+        {!hasText(response.error) && <SessionAskNote response={response} />}
       </div>
     </div>
   );
 });
+DocumentQAPair.displayName = "DocumentQAPair";
 
 const PermissionCard: React.FC<{
   permission: PendingPermission;
   onRespond: (requestId: string, allow: boolean) => void;
 }> = ({ permission, onRespond }) => {
   const label =
-    permission.title || permission.displayName || permission.toolName;
+    nonEmpty(permission.title) ??
+    nonEmpty(permission.displayName) ??
+    permission.toolName;
   const toolInput = formatToolInput(permission.toolName, permission.toolInput);
 
   return (
@@ -334,18 +362,19 @@ const PermissionCard: React.FC<{
         Permission Request
       </p>
       <p className="text-foreground/80 font-mono text-xs break-all">{label}</p>
-      {toolInput && (
+      {hasText(toolInput) && (
         <p className="bg-background/60 border-warning/20 text-foreground/80 mt-1 rounded border px-2 py-1 font-mono text-[10px] break-all">
           {toolInput}
         </p>
       )}
-      {permission.description && (
+      {hasText(permission.description) && (
         <p className="text-muted-foreground mt-0.5 text-[10px]">
           {permission.description}
         </p>
       )}
       <div className="mt-2 flex gap-2">
         <button
+          type="button"
           onClick={() => {
             onRespond(permission.requestId, true);
           }}
@@ -354,6 +383,7 @@ const PermissionCard: React.FC<{
           Allow
         </button>
         <button
+          type="button"
           onClick={() => {
             onRespond(permission.requestId, false);
           }}
@@ -387,7 +417,7 @@ const GeneralInput: React.FC<{
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (!el) {
+    if (!el || el.value !== value) {
       return;
     }
     el.style.height = "auto";
@@ -414,15 +444,16 @@ const GeneralInput: React.FC<{
               event.key === "Enter" &&
               (event.metaKey || event.ctrlKey) &&
               !event.nativeEvent.isComposing &&
-              !disabled
+              !(disabled === true)
             ) {
               event.preventDefault();
               onSubmit();
             }
           }}
         />
-        {isStreaming && onStop ? (
+        {isStreaming === true && onStop ? (
           <button
+            type="button"
             onClick={onStop}
             className="text-muted-foreground hover:text-foreground hover:bg-muted mb-px flex-shrink-0 rounded-md p-1.5 transition-colors"
             title={
@@ -445,8 +476,9 @@ const GeneralInput: React.FC<{
           </button>
         ) : (
           <button
+            type="button"
             onClick={onSubmit}
-            disabled={disabled || !value.trim()}
+            disabled={disabled === true || !value.trim()}
             className="text-muted-foreground hover:text-foreground hover:bg-muted mb-px flex-shrink-0 rounded-md p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-30"
             title={`Send (${submitHint})`}
             aria-label="Send AI question"

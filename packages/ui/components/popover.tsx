@@ -34,7 +34,7 @@ const PopoverContent = React.forwardRef<
       >
         <PopoverPrimitive.Popup
           ref={ref}
-          className={`bg-popover text-popover-foreground border-border/50 z-[100] origin-[var(--transform-origin)] rounded-lg border shadow-xl transition-[opacity,scale] duration-150 ease-out outline-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${className ?? ""}`}
+          className={`bg-popover text-popover-foreground border-border/50 z-[100] origin-[var(--transform-origin)] rounded-lg border shadow-xl transition-[opacity,scale] duration-150 ease-out outline-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${typeof className === "string" ? className : ""}`}
           {...props}
         >
           {children}

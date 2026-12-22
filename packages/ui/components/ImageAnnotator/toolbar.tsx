@@ -254,6 +254,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <div className="flex items-center gap-1">
             {COLORS.map((c) => (
               <button
+                aria-label={c}
                 key={c}
                 type="button"
                 onClick={() => {

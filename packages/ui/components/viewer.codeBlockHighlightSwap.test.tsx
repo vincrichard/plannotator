@@ -22,6 +22,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, Block } from "../types";
@@ -30,6 +31,8 @@ import {
   __setCodeHighlightModuleForTests,
 } from "../utils/code-highlight";
 import { syncHistoryHighlight } from "../utils/undo-history";
+import { elementData, hasText } from "../utils/values";
+import { useTheme } from "./theme-provider";
 
 const hasDom = typeof document !== "undefined";
 
@@ -72,19 +75,20 @@ const TOKEN_COLOR_MAP = new Map<string, string>(Object.entries(TOKEN_COLOR));
 const fakePierre = (
   attach: "immediate" | "gated"
 ): {
-  mod: typeof import("@pierre/diffs");
+  mod: NonNullable<Parameters<typeof __setCodeHighlightModuleForTests>[0]>;
   release: () => void;
 } => {
   const pending: (() => void)[] = [];
   const mod = {
-    getSharedHighlighter: () =>
-      attach === "immediate"
-        ? Promise.resolve(undefined)
-        : new Promise((resolve) => {
-            pending.push(() => {
-              resolve(undefined);
-            });
-          }),
+    getSharedHighlighter: async () => {
+      if (attach === "gated") {
+        const request = Promise.withResolvers<undefined>();
+        pending.push(() => {
+          request.resolve(undefined);
+        });
+        await request.promise;
+      }
+    },
     getHighlighterIfLoaded: () => ({
       codeToTokens: (code: string, { theme }: { theme: string }) => ({
         // One token per line reproduces the source byte-for-byte, which is what
@@ -99,12 +103,12 @@ const fakePierre = (
     }),
   };
   return {
-    mod: mod as unknown as typeof import("@pierre/diffs"),
+    mod,
     release: () => {
       const waiting = pending.splice(0);
-      waiting.forEach((resolve) => {
+      for (const resolve of waiting) {
         resolve();
-      });
+      }
     },
   };
 };
@@ -139,7 +143,6 @@ const controls: Controls = {
 
 const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
   const { Viewer } = must(viewerMod, "viewerMod");
-  const { useTheme } = must(themeMod, "themeMod");
   const [annotations, setAnnotations] = React.useState<Annotation[]>(initial);
   const theme = useTheme();
   const viewerRef = React.useRef<ViewerHandle>(null);
@@ -184,7 +187,7 @@ const mountHarness = async (initial: Annotation[] = []): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -193,7 +196,7 @@ const mountHarness = async (initial: Annotation[] = []): Promise<void> => {
       <ThemeProvider
         defaultTheme="dark"
         defaultColorTheme="github"
-        colorThemeStorageKey={`plannotator-color-theme-swap-test-${++keySeq}`}
+        colorThemeStorageKey={`plannotator-color-theme-swap-test-${(keySeq += 1)}`}
         storageKey={`plannotator-theme-swap-test-${keySeq}`}
       >
         <Harness initial={initial} />
@@ -228,7 +231,7 @@ const tokenColors = (): string[] =>
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -263,7 +266,7 @@ describe("code-block annotations across highlight swaps", () => {
         document.querySelector<HTMLElement>('[data-block-id="code-1"]'),
         "code-1 block"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         block.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         block.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -274,7 +277,7 @@ describe("code-block annotations across highlight swaps", () => {
       expect(mark.textContent).toBe(CODE);
 
       // Switch the palette. This is the reported repro.
-      await act(async () => {
+      await actAndFlush(() => {
         controls.setColorTheme("kanagawa-wave");
       });
       await flush();
@@ -309,26 +312,26 @@ describe("code-block annotations across highlight swaps", () => {
       if (!block) {
         throw new Error("fenced code block did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         block.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         block.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
 
-      const annotationId = codeEl()
-        .querySelector<HTMLElement>("mark[data-bind-id]")
-        ?.getAttribute("data-bind-id");
-      if (!annotationId) {
+      const annotationId =
+        codeEl().querySelector<HTMLElement>("mark[data-bind-id]")?.dataset
+          .bindId;
+      if (!hasText(annotationId)) {
         throw new Error("fenced code block was not annotated");
       }
 
-      await act(async () => {
+      await actAndFlush(() => {
         controls.repaintAnnotation(annotationId);
       });
       expect(
         codeEl().querySelector(`[data-bind-id="${annotationId}"]`)
       ).not.toBeNull();
 
-      await act(async () => {
+      await actAndFlush(() => {
         controls.setColorTheme("kanagawa-wave");
       });
       await flush();
@@ -367,7 +370,7 @@ describe("code-block annotations across highlight swaps", () => {
       expect(codeEl().querySelector("mark[data-bind-id]")).toBeNull();
 
       // Restore runs first — exactly what App does on a share/draft load.
-      await act(async () => {
+      await actAndFlush(() => {
         controls.viewer?.applySharedAnnotations([restored]);
       });
       expect(
@@ -375,7 +378,7 @@ describe("code-block annotations across highlight swaps", () => {
       ).not.toBeNull();
 
       // Now let the swap land on top of the restored mark.
-      await act(async () => {
+      await actAndFlush(() => {
         release();
       });
       await flush();
@@ -413,12 +416,10 @@ describe("code-block annotations across highlight swaps", () => {
       // Two annotations, one fence: the later one owns the mark, exactly as it
       // does when a block is annotated twice.
       expect(
-        codeEl()
-          .querySelector("mark[data-bind-id]")
-          ?.getAttribute("data-bind-id")
+        elementData(codeEl().querySelector("mark[data-bind-id]")).bindId
       ).toBe(newer.id);
 
-      await act(async () => {
+      await actAndFlush(() => {
         controls.removeAnnotation(newer.id);
       });
       await flush();
@@ -434,7 +435,7 @@ describe("code-block annotations across highlight swaps", () => {
 
       // And a later palette change — after the tombstone has been retired —
       // still honours the removal.
-      await act(async () => {
+      await actAndFlush(() => {
         controls.setColorTheme("kanagawa-wave");
       });
       await flush();

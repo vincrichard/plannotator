@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { scriptUrl } from "../test-setup/assert";
 import { parseAutoUpdateNotice } from "./auto-update-notice";
 
 describe("parseAutoUpdateNotice", () => {
@@ -30,7 +31,7 @@ describe("parseAutoUpdateNotice", () => {
 
   test("the toast link can only point at GitHub", () => {
     expect(
-      parseAutoUpdateNotice({ ...valid, releaseUrl: "javascript:alert(1)" })
+      parseAutoUpdateNotice({ ...valid, releaseUrl: scriptUrl("alert(1)") })
     ).toBeUndefined();
     expect(
       parseAutoUpdateNotice({ ...valid, releaseUrl: "https://evil.example/" })

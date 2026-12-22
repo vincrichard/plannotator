@@ -1,12 +1,11 @@
 import React from "react";
 
-import { __setGraphvizRuntimeLoaderForTests } from "../utils/graphviz";
 import { DiagramBlock } from "./diagram-block";
 import type { DiagramBlockProps } from "./diagram-block";
 
 /** Test hook: stand in for the engine import and shorten the retry delay
  * (the slot's, re-exported under the name the lazy-retry test uses). */
-export const __setVizLoaderForTests = __setGraphvizRuntimeLoaderForTests;
+export { __setGraphvizRuntimeLoaderForTests as __setVizLoaderForTests } from "../utils/graphviz";
 
 /**
  * A dot fence. The engine comes from the slot in `utils/graphviz` (lazy on
@@ -26,3 +25,4 @@ export const GraphvizBlock = React.memo(
     prev.readOnly === next.readOnly &&
     prev.onRestoreReport === next.onRestoreReport
 );
+GraphvizBlock.displayName = "GraphvizBlock";

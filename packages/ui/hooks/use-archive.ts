@@ -1,17 +1,19 @@
+import { requireRecord, isRecord } from "@plannotator/core/project";
+import type { ArchivedPlan } from "@plannotator/core/storage-types";
 /**
  * Archive Hook
  *
  * Manages state and handlers for the archive browser — both standalone
  * archive mode and in-session browsing via the sidebar tab.
  */
-
-import type { ArchivedPlan } from "@plannotator/core/storage-types";
 import { useState, useRef, useMemo, useCallback } from "react";
 
 import type { ViewerHandle } from "../components/viewer";
 import type { Annotation } from "../types";
+import { runWithCleanup } from "../utils/async";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { getPlanSaveSettings } from "../utils/plan-save";
+import { nonEmpty, hasText, stringField } from "../utils/values";
 import type { UseLinkedDocReturn } from "./use-linked-doc";
 
 export interface UseArchiveOptions {
@@ -71,12 +73,12 @@ export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
   const hasFetched = useRef(false);
 
   const customPath = useMemo(
-    () => getPlanSaveSettings().customPath || undefined,
+    () => nonEmpty(getPlanSaveSettings().customPath) ?? undefined,
     []
   );
 
   const currentInfo = useMemo(() => {
-    if (!selectedFile) {
+    if (!hasText(selectedFile)) {
       return null;
     }
     const plan = plans.find((p) => p.filename === selectedFile);
@@ -88,7 +90,7 @@ export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
   const init = useCallback((archivePlans: ArchivedPlan[]) => {
     setArchiveMode(true);
     setPlans(archivePlans);
-    const firstPlan = archivePlans[0];
+    const [firstPlan] = archivePlans;
     if (firstPlan) {
       setSelectedFile(firstPlan.filename);
     }
@@ -98,16 +100,17 @@ export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
     async (filename: string) => {
       try {
         const params = new URLSearchParams({ filename });
-        if (customPath) {
+        if (hasText(customPath)) {
           params.set("customPath", customPath);
         }
         const res = await fetch(`/api/archive/plan?${params}`);
         if (!res.ok) {
           return;
         }
-        const data = (await res.json()) as {
-          markdown: string;
-          filepath: string;
+        const raw = requireRecord(await res.json());
+        const data = {
+          markdown: stringField(raw, "markdown"),
+          filepath: stringField(raw, "filepath"),
         };
 
         if (archiveMode) {
@@ -116,19 +119,18 @@ export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
           setMarkdown(data.markdown);
           setAnnotations([]);
           setSelectedAnnotationId(null);
-          setSelectedFile(filename);
         } else {
           // In-session: use linked doc overlay
           const buildUrl = (f: string) => {
             const p = new URLSearchParams({ filename: f });
-            if (customPath) {
+            if (hasText(customPath)) {
               p.set("customPath", customPath);
             }
             return `/api/archive/plan?${p}`;
           };
-          linkedDocHook.open(filename, buildUrl, "archive");
-          setSelectedFile(filename);
+          void linkedDocHook.open(filename, buildUrl, "archive");
         }
+        setSelectedFile(filename);
       } catch {
         /* ignore */
       }
@@ -150,39 +152,53 @@ export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
     }
     hasFetched.current = true;
     setIsLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (customPath) {
-        params.set("customPath", customPath);
-      }
-      const qs = params.toString();
-      const res = await fetch(`/api/archive/plans${qs ? `?${qs}` : ""}`);
-      if (!res.ok) {
-        return;
-      }
-      const data = (await res.json()) as { plans: ArchivedPlan[] };
-      setPlans(data.plans);
-      // In standalone archive mode, auto-select and load the first plan
-      // so the viewer reflects the customPath results, not stale server data
-      const firstPlan = data.plans[0];
-      if (archiveMode && firstPlan) {
-        const first = firstPlan.filename;
-        setSelectedFile(first);
-        const fetchParams = new URLSearchParams({ filename: first });
-        if (customPath) {
-          fetchParams.set("customPath", customPath);
+    await runWithCleanup(
+      async () => {
+        try {
+          const params = new URLSearchParams();
+          if (hasText(customPath)) {
+            params.set("customPath", customPath);
+          }
+          const qs = params.toString();
+          const res = await fetch(`/api/archive/plans${qs ? `?${qs}` : ""}`);
+          if (!res.ok) {
+            return;
+          }
+          const { plans: entries } = requireRecord(await res.json());
+          if (!Array.isArray(entries) || !entries.every(isArchivedPlan)) {
+            return;
+          }
+          const data = { plans: entries };
+          setPlans(data.plans);
+          // In standalone archive mode, auto-select and load the first plan
+          // so the viewer reflects the customPath results, not stale server data
+          const [firstPlan] = data.plans;
+          if (archiveMode && firstPlan) {
+            const first = firstPlan.filename;
+            setSelectedFile(first);
+            const fetchParams = new URLSearchParams({ filename: first });
+            if (hasText(customPath)) {
+              fetchParams.set("customPath", customPath);
+            }
+            const planRes = await fetch(`/api/archive/plan?${fetchParams}`);
+            if (planRes.ok) {
+              const planData = {
+                markdown: stringField(
+                  requireRecord(await planRes.json()),
+                  "markdown"
+                ),
+              };
+              setMarkdown(planData.markdown);
+            }
+          }
+        } catch {
+          hasFetched.current = false;
         }
-        const planRes = await fetch(`/api/archive/plan?${fetchParams}`);
-        if (planRes.ok) {
-          const planData = (await planRes.json()) as { markdown: string };
-          setMarkdown(planData.markdown);
-        }
+      },
+      () => {
+        setIsLoading(false);
       }
-    } catch {
-      hasFetched.current = false;
-    } finally {
-      setIsLoading(false);
-    }
+    );
   }, [archiveMode, customPath, isLoading, setMarkdown]);
 
   const done = useCallback(async () => {
@@ -216,3 +232,14 @@ export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
     clearSelection,
   };
 };
+
+const isArchivedPlan = (value: unknown): value is ArchivedPlan =>
+  isRecord(value) &&
+  typeof value.filename === "string" &&
+  typeof value.title === "string" &&
+  typeof value.date === "string" &&
+  typeof value.timestamp === "string" &&
+  typeof value.size === "number" &&
+  (value.status === "approved" ||
+    value.status === "denied" ||
+    value.status === "unknown");

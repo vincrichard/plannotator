@@ -1,3 +1,5 @@
+import { storage } from "./storage";
+import { choice, nonEmpty } from "./values";
 /**
  * Obsidian Integration Utility
  *
@@ -5,8 +7,6 @@
  * Settings are stored in cookies (like other settings) so they persist
  * across different ports used by the hook server.
  */
-
-import { storage } from "./storage";
 
 // Storage keys
 const STORAGE_KEY_ENABLED = "plannotator-obsidian-enabled";
@@ -56,13 +56,16 @@ export interface ObsidianSettings {
  */
 export const getObsidianSettings = (): ObsidianSettings => ({
   enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
-  vaultPath: storage.getItem(STORAGE_KEY_VAULT) || "",
-  folder: storage.getItem(STORAGE_KEY_FOLDER) || DEFAULT_FOLDER,
-  customPath: storage.getItem(STORAGE_KEY_CUSTOM_PATH) || undefined,
-  filenameFormat: storage.getItem(STORAGE_KEY_FILENAME_FORMAT) || undefined,
-  filenameSeparator:
-    (storage.getItem(STORAGE_KEY_FILENAME_SEPARATOR) as FilenameSeparator) ||
-    "space",
+  vaultPath: storage.getItem(STORAGE_KEY_VAULT) ?? "",
+  folder: nonEmpty(storage.getItem(STORAGE_KEY_FOLDER)) ?? DEFAULT_FOLDER,
+  customPath: nonEmpty(storage.getItem(STORAGE_KEY_CUSTOM_PATH)) ?? undefined,
+  filenameFormat:
+    nonEmpty(storage.getItem(STORAGE_KEY_FILENAME_FORMAT)) ?? undefined,
+  filenameSeparator: choice(
+    storage.getItem(STORAGE_KEY_FILENAME_SEPARATOR),
+    ["space", "dash", "underscore"],
+    "space"
+  ),
   autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
   vaultBrowserEnabled: storage.getItem(STORAGE_KEY_VAULT_BROWSER) === "true",
 });
@@ -74,8 +77,8 @@ export const saveObsidianSettings = (settings: ObsidianSettings): void => {
   storage.setItem(STORAGE_KEY_ENABLED, String(settings.enabled));
   storage.setItem(STORAGE_KEY_VAULT, settings.vaultPath);
   storage.setItem(STORAGE_KEY_FOLDER, settings.folder);
-  storage.setItem(STORAGE_KEY_CUSTOM_PATH, settings.customPath || "");
-  storage.setItem(STORAGE_KEY_FILENAME_FORMAT, settings.filenameFormat || "");
+  storage.setItem(STORAGE_KEY_CUSTOM_PATH, settings.customPath ?? "");
+  storage.setItem(STORAGE_KEY_FILENAME_FORMAT, settings.filenameFormat ?? "");
   storage.setItem(
     STORAGE_KEY_FILENAME_SEPARATOR,
     settings.filenameSeparator || "space"
@@ -92,7 +95,7 @@ export const saveObsidianSettings = (settings: ObsidianSettings): void => {
  */
 export const getEffectiveVaultPath = (settings: ObsidianSettings): string => {
   if (settings.vaultPath === CUSTOM_PATH_SENTINEL) {
-    return settings.customPath || "";
+    return settings.customPath ?? "";
   }
   return settings.vaultPath;
 };
@@ -153,9 +156,8 @@ export const extractTags = (markdown: string): string[] => {
 
   // 1. Extract from first H1 title
   // Matches: "# Title" or "# Implementation Plan: Title" or "# Plan: Title"
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
-    markdown
-  );
+  const h1Match =
+    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(?<part1>.+)$/imu.exec(markdown);
   if (h1Match && h1Match[1] !== undefined) {
     const titleWords = h1Match[1]
       .toLowerCase()
@@ -165,12 +167,14 @@ export const extractTags = (markdown: string): string[] => {
       .filter((word) => word.length > 2 && !stopWords.has(word));
 
     // Add first 3 meaningful words from title
-    titleWords.slice(0, 3).forEach((word) => tags.add(word));
+    for (const word of titleWords.slice(0, 3)) {
+      tags.add(word);
+    }
   }
 
   // 2. Extract code fence languages
   // Matches: ```typescript, ```sql, ```rust, etc.
-  const langMatches = markdown.matchAll(/```(\w+)/gu);
+  const langMatches = markdown.matchAll(/```(?<part1>\w+)/gu);
   const seenLangs = new Set<string>();
 
   for (const [, lang] of langMatches) {

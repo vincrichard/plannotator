@@ -10,10 +10,14 @@
  * banner, so Plannotator's surface is unchanged.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
+import { observePosts } from "../../test-setup/messages";
+import { hasText } from "../../utils/values";
 import { BRIDGE_PROTOCOL_VERSION, BRIDGE_SCRIPT } from "./bridge-script";
 import type { BridgeUnavailableInfo } from "./html-viewer";
 
@@ -30,7 +34,7 @@ afterEach(async () => {
   if (!hasDom) {
     return;
   }
-  await act(async () => {
+  await actAndFlush(() => {
     for (const root of mountedRoots.splice(0)) {
       root.unmount();
     }
@@ -60,7 +64,7 @@ const mount = async (props: MountProps) => {
   // reports the <script src> as a NotSupportedError through console.error.
   // That is the environment, not the viewer (a browser fetches the asset):
   // keep it out of the test output. Restored in afterEach.
-  if (props.bridgeScriptUrl) {
+  if (hasText(props.bridgeScriptUrl)) {
     console.error = () => {};
   }
   const host = document.createElement("div");
@@ -68,7 +72,7 @@ const mount = async (props: MountProps) => {
   const root = createRoot(host);
   mountedRoots.push(root);
   const render = async (next: MountProps) => {
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <HtmlViewer
           rawHtml={next.rawHtml ?? DEFAULT_HTML}
@@ -95,24 +99,19 @@ const mount = async (props: MountProps) => {
     });
   };
   await render(props);
-  const rerender = (patch: Partial<MountProps>) =>
-    render({ ...props, ...patch });
+  const rerender = async (patch: Partial<MountProps>) => {
+    await render({ ...props, ...patch });
+  };
   const iframe = host.querySelector<HTMLIFrameElement>("iframe");
   if (!iframe?.contentWindow) {
     throw new Error("HTML iframe missing");
   }
   const postedToIframe: Record<string, unknown>[] = [];
-  const realPost = iframe.contentWindow.postMessage.bind(iframe.contentWindow);
-  (
-    iframe.contentWindow as unknown as { postMessage: (data: unknown) => void }
-  ).postMessage = (data: unknown, ...rest: unknown[]) => {
-    if (data && typeof data === "object") {
-      postedToIframe.push(data as Record<string, unknown>);
-    }
-    return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-  };
+  observePosts(iframe.contentWindow, (data) => {
+    postedToIframe.push(data);
+  });
   const postReady = async (data: Record<string, unknown>) => {
-    await act(async () => {
+    await actAndFlush(() => {
       window.dispatchEvent(
         new MessageEvent("message", { source: iframe.contentWindow, data })
       );
@@ -130,10 +129,9 @@ const captureWarnings = (): string[] => {
   return warnings;
 };
 
-const wait = (ms: number) =>
-  new Promise<void>((r) => {
-    setTimeout(r, ms);
-  });
+const wait = async (ms: number) => {
+  await delay(ms);
+};
 
 describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
   test("the srcdoc loads the bridge by URL instead of inlining it", async () => {
@@ -187,7 +185,9 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const unavailable: BridgeUnavailableInfo[] = [];
     const { postReady, postedToIframe, banner } = await mount({
       bridgeScriptUrl: ASSET_URL,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await postReady({ type: "plannotator-bridge-ready" });
 
@@ -197,7 +197,7 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     expect(warnings[0]).toContain(ASSET_URL);
 
     const el = banner();
-    expect(el?.getAttribute("data-bridge-error")).toBe("version-mismatch");
+    expect(el?.dataset.bridgeError).toBe("version-mismatch");
     expect(el?.getAttribute("role")).toBe("alert");
     expect(el?.textContent).toContain(ASSET_URL);
     expect(unavailable).toEqual([
@@ -221,7 +221,9 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const { postReady, banner } = await mount({
       bridgeScriptUrl: ASSET_URL,
       bridgeReadyTimeoutMs: 40,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await postReady({
       type: "plannotator-bridge-ready",
@@ -240,14 +242,16 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const { postReady, banner } = await mount({
       bridgeScriptUrl: ASSET_URL,
       bridgeReadyTimeoutMs: 30,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     expect(banner()).toBeNull();
     await act(async () => {
       await wait(70);
     });
     const el = banner();
-    expect(el?.getAttribute("data-bridge-error")).toBe("timeout");
+    expect(el?.dataset.bridgeError).toBe("timeout");
     expect(el?.textContent).toContain("30 ms");
     expect(el?.textContent).toContain(ASSET_URL);
     expect(unavailable).toEqual([
@@ -266,7 +270,9 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const { postReady, banner, rerender } = await mount({
       bridgeScriptUrl: ASSET_URL,
       bridgeReadyTimeoutMs: 5000,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await postReady({
       type: "plannotator-bridge-ready",
@@ -285,14 +291,16 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const unavailable: BridgeUnavailableInfo[] = [];
     const { postReady, banner, host } = await mount({
       bridgeScriptUrl: ASSET_URL,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await postReady({ type: "plannotator-bridge-ready" });
     const dismiss = host.querySelector<HTMLButtonElement>(
       "[data-bridge-error-dismiss]"
     );
     expect(dismiss).not.toBeNull();
-    await act(async () => {
+    await actAndFlush(() => {
       dismiss?.click();
     });
     expect(banner()).toBeNull();
@@ -306,9 +314,7 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     await act(async () => {
       await wait(70);
     });
-    expect(timedOut.banner()?.getAttribute("data-bridge-error")).toBe(
-      "timeout"
-    );
+    expect(timedOut.banner()?.dataset.bridgeError).toBe("timeout");
     expect(
       timedOut.host.querySelector("[data-bridge-error-dismiss]")
     ).toBeNull();
@@ -324,7 +330,9 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const { postReady, banner, host } = await mount({
       bridgeScriptUrl: ASSET_URL,
       bridgeErrorDisplay: "none",
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await postReady({ type: "plannotator-bridge-ready" });
     expect(banner()).toBeNull();
@@ -337,7 +345,9 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
       bridgeScriptUrl: ASSET_URL,
       bridgeErrorDisplay: "none",
       bridgeReadyTimeoutMs: 20,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await act(async () => {
       await wait(70);
@@ -356,15 +366,11 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
       bridgeErrorDisplay: "banner",
     });
     await explicit.postReady({ type: "plannotator-bridge-ready" });
-    expect(explicit.banner()?.getAttribute("data-bridge-error")).toBe(
-      "version-mismatch"
-    );
+    expect(explicit.banner()?.dataset.bridgeError).toBe("version-mismatch");
 
     const implicit = await mount({ bridgeScriptUrl: ASSET_URL });
     await implicit.postReady({ type: "plannotator-bridge-ready" });
-    expect(implicit.banner()?.getAttribute("data-bridge-error")).toBe(
-      "version-mismatch"
-    );
+    expect(implicit.banner()?.dataset.bridgeError).toBe("version-mismatch");
   });
 
   test("inline path: no timer, no banner, no callback; a stamp-less ready only warns", async () => {
@@ -373,7 +379,9 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     const { postReady, banner, postedToIframe } = await mount({
       // A tiny timeout that would fire if the inline path ever armed a timer.
       bridgeReadyTimeoutMs: 10,
-      onBridgeUnavailable: (info) => unavailable.push(info),
+      onBridgeUnavailable: (info) => {
+        unavailable.push(info);
+      },
     });
     await act(async () => {
       await wait(50);

@@ -80,7 +80,7 @@ export const DiagramOverlay = ({
     const run = () => {
       frameRef.current = null;
       const host = hostRef.current;
-      if (host === null) {
+      if (host === null || viewport.scale <= 0) {
         return;
       }
       const hostRect = host.getBoundingClientRect();

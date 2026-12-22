@@ -1,3 +1,5 @@
+import { requireRecord, isRecord } from "@plannotator/core/project";
+
 /**
  * The `plannotator` agent tool switch as the UI sees it: what the server
  * reports in `serverConfig` (packages/shared/config.ts getServerConfig) and
@@ -35,10 +37,10 @@ const isAgentToolHost = (value: unknown): value is AgentToolHost =>
 export const parseAgentToolSetting = (
   serverConfig: unknown
 ): AgentToolSetting | undefined => {
-  if (typeof serverConfig !== "object" || serverConfig === null) {
+  if (!isRecord(serverConfig)) {
     return undefined;
   }
-  const sc = serverConfig as Record<string, unknown>;
+  const sc = serverConfig;
   if (
     !isAgentToolHost(sc.agentToolHost) ||
     typeof sc.agentToolEnabled !== "boolean"
@@ -89,7 +91,7 @@ export const saveAgentToolSetting = async (
   }
   let detail = "";
   try {
-    const body = (await response.json()) as { error?: unknown };
+    const body = requireRecord(await response.json());
     if (typeof body.error === "string") {
       detail = body.error;
     }

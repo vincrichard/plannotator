@@ -16,14 +16,18 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 
+import { requireRecord, isRecord } from "@plannotator/core/project";
+
+import pkg from "../../package.json";
 import {
   BRIDGE_ASSET_DIR,
   BRIDGE_ASSET_FILENAME,
   BRIDGE_LITE_FILENAME,
   writeBridgeAssets,
 } from "../../scripts/build-bridge-assets";
+import { compileBridge } from "../../test-setup/bridge";
 import {
   ANNOTATION_HIGHLIGHT_CSS,
   BRIDGE_PROTOCOL_VERSION,
@@ -41,26 +45,30 @@ import {
   formatBridgeProtocolWarning,
 } from "./use-html-annotation";
 
-const uiRoot = resolve(import.meta.dir, "../..");
+const uiRoot = nodePath.resolve(import.meta.dir, "../..");
 
 describe("generated bridge assets", () => {
   test("the asset is byte-for-byte BRIDGE_SCRIPT and the lite module keeps every other export", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-bridge-asset-"));
+    const dir = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-bridge-asset-")
+    );
     try {
       const written = writeBridgeAssets(dir);
-      expect(written.map((p) => p.slice(dir.length + 1)).sort()).toEqual(
-        [BRIDGE_ASSET_FILENAME, BRIDGE_LITE_FILENAME].sort()
+      expect(written.map((p) => p.slice(dir.length + 1)).toSorted()).toEqual(
+        [BRIDGE_ASSET_FILENAME, BRIDGE_LITE_FILENAME].toSorted()
       );
-      const asset = readFileSync(join(dir, BRIDGE_ASSET_FILENAME));
+      const asset = readFileSync(nodePath.join(dir, BRIDGE_ASSET_FILENAME));
       expect(asset.equals(Buffer.from(BRIDGE_SCRIPT, "utf-8"))).toBe(true);
 
       // Determinism: a second run produces the same bytes.
       writeBridgeAssets(dir);
-      expect(readFileSync(join(dir, BRIDGE_ASSET_FILENAME)).equals(asset)).toBe(
-        true
-      );
+      expect(
+        readFileSync(nodePath.join(dir, BRIDGE_ASSET_FILENAME)).equals(asset)
+      ).toBe(true);
 
-      const lite = await import(join(dir, BRIDGE_LITE_FILENAME));
+      const lite = requireRecord(
+        await import(nodePath.join(dir, BRIDGE_LITE_FILENAME))
+      );
       expect(lite.ANNOTATION_HIGHLIGHT_CSS).toBe(ANNOTATION_HIGHLIGHT_CSS);
       expect(lite.LIVE_BRIDGE_BOOTSTRAP).toBe(LIVE_BRIDGE_BOOTSTRAP);
       expect(lite.BRIDGE_PROTOCOL_VERSION).toBe(BRIDGE_PROTOCOL_VERSION);
@@ -73,11 +81,13 @@ describe("generated bridge assets", () => {
   // A stale local artifact (generated before a bridge edit) would ship a
   // bridge that disagrees with the parent. Only checked when present: the
   // files are gitignored and exist after `prepack`.
-  test.skipIf(!existsSync(join(BRIDGE_ASSET_DIR, BRIDGE_ASSET_FILENAME)))(
+  test.skipIf(
+    !existsSync(nodePath.join(BRIDGE_ASSET_DIR, BRIDGE_ASSET_FILENAME))
+  )(
     "an already-generated asset in the package matches the current source",
     () => {
       const asset = readFileSync(
-        join(BRIDGE_ASSET_DIR, BRIDGE_ASSET_FILENAME),
+        nodePath.join(BRIDGE_ASSET_DIR, BRIDGE_ASSET_FILENAME),
         "utf-8"
       );
       expect(asset === BRIDGE_SCRIPT).toBe(true);
@@ -85,13 +95,6 @@ describe("generated bridge assets", () => {
   );
 
   test("the package manifest ships and exports both generated files", () => {
-    const pkg = JSON.parse(
-      readFileSync(join(uiRoot, "package.json"), "utf-8")
-    ) as {
-      exports: Record<string, string>;
-      files: string[];
-      scripts: Record<string, string>;
-    };
     expect(
       pkg.exports[`./components/html-viewer/${BRIDGE_ASSET_FILENAME}`]
     ).toBe(`./components/html-viewer/${BRIDGE_ASSET_FILENAME}`);
@@ -108,7 +111,7 @@ describe("generated bridge assets", () => {
     expect(pkg.scripts.prepack).toContain("build:bridge-assets");
     // The generated directory is the source module's own directory.
     expect(BRIDGE_ASSET_DIR).toBe(
-      dirname(resolve(import.meta.dir, "bridge-script.ts"))
+      nodePath.dirname(nodePath.resolve(import.meta.dir, "bridge-script.ts"))
     );
   });
 });
@@ -208,74 +211,84 @@ describe("srcdoc bridge script tag", () => {
   });
 });
 
-describe("bridge protocol version", () => {
-  /** Run the real bridge in an isolated happy-dom window whose `parent` is a
-   * spy, so the test sees exactly what a srcdoc frame would post. happy-dom
-   * is reached through the registrator's own dependency so no new package
-   * dependency is needed; the global document (if any) is untouched. */
-  const runBridgeIsolated = async (): Promise<unknown[]> => {
-    const registrator = Bun.resolveSync(
-      "@happy-dom/global-registrator",
-      uiRoot
-    );
-    const happyDom = Bun.resolveSync("happy-dom", dirname(registrator));
-    const { Window } = (await import(happyDom)) as {
-      Window: new (o: { url: string }) => Record<string, unknown>;
-    };
-    const win = new Window({ url: "about:srcdoc" });
-    (win.document as { write: (s: string) => void }).write(
-      "<html><body><p>hi</p></body></html>"
-    );
-    const posted: unknown[] = [];
-    const parent = { postMessage: (message: unknown) => posted.push(message) };
-    const names = [
-      "window",
-      "document",
-      "parent",
-      "top",
-      "self",
-      "globalThis",
-      "location",
-      "ResizeObserver",
-      "MutationObserver",
-      "getComputedStyle",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "setTimeout",
-      "clearTimeout",
-      "Node",
-      "Element",
-      "HTMLElement",
-      "performance",
-      "getSelection",
-      "navigator",
-    ];
-    const values = names.map((name) =>
-      name === "parent"
-        ? parent
-        : name === "top" || name === "self" || name === "globalThis"
-          ? win
-          : win[name]
-    );
-    try {
-      new Function(...names, BRIDGE_SCRIPT)(...values);
-    } finally {
-      const happy = win.happyDOM as { close?: () => Promise<void> } | undefined;
-      await happy?.close?.();
+/** Run the real bridge in an isolated happy-dom window whose `parent` is a
+ * spy, so the test sees exactly what a srcdoc frame would post. happy-dom
+ * is reached through the registrator's own dependency so no new package
+ * dependency is needed; the global document (if any) is untouched. */
+const runBridgeIsolated = async (): Promise<unknown[]> => {
+  const registrator = Bun.resolveSync("@happy-dom/global-registrator", uiRoot);
+  const happyDom = Bun.resolveSync("happy-dom", nodePath.dirname(registrator));
+  const runtime: unknown = await import(happyDom);
+  const { Window: Frame } = requireRecord(runtime);
+  if (typeof Frame !== "function") {
+    throw new TypeError("Expected happy-dom Window");
+  }
+  const win = requireRecord(
+    Reflect.construct(Frame, [{ url: "about:srcdoc" }])
+  );
+  const doc = requireRecord(win.document);
+  const { write } = doc;
+  if (typeof write !== "function") {
+    throw new TypeError("Expected document.write");
+  }
+  Reflect.apply(write, doc, ["<html><body><p>hi</p></body></html>"]);
+  const posted: unknown[] = [];
+  const parent = { postMessage: (message: unknown) => posted.push(message) };
+  const names = [
+    "window",
+    "document",
+    "parent",
+    "top",
+    "self",
+    "globalThis",
+    "location",
+    "ResizeObserver",
+    "MutationObserver",
+    "getComputedStyle",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "setTimeout",
+    "clearTimeout",
+    "Node",
+    "Element",
+    "HTMLElement",
+    "performance",
+    "getSelection",
+    "navigator",
+  ];
+  const values = names.map((name) => {
+    if (name === "parent") {
+      return parent;
     }
-    return posted;
-  };
+    if (name === "top" || name === "self" || name === "globalThis") {
+      return win;
+    }
+    return win[name];
+  });
+  try {
+    compileBridge(BRIDGE_SCRIPT, ...names)(...values);
+  } finally {
+    const happy = requireRecord(win.happyDOM);
+    const { close } = happy;
+    if (typeof close === "function") {
+      await Reflect.apply(close, happy, []);
+    }
+  }
+  return posted;
+};
 
+describe("bridge protocol version", () => {
   test("the executed bridge posts a ready stamped with BRIDGE_PROTOCOL_VERSION", async () => {
     const posted = await runBridgeIsolated();
     const ready = posted.find(
       (m) =>
         typeof m === "object" &&
         m !== null &&
-        (m as { type?: unknown }).type === "plannotator-bridge-ready"
-    ) as { protocolVersion?: unknown } | undefined;
+        isRecord(m) &&
+        m.type === "plannotator-bridge-ready"
+    );
     expect(ready).toBeDefined();
-    if (!ready) {
+    if (!isRecord(ready)) {
       throw new Error("ready message missing");
     }
     expect(ready.protocolVersion).toBe(BRIDGE_PROTOCOL_VERSION);

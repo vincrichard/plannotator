@@ -1,4 +1,3 @@
-/// <reference path="../globals.d.ts" />
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
@@ -47,7 +46,7 @@ const LOOK_OPTIONS: {
 export const LookAndFeelAnnouncementDialog: React.FC<
   LookAndFeelAnnouncementDialogProps
 > = ({ isOpen, gridEnabled, onToggleGrid, onDismiss }) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onDismissRef = useRef(onDismiss);
@@ -56,9 +55,9 @@ export const LookAndFeelAnnouncementDialog: React.FC<
     onDismissRef.current = onDismiss;
   }, [onDismiss]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
 
     previousFocusRef.current =
@@ -86,8 +85,8 @@ export const LookAndFeelAnnouncementDialog: React.FC<
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const [first] = focusable;
+      const last = focusable.at(-1);
       if (!first || !last) {
         return;
       }
@@ -122,13 +121,14 @@ export const LookAndFeelAnnouncementDialog: React.FC<
         paddingLeft: "max(0.75rem, var(--pn-safe-left, 0px))",
       }}
     >
-      <div
+      <dialog
+        open
         ref={dialogRef}
-        role="dialog"
+
         aria-modal="true"
         aria-labelledby="plan-look-choice-title"
         aria-describedby="plan-look-choice-description"
-        className="border-border bg-card flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="border-border bg-card static m-0 flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border text-inherit shadow-2xl"
         style={{
           maxHeight:
             "calc(var(--pn-viewport-height, 100vh) - max(0.75rem, var(--pn-safe-top, 0px)) - max(0.75rem, var(--pn-safe-bottom, 0px)))",
@@ -150,9 +150,9 @@ export const LookAndFeelAnnouncementDialog: React.FC<
         </header>
 
         <div className="min-h-0 overflow-y-auto p-3 sm:p-5">
-          <div
+          <fieldset
             className="grid grid-cols-2 gap-2.5 sm:gap-4"
-            role="group"
+
             aria-label="Plan appearance"
           >
             {LOOK_OPTIONS.map((option) => {
@@ -201,7 +201,7 @@ export const LookAndFeelAnnouncementDialog: React.FC<
                 </button>
               );
             })}
-          </div>
+          </fieldset>
         </div>
 
         <footer className="border-border border-t px-4 py-3 sm:flex sm:justify-end sm:px-6 sm:py-4">
@@ -214,7 +214,7 @@ export const LookAndFeelAnnouncementDialog: React.FC<
             Continue
           </button>
         </footer>
-      </div>
+      </dialog>
     </div>,
     document.body
   );

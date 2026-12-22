@@ -1,3 +1,4 @@
+import { storage } from "./storage";
 /**
  * Plan Save Settings Utility
  *
@@ -7,8 +8,7 @@
  * Uses cookies (not localStorage) because each hook invocation runs on a
  * random port, and localStorage is scoped by origin including port.
  */
-
-import { storage } from "./storage";
+import { nonEmpty, hasText } from "./values";
 
 const STORAGE_KEY_ENABLED = "plannotator-save-enabled";
 const STORAGE_KEY_PATH = "plannotator-save-path";
@@ -17,12 +17,6 @@ export interface PlanSaveSettings {
   enabled: boolean;
   customPath: string | null;
 }
-
-const DEFAULT_SETTINGS: PlanSaveSettings = {
-  enabled: true,
-  // null means use default ~/.plannotator/plans/
-  customPath: null,
-};
 
 /**
  * Get current plan save settings from storage
@@ -34,7 +28,7 @@ export const getPlanSaveSettings = (): PlanSaveSettings => {
   return {
     // default to true
     enabled: enabled !== "false",
-    customPath: customPath || null,
+    customPath: nonEmpty(customPath) ?? null,
   };
 };
 
@@ -43,7 +37,7 @@ export const getPlanSaveSettings = (): PlanSaveSettings => {
  */
 export const savePlanSaveSettings = (settings: PlanSaveSettings): void => {
   storage.setItem(STORAGE_KEY_ENABLED, String(settings.enabled));
-  if (settings.customPath) {
+  if (hasText(settings.customPath)) {
     storage.setItem(STORAGE_KEY_PATH, settings.customPath);
   } else {
     storage.removeItem(STORAGE_KEY_PATH);

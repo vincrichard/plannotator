@@ -1,11 +1,13 @@
+import { isRecord } from "@plannotator/core/project";
+
+import { storage } from "./storage";
 /**
  * Quick Labels — preset annotation labels for one-click feedback
  *
  * Labels are stored in cookies (same pattern as other settings)
  * so they persist across different port-based sessions.
  */
-
-import { storage } from "./storage";
+import { hasText } from "./values";
 
 const STORAGE_KEY = "plannotator-quick-labels";
 
@@ -109,12 +111,15 @@ export const DEFAULT_QUICK_LABELS: QuickLabel[] = [
 
 export const getQuickLabels = (): QuickLabel[] => {
   const raw = storage.getItem(STORAGE_KEY);
-  if (!raw) {
+  if (!hasText(raw)) {
     return DEFAULT_QUICK_LABELS;
   }
   try {
-    const parsed = JSON.parse(raw) as QuickLabel[];
-    return parsed.length > 0 ? parsed : DEFAULT_QUICK_LABELS;
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isLabel)) {
+      return parsed;
+    }
+    return DEFAULT_QUICK_LABELS;
   } catch {
     return DEFAULT_QUICK_LABELS;
   }
@@ -231,7 +236,7 @@ export const emojiFromFieldInput = (
   const graphemes = splitGraphemes(value.trim()).filter(
     (g) => !/^\s+$/u.test(g)
   );
-  const first = graphemes[0];
+  const [first] = graphemes;
   if (graphemes.length === 1 && first !== undefined) {
     return parseQuickLabelEmoji(first);
   }
@@ -260,3 +265,11 @@ export const getLabelColors = (color: string): { bg: string; text: string } => {
   const isDark = document.documentElement.classList.contains("dark");
   return { bg: colors.bg, text: isDark ? colors.darkText : colors.text };
 };
+
+const isLabel = (value: unknown): value is QuickLabel =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.text === "string" &&
+  typeof value.emoji === "string" &&
+  typeof value.color === "string" &&
+  (value.tip === undefined || typeof value.tip === "string");

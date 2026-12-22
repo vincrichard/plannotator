@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { configStore } from "../config";
+import { actAndFlush } from "../test-setup/act";
 import { Settings } from "./settings";
 
 const hasDom = typeof document !== "undefined";
@@ -27,7 +28,7 @@ const mountSettings = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <Settings
         taterMode={false}
@@ -43,7 +44,7 @@ describe("Settings Vim panel", () => {
   afterEach(async () => {
     const mountedRoot = root;
     if (mountedRoot) {
-      await act(async () => {
+      await actAndFlush(() => {
         mountedRoot.unmount();
       });
     }
@@ -66,7 +67,7 @@ describe("Settings Vim panel", () => {
       configStore.set("vimHudKeyPanelEnabled", true);
       await mountSettings("plan");
 
-      await act(async () => {
+      await actAndFlush(() => {
         buttonWithExactText("Vim").click();
       });
 
@@ -84,24 +85,24 @@ describe("Settings Vim panel", () => {
       expect(keyPanelToggle?.disabled).toBe(true);
       expect(document.body.textContent).toContain("Learn while you navigate");
 
-      await act(async () => {
+      await actAndFlush(() => {
         vimToggle?.click();
       });
       expect(hudToggle?.disabled).toBe(false);
       expect(keyPanelToggle?.disabled).toBe(true);
 
-      await act(async () => {
+      await actAndFlush(() => {
         hudToggle?.click();
       });
       expect(keyPanelToggle?.disabled).toBe(false);
       expect(keyPanelToggle?.getAttribute("aria-checked")).toBe("true");
 
-      await act(async () => {
+      await actAndFlush(() => {
         keyPanelToggle?.click();
       });
       expect(configStore.get("vimHudKeyPanelEnabled")).toBe(false);
 
-      await act(async () => {
+      await actAndFlush(() => {
         buttonWithExactText("Shortcuts").click();
       });
       expect(
@@ -136,7 +137,7 @@ describe("Settings Vim panel", () => {
     async () => {
       await mountSettings("annotate");
 
-      await act(async () => {
+      await actAndFlush(() => {
         buttonWithExactText("Vim").click();
       });
 
@@ -152,12 +153,12 @@ describe("Settings Vim panel", () => {
     "exposes modal semantics and closes on Escape",
     async () => {
       await mountSettings("plan");
-      const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+      const dialog = document.querySelector<HTMLElement>("dialog[open]");
       expect(dialog?.getAttribute("aria-labelledby")).toBe(
         "plannotator-settings-title"
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         dialog?.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Escape",
@@ -167,7 +168,7 @@ describe("Settings Vim panel", () => {
         );
       });
 
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.querySelector("dialog[open]")).toBeNull();
     }
   );
 });

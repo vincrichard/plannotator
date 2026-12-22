@@ -18,17 +18,19 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { AnnotationPanel } from "../components/annotation-panel";
 import type { ViewerHandle } from "../components/viewer";
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 import { groupAnnotationsByDocument } from "../utils/annotation-scope";
 import type { AnnotationScope } from "../utils/annotation-scope";
+import { elementData } from "../utils/values";
 import { useLinkedDoc } from "./use-linked-doc";
 import type { UseLinkedDocReturn } from "./use-linked-doc";
 
@@ -106,7 +108,9 @@ const Harness: React.FC = () => {
 
   // What App feeds the decision control: the session, not the view.
   const sessionTotal = annotations.length + linkedDoc.docAnnotationCount;
-  api = { linkedDoc, setAnnotations, sessionTotal, setScope };
+  React.useLayoutEffect(() => {
+    api = { linkedDoc, setAnnotations, sessionTotal, setScope };
+  }, [linkedDoc, sessionTotal]);
 
   return (
     <AnnotationPanel
@@ -143,7 +147,7 @@ const getApi = () => must(api, "api");
 afterEach(async () => {
   if (root) {
     const activeRoot = root;
-    await act(async () => {
+    await actAndFlush(() => {
       activeRoot.unmount();
     });
     root = null;
@@ -161,18 +165,18 @@ const mountWithTwoAnnotatedDocuments = async (): Promise<void> => {
   const nextHost = document.createElement("div");
   host = nextHost;
   document.body.append(nextHost);
-  await act(async () => {
+  await actAndFlush(() => {
     const nextRoot = createRoot(nextHost);
     root = nextRoot;
     nextRoot.render(<Harness />);
   });
-  await act(async () => {
+  await actAndFlush(() => {
     getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
   });
-  await act(async () => {
+  await actAndFlush(() => {
     getApi().setAnnotations([row("b1"), row("b2")]);
   });
-  await act(async () => {
+  await actAndFlush(() => {
     getApi().setScope("all");
   });
 };
@@ -197,7 +201,7 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     expect(document.querySelector('[data-annotation-id="a1"]')).not.toBeNull();
     const sections = [
       ...document.querySelectorAll("[data-annotation-group]"),
-    ].map((el) => el.getAttribute("data-annotation-group"));
+    ].map((el) => elementData(el).annotationGroup);
     expect(sections).toEqual([OTHER_PATH, ROOT_PATH]);
   });
 
@@ -210,7 +214,7 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
         ?.annotations.map((a) => a.id)
     ).toEqual(["a1"]);
 
-    await act(async () => {
+    await actAndFlush(() => {
       deleteButtonOf("a1").click();
     });
 
@@ -233,16 +237,16 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     await mountWithTwoAnnotatedDocuments();
     expect(getApi().sessionTotal).toBe(3);
 
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().setScope("current");
     });
     expect(getApi().sessionTotal).toBe(3);
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().setScope("all");
     });
     expect(getApi().sessionTotal).toBe(3);
 
-    await act(async () => {
+    await actAndFlush(() => {
       deleteButtonOf("a1").click();
     });
     expect(getApi().sessionTotal).toBe(2);
@@ -258,25 +262,25 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     const nextHost = document.createElement("div");
     host = nextHost;
     document.body.append(nextHost);
-    await act(async () => {
+    await actAndFlush(() => {
       const nextRoot = createRoot(nextHost);
       root = nextRoot;
       nextRoot.render(<Harness />);
     });
     // Open the Windows-spelled document, annotate it, then leave it: that is
     // what puts it in the cache under its raw key.
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.openLoaded({ filepath: WIN_RAW, markdown: "# win" });
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().setAnnotations([row("w1"), row("w2")]);
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
     });
 
     let accepted = false;
-    await act(async () => {
+    await actAndFlush(() => {
       accepted = getApi().linkedDoc.updateStoredAnnotations(
         "C:/repo/docs/win.md",
         (anns) => anns.filter((a) => a.id !== "w1")
@@ -296,7 +300,7 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     await mountWithTwoAnnotatedDocuments();
 
     let accepted = false;
-    await act(async () => {
+    await actAndFlush(() => {
       // Same path as ROOT_PATH, differently spelled.
       accepted = getApi().linkedDoc.updateStoredAnnotations(
         "/repo//a.md",
@@ -318,7 +322,7 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     const nextHost = document.createElement("div");
     host = nextHost;
     document.body.append(nextHost);
-    await act(async () => {
+    await actAndFlush(() => {
       const nextRoot = createRoot(nextHost);
       root = nextRoot;
       nextRoot.render(<Harness />);
@@ -328,10 +332,10 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     expect(split.root).toBeNull();
     expect([...split.documents.keys()]).toEqual([]);
 
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().setAnnotations([row("b1"), row("b2")]);
     });
 
@@ -343,7 +347,7 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     ).toEqual(["b1", "b2"]);
 
     // Back on the root: the visited document is stored, the root is live again.
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.back();
     });
     split = getApi().linkedDoc.getFeedbackDocuments();
@@ -359,21 +363,21 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     const nextHost = document.createElement("div");
     host = nextHost;
     document.body.append(nextHost);
-    await act(async () => {
+    await actAndFlush(() => {
       const nextRoot = createRoot(nextHost);
       root = nextRoot;
       nextRoot.render(<Harness />);
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.openLoaded({ filepath: ROOT_PATH, markdown: "# a" });
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().setAnnotations([row("s1")]);
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
     });
-    await act(async () => {
+    await actAndFlush(() => {
       getApi().linkedDoc.back();
     });
 
@@ -393,7 +397,7 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     // App routes open-document cards to its own handlers; the store refuses the
     // active document outright so a mis-route cannot write a doomed copy.
     let accepted = true;
-    await act(async () => {
+    await actAndFlush(() => {
       accepted = getApi().linkedDoc.updateStoredAnnotations(
         OTHER_PATH,
         () => []

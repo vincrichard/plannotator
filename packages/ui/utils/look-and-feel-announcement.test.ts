@@ -10,8 +10,12 @@ import type { StorageBackend } from "./storage";
 const values = new Map<string, string>();
 const memoryStorage: StorageBackend = {
   getItem: (key) => values.get(key) ?? null,
-  setItem: (key, value) => void values.set(key, value),
-  removeItem: (key) => void values.delete(key),
+  setItem: (key, value) => {
+    void values.set(key, value);
+  },
+  removeItem: (key) => {
+    void values.delete(key);
+  },
 };
 
 describe("plan look choice gate", () => {

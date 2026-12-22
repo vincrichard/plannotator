@@ -7,6 +7,7 @@ import {
   useScrollViewport,
 } from "../hooks/use-scroll-viewport";
 import type { SemanticTarget } from "../utils/block-targeting";
+import { numericLength } from "../utils/values";
 import type { VimHudCommand } from "../utils/vim-hud";
 import {
   createRangeBetweenTextPositions,
@@ -130,7 +131,7 @@ const getTargetRect = (
 
   const parent = point.node.parentElement;
   const lineHeight = parent
-    ? Number.parseFloat(getComputedStyle(parent).lineHeight)
+    ? numericLength(getComputedStyle(parent).lineHeight)
     : Number.NaN;
   return new DOMRect(
     rect.left,
@@ -192,11 +193,11 @@ export const VimTargetReticle = ({
   const scrollViewport = useScrollViewport();
   const restoredState = effectiveState(state);
 
-  useLayoutEffect(() => {
+  useLayoutEffect((): (() => void) | undefined => {
     const container = containerRef.current;
     if (!container || !restoredState) {
       setPosition(null);
-      return;
+      return undefined;
     }
 
     const update = () => {
@@ -219,7 +220,12 @@ export const VimTargetReticle = ({
           targetRect,
           containerRect,
           restoredState.phase === "text",
-          Math.max(viewportTop + 4, stickyBottom ? stickyBottom + 6 : 0)
+          Math.max(
+            viewportTop + 4,
+            stickyBottom !== undefined && stickyBottom !== 0
+              ? stickyBottom + 6
+              : 0
+          )
         )
       );
     };

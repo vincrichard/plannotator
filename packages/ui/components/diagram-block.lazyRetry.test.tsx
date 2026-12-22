@@ -24,14 +24,26 @@ import {
   expect,
   test,
 } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
+import type { Viz } from "@viz-js/viz";
+import type { Mermaid } from "mermaid";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import type { Block } from "../types";
+import type { MathRenderer } from "../utils/math";
+import {
+  getMathRenderer,
+  getMathRendererSource,
+  resetMathRenderer,
+  setMathRenderer,
+  setMathRendererLoader,
+} from "../utils/math";
 import { GraphvizBlock, __setVizLoaderForTests } from "./graphviz-block";
 import {
   MermaidBlock,
@@ -41,22 +53,18 @@ import {
 // happy-dom cannot host DOMPurify: the render slot's parse step is the inert
 // template parse for these tests (the scrub still runs).
 let restoreParser: (() => void) | null = null;
-beforeAll(() => {
+beforeAll(async () => {
   if (hasDom) {
     restoreParser = installInertDiagramSvgParser();
+    const mermaid = await import("mermaid");
+    mermaidApi = mermaid.default;
+    const viz = await import("@viz-js/viz");
+    vizApi = await viz.instance();
   }
 });
 afterAll(() => {
   restoreParser?.();
 });
-import {
-  getMathRenderer,
-  getMathRendererSource,
-  resetMathRenderer,
-  setMathRenderer,
-  setMathRendererLoader,
-} from "../utils/math";
-import type { MathRenderer } from "../utils/math";
 
 const hasDom = typeof document !== "undefined";
 const RETRY_DELAY_MS = 10;
@@ -80,16 +88,18 @@ const dotBlock: Block = {
   startLine: 1,
 };
 
-const fakeMermaid = {
-  initialize() {},
-  render: async () => ({ svg: SVG }),
-} as never;
-// The renderer slot drives the engine through `render()` (a value with the
-// status and the errors, never a throw for a bad graph), so the stand-in
-// answers that shape.
-const fakeViz = {
-  render: () => ({ status: "success", output: SVG, errors: [] }),
-} as never;
+let mermaidApi: Mermaid;
+let vizApi: Viz;
+interface DiagramStub {
+  render: () => string;
+}
+const drawing: DiagramStub = { render: () => SVG };
+const mermaidRuntime = (runtime: DiagramStub): Mermaid => ({
+  ...mermaidApi,
+  initialize: () => {},
+  render: async () =>
+    await Promise.resolve({ svg: runtime.render(), diagramType: "flowchart" }),
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -97,7 +107,7 @@ let host: HTMLElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -114,7 +124,7 @@ const mount = async (element: React.ReactElement): Promise<HTMLElement> => {
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(element);
   });
   return el;
@@ -122,9 +132,7 @@ const mount = async (element: React.ReactElement): Promise<HTMLElement> => {
 
 const settle = async (ms: number): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await delay(ms);
   });
 };
 
@@ -135,11 +143,11 @@ const flakyLoader = <T,>(
 ): { load: () => Promise<T>; calls: () => number } => {
   let calls = 0;
   return {
-    load: () => {
+    load: async () => {
       calls += 1;
       return calls <= failures
-        ? Promise.reject(new Error(`chunk failed (${calls})`))
-        : Promise.resolve(value);
+        ? await Promise.reject(new Error(`chunk failed (${calls})`))
+        : await Promise.resolve(value);
     },
     calls: () => calls,
   };
@@ -148,22 +156,36 @@ const flakyLoader = <T,>(
 const cases = [
   {
     name: "Mermaid",
-    install: (loader: () => Promise<unknown>) => {
-      __setMermaidRuntimeLoaderForTests(loader as never, {
-        retryDelayMs: RETRY_DELAY_MS,
-      });
+    install: (loader: () => Promise<DiagramStub>) => {
+      __setMermaidRuntimeLoaderForTests(
+        async () => mermaidRuntime(await loader()),
+        {
+          retryDelayMs: RETRY_DELAY_MS,
+        }
+      );
     },
-    runtime: fakeMermaid,
+    runtime: drawing,
     element: <MermaidBlock block={mermaidBlock} />,
     source: mermaidBlock.content,
     errorTitle: "Mermaid Error",
   },
   {
     name: "Graphviz",
-    install: (loader: () => Promise<unknown>) => {
-      __setVizLoaderForTests(loader as never, { retryDelayMs: RETRY_DELAY_MS });
+    install: (loader: () => Promise<DiagramStub>) => {
+      __setVizLoaderForTests(
+        async () => {
+          const runtime = await loader();
+          vizApi.render = () => ({
+            status: "success",
+            output: runtime.render(),
+            errors: [],
+          });
+          return vizApi;
+        },
+        { retryDelayMs: RETRY_DELAY_MS }
+      );
     },
-    runtime: fakeViz,
+    runtime: drawing,
     element: <GraphvizBlock block={dotBlock} />,
     source: dotBlock.content,
     errorTitle: "Graphviz Error",
@@ -180,16 +202,10 @@ describe("Mermaid pending state", () => {
   test.skipIf(!hasDom)(
     "shows the source under a rendering status until the runtime lands, never the error panel",
     async () => {
-      const releaseRef: { current: (() => void) | null } = { current: null };
-      __setMermaidRuntimeLoaderForTests(
-        () =>
-          new Promise((resolve) => {
-            releaseRef.current = () => {
-              resolve(fakeMermaid);
-            };
-          }),
-        { retryDelayMs: RETRY_DELAY_MS }
-      );
+      const gate = Promise.withResolvers<Mermaid>();
+      __setMermaidRuntimeLoaderForTests(async () => await gate.promise, {
+        retryDelayMs: RETRY_DELAY_MS,
+      });
       const el = await mount(<MermaidBlock block={mermaidBlock} />);
       await settle(RETRY_DELAY_MS);
 
@@ -199,8 +215,8 @@ describe("Mermaid pending state", () => {
       expect(el.textContent).not.toContain("Mermaid Error");
       expect(el.innerHTML).not.toContain('data-sentinel="diagram"');
 
-      await act(async () => {
-        must(releaseRef.current, "release")();
+      await actAndFlush(() => {
+        gate.resolve(mermaidRuntime(drawing));
       });
       await settle(RETRY_DELAY_MS * 3);
 
@@ -233,11 +249,11 @@ describe.each(cases)(
       async () => {
         let healthy = false;
         let calls = 0;
-        install(() => {
+        install(async () => {
           calls += 1;
           return healthy
-            ? Promise.resolve(runtime)
-            : Promise.reject(new Error("chunk failed"));
+            ? await Promise.resolve(runtime)
+            : await Promise.reject(new Error("chunk failed"));
         });
         const el = await mount(element);
         await settle(RETRY_DELAY_MS * 5);
@@ -257,7 +273,7 @@ describe.each(cases)(
         );
 
         healthy = true;
-        await act(async () => {
+        await actAndFlush(() => {
           retry.click();
         });
         await settle(RETRY_DELAY_MS * 5);
@@ -276,11 +292,11 @@ describe.each(cases)(
         // panels after the runtime had recovered.
         let healthy = false;
         let calls = 0;
-        install(() => {
+        install(async () => {
           calls += 1;
           return healthy
-            ? Promise.resolve(runtime)
-            : Promise.reject(new Error("down"));
+            ? await Promise.resolve(runtime)
+            : await Promise.reject(new Error("down"));
         });
         const el = await mount(
           <>
@@ -302,7 +318,7 @@ describe.each(cases)(
           ),
           "retry button"
         );
-        await act(async () => {
+        await actAndFlush(() => {
           retry.click();
         });
         await settle(RETRY_DELAY_MS * 5);
@@ -319,15 +335,14 @@ describe.each(cases)(
       "a diagram syntax error keeps the existing panel without a Retry button",
       async () => {
         const broken = {
-          initialize() {},
           render: () => {
             throw new Error("Parse error");
           },
-        } as never;
+        };
         let calls = 0;
-        install(() => {
+        install(async () => {
           calls += 1;
-          return Promise.resolve(broken);
+          return await Promise.resolve(broken);
         });
         const el = await mount(element);
         await settle(RETRY_DELAY_MS * 5);
@@ -371,22 +386,24 @@ describe("Mermaid math labels warm the math slot", () => {
       let loads = 0;
       setMathRendererLoader(async () => {
         loads += 1;
-        await new Promise((resolve) => {
-          setTimeout(resolve, RETRY_DELAY_MS);
-        });
+        await delay(RETRY_DELAY_MS);
         return hostRenderer;
       });
       let slotAtRender: MathRenderer | null | undefined;
       const runtime = {
+        ...mermaidApi,
         initialize() {},
         render: async () => {
           slotAtRender = getMathRenderer();
-          return { svg: SVG };
+          return await Promise.resolve({ svg: SVG, diagramType: "flowchart" });
         },
-      } as never;
-      __setMermaidRuntimeLoaderForTests(() => Promise.resolve(runtime), {
-        retryDelayMs: RETRY_DELAY_MS,
-      });
+      };
+      __setMermaidRuntimeLoaderForTests(
+        async () => await Promise.resolve(runtime),
+        {
+          retryDelayMs: RETRY_DELAY_MS,
+        }
+      );
 
       const mathBlock: Block = {
         ...mermaidBlock,
@@ -409,11 +426,14 @@ describe("Mermaid math labels warm the math slot", () => {
       let loads = 0;
       setMathRendererLoader(async () => {
         loads += 1;
-        return hostRenderer;
+        return await Promise.resolve(hostRenderer);
       });
-      __setMermaidRuntimeLoaderForTests(() => Promise.resolve(fakeMermaid), {
-        retryDelayMs: RETRY_DELAY_MS,
-      });
+      __setMermaidRuntimeLoaderForTests(
+        async () => await Promise.resolve(mermaidRuntime(drawing)),
+        {
+          retryDelayMs: RETRY_DELAY_MS,
+        }
+      );
 
       const el = await mount(<MermaidBlock block={mermaidBlock} />);
       await settle(RETRY_DELAY_MS * 5);

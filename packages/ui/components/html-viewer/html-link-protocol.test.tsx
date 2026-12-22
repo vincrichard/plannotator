@@ -9,9 +9,10 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { BRIDGE_SCRIPT } from "./bridge-script";
 
 const hasDom = typeof document !== "undefined";
@@ -26,7 +27,7 @@ afterEach(async () => {
   if (!hasDom) {
     return;
   }
-  await act(async () => {
+  await actAndFlush(() => {
     for (const root of mountedRoots.splice(0)) {
       root.unmount();
     }
@@ -34,14 +35,14 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-describe.if(hasDom)("link-click at the trust boundary", () => {
-  const parse = () => {
-    if (!hookModule) {
-      throw new Error("hookModule missing");
-    }
-    return hookModule.parseBridgeMessage;
-  };
+const parse = () => {
+  if (!hookModule) {
+    throw new Error("hookModule missing");
+  }
+  return hookModule.parseBridgeMessage;
+};
 
+describe.if(hasDom)("link-click at the trust boundary", () => {
   test("accepts a well-formed href and trims it", () => {
     expect(
       parse()({ type: LINK_CLICK, href: "  ../index.html#top  " })
@@ -74,44 +75,44 @@ describe.if(hasDom)("link-click at the trust boundary", () => {
   });
 });
 
-describe.if(hasDom)("HtmlViewer link delivery", () => {
-  const mountViewer = async (props: Record<string, unknown>) => {
-    if (!htmlViewerModule) {
-      throw new Error("htmlViewerModule missing");
-    }
-    const { HtmlViewer } = htmlViewerModule;
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    mountedRoots.push(root);
-    await act(async () => {
-      root.render(
-        <HtmlViewer
-          rawHtml='<html><body><a href="a.html">A</a></body></html>'
-          annotations={[]}
-          onAddAnnotation={() => {}}
-          onSelectAnnotation={() => {}}
-          selectedAnnotationId={null}
-          mode="selection"
-          inputMethod="pinpoint"
-          {...props}
-        />
+const mountViewer = async (props: Record<string, unknown>) => {
+  if (!htmlViewerModule) {
+    throw new Error("htmlViewerModule missing");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml='<html><body><a href="a.html">A</a></body></html>'
+        annotations={[]}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode="selection"
+        inputMethod="pinpoint"
+        {...props}
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postFromBridge = async (data: Record<string, unknown>) => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", { source: iframe.contentWindow, data })
       );
     });
-    const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) {
-      throw new Error("HTML iframe missing");
-    }
-    const postFromBridge = async (data: Record<string, unknown>) => {
-      await act(async () => {
-        window.dispatchEvent(
-          new MessageEvent("message", { source: iframe.contentWindow, data })
-        );
-      });
-    };
-    return { postFromBridge };
   };
+  return { postFromBridge };
+};
 
+describe.if(hasDom)("HtmlViewer link delivery", () => {
   test("a validated link-click reaches the host", async () => {
     const seen: string[] = [];
     const { postFromBridge } = await mountViewer({
@@ -146,24 +147,24 @@ describe.if(hasDom)("HtmlViewer link delivery", () => {
   });
 });
 
-describe("live app sessions keep their own navigation", () => {
-  /** The balanced `{ … }` body of the `if (!LIVE) { … }` block at `from`. */
-  const liveExcludedBlock = (source: string, from: number): string => {
-    const open = source.indexOf("{", from);
-    let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-      if (source[i] === "{") {
-        depth += 1;
-      } else if (source[i] === "}") {
-        depth -= 1;
-        if (depth === 0) {
-          return source.slice(open, i + 1);
-        }
+/** The balanced `{ … }` body of the `if (!LIVE) { … }` block at `from`. */
+const liveExcludedBlock = (source: string, from: number): string => {
+  const open = source.indexOf("{", from);
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === "{") {
+      depth += 1;
+    } else if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return source.slice(open, i + 1);
       }
     }
-    throw new Error("unbalanced !LIVE block");
-  };
+  }
+  throw new Error("unbalanced !LIVE block");
+};
 
+describe("live app sessions keep their own navigation", () => {
   test("the link interceptor is installed only outside live mode", () => {
     // A live session mirrors a real dev server through the proxy: its links
     // must navigate the framed app, not be swallowed and handed to the host.

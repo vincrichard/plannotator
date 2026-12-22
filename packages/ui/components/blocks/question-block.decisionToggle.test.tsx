@@ -16,14 +16,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import type { IndexedQuestion } from "@plannotator/core/question-block";
-import React, { useState, act } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { at, must } from "../../test-setup/assert";
 import { parseMarkdownToBlocks } from "../../utils/parser";
 import { BlockRenderer } from "../block-renderer";
 
+const emptyExtra = {};
 const hasDom = typeof document !== "undefined";
 // Viewer reads the DOM at module scope; load it only under DOM_TESTS.
 const viewerModule = hasDom ? await import("../viewer") : null;
@@ -57,7 +59,7 @@ Plain one?
 type Props = Partial<React.ComponentProps<typeof BlockRenderer>>;
 
 const Cards = ({
-  extra = {},
+  extra = emptyExtra,
   readOnly = false,
 }: {
   extra?: Props;
@@ -107,7 +109,7 @@ const ToggleHost = ({
             questionTotal={index.length}
             onAnswerQuestion={readOnly ? undefined : () => {}}
             questionDecisionRecording={
-              question ? !off[question.question.key] : undefined
+              question ? !(off[question.question.key] === true) : undefined
             }
             onToggleQuestionDecisionRecording={(key, next) => {
               toggles.push([key, next]);
@@ -128,7 +130,7 @@ const mount = async (node: React.ReactElement) => {
   document.body.append(host);
   const nextRoot = createRoot(host);
   root = nextRoot;
-  await act(async () => {
+  await actAndFlush(() => {
     nextRoot.render(node);
   });
   return host;
@@ -137,7 +139,7 @@ const mount = async (node: React.ReactElement) => {
 afterEach(async () => {
   if (root) {
     const activeRoot = root;
-    await act(async () => {
+    await actAndFlush(() => {
       activeRoot.unmount();
     });
   }
@@ -167,15 +169,22 @@ const tagWith = (card: HTMLElement, text: string) =>
     (n) => n.textContent === text
   ) ?? null;
 
-async function click(el: Element | null | undefined) {
+const click = async (el: Element | null | undefined) => {
   const target = must(el, "click target");
   if (!(target instanceof HTMLElement)) {
-    throw new Error("Expected HTMLElement click target");
+    throw new TypeError("Expected HTMLElement click target");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     target.click();
   });
-}
+};
+
+// useId differs between roots; everything else must match.
+const html = (el: HTMLElement) =>
+  el.innerHTML.replaceAll(
+    /(?<part1>q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/gu,
+    "$1#"
+  );
 
 describe("QuestionBlock decision recording toggle", () => {
   test.skipIf(!hasDom)(
@@ -193,7 +202,7 @@ describe("QuestionBlock decision recording toggle", () => {
       expect(toggles).toEqual([[must(flagged.dataset.questionKey), false]]);
 
       // Off: the same toggle, unpressed and drawn off; the row is gone.
-      const off = cards(el)[0];
+      const [off] = cards(el);
       const offButton = must(toggle(off), "off toggle button");
       expect(offButton.getAttribute("aria-pressed")).toBe("false");
       expect(offButton.textContent).toBe(button.textContent);
@@ -219,7 +228,7 @@ describe("QuestionBlock decision recording toggle", () => {
     "a recorded decision gets no toggle; a plain question gets none without a host state",
     async () => {
       const el = await mount(<ToggleHost toggles={[]} />);
-      const linked = cards(el)[1];
+      const [, linked] = cards(el);
       expect(toggle(linked) === null).toBe(true);
       expect(linked.dataset.questionDecisionRecording).toBeUndefined();
       expect(decisionRow(linked) !== null).toBe(true);
@@ -229,7 +238,7 @@ describe("QuestionBlock decision recording toggle", () => {
       const handlerOnly = await mount(
         <Cards extra={{ onToggleQuestionDecisionRecording: () => {} }} />
       );
-      const plain = cards(handlerOnly)[2];
+      const { 2: plain } = cards(handlerOnly);
       expect(toggle(plain) === null).toBe(true);
       expect(plain.dataset.questionDecisionRecording).toBeUndefined();
     }
@@ -246,7 +255,7 @@ describe("QuestionBlock decision recording toggle", () => {
           }}
         />
       );
-      const linked = cards(el)[1];
+      const [, linked] = cards(el);
       expect(decisionRow(linked)?.querySelector("a") !== null).toBe(true);
       expect(toggle(linked) === null).toBe(true);
     }
@@ -264,7 +273,7 @@ describe("QuestionBlock decision recording toggle", () => {
           }}
         />
       );
-      const flagged = cards(el)[0];
+      const [flagged] = cards(el);
       expect(toggle(flagged) === null).toBe(true);
       expect(flagged.querySelector("button") === null).toBe(true);
       const tag = must(tagWith(flagged, "Records a decision"), "decision tag");
@@ -280,7 +289,7 @@ describe("QuestionBlock decision recording toggle", () => {
       const el = await mount(
         <Cards extra={{ questionDecisionRecording: false }} />
       );
-      const flagged = cards(el)[0];
+      const [flagged] = cards(el);
       expect(toggle(flagged) === null).toBe(true);
       expect(
         must(tagWith(flagged, "Records a decision")).style.outlineStyle
@@ -293,35 +302,29 @@ describe("QuestionBlock decision recording toggle", () => {
   test.skipIf(!hasDom)(
     "no host props: the card markup is exactly what it was",
     async () => {
-      // useId differs between roots; everything else must match.
-      const html = (el: HTMLElement) =>
-        el.innerHTML.replaceAll(
-          /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/gu,
-          "$1#"
-        );
       const plainEl = await mount(<Cards />);
       const before = html(plainEl);
       // Defaults spelled out are the same card: the new props add nothing unless set.
       const el2 = document.createElement("div");
       document.body.append(el2);
       const root2 = createRoot(el2);
-      await act(async () => {
+      await actAndFlush(() => {
         root2.render(<Cards extra={{ questionStatusTag: "card" }} />);
       });
       expect(html(el2)).toBe(before);
-      await act(async () => {
+      await actAndFlush(() => {
         root2.unmount();
       });
       el2.remove();
       // Sentinels of the unchanged card: the tag is a plain span, there is no
       // recording attribute and the flagged row shows.
-      const flagged = cards(plainEl)[0];
+      const [flagged] = cards(plainEl);
       expect(toggle(flagged) === null).toBe(true);
       expect(
         must(tagWith(flagged, "Records a decision")).getAttribute("style") ===
           null
       ).toBe(true);
-      expect(flagged.hasAttribute("data-question-decision-recording")).toBe(
+      expect(flagged.dataset.questionDecisionRecording !== undefined).toBe(
         false
       );
       expect(decisionRow(flagged) !== null).toBe(true);
@@ -376,14 +379,14 @@ describe("Viewer question host props", () => {
             asked.push(q.question.key);
             return false;
           }}
-          onToggleQuestionDecisionRecording={(key: string, next: boolean) =>
-            toggles.push([key, next])
-          }
+          onToggleQuestionDecisionRecording={(key: string, next: boolean) => {
+            toggles.push([key, next]);
+          }}
           questionStatusTag="none"
         />
       );
       const el = await mount(render(false));
-      const flagged = cards(el)[0];
+      const [flagged] = cards(el);
       expect(asked).toContain(must(flagged.dataset.questionKey));
       expect(decisionRow(flagged) === null).toBe(true);
       expect(tagWith(cards(el)[2], "Open") === null).toBe(true);
@@ -391,7 +394,7 @@ describe("Viewer question host props", () => {
       expect(toggles).toEqual([[must(flagged.dataset.questionKey), true]]);
 
       const activeRoot = must(root, "root");
-      await act(async () => {
+      await actAndFlush(() => {
         activeRoot.render(render(true));
       });
       expect(toggle(cards(el)[0]) === null).toBe(true);

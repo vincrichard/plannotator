@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 import type { SemanticTarget } from "./block-targeting";
 import { createVimHudCommand } from "./vim-hud";
@@ -57,12 +57,14 @@ describe("Vim HUD reticle labels", () => {
 
   test("keeps motion compositor-only and disables it for reduced motion", () => {
     const themeCss = readFileSync(
-      resolve(import.meta.dir, "../theme.css"),
+      nodePath.resolve(import.meta.dir, "../theme.css"),
       "utf-8"
     );
     const reticleCss = themeCss.slice(themeCss.indexOf(".vim-target-reticle"));
     expect(reticleCss).toContain("transition: transform");
-    expect(reticleCss).not.toMatch(/transition:\s*(top|left|width|height)/u);
+    expect(reticleCss).not.toMatch(
+      /transition:\s*(?<part1>top|left|width|height)/u
+    );
     expect(reticleCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(reticleCss).toContain("transition: none");
   });

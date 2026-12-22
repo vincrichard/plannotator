@@ -54,6 +54,7 @@ export const annotationModeShortcuts = defineShortcutScope({
 // registers its capture here; the scope hook refuses to dispatch while any
 // capture is held.
 let typeToCommentCaptures = 0;
+const canSwitchMode = () => typeToCommentCaptures === 0;
 
 /**
  * Held by AnnotationToolbar for the lifetime of its type-to-comment keydown
@@ -81,9 +82,12 @@ export const useAnnotationModeShortcuts = (
   options: AnnotationModeOptions
 ): void => {
   const guarded: ShortcutHandlers<AnnotationModeScope> = {};
-  for (const actionId of Object.keys(
-    options.handlers
-  ) as (keyof typeof options.handlers)[]) {
+  for (const actionId of [
+    "selectMarkupMode",
+    "selectCommentMode",
+    "selectRedlineMode",
+    "selectQuickLabelMode",
+  ] as const) {
     const handler = options.handlers[actionId];
     if (!handler) {
       continue;
@@ -93,8 +97,7 @@ export const useAnnotationModeShortcuts = (
     guarded[actionId] = {
       ...config,
       when: (event: KeyboardEvent) =>
-        typeToCommentCaptures === 0 &&
-        (config.when ? config.when(event) : true),
+        canSwitchMode() && (config.when ? config.when(event) : true),
     };
   }
   useShortcutScope({

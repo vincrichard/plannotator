@@ -1,5 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
+import { runWithCleanup } from "../utils/async";
+
 /**
  * A successful snapshot. `Extra` lets a host carry document metadata read
  * alongside the bytes (Plannotator: the root document's version diff) through
@@ -91,10 +93,14 @@ export const useHtmlRefresh = <Extra extends object = object>({
     generation: number;
   } | null>(null);
   const onUnanchoredRef = useRef(onUnanchored);
-  onUnanchoredRef.current = onUnanchored;
+  useLayoutEffect(() => {
+    onUnanchoredRef.current = onUnanchored;
+  });
   const onResultRef = useRef(onResult);
-  onResultRef.current = onResult;
-  const canRefresh = enabled && (!keyed || !!documentKey);
+  useLayoutEffect(() => {
+    onResultRef.current = onResult;
+  });
+  const canRefresh = enabled && (!keyed || Boolean(documentKey));
 
   useLayoutEffect(() => {
     if (activeKeyRef.current !== activeKey) {
@@ -111,49 +117,53 @@ export const useHtmlRefresh = <Extra extends object = object>({
     }
 
     const requestKey = activeKey;
-    const requestId = ++requestRef.current;
+    requestRef.current += 1;
+    const requestId = requestRef.current;
     setIsRefreshing(true);
-    try {
-      // A rejecting fetch is an unavailable snapshot: the host hears it
-      // through onResult like any other outcome, never as an unhandled
-      // rejection out of refresh().
-      let result: HtmlRefreshSnapshot<Extra>;
-      try {
-        result = await fetchSnapshot(requestKey);
-      } catch {
-        result = { status: "unavailable" };
-      }
-      if (
-        requestId !== requestRef.current ||
-        activeKeyRef.current !== requestKey
-      ) {
-        return;
-      }
+    await runWithCleanup(
+      async () => {
+        // A rejecting fetch is an unavailable snapshot: the host hears it
+        // through onResult like any other outcome, never as an unhandled
+        // rejection out of refresh().
+        let result: HtmlRefreshSnapshot<Extra>;
+        try {
+          result = await fetchSnapshot(requestKey);
+        } catch {
+          result = { status: "unavailable" };
+        }
+        if (
+          requestId !== requestRef.current ||
+          activeKeyRef.current !== requestKey
+        ) {
+          return;
+        }
 
-      if (result.status === "missing" || result.status === "unavailable") {
-        onResultRef.current?.(result.status);
-        return;
-      }
+        if (result.status === "missing" || result.status === "unavailable") {
+          onResultRef.current?.(result.status);
+          return;
+        }
 
-      onSnapshot(result.rawHtml, result);
-      const nextGeneration = reloadGenerationRef.current + 1;
-      reloadGenerationRef.current = nextGeneration;
-      // Armed until the remounted viewer's bridge reports its restore. The
-      // bridge emits "unanchored" only when the set CHANGES from its initial
-      // empty state, so a pass that restores everything never posts and this
-      // stays armed; that is harmless because the next refresh replaces it
-      // and a document change clears it.
-      restorePendingRef.current = {
-        key: requestKey,
-        generation: nextGeneration,
-      };
-      setReloadGeneration(nextGeneration);
-      onResultRef.current?.("refreshed");
-    } finally {
-      if (requestId === requestRef.current) {
-        setIsRefreshing(false);
+        onSnapshot(result.rawHtml, result);
+        const nextGeneration = reloadGenerationRef.current + 1;
+        reloadGenerationRef.current = nextGeneration;
+        // Armed until the remounted viewer's bridge reports its restore. The
+        // bridge emits "unanchored" only when the set CHANGES from its initial
+        // empty state, so a pass that restores everything never posts and this
+        // stays armed; that is harmless because the next refresh replaces it
+        // and a document change clears it.
+        restorePendingRef.current = {
+          key: requestKey,
+          generation: nextGeneration,
+        };
+        setReloadGeneration(nextGeneration);
+        onResultRef.current?.("refreshed");
+      },
+      () => {
+        if (requestId === requestRef.current) {
+          setIsRefreshing(false);
+        }
       }
-    }
+    );
   }, [activeKey, canRefresh, fetchSnapshot, onSnapshot]);
 
   const reportAnnotationRestore = useCallback((missingIds: string[]) => {

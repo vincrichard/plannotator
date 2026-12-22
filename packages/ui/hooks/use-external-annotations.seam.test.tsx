@@ -17,10 +17,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import * as useExternalAnnotationsModule from "./use-external-annotations";
 import type { ExternalAnnotationTransport } from "./use-external-annotations";
 
@@ -43,6 +44,32 @@ interface TestAnnotation {
   source?: string;
 }
 
+const sources: EventTarget[] = [];
+class TestEventSource extends EventTarget {
+  closed = false;
+  constructor() {
+    super();
+    sources.push(this);
+  }
+  close() {
+    this.closed = true;
+  }
+}
+const installEventSource = () => {
+  const original = globalThis.EventSource;
+  Object.assign(globalThis, { EventSource: TestEventSource });
+  return () => {
+    globalThis.EventSource = original;
+  };
+};
+const emit = (event: unknown) => {
+  sources
+    .at(-1)
+    ?.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify(event) })
+    );
+};
+
 type HookResult = ReturnType<typeof useExternalAnnotations<TestAnnotation>>;
 
 const Harness = ({
@@ -52,7 +79,10 @@ const Harness = ({
   resultRef: { current: HookResult | null };
   enabled?: boolean;
 }) => {
-  resultRef.current = useExternalAnnotations<TestAnnotation>({ enabled });
+  const result = useExternalAnnotations<TestAnnotation>({ enabled });
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return null;
 };
 
@@ -66,14 +96,14 @@ const mountHook = async (
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   let root: Root;
-  await act(async () => {
+  await actAndFlush(() => {
     root = createRoot(host);
     root.render(<Harness resultRef={resultRef} enabled={enabled} />);
   });
   return {
     result: resultRef,
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -92,7 +122,7 @@ describe("ExternalAnnotationTransport seam", () => {
           subscribeCalls.push(1);
           return () => {};
         },
-        getSnapshot: async () => null,
+        getSnapshot: async () => await Promise.resolve(null),
         add: async () => {},
         remove: async () => {},
         update: async () => {},
@@ -116,10 +146,11 @@ describe("ExternalAnnotationTransport seam", () => {
 
       const fakeTransport: ExternalAnnotationTransport<TestAnnotation> = {
         subscribe: (_onEvent, _onError) => () => {},
-        getSnapshot: async () => null,
+        getSnapshot: async () => await Promise.resolve(null),
         add: async () => {},
         remove: async (id) => {
           removeIds.push(id);
+          await Promise.resolve();
         },
         update: async () => {},
         clear: async () => {},
@@ -129,11 +160,13 @@ describe("ExternalAnnotationTransport seam", () => {
 
       const session = await mountHook();
 
-      await act(async () => {
+      await actAndFlush(async () => {
         if (!session.result.current) {
           throw new Error("hook result missing");
         }
-        session.result.current.deleteExternalAnnotation("annotation-id-1");
+        await session.result.current.deleteExternalAnnotation(
+          "annotation-id-1"
+        );
       });
 
       expect(removeIds).toContain("annotation-id-1");
@@ -151,7 +184,7 @@ describe("ExternalAnnotationTransport seam", () => {
           subscribeCalls.push(1);
           return () => {};
         },
-        getSnapshot: async () => null,
+        getSnapshot: async () => await Promise.resolve(null),
         add: async () => {},
         remove: async () => {},
         update: async () => {},
@@ -162,18 +195,8 @@ describe("ExternalAnnotationTransport seam", () => {
       resetExternalAnnotationTransport();
 
       // Replace EventSource so the default SSE transport does not error.
-      class FakeEventSource {
-        onmessage: ((e: MessageEvent) => void) | null = null;
-        onerror: (() => void) | null = null;
-        constructor(public url: string) {}
-        close() {}
-      }
-      const prevES = (globalThis as Record<string, unknown>).EventSource;
-      (globalThis as Record<string, unknown>).EventSource = FakeEventSource;
-
-      const session = await mountHook();
-
-      (globalThis as Record<string, unknown>).EventSource = prevES;
+      const restore = installEventSource();
+      const session = await mountHook().finally(restore);
 
       // The fake must NOT have been subscribed; the reset reinstalled the default.
       expect(subscribeCalls).toHaveLength(0);
@@ -189,42 +212,35 @@ describe("session-closed event", () => {
   test.skipIf(!hasDom)(
     "reaches onSessionClosed and leaves the annotations alone",
     async () => {
-      let emit: ((event: any) => void) | null = null;
-      setExternalAnnotationTransport<TestAnnotation>({
-        subscribe: (onEvent) => {
-          emit = onEvent;
-          return () => {};
-        },
-        getSnapshot: async () => null,
-        add: async () => {},
-        remove: async () => {},
-        update: async () => {},
-        clear: async () => {},
-      });
+      const restore = installEventSource();
       const closed: { unsent: number; by: string | undefined }[] = [];
       const resultRef: { current: HookResult | null } = { current: null };
       const ClosingHarness = () => {
-        resultRef.current = useExternalAnnotations<TestAnnotation>({
+        const result = useExternalAnnotations<TestAnnotation>({
           enabled: true,
-          onSessionClosed: (event) =>
-            closed.push({ unsent: event.unsentAnnotations, by: event.by }),
+          onSessionClosed: (event) => {
+            closed.push({ unsent: event.unsentAnnotations, by: event.by });
+          },
+        });
+        React.useLayoutEffect(() => {
+          resultRef.current = result;
         });
         return null;
       };
       const host = document.createElement("div");
       document.body.append(host);
       let root: Root;
-      await act(async () => {
+      await actAndFlush(() => {
         root = createRoot(host);
         root.render(<ClosingHarness />);
-      });
-      await act(async () => {
-        emit?.({ type: "snapshot", annotations: [{ id: "x" }] });
-        emit?.({ type: "session-closed", by: "agent", unsentAnnotations: 4 });
+      }).finally(restore);
+      await actAndFlush(() => {
+        emit({ type: "snapshot", annotations: [{ id: "x" }] });
+        emit({ type: "session-closed", by: "agent", unsentAnnotations: 4 });
         // Plan mode / the agent session ended (Pi's plan review): not an agent close.
-        emit?.({ type: "session-closed", by: "session", unsentAnnotations: 1 });
+        emit({ type: "session-closed", by: "session", unsentAnnotations: 1 });
         // An unknown closer reads as the agent, as before the field had variants.
-        emit?.({
+        emit({
           type: "session-closed",
           by: "later-kind",
           unsentAnnotations: 0,
@@ -238,7 +254,7 @@ describe("session-closed event", () => {
       expect(resultRef.current?.externalAnnotations.map((a) => a.id)).toEqual([
         "x",
       ]);
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
     }

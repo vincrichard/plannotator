@@ -78,7 +78,7 @@ export const buildTocHierarchy = (
 ): TocItem[] => {
   const headings = blocks
     .filter((b) => b.type === "heading" && (b.level ?? 0) <= 3)
-    .sort((a, b) => a.order - b.order);
+    .toSorted((a, b) => a.order - b.order);
 
   const root: TocItem[] = [];
   const stack: TocItem[] = [];
@@ -96,12 +96,12 @@ export const buildTocHierarchy = (
     // Find the correct parent based on level
     while (
       stack.length > 0 &&
-      (stack[stack.length - 1]?.level ?? -Infinity) >= item.level
+      (stack.at(-1)?.level ?? -Infinity) >= item.level
     ) {
       stack.pop();
     }
 
-    const parent = stack[stack.length - 1];
+    const parent = stack.at(-1);
     if (parent) {
       // Child of the last item in stack
       parent.children.push(item);

@@ -35,7 +35,7 @@ import { getMathRenderer } from "./math";
 import type { MathRenderer } from "./math";
 
 /** Mermaid's own test for a math label (`katexRegex` in the runtime). */
-const MERMAID_MATH_REGEX = /\$\$(.*)\$\$/u;
+const MERMAID_MATH_REGEX = /\$\$(?<part1>.*)\$\$/u;
 
 /** True when a diagram source carries at least one `$$...$$` label. */
 export const hasMermaidMath = (source: string): boolean =>

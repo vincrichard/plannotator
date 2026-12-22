@@ -81,26 +81,27 @@ const loadFromBackend = spyOn(
 
 // Shape-correct fakes (only need to satisfy the front door's optional fields).
 const imageSrcResolver: ImageSrcResolver = (path) => path;
-const docPreviewFetcher: DocPreviewFetcher = async () => null;
+const docPreviewFetcher: DocPreviewFetcher = async () =>
+  await Promise.resolve(null);
 const storageBackend: StorageBackend = {
   getItem: () => null,
   setItem: () => {},
   removeItem: () => {},
 };
 const uploadTransport: UploadTransport = {
-  upload: async () => ({ path: "/tmp/x.png" }),
+  upload: async () => await Promise.resolve({ path: "/tmp/x.png" }),
 };
 const identityProvider: IdentityProvider = {
   getIdentity: () => "tater",
   isCurrentUser: () => false,
 };
 const fileTreeBackend: FileTreeBackend = {
-  loadTree: async () => new Response("{}"),
-  loadVaultTree: async () => new Response("{}"),
-  watchTrees: () => undefined,
+  loadTree: async () => await Promise.resolve(new Response("{}")),
+  loadVaultTree: async () => await Promise.resolve(new Response("{}")),
+  watchTrees: () => {},
 };
 const draftTransport: DraftTransport = {
-  load: async () => ({ data: null, generation: null }),
+  load: async () => await Promise.resolve({ data: null, generation: null }),
   save: async () => {},
   remove: async () => {},
 };
@@ -109,15 +110,15 @@ const externalAnnotationTransport: ExternalAnnotationTransport<{
   source?: string;
 }> = {
   subscribe: () => () => {},
-  getSnapshot: async () => null,
+  getSnapshot: async () => await Promise.resolve(null),
   add: async () => {},
   remove: async () => {},
   update: async () => {},
   clear: async () => {},
 };
 const aiTransport: AITransport = {
-  session: async () => new Response(),
-  query: async () => new Response(),
+  session: async () => await Promise.resolve(new Response()),
+  query: async () => await Promise.resolve(new Response()),
   abort: async () => {},
   permission: () => {},
 };
@@ -135,53 +136,53 @@ describe("configurePlannotatorUI routing", () => {
   // state this afterAll leaves the module registry in. We MUST restore with
   // captured real functions (not `{ ...storage }`) because spreading the live
   // namespace after mock.module() returns the mocked version.
-  beforeAll(async () => {
-    mock.module("./components/image-thumbnail", () => ({
+  beforeAll(() => {
+    void mock.module("./components/image-thumbnail", () => ({
       ...ImageThumbnail,
       setImageSrcResolver,
       resetImageSrcResolver: realResetImageSrcResolver,
     }));
-    mock.module("./components/inline-markdown", () => ({
+    void mock.module("./components/inline-markdown", () => ({
       ...InlineMarkdown,
       setDocPreviewFetcher,
       resetDocPreviewFetcher: realResetDocPreviewFetcher,
     }));
-    mock.module("./utils/storage", () => ({
+    void mock.module("./utils/storage", () => ({
       ...storage,
       setStorageBackend,
       resetStorageBackend: realResetStorageBackend,
     }));
-    mock.module("./utils/upload", () => ({
+    void mock.module("./utils/upload", () => ({
       ...upload,
       setUploadTransport,
       resetUploadTransport: realResetUploadTransport,
     }));
-    mock.module("./utils/identity", () => ({
+    void mock.module("./utils/identity", () => ({
       ...identity,
       setIdentityProvider,
       resetIdentityProvider: realResetIdentityProvider,
     }));
-    mock.module("./hooks/use-file-browser", () => ({
+    void mock.module("./hooks/use-file-browser", () => ({
       ...useFileBrowser,
       setFileTreeBackend,
       resetFileTreeBackend: realResetFileTreeBackend,
     }));
-    mock.module("./hooks/use-annotation-draft", () => ({
+    void mock.module("./hooks/use-annotation-draft", () => ({
       ...useAnnotationDraft,
       setDraftTransport,
       resetDraftTransport: realResetDraftTransport,
     }));
-    mock.module("./hooks/use-external-annotations", () => ({
+    void mock.module("./hooks/use-external-annotations", () => ({
       ...useExternalAnnotations,
       setExternalAnnotationTransport,
       resetExternalAnnotationTransport: realResetExternalAnnotationTransport,
     }));
-    mock.module("./hooks/use-ai-chat", () => ({
+    void mock.module("./hooks/use-ai-chat", () => ({
       ...useAIChat,
       setAITransport,
       resetAITransport: realResetAITransport,
     }));
-    mock.module("./webmcp/policy", () => ({
+    void mock.module("./webmcp/policy", () => ({
       ...webmcpPolicy,
       setWebMcpPolicy,
       resetWebMcpPolicy: realResetWebMcpPolicy,
@@ -193,52 +194,52 @@ describe("configurePlannotatorUI routing", () => {
     mock.restore();
     // Restore using CAPTURED REAL FUNCTIONS (not `{ ...storage }` which would
     // spread the mocked namespace and leave spies in place for sibling files).
-    mock.module("./components/image-thumbnail", () => ({
+    void mock.module("./components/image-thumbnail", () => ({
       ...ImageThumbnail,
       setImageSrcResolver: realSetImageSrcResolver,
       resetImageSrcResolver: realResetImageSrcResolver,
     }));
-    mock.module("./components/inline-markdown", () => ({
+    void mock.module("./components/inline-markdown", () => ({
       ...InlineMarkdown,
       setDocPreviewFetcher: realSetDocPreviewFetcher,
       resetDocPreviewFetcher: realResetDocPreviewFetcher,
     }));
-    mock.module("./utils/storage", () => ({
+    void mock.module("./utils/storage", () => ({
       ...storage,
       setStorageBackend: realSetStorageBackend,
       resetStorageBackend: realResetStorageBackend,
     }));
-    mock.module("./utils/upload", () => ({
+    void mock.module("./utils/upload", () => ({
       ...upload,
       setUploadTransport: realSetUploadTransport,
       resetUploadTransport: realResetUploadTransport,
     }));
-    mock.module("./utils/identity", () => ({
+    void mock.module("./utils/identity", () => ({
       ...identity,
       setIdentityProvider: realSetIdentityProvider,
       resetIdentityProvider: realResetIdentityProvider,
     }));
-    mock.module("./hooks/use-file-browser", () => ({
+    void mock.module("./hooks/use-file-browser", () => ({
       ...useFileBrowser,
       setFileTreeBackend: realSetFileTreeBackend,
       resetFileTreeBackend: realResetFileTreeBackend,
     }));
-    mock.module("./hooks/use-annotation-draft", () => ({
+    void mock.module("./hooks/use-annotation-draft", () => ({
       ...useAnnotationDraft,
       setDraftTransport: realSetDraftTransport,
       resetDraftTransport: realResetDraftTransport,
     }));
-    mock.module("./hooks/use-external-annotations", () => ({
+    void mock.module("./hooks/use-external-annotations", () => ({
       ...useExternalAnnotations,
       setExternalAnnotationTransport: realSetExternalAnnotationTransport,
       resetExternalAnnotationTransport: realResetExternalAnnotationTransport,
     }));
-    mock.module("./hooks/use-ai-chat", () => ({
+    void mock.module("./hooks/use-ai-chat", () => ({
       ...useAIChat,
       setAITransport: realSetAITransport,
       resetAITransport: realResetAITransport,
     }));
-    mock.module("./webmcp/policy", () => ({
+    void mock.module("./webmcp/policy", () => ({
       ...webmcpPolicy,
       setWebMcpPolicy: realSetWebMcpPolicy,
       resetWebMcpPolicy: realResetWebMcpPolicy,
@@ -283,7 +284,7 @@ describe("configurePlannotatorUI routing", () => {
     expect(loadFromBackend).toHaveBeenCalledTimes(1);
 
     // load-bearing order: storageBackend installed before loadFromBackend re-hydrates.
-    const loadOrder = loadFromBackend.mock.invocationCallOrder[0];
+    const [loadOrder] = loadFromBackend.mock.invocationCallOrder;
     if (loadOrder === undefined) {
       throw new Error("loadFromBackend was not called");
     }
@@ -295,7 +296,7 @@ describe("configurePlannotatorUI routing", () => {
   it("skips setters for omitted fields", async () => {
     const { configurePlannotatorUI } = await import("./configure");
 
-    [
+    for (const m of [
       setImageSrcResolver,
       setDocPreviewFetcher,
       setStorageBackend,
@@ -308,7 +309,9 @@ describe("configurePlannotatorUI routing", () => {
       setServerSync,
       loadFromBackend,
       setWebMcpPolicy,
-    ].forEach((m) => m.mockClear());
+    ]) {
+      m.mockClear();
+    }
 
     configurePlannotatorUI({ storageBackend });
 

@@ -53,6 +53,11 @@ export const renderProseBody = (args: {
   let paraLines: string[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
   let key = 0;
+  const nextKey = () => {
+    const value = key;
+    key += 1;
+    return value;
+  };
 
   const flushPara = () => {
     if (paraLines.length === 0) {
@@ -62,7 +67,7 @@ export const renderProseBody = (args: {
     if (text.trim()) {
       out.push(
         <p
-          key={`p-${key++}`}
+          key={`p-${nextKey()}`}
           className={`${paragraphClassName} ${out.length > 0 ? "mt-2" : ""}`}
         >
           {inline(text)}
@@ -78,7 +83,7 @@ export const renderProseBody = (args: {
     const Tag = list.ordered ? "ol" : "ul";
     const className = `${list.ordered ? "list-decimal" : "list-disc"} pl-5 ${listClassName} ${out.length > 0 ? "mt-2" : ""}`;
     out.push(
-      <Tag key={`l-${key++}`} className={className}>
+      <Tag key={`l-${nextKey()}`} className={className}>
         {list.items.map((item, i) => (
           <li key={i} className="my-0.5">
             {inline(item)}
@@ -95,7 +100,7 @@ export const renderProseBody = (args: {
       flushList();
       continue;
     }
-    const listMatch = /^\s*(\*|-|\d+\.)\s+(.*)$/u.exec(line);
+    const listMatch = /^\s*(?<part1>\*|-|\d+\.)\s+(?<part2>.*)$/u.exec(line);
     if (listMatch && listMatch[1] !== undefined && listMatch[2] !== undefined) {
       flushPara();
       const ordered = /\d/u.test(listMatch[1]);

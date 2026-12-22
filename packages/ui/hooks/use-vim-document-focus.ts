@@ -12,7 +12,7 @@ const EDITABLE_FOCUS_SELECTOR = [
 ].join(",");
 
 const BLOCKING_OVERLAY_SELECTOR = [
-  '[role="dialog"]',
+  'dialog[open], [role="dialog"]',
   '[aria-modal="true"]',
   // Some legacy Plannotator modals predate explicit dialog semantics. Keep
   // Vim from focusing the obscured document underneath those full-screen
@@ -80,9 +80,9 @@ export const useVimDocumentFocus = ({
     focusDocument();
   }, [blocked, enabled, focusDocument]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled) {
-      return;
+      return undefined;
     }
 
     const handleFocusRequest = (event: Event) => {

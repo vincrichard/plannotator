@@ -1,3 +1,4 @@
+import { useState, useEffect, useCallback, useRef } from "react";
 /**
  * Real-time agent job state via SSE with polling fallback.
  *
@@ -10,9 +11,8 @@
  * to avoid SSE/polling in static or demo contexts where there is no server.
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
-
 import type { AgentJobInfo, AgentJobEvent, AgentCapabilities } from "../types";
+import { hasText } from "../utils/values";
 
 const POLL_INTERVAL_MS = 500;
 const STREAM_URL = "/api/agents/jobs/stream";
@@ -80,10 +80,10 @@ export const jobMatchesReviewContext = (
   currentPrUrl: string | undefined,
   currentWorktreePath?: string | null
 ): boolean => {
-  if (currentPrUrl) {
+  if (hasText(currentPrUrl)) {
     return job.prUrl === currentPrUrl;
   }
-  if (job.prUrl) {
+  if (hasText(job.prUrl)) {
     return false;
   }
   return (
@@ -126,8 +126,8 @@ const upsertJob = (jobs: AgentJobInfo[], job: AgentJobInfo): AgentJobInfo[] => {
 const readResponseError = async (response: Response): Promise<string> => {
   try {
     const body: unknown = await response.json();
-    if (body && typeof body === "object" && "error" in body) {
-      const { error } = body as { readonly error?: unknown };
+    if (isRecord(body)) {
+      const { error } = body;
       if (typeof error === "string" && error.trim()) {
         return error;
       }
@@ -177,22 +177,23 @@ export const useAgentJobs = (options?: {
       return;
     }
 
-    fetch(CAPABILITIES_URL)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && Array.isArray(data.providers)) {
-          setCapabilities(data as AgentCapabilities);
-        }
-      })
-      .catch(() => {
-        // Silent — capabilities unavailable
-      });
+    (async () => {
+      const data: unknown = await fetch(CAPABILITIES_URL).then(
+        async (res): Promise<unknown> => await res.json()
+      );
+
+      if (isAgentCapabilities(data)) {
+        setCapabilities(data);
+      }
+    })().catch(() => {
+      // Silent — capabilities unavailable
+    });
   }, [enabled]);
 
   // SSE + polling for job state
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled) {
-      return;
+      return undefined;
     }
     let cancelled = false;
     versionRef.current = -1;
@@ -202,13 +203,19 @@ export const useAgentJobs = (options?: {
     // --- SSE primary transport ---
     const es = new EventSource(STREAM_URL);
 
-    es.onmessage = (event) => {
+    es.addEventListener("message", (event: MessageEvent<unknown>) => {
       if (cancelled) {
         return;
       }
 
       try {
-        const parsed: AgentJobEvent = JSON.parse(event.data);
+        if (typeof event.data !== "string") {
+          return;
+        }
+        const parsed: unknown = JSON.parse(event.data);
+        if (!isJobEvent(parsed)) {
+          return;
+        }
 
         switch (parsed.type) {
           case "snapshot": {
@@ -228,14 +235,13 @@ export const useAgentJobs = (options?: {
             break;
           }
           case "job:log": {
-            setJobLogs((prev) => {
-              const next = new Map(prev);
-              next.set(
-                parsed.jobId,
-                (prev.get(parsed.jobId) ?? "") + parsed.delta
-              );
-              return next;
-            });
+            setJobLogs(
+              (prev) =>
+                new Map([
+                  ...prev,
+                  [parsed.jobId, (prev.get(parsed.jobId) ?? "") + parsed.delta],
+                ])
+            );
             break;
           }
           case "jobs:cleared": {
@@ -243,13 +249,16 @@ export const useAgentJobs = (options?: {
             // for each killed job, so the UI updates incrementally.
             break;
           }
+          default: {
+            break;
+          }
         }
       } catch {
         // Ignore malformed events (e.g., heartbeat comments)
       }
-    };
+    });
 
-    es.onerror = () => {
+    es.addEventListener("error", () => {
       // If we never received a snapshot, SSE isn't working — fall back to polling
       if (!receivedSnapshotRef.current && !fallbackRef.current) {
         fallbackRef.current = true;
@@ -257,25 +266,25 @@ export const useAgentJobs = (options?: {
         startPolling();
       }
       // Otherwise, EventSource will auto-reconnect and we'll get a fresh snapshot
-    };
+    });
 
     // --- Polling fallback ---
-    function startPolling() {
+    const startPolling = () => {
       if (cancelled) {
         return;
       }
 
-      fetchSnapshot();
+      void fetchSnapshot();
 
       pollTimerRef.current = setInterval(() => {
         if (cancelled) {
           return;
         }
-        fetchSnapshot();
+        void fetchSnapshot();
       }, POLL_INTERVAL_MS);
-    }
+    };
 
-    async function fetchSnapshot() {
+    const fetchSnapshot = async () => {
       try {
         const url =
           versionRef.current >= 0
@@ -291,11 +300,11 @@ export const useAgentJobs = (options?: {
           return;
         }
 
-        const data = await res.json();
-        if (cancelled) {
+        const data: unknown = await res.json();
+        if (cancelled || !isRecord(data)) {
           return;
         }
-        if (Array.isArray(data.jobs)) {
+        if (isJobList(data.jobs)) {
           setJobs(data.jobs);
         }
         if (typeof data.version === "number") {
@@ -304,7 +313,7 @@ export const useAgentJobs = (options?: {
       } catch {
         // Silent — next poll will retry
       }
-    }
+    };
 
     return () => {
       cancelled = true;
@@ -357,3 +366,58 @@ export const useAgentJobs = (options?: {
 
   return { jobs, jobLogs, capabilities, launchJob, killJob, killAll };
 };
+
+const isJobList = (jobs: unknown): jobs is AgentJobInfo[] =>
+  Array.isArray(jobs) && jobs.every(isAgentJobInfo);
+
+const isJobEvent = (value: unknown): value is AgentJobEvent => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  switch (value.type) {
+    case "snapshot": {
+      return isJobList(value.jobs);
+    }
+    case "job:started":
+    case "job:updated":
+    case "job:completed": {
+      return isAgentJobInfo(value.job);
+    }
+    case "job:log": {
+      return typeof value.jobId === "string" && typeof value.delta === "string";
+    }
+    case "jobs:cleared": {
+      return true;
+    }
+    default: {
+      return false;
+    }
+  }
+};
+
+const isCapability = (provider: unknown) =>
+  isRecord(provider) &&
+  typeof provider.id === "string" &&
+  typeof provider.name === "string" &&
+  typeof provider.available === "boolean" &&
+  (provider.models === undefined ||
+    (Array.isArray(provider.models) &&
+      provider.models.every(
+        (model: unknown) =>
+          isRecord(model) &&
+          typeof model.id === "string" &&
+          typeof model.label === "string"
+      )));
+
+const isAgentCapabilities = (value: unknown): value is AgentCapabilities =>
+  isRecord(value) &&
+  typeof value.available === "boolean" &&
+  (value.mode === "plan" ||
+    value.mode === "review" ||
+    value.mode === "annotate") &&
+  (value.guideForkProvider === undefined ||
+    value.guideForkProvider === "claude" ||
+    value.guideForkProvider === "codex" ||
+    value.guideForkProvider === "opencode") &&
+  Array.isArray(value.providers) &&
+  value.providers.every(isCapability);

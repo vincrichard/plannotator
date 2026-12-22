@@ -6,6 +6,7 @@ import type {
   VimSelectionActionId,
   VimSelectionHudContext,
 } from "../shortcuts/plan-review/vim-selection.shortcuts";
+import { unreachable } from "./values";
 
 /** Semantic label displayed in the Vim key HUD. */
 export type VimHudPhase =
@@ -227,6 +228,9 @@ export const isVimHudLegendGroupActive = (
     case "ACTION": {
       return groupId === "annotation";
     }
+    default: {
+      return unreachable(phase);
+    }
   }
 };
 
@@ -254,42 +258,21 @@ export const getVimHudPhase = (
       return "BLOCK";
     }
     case "text": {
-      switch (actionId) {
-        case "moveDown":
-        case "moveUp":
-        case "lineStart":
-        case "lineEnd": {
-          return "LINE";
-        }
-        case "wordForward":
-        case "wordBackward":
-        case "wordEnd": {
-          return "WORD";
-        }
-        case "previousTextBlock":
-        case "nextTextBlock": {
-          return "BLOCK";
-        }
-        case "documentStart":
-        case "documentEnd":
-        case "moveOut":
-        case "refine":
-        case "visual":
-        case "visualBlock":
-        case "swapSelectionEnds":
-        case "activeAnnotation":
-        case "annotationMenu":
-        case "comment":
-        case "redline":
-        case "markup":
-        case "label":
-        case "copy":
-        case "cancel":
-        case "help":
-        case undefined: {
-          return "TEXT";
-        }
-      }
+      const phases: Partial<Record<VimSelectionActionId, VimHudPhase>> = {
+        moveDown: "LINE",
+        moveUp: "LINE",
+        lineStart: "LINE",
+        lineEnd: "LINE",
+        wordForward: "WORD",
+        wordBackward: "WORD",
+        wordEnd: "WORD",
+        previousTextBlock: "BLOCK",
+        nextTextBlock: "BLOCK",
+      };
+      return actionId === undefined ? "TEXT" : (phases[actionId] ?? "TEXT");
+    }
+    default: {
+      return unreachable(state);
     }
   }
 };

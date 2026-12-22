@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { useChanged } from "../../hooks/use-changed";
 import { copyTextToClipboard } from "../../utils/clipboard";
 import { buildCsv } from "./table-block";
 
@@ -51,10 +52,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
     };
   }, [element]);
 
-  useEffect(() => {
+  if (useChanged(element)) {
     setCopiedMd(false);
     setCopiedCsv(false);
-  }, [element]);
+  }
 
   const handleCopyMarkdown = async () => {
     if (await copyTextToClipboard(markdown)) {
@@ -92,6 +93,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
 
   return createPortal(
     <div
+      role="presentation"
       ref={toolbarRef}
       className="bg-popover border-border fixed z-[100] rounded-md border shadow-md"
       style={style}
@@ -113,7 +115,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
       `}</style>
       <div className="flex items-center gap-0.5 p-0.5">
         <button
-          onClick={handleCopyMarkdown}
+          type="button"
+          onClick={() => {
+            void handleCopyMarkdown();
+          }}
           title={copiedMd ? "Copied!" : "Copy as markdown"}
           className={`rounded p-1 transition-colors ${
             copiedMd
@@ -124,7 +129,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           {copiedMd ? <CheckIcon /> : <CopyIcon />}
         </button>
         <button
-          onClick={handleCopyCsv}
+          type="button"
+          onClick={() => {
+            void handleCopyCsv();
+          }}
           title={copiedCsv ? "Copied as CSV!" : "Copy as CSV"}
           className={`rounded px-1.5 py-1 text-[10px] leading-none font-bold tracking-tight uppercase transition-colors ${
             copiedCsv ? "text-success" : "text-primary hover:bg-primary/10"
@@ -134,6 +142,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
         </button>
         {onExpand && (
           <button
+            type="button"
             onClick={onExpand}
             title="Expand table"
             className="text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1 transition-colors"

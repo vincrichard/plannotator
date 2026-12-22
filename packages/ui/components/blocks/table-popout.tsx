@@ -4,7 +4,7 @@ import {
   getCoreRowModel,
   getFilteredRowModel,
   getSortedRowModel,
-  useReactTable,
+  createTable,
 } from "@tanstack/react-table";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import React, { useMemo, useState } from "react";
@@ -69,9 +69,9 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
     () =>
       rows.map((row) => {
         const obj: Row = {};
-        columnIds.forEach((id, i) => {
+        for (const [i, id] of columnIds.entries()) {
           obj[id] = row[i] ?? "";
-        });
+        }
         return obj;
       }),
     [rows, columnIds]
@@ -83,30 +83,9 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
       helper.accessor((row) => row[id] ?? "", {
         id,
         header: headers[i] ?? "",
-        cell: (info) => (
-          <InlineMarkdown
-            imageBaseDir={imageBaseDir}
-            onImageClick={onImageClick}
-            text={info.getValue()}
-            onOpenLinkedDoc={onOpenLinkedDoc}
-            onOpenCodeFile={onOpenCodeFile}
-            onNavigateAnchor={onNavigateAnchor}
-            githubRepo={githubRepo}
-            repoHost={repoHost}
-          />
-        ),
       })
     );
-  }, [
-    columnIds,
-    headers,
-    imageBaseDir,
-    onImageClick,
-    onOpenLinkedDoc,
-    onNavigateAnchor,
-    githubRepo,
-    repoHost,
-  ]);
+  }, [columnIds, headers]);
 
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
@@ -146,21 +125,52 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
     }
   };
 
-  const table = useReactTable({
-    data,
-    columns,
-    state: { sorting, globalFilter },
-    onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    globalFilterFn: "includesString",
-  });
+  const makeTable = () => {
+    const instance = createTable<Row>({
+      data,
+      columns,
+      state: {},
+      renderFallbackValue: null,
+      onStateChange: () => {
+        /* sorting and filtering are controlled below */
+      },
+
+      onSortingChange: setSorting,
+      onGlobalFilterChange: setGlobalFilter,
+      getCoreRowModel: getCoreRowModel(),
+      getSortedRowModel: getSortedRowModel(),
+      getFilteredRowModel: getFilteredRowModel(),
+      globalFilterFn: "includesString",
+    });
+    instance.setOptions((prev) => ({
+      ...prev,
+      state: { ...instance.initialState, sorting, globalFilter },
+    }));
+    return instance;
+  };
+  const table = makeTable();
 
   const visibleRows = table.getRowModel().rows;
   const totalRows = data.length;
 
+  const getCopiedCsvTitle = () => {
+    if (copiedCsv) {
+      return "Copied as CSV!";
+    }
+    if (visibleRows.length === totalRows) {
+      return "Copy as CSV";
+    }
+    return `Copy ${visibleRows.length} row${visibleRows.length === 1 ? "" : "s"} as CSV`;
+  };
+  const getCopiedMdTitle = () => {
+    if (copiedMd) {
+      return "Copied!";
+    }
+    if (visibleRows.length === totalRows) {
+      return "Copy as markdown";
+    }
+    return `Copy ${visibleRows.length} row${visibleRows.length === 1 ? "" : "s"} as markdown`;
+  };
   return (
     <PopoutDialog
       open={open}
@@ -201,14 +211,11 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
         </span>
         <div className="ml-auto flex items-center gap-1">
           <button
-            onClick={handleCopyMarkdown}
-            title={
-              copiedMd
-                ? "Copied!"
-                : visibleRows.length === totalRows
-                  ? "Copy as markdown"
-                  : `Copy ${visibleRows.length} row${visibleRows.length === 1 ? "" : "s"} as markdown`
-            }
+            type="button"
+            onClick={() => {
+              void handleCopyMarkdown();
+            }}
+            title={getCopiedMdTitle()}
             className={`rounded-md p-1.5 transition-colors ${
               copiedMd
                 ? "text-success"
@@ -246,14 +253,11 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
             )}
           </button>
           <button
-            onClick={handleCopyCsv}
-            title={
-              copiedCsv
-                ? "Copied as CSV!"
-                : visibleRows.length === totalRows
-                  ? "Copy as CSV"
-                  : `Copy ${visibleRows.length} row${visibleRows.length === 1 ? "" : "s"} as CSV`
-            }
+            type="button"
+            onClick={() => {
+              void handleCopyCsv();
+            }}
+            title={getCopiedCsvTitle()}
             className={`rounded-md px-2 py-1 text-[10px] leading-none font-bold tracking-tight uppercase transition-colors ${
               copiedCsv ? "text-success" : "text-primary hover:bg-primary/10"
             }`}
@@ -307,10 +311,16 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
                 >
                   {row.getVisibleCells().map((cell) => (
                     <td key={cell.id} className="text-foreground/80 px-3 py-2">
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
-                      )}
+                      <InlineMarkdown
+                        imageBaseDir={imageBaseDir}
+                        onImageClick={onImageClick}
+                        text={cell.getValue<string>()}
+                        onOpenLinkedDoc={onOpenLinkedDoc}
+                        onOpenCodeFile={onOpenCodeFile}
+                        onNavigateAnchor={onNavigateAnchor}
+                        githubRepo={githubRepo}
+                        repoHost={repoHost}
+                      />
                     </td>
                   ))}
                 </tr>

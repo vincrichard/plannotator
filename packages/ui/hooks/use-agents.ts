@@ -1,12 +1,13 @@
+import type { Origin } from "@plannotator/core/agents";
+import { isRecord } from "@plannotator/core/project";
 /**
  * Hook for fetching and validating OpenCode agents
  */
-
-import type { Origin } from "@plannotator/core/agents";
 import { useState, useEffect, useCallback } from "react";
 
 import { getAgentSwitchSettings } from "../utils/agent-switch";
 import type { AgentSwitchSurface } from "../utils/agent-switch";
+import { hasText } from "../utils/values";
 
 export interface Agent {
   id: string;
@@ -31,28 +32,34 @@ export const useAgents = (
   origin: Origin | null,
   surface: AgentSwitchSurface = "plan"
 ): UseAgentsResult => {
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [catalog, setCatalog] = useState<{
+    agents: Agent[];
+    origin: Origin | null;
+  } | null>(null);
+  const agents = catalog?.agents ?? EMPTY_AGENTS;
+  const isLoading = origin === "opencode" && catalog?.origin !== origin;
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (origin !== "opencode") {
-      return;
+      return undefined;
     }
 
-    setIsLoading(true);
-    fetch("/api/agents")
-      .then((res) => res.json())
-      .then((data: { agents?: Agent[] }) => {
-        if (data.agents?.length) {
-          setAgents(data.agents);
+    let active = true;
+    void loadAgents()
+      .then((loaded) => {
+        if (active) {
+          setCatalog({ agents: loaded, origin });
         }
+        return loaded;
       })
       .catch(() => {
-        setAgents([]);
-      })
-      .finally(() => {
-        setIsLoading(false);
+        if (active) {
+          setCatalog({ agents: [], origin });
+        }
       });
+    return () => {
+      active = false;
+    };
   }, [origin]);
 
   const validateAgent = useCallback(
@@ -79,7 +86,7 @@ export const useAgents = (
     }
 
     if (settings.switchTo === "custom") {
-      if (settings.customName) {
+      if (hasText(settings.customName)) {
         const exists = validateAgent(settings.customName);
         if (!exists) {
           return `Agent "${settings.customName}" not found in OpenCode. It may cause errors.`;
@@ -103,4 +110,18 @@ export const useAgents = (
     validateAgent,
     getAgentWarning,
   };
+};
+
+const EMPTY_AGENTS: Agent[] = [];
+const isAgent = (entry: unknown): entry is Agent =>
+  isRecord(entry) &&
+  typeof entry.id === "string" &&
+  typeof entry.name === "string" &&
+  (entry.description === undefined || typeof entry.description === "string");
+const loadAgents = async () => {
+  const response = await fetch("/api/agents");
+  const data: unknown = await response.json();
+  return isRecord(data) && Array.isArray(data.agents)
+    ? data.agents.filter(isAgent)
+    : [];
 };

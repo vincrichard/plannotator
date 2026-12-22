@@ -8,8 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
  * fresh instance started with a populated `createdAnnotationIds`. Mount A,
  * mint, unmount, mount B: B must start empty.
  */
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
@@ -60,27 +59,30 @@ const Harness = ({
       onResult(result, iframeRef.current);
     }
   });
-  return <iframe ref={iframeRef} title="t" />;
+  return <iframe sandbox="" ref={iframeRef} title="t" />;
 };
 
-const mount = (
+const mount = async (
   onAdd: (a: Annotation) => void
 ): Promise<{ result: HookResult; iframe: HTMLIFrameElement }> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  return new Promise((resolve) => {
-    act(() => {
-      root?.render(
-        <Harness
-          onAdd={onAdd}
-          onResult={(result, iframe) => {
-            resolve({ result, iframe });
-          }}
-        />
-      );
-    });
+  const mounted = Promise.withResolvers<{
+    result: HookResult;
+    iframe: HTMLIFrameElement;
+  }>();
+  act(() => {
+    root?.render(
+      <Harness
+        onAdd={onAdd}
+        onResult={(result, iframe) => {
+          mounted.resolve({ result, iframe });
+        }}
+      />
+    );
   });
+  return await mounted.promise;
 };
 
 const fireSelection = (iframe: HTMLIFrameElement, text: string) => {
@@ -101,7 +103,9 @@ const fireSelection = (iframe: HTMLIFrameElement, text: string) => {
 describe.if(hasDom)("useHtmlAnnotation minted ids", () => {
   test("ids minted by one instance do not leak into a later, unrelated instance", async () => {
     const added: Annotation[] = [];
-    const first = await mount((a) => added.push(a));
+    const first = await mount((a) => {
+      added.push(a);
+    });
     fireSelection(first.iframe, "first selection");
     act(() => {
       first.result.handleCommentSubmit("minted");

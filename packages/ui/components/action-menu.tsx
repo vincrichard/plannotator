@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 
 import { useDismissablePopover } from "../hooks/use-dismissable-popover";
+import { hasText } from "../utils/values";
 
 interface ActionMenuProps {
   className?: string | undefined;
@@ -38,7 +39,7 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      className={className ? `relative ${className}` : "relative"}
+      className={hasText(className) ? `relative ${className}` : "relative"}
     >
       {renderTrigger({
         isOpen,
@@ -97,10 +98,10 @@ export const ActionMenuItem: React.FC<ActionMenuItemProps> = ({
     onClick={onClick}
     disabled={disabled}
     role={role}
-    className={`hover:bg-muted flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent${className ? ` ${className}` : ""}`}
+    className={`hover:bg-muted flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent${hasText(className) ? ` ${className}` : ""}`}
   >
     <span className="text-muted-foreground">{icon}</span>
-    {subtitle ? (
+    {hasText(subtitle) ? (
       <span className="flex flex-1 flex-col gap-0.5">
         <span>{label}</span>
         <span className="text-muted-foreground text-[10px]">{subtitle}</span>

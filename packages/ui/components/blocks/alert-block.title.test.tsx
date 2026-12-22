@@ -13,6 +13,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { must } from "../../test-setup/assert";
 import { AlertBlock, resetAlertIconRenderer } from "./alert-block";
 
@@ -39,7 +40,7 @@ const render = async (
 ): Promise<HTMLElement> => {
   const host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(host);
     root = r;
     r.render(<AlertBlock blockId="b1" kind={kind} body={body} />);

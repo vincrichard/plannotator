@@ -1,7 +1,7 @@
-import "../test-setup/happy-dom";
 import { afterEach, describe, expect, it } from "bun:test";
 
-import React, { act } from "react";
+import "../test-setup/happy-dom";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
@@ -13,6 +13,7 @@ import {
   useHistoryShortcuts,
   useImageAnnotatorShortcuts,
 } from "../shortcuts";
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { hasActiveHistoryOverlay, isNativeHistoryOwner } from "./undo-history";
 
@@ -22,7 +23,7 @@ let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -73,7 +74,9 @@ const ShortcutArbitrationHarness: React.FC<{
           !event.defaultPrevented &&
           !isNativeHistoryOwner(event) &&
           !hasActiveHistoryOverlay(document),
-        handle: () => calls.push("document"),
+        handle: () => {
+          calls.push("document");
+        },
       },
     },
   });
@@ -87,7 +90,9 @@ const ImageShortcutOwner: React.FC<{ calls: string[] }> = ({ calls }) => {
     handlers: {
       undo: {
         when: (event) => !event.defaultPrevented,
-        handle: () => calls.push("image"),
+        handle: () => {
+          calls.push("image");
+        },
       },
     },
   });
@@ -107,10 +112,15 @@ const getHistoryApi = (): UndoHistoryApi<string> =>
 const appliedHistory: string[] = [];
 
 const UndoHistoryHarness: React.FC<{ context: string }> = ({ context }) => {
-  renderCount += 1;
-  historyApiRef.current = useUndoHistory({
+  const api = useUndoHistory<string>({
     context,
-    apply: (action, direction) => appliedHistory.push(`${direction}:${action}`),
+    apply: (action, direction) => {
+      appliedHistory.push(`${direction}:${action}`);
+    },
+  });
+  React.useLayoutEffect(() => {
+    renderCount += 1;
+    historyApiRef.current = api;
   });
   return null;
 };
@@ -126,14 +136,14 @@ describe("undo shortcut ownership", () => {
     document.body.append(editable);
     expect(nativeOwner(editable)).toBe(true);
 
-    const host = document.createElement("div");
-    const shadow = host.attachShadow({ mode: "open" });
+    const container = document.createElement("div");
+    const shadow = container.attachShadow({ mode: "open" });
     const codeMirror = document.createElement("div");
     codeMirror.className = "cm-editor";
     const textarea = document.createElement("textarea");
     codeMirror.append(textarea);
     shadow.append(codeMirror);
-    document.body.append(host);
+    document.body.append(container);
     expect(nativeOwner(textarea)).toBe(true);
   });
 
@@ -152,8 +162,15 @@ describe("undo shortcut ownership", () => {
         dispatchShortcutEvent(
           historyShortcuts,
           {
-            undo: { when: () => false, handle: () => calls.push("undo") },
-            redo: () => calls.push("redo"),
+            undo: {
+              when: () => false,
+              handle: () => {
+                calls.push("undo");
+              },
+            },
+            redo: () => {
+              calls.push("redo");
+            },
           },
           redoEvent
         )
@@ -166,7 +183,12 @@ describe("undo shortcut ownership", () => {
         dispatchShortcutEvent(
           historyShortcuts,
           {
-            undo: { when: () => false, handle: () => calls.push("undo") },
+            undo: {
+              when: () => false,
+              handle: () => {
+                calls.push("undo");
+              },
+            },
           },
           nativeEvent
         )
@@ -182,7 +204,7 @@ describe("undo shortcut ownership", () => {
       document.body.append(host);
       root = createRoot(host);
       const calls: string[] = [];
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           React.createElement(ShortcutArbitrationHarness, {
             imageOpen: true,
@@ -202,7 +224,7 @@ describe("undo shortcut ownership", () => {
       expect(calls).toEqual(["image"]);
       expect(event.defaultPrevented).toBe(true);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           React.createElement(ShortcutArbitrationHarness, {
             imageOpen: false,
@@ -226,17 +248,17 @@ describe("undo shortcut ownership", () => {
   it.skipIf(!hasDom)(
     "detects dialogs, composers, and focused source editors",
     () => {
-      const root = document.createElement("div");
-      document.body.append(root);
-      expect(hasActiveHistoryOverlay(root)).toBe(false);
+      const element = document.createElement("div");
+      document.body.append(element);
+      expect(hasActiveHistoryOverlay(element)).toBe(false);
       for (const markup of [
         '<div role="dialog"></div>',
         '<div data-comment-popover="true"></div>',
         '<div data-history-owner="edit-session"></div>',
         '<div class="cm-editor cm-focused"></div>',
       ]) {
-        root.innerHTML = markup;
-        expect(hasActiveHistoryOverlay(root)).toBe(true);
+        element.innerHTML = markup;
+        expect(hasActiveHistoryOverlay(element)).toBe(true);
       }
     }
   );
@@ -250,7 +272,7 @@ describe("undo shortcut ownership", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           React.createElement(UndoHistoryHarness, { context: "document:a" })
         );
@@ -265,7 +287,7 @@ describe("undo shortcut ownership", () => {
       expect(appliedHistory).toEqual(["undo:add"]);
       expect(renderCount).toBe(rendersAfterMount);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           React.createElement(UndoHistoryHarness, { context: "document:b" })
         );
@@ -275,7 +297,7 @@ describe("undo shortcut ownership", () => {
       expect(nextApi.canRedo).toBe(false);
 
       nextApi.record("second-context");
-      await act(async () => {
+      await actAndFlush(() => {
         root?.render(
           React.createElement(UndoHistoryHarness, { context: "document:a" })
         );

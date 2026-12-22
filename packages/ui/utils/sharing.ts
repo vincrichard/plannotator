@@ -1,3 +1,4 @@
+import { isDiagramRenderKind } from "@plannotator/core/annotatable";
 /**
  * Portable sharing utilities for Plannotator
  *
@@ -7,13 +8,14 @@
  *
  * Inspired by textarea.my's approach.
  */
-
-import { isDiagramRenderKind } from "@plannotator/core/annotatable";
 import { compress, decompress } from "@plannotator/core/compress";
 import { encrypt, decrypt } from "@plannotator/core/crypto";
+import { requireRecord } from "@plannotator/core/project";
 
 import { AnnotationType } from "../types";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
+import { readSharePayload } from "../utils/share-payload";
+import { stringField, nonEmpty, hasText } from "./values";
 
 // Image in shareable format: plain string (old) or [path, name] tuple (new)
 type ShareableImage = string | [string, string];
@@ -84,17 +86,19 @@ export const shareableDocumentMarkdown = (
 export const parseShareableImages = (
   raw: ShareableImage[] | undefined
 ): ImageAttachment[] | undefined => {
-  if (!raw?.length) {
+  if (!raw || raw.length === 0) {
     return undefined;
   }
   return raw.map((img) => {
     if (typeof img === "string") {
       // Old format: plain path string — derive name from filename
       const name =
-        img
-          .split("/")
-          .pop()
-          ?.replace(/\.[^.]+$/u, "") || "image";
+        nonEmpty(
+          img
+            .split("/")
+            .pop()
+            ?.replace(/\.[^.]+$/u, "")
+        ) ?? "image";
       return { path: img, name };
     }
     return { path: img[0], name: img[1] };
@@ -107,50 +111,44 @@ export const parseShareableImages = (
 export const toShareableImages = (
   images: ImageAttachment[] | undefined
 ): ShareableImage[] | undefined => {
-  if (!images?.length) {
+  if (!images || images.length === 0) {
     return undefined;
   }
   return images.map((img) => [img.path, img.name]);
 };
 
 // Re-export compress/decompress from shared package (single source of truth)
-export { compress, decompress };
+export { compress, decompress } from "@plannotator/core/compress";
 
 /**
  * Convert full Annotation objects to minimal shareable format
  */
 export const toShareable = (annotations: Annotation[]): ShareableAnnotation[] =>
   annotations.map((ann) => {
-    const author = ann.author || null;
+    const author = nonEmpty(ann.author) ?? null;
     const images = toShareableImages(ann.images);
 
     // Handle GLOBAL_COMMENT specially - it starts with 'G' (from GLOBAL_COMMENT)
     if (ann.type === AnnotationType.GLOBAL_COMMENT) {
-      return ["G", ann.text || "", author, images] as ShareableAnnotation;
+      return ["G", ann.text ?? "", author, images];
     }
 
     if (ann.type === AnnotationType.DELETION) {
-      return ["D", ann.originalText, author, images] as ShareableAnnotation;
+      return ["D", ann.originalText, author, images];
     }
 
     // COMMENT
-    if (ann.isQuickLabel) {
+    if (ann.isQuickLabel === true) {
       return [
         "C",
         ann.originalText,
-        ann.text || "",
+        ann.text ?? "",
         author,
         images ?? undefined,
         1,
-      ] as ShareableAnnotation;
+      ];
     }
-    return [
-      "C",
-      ann.originalText,
-      ann.text || "",
-      author,
-      images,
-    ] as ShareableAnnotation;
+    return ["C", ann.originalText, ann.text ?? "", author, images];
   });
 
 /**
@@ -170,13 +168,13 @@ export const fromShareable = (
   };
 
   return data.map((item, index) => {
-    const type = item[0];
+    const [type] = item;
 
     // Handle global comments specially: ['G', text, author, images?]
     if (type === "G") {
-      const text = item[1];
-      const author = item[2];
-      const rawImages = item[3];
+      const [, text] = item;
+      const { 2: author } = item;
+      const { 3: rawImages } = item;
       const parsedImages = parseShareableImages(rawImages);
 
       return {
@@ -188,30 +186,37 @@ export const fromShareable = (
         ...(text ? { text } : {}),
         originalText: "",
         createdA: Date.now() + index,
-        ...(author ? { author } : {}),
+        ...(hasText(author) ? { author } : {}),
         ...(parsedImages === undefined ? {} : { images: parsedImages }),
-        ...(sources?.[index] ? { source: sources[index] } : {}),
+        ...(hasText(sources?.[index]) ? { source: sources[index] } : {}),
       };
     }
 
-    const originalText = item[1];
+    const [, originalText] = item;
     // For deletion: [type, original, author, images?]
     // For others: [type, original, text, author, images?]
     const text = type === "D" ? undefined : item[2];
     const author = type === "D" ? item[2] : item[3];
     const rawImages = type === "D" ? item[3] : item[4];
     const parsedImages = parseShareableImages(rawImages);
-    // Comment annotations may have isQuickLabel flag at index 5
-    const isQuickLabel =
-      type === "C" && item.length > 5 && item[5] === 1 ? true : undefined;
+    const readSharedFlags = (): {
+      isQuickLabel: true | undefined;
+      diffContext: Annotation["diffContext"];
+    } => {
+      // Comment annotations may have isQuickLabel flag at index 5
+      const isQuickLabel =
+        type === "C" && item.length > 5 && item[5] === 1 ? true : undefined;
 
-    const diffContextRaw = diffContexts?.[index];
-    const diffContext =
-      diffContextRaw === "added" ||
-      diffContextRaw === "removed" ||
-      diffContextRaw === "modified"
-        ? diffContextRaw
-        : undefined;
+      const diffContextRaw = diffContexts?.[index];
+      const diffContext =
+        diffContextRaw === "added" ||
+        diffContextRaw === "removed" ||
+        diffContextRaw === "modified"
+          ? diffContextRaw
+          : undefined;
+      return { isQuickLabel, diffContext };
+    };
+    const { isQuickLabel, diffContext } = readSharedFlags();
     return {
       id: `shared-${index}-${Date.now()}`,
       // Will be populated during highlight restoration
@@ -219,15 +224,15 @@ export const fromShareable = (
       startOffset: 0,
       endOffset: 0,
       type: typeMap[type] ?? AnnotationType.COMMENT,
-      ...(text ? { text } : {}),
+      ...(hasText(text) ? { text } : {}),
       originalText,
       // Preserve order
       createdA: Date.now() + index,
-      ...(author ? { author } : {}),
+      ...(hasText(author) ? { author } : {}),
       ...(parsedImages === undefined ? {} : { images: parsedImages }),
       ...(isQuickLabel ? { isQuickLabel } : {}),
       ...(diffContext === undefined ? {} : { diffContext }),
-      ...(sources?.[index] ? { source: sources[index] } : {}),
+      ...(hasText(sources?.[index]) ? { source: sources[index] } : {}),
       // startMeta/endMeta will be set by web-highlighter
     };
   });
@@ -236,14 +241,14 @@ export const fromShareable = (
 const buildDiffContextArray = (
   annotations: Annotation[]
 ): (string | null)[] | null => {
-  const arr = annotations.map((a) => a.diffContext || null);
+  const arr = annotations.map((a) => nonEmpty(a.diffContext) ?? null);
   return arr.some((v) => v !== null) ? arr : null;
 };
 
 const buildSourceArray = (
   annotations: Annotation[]
 ): (string | undefined)[] | null => {
-  const arr = annotations.map((a) => a.source || undefined);
+  const arr = annotations.map((a) => nonEmpty(a.source) ?? undefined);
   return arr.some((v) => v !== undefined) ? arr : null;
 };
 
@@ -258,14 +263,15 @@ export const generateShareUrl = async (
   rawHtml?: string
 ): Promise<string | null> => {
   // HTML content is too large for URL hashes — force paste service path
-  if (rawHtml) {
+  if (hasText(rawHtml)) {
     return null;
   }
   const diffContexts = buildDiffContextArray(annotations);
   const sources = buildSourceArray(annotations);
-  const shareImages = globalAttachments?.length
-    ? toShareableImages(globalAttachments)
-    : undefined;
+  const shareImages =
+    (globalAttachments?.length ?? 0) === 0
+      ? undefined
+      : toShareableImages(globalAttachments);
   const payload: SharePayload = {
     p: markdown,
     a: toShareable(annotations),
@@ -286,14 +292,14 @@ export const parseShareHash = async (): Promise<SharePayload | null> => {
   // Remove leading #
   const raw = window.location.hash.slice(1);
   // Strip callback params (?cb=...&ct=...)
-  const hash = raw.split("?")[0];
+  const [hash] = raw.split("?");
 
-  if (!hash) {
+  if (!hasText(hash)) {
     return null;
   }
 
   try {
-    return (await decompress(hash)) as SharePayload;
+    return readSharePayload(await decompress(hash));
   } catch (error) {
     console.warn("Failed to parse share hash:", error);
     return null;
@@ -352,16 +358,17 @@ export const createShortShareUrl = async (
   try {
     const diffContexts = buildDiffContextArray(annotations);
     const sources = buildSourceArray(annotations);
-    const shareImages = globalAttachments?.length
-      ? toShareableImages(globalAttachments)
-      : undefined;
+    const shareImages =
+      (globalAttachments?.length ?? 0) === 0
+        ? undefined
+        : toShareableImages(globalAttachments);
     const payload: SharePayload = {
       p: markdown,
       a: toShareable(annotations),
       ...(shareImages === undefined ? {} : { g: shareImages }),
       ...(diffContexts ? { d: diffContexts } : {}),
       ...(sources ? { s: sources } : {}),
-      ...(rawHtml ? { h: rawHtml, r: "html" as const } : {}),
+      ...(hasText(rawHtml) ? { h: rawHtml, r: "html" as const } : {}),
     };
 
     const compressed = await compress(payload);
@@ -386,7 +393,9 @@ export const createShortShareUrl = async (
       return null;
     }
 
-    const result = (await response.json()) as { id: string };
+    const result = {
+      id: stringField(requireRecord(await response.json()), "id"),
+    };
     // Embed paste origin in fragment when non-default so the share portal can
     // fetch from the right service without a server.
     const pasteParam =
@@ -406,19 +415,19 @@ export const createShortShareUrl = async (
   }
 };
 
-async function readPasteError(
+const readPasteError = async (
   response: Response,
   fallback: string
-): Promise<string> {
+): Promise<string> => {
   try {
-    const body = (await response.json()) as { error?: unknown };
+    const body = requireRecord(await response.json());
     return typeof body.error === "string" && body.error.trim()
       ? body.error
       : fallback;
   } catch {
     return fallback;
   }
-}
+};
 
 /**
  * Load plan data from a paste service using the paste ID embedded in a short URL.
@@ -443,16 +452,18 @@ export const loadFromPasteId = async (
       return null;
     }
 
-    const result = (await response.json()) as { data: string };
+    const result = {
+      data: stringField(requireRecord(await response.json()), "data"),
+    };
 
-    if (encryptionKey) {
+    if (hasText(encryptionKey)) {
       // Encrypted path: decrypt ciphertext, then decompress
       const compressed = await decrypt(result.data, encryptionKey);
-      return (await decompress(compressed)) as SharePayload;
+      return readSharePayload(await decompress(compressed));
     }
 
     // Legacy unencrypted path: decompress directly
-    return (await decompress(result.data)) as SharePayload;
+    return readSharePayload(await decompress(result.data));
   } catch (error) {
     console.warn("[sharing] Failed to load from paste ID:", error);
     return null;

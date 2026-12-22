@@ -25,15 +25,15 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       variant = "outline",
       size = "md",
       active = false,
-      type = "button",
+
       ...props
     },
     ref
   ) => (
     <button
-      {...props}
       ref={ref}
-      type={type}
+      type="button"
+      {...props}
       data-pn-touch-target="true"
       data-pn-touch-target-icon={
         size === "icon" || variant === "icon" ? "true" : undefined

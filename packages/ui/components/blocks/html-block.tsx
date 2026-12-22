@@ -2,7 +2,9 @@ import { isCodeFilePath } from "@plannotator/core/code-file";
 import React, { useRef, useEffect } from "react";
 
 import type { Block } from "../../types";
+import { renderedId } from "../../utils/render-block";
 import { sanitizeBlockHtml } from "../../utils/sanitize-html";
+import { nonEmpty, hasText } from "../../utils/values";
 import {
   UNAVAILABLE_IMAGE_CLASS,
   useImageResolver,
@@ -32,7 +34,7 @@ const unavailableMedia = (
   const placeholder = doc.createElement("span");
   placeholder.className = UNAVAILABLE_IMAGE_CLASS;
   placeholder.title = title;
-  placeholder.setAttribute("data-image-unavailable", "");
+  placeholder.dataset.imageUnavailable = "";
   placeholder.textContent = label;
   return placeholder;
 };
@@ -53,35 +55,35 @@ const resolveHostMedia = (
   doc: Document,
   resolveImage: ImageResolver
 ): void => {
-  root.querySelectorAll("video").forEach((video) => {
+  for (const video of root.querySelectorAll("video")) {
     video.replaceWith(
       unavailableMedia(doc, "Video", "Videos are not shown here")
     );
-  });
-  root.querySelectorAll("picture source").forEach((source) => {
+  }
+  for (const source of root.querySelectorAll("picture source")) {
     source.remove();
-  });
-  root.querySelectorAll("img").forEach((img) => {
+  }
+  for (const img of root.querySelectorAll("img")) {
     img.removeAttribute("srcset");
     img.removeAttribute("sizes");
     const src = img.getAttribute("src");
-    const alt = img.getAttribute("alt") || "Image";
-    if (!src) {
+    const alt = nonEmpty(img.getAttribute("alt")) ?? "Image";
+    if (!hasText(src)) {
       img.replaceWith(unavailableMedia(doc, alt, "Image has no source"));
-      return;
+      continue;
     }
     const resolved = resolveImage(src);
     if (resolved?.kind === "unavailable") {
       img.replaceWith(unavailableMedia(doc, alt, resolved.title));
-      return;
+      continue;
     }
     if (resolved?.kind === "src") {
       img.setAttribute("src", resolved.src);
-    } else if (!/^(https?:|data:|blob:)/iu.test(src)) {
+    } else if (!/^(?:https?:|data:|blob:)/iu.test(src)) {
       img.setAttribute("src", getImageSrc(src));
     }
-    img.setAttribute("data-host-image", "");
-  });
+    img.dataset.hostImage = "";
+  }
 };
 
 const IMAGE_NOT_FOUND_TITLE = "Image could not be loaded";
@@ -107,50 +109,50 @@ const rewriteRelativeRefs = (
   if (resolveImage) {
     // Media was already decided by the host before insertion (see
     // resolveHostMedia); only the load-failure fallback is wired here.
-    root
-      .querySelectorAll<HTMLImageElement>("img[data-host-image]")
-      .forEach((img) => {
-        const onError = () => {
-          img.replaceWith(
-            unavailableMedia(
-              img.ownerDocument,
-              img.getAttribute("alt") || "Image",
-              IMAGE_NOT_FOUND_TITLE
-            )
-          );
-        };
-        img.addEventListener("error", onError);
-        cleanups.push(() => {
-          img.removeEventListener("error", onError);
-        });
+    for (const img of root.querySelectorAll<HTMLImageElement>(
+      "img[data-host-image]"
+    )) {
+      const onError = () => {
+        img.replaceWith(
+          unavailableMedia(
+            img.ownerDocument,
+            nonEmpty(img.getAttribute("alt")) ?? "Image",
+            IMAGE_NOT_FOUND_TITLE
+          )
+        );
+      };
+      img.addEventListener("error", onError);
+      cleanups.push(() => {
+        img.removeEventListener("error", onError);
       });
+    }
   } else {
-    root.querySelectorAll("img").forEach((img) => {
+    for (const img of root.querySelectorAll("img")) {
       const src = img.getAttribute("src");
-      if (!src) {
-        return;
+      if (!hasText(src)) {
+        continue;
       }
-      if (/^(https?:|data:|blob:)/iu.test(src)) {
-        return;
+      if (/^(?:https?:|data:|blob:)/iu.test(src)) {
+        continue;
       }
       img.setAttribute("src", getImageSrc(src, imageBaseDir));
-    });
+    }
   }
 
-  root.querySelectorAll("a").forEach((a) => {
+  const wireLink = (a: HTMLAnchorElement) => {
     const href = a.getAttribute("href");
-    if (!href) {
+    if (!hasText(href)) {
       return;
     }
     // External http(s) links: open in a new tab and close the tab-nabbing
     // vector (opener reference back to the plannotator tab). Matches the
     // markdown renderer's behavior for [label](https://...).
-    if (/^(https?:|\/\/)/iu.test(href)) {
+    if (/^(?:https?:|\/\/)/iu.test(href)) {
       a.setAttribute("target", "_blank");
       a.setAttribute("rel", "noopener noreferrer");
       return;
     }
-    if (/^(mailto:|tel:)/iu.test(href)) {
+    if (/^(?:mailto:|tel:)/iu.test(href)) {
       return;
     }
     // In-page anchor: native browser jump doesn't target the scroll viewport,
@@ -180,24 +182,24 @@ const rewriteRelativeRefs = (
       const hostHref = localLink.href;
       const handler = (e: Event) => {
         // With the host's own address, a new-tab click goes there.
-        if (hostHref && e instanceof MouseEvent && isNewTabClick(e)) {
+        if (hasText(hostHref) && e instanceof MouseEvent && isNewTabClick(e)) {
           return;
         }
         e.preventDefault();
         e.stopPropagation();
         openLink();
       };
-      if (hostHref) {
+      if (hasText(hostHref)) {
         a.setAttribute("href", hostHref);
         a.removeAttribute("target");
       }
-      if (localLink.title) {
+      if (hasText(localLink.title)) {
         a.setAttribute("title", localLink.title);
       }
-      a.setAttribute("data-local-link", "open");
+      a.dataset.localLink = "open";
       // Without it, a middle click would open the path on the host's own origin.
       const aux = (e: Event) => {
-        if (!hostHref) {
+        if (!hasText(hostHref)) {
           e.preventDefault();
         }
       };
@@ -214,7 +216,7 @@ const rewriteRelativeRefs = (
       a.removeAttribute("href");
       a.removeAttribute("target");
       a.setAttribute("title", localLink.title);
-      a.setAttribute("data-local-link", "unavailable");
+      a.dataset.localLink = "unavailable";
       return;
     }
     if (onOpenCodeFile && isCodeFilePath(href)) {
@@ -228,7 +230,7 @@ const rewriteRelativeRefs = (
       });
       return;
     }
-    if (onOpenLinkedDoc && /\.(mdx?|txt|html?)(#.*)?$/iu.test(href)) {
+    if (onOpenLinkedDoc && /\.(?:mdx?|txt|html?)(?:#.*)?$/iu.test(href)) {
       const handler = (e: Event) => {
         e.preventDefault();
         onOpenLinkedDoc(href.replace(/#.*$/u, ""));
@@ -238,12 +240,16 @@ const rewriteRelativeRefs = (
         a.removeEventListener("click", handler);
       });
     }
-  });
+  };
+
+  for (const a of root.querySelectorAll("a")) {
+    wireLink(a);
+  }
 
   return () => {
-    cleanups.forEach((fn) => {
+    for (const fn of cleanups) {
       fn();
-    });
+    }
   };
 };
 
@@ -267,9 +273,9 @@ const HtmlBlockImpl: React.FC<HtmlBlockProps> = ({
     () => sanitizeBlockHtml(block.content),
     [block.content]
   );
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!ref.current) {
-      return;
+      return undefined;
     }
     if (resolveImage) {
       // Decide every media URL on an inert template first (nothing loads
@@ -307,7 +313,7 @@ const HtmlBlockImpl: React.FC<HtmlBlockProps> = ({
   return (
     <div
       ref={ref}
-      data-block-id={block.id}
+      data-block-id={renderedId(block)}
       data-block-type="html"
       className="html-block text-foreground/90 my-4 text-[15px] leading-relaxed"
     />

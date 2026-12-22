@@ -1,4 +1,10 @@
-import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
+import {
+  useLayoutEffect,
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 
 /**
@@ -19,7 +25,7 @@ import type { CSSProperties, ElementType, ReactNode } from "react";
  */
 export interface OverlayScrollAreaHandle {
   /** The DOM element that scrolls, or null before mount. */
-  getViewport(): HTMLElement | null;
+  getViewport: () => HTMLElement | null;
 }
 
 export interface OverlayScrollAreaProps extends Omit<
@@ -30,7 +36,7 @@ export interface OverlayScrollAreaProps extends Omit<
   element?: ElementType;
   children?: ReactNode;
   /** Fires with the scroll element on mount, and `null` on unmount. */
-  onViewportReady?: (viewport: HTMLElement | null) => void;
+  onViewportReady?: React.RefCallback<HTMLElement>;
   /** Horizontal overflow (default 'hidden'). */
   overflowX?: "hidden" | "scroll" | "visible" | "auto";
   /** Vertical overflow (default 'auto'). */
@@ -57,7 +63,9 @@ export const OverlayScrollArea = forwardRef<
     // Hold the latest callback without changing the ref-callback identity, so the
     // element isn't detached/reattached on every parent render.
     const onReadyRef = useRef(onViewportReady);
-    onReadyRef.current = onViewportReady;
+    useLayoutEffect(() => {
+      onReadyRef.current = onViewportReady;
+    });
 
     const getViewport = useCallback(
       (): HTMLElement | null => elRef.current,
@@ -74,9 +82,10 @@ export const OverlayScrollArea = forwardRef<
     const mergedStyle: CSSProperties = { overflowX, overflowY, ...style };
 
     return (
-      <Comp ref={setEl as React.Ref<HTMLElement>} style={mergedStyle} {...rest}>
+      <Comp ref={setEl} style={mergedStyle} {...rest}>
         {children}
       </Comp>
     );
   }
 );
+OverlayScrollArea.displayName = "OverlayScrollArea";

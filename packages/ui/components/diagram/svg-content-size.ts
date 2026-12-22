@@ -1,3 +1,4 @@
+import { numericLength } from "../../utils/values";
 import type { ContentSize } from "./use-diagram-viewport";
 
 /**
@@ -16,7 +17,7 @@ const svgLength = (value: string | null): number => {
   if (value === null) {
     return Number.NaN;
   }
-  return Number.parseFloat(value);
+  return numericLength(value);
 };
 
 /** The svg's intrinsic size, from its viewBox (Mermaid and Graphviz always
@@ -29,8 +30,8 @@ export const svgContentSize = (svg: SVGSVGElement): ContentSize | null => {
       .trim()
       .split(/[\s,]+/u)
       .map(Number);
-    const width = parts[2];
-    const height = parts[3];
+    const { 2: width } = parts;
+    const { 3: height } = parts;
     if (
       parts.length === 4 &&
       width !== undefined &&

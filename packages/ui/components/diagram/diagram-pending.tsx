@@ -41,8 +41,7 @@ export const DiagramPending: React.FC<{ block: Block; kind: DiagramKind }> = ({
   kind,
 }) => (
   <>
-    <div
-      role="status"
+    <output
       aria-live="polite"
       data-diagram-pending=""
       {...(kind === "mermaid" ? { "data-mermaid-pending": "" } : {})}
@@ -53,7 +52,7 @@ export const DiagramPending: React.FC<{ block: Block; kind: DiagramKind }> = ({
         aria-hidden="true"
       />
       Rendering diagram…
-    </div>
+    </output>
     <DiagramInlineSource block={block} kind={kind} />
   </>
 );

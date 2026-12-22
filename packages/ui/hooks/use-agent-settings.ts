@@ -2,9 +2,11 @@ import {
   resolveEffortChoice,
   resolveModelChoice,
 } from "@plannotator/core/model-catalog";
+import { isRecord } from "@plannotator/core/project";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getItem, setItem } from "../utils/storage";
+import { hasText } from "../utils/values";
 import type { ModelCatalog, ModelCatalogs } from "./use-model-catalogs";
 
 const COOKIE_KEY = "plannotator.agents";
@@ -167,14 +169,6 @@ interface AgentSettingsState {
 }
 
 const BUILTIN_DEFAULT_PROFILE = "builtin:default";
-const REVIEW_ENGINES: ReviewEngine[] = [
-  "claude",
-  "codex",
-  "cursor",
-  "opencode",
-  "pi",
-  "copilot",
-];
 
 const initialState: AgentSettingsState = {
   selectedMode: "review",
@@ -210,12 +204,53 @@ const initialState: AgentSettingsState = {
 
 // A saved Claude/Codex section. Stale model ids are NOT migrated here: they
 // are resolved against the discovered catalog at read time (effectiveModel).
-const parseModelSection = <P>(
-  section: { model?: unknown; perModel?: unknown } | undefined,
-  fallback: string
-): { model: string; perModel: Record<string, P> } => ({
-  model: typeof section?.model === "string" ? section.model : fallback,
-  perModel: (section?.perModel as Record<string, P> | undefined) ?? {},
+const parseModelName = (section: unknown, fallback: string): string =>
+  isRecord(section) && typeof section.model === "string"
+    ? section.model
+    : fallback;
+
+const modelEntries = (section: unknown): [string, unknown][] =>
+  isRecord(section) && isRecord(section.perModel)
+    ? Object.entries(section.perModel)
+    : [];
+
+const parseClaude = (section: unknown, fallback: string): ClaudeSection => {
+  const perModel: ClaudeSection["perModel"] = {};
+  for (const [id, value] of modelEntries(section)) {
+    if (isRecord(value) && typeof value.effort === "string") {
+      perModel[id] = { effort: value.effort };
+    }
+  }
+  return { model: parseModelName(section, fallback), perModel };
+};
+
+const parseCodex = (
+  section: unknown,
+  fallback: string,
+  reasoning: string
+): CodexSection => {
+  const perModel: CodexSection["perModel"] = {};
+  for (const [id, value] of modelEntries(section)) {
+    if (
+      isRecord(value) &&
+      (typeof value.reasoning === "string" || typeof value.fast === "boolean")
+    ) {
+      perModel[id] = {
+        reasoning:
+          typeof value.reasoning === "string" ? value.reasoning : reasoning,
+        fast: value.fast === true,
+      };
+    }
+  }
+  return { model: parseModelName(section, fallback), perModel };
+};
+
+const parsePi = (section: unknown, fallback: PiSection): PiSection => ({
+  model: parseModelName(section, fallback.model),
+  thinking:
+    isRecord(section) && typeof section.thinking === "string"
+      ? section.thinking
+      : fallback.thinking,
 });
 
 const parseEngine = (value: unknown): AgentEngine =>
@@ -250,28 +285,37 @@ export const parseReviewProfileByEngine = (parsed: {
   reviewProfileByEngine?: unknown;
   reviewProfileId?: unknown;
 }): Record<ReviewEngine, string> => {
-  const byEngine = parsed.reviewProfileByEngine as
-    | Record<string, unknown>
-    | undefined;
+  const byEngine = isRecord(parsed.reviewProfileByEngine)
+    ? parsed.reviewProfileByEngine
+    : {};
   const legacy =
     typeof parsed.reviewProfileId === "string"
       ? parsed.reviewProfileId
       : BUILTIN_DEFAULT_PROFILE;
-  const out = {} as Record<ReviewEngine, string>;
-  for (const engine of REVIEW_ENGINES) {
-    out[engine] =
-      typeof byEngine?.[engine] === "string" ? byEngine[engine] : legacy;
-  }
-  return out;
+  const profile = (engine: ReviewEngine) => {
+    const value = byEngine[engine];
+    return typeof value === "string" ? value : legacy;
+  };
+  return {
+    claude: profile("claude"),
+    codex: profile("codex"),
+    cursor: profile("cursor"),
+    opencode: profile("opencode"),
+    pi: profile("pi"),
+    copilot: profile("copilot"),
+  };
 };
 
 const readCookie = (): AgentSettingsState => {
   const raw = getItem(COOKIE_KEY);
-  if (!raw) {
+  if (!hasText(raw)) {
     return initialState;
   }
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) {
+      return initialState;
+    }
     const selectedMode =
       parseMode(parsed.selectedMode) ?? initialState.selectedMode;
     return {
@@ -280,76 +324,42 @@ const readCookie = (): AgentSettingsState => {
       reviewProfileByEngine: parseReviewProfileByEngine(parsed),
       tourEngine: parseEngine(parsed.tourEngine),
       guideEngine: parseReviewEngine(parsed.guideEngine),
-      claude: parseModelSection(parsed.claude, DEFAULT_CLAUDE_MODEL),
-      codex: parseModelSection(parsed.codex, DEFAULT_CODEX_MODEL),
-      cursor: {
-        model:
-          typeof parsed.cursor?.model === "string"
-            ? parsed.cursor.model
-            : DEFAULT_CURSOR_MODEL,
-      },
+      claude: parseClaude(parsed.claude, DEFAULT_CLAUDE_MODEL),
+      codex: parseCodex(
+        parsed.codex,
+        DEFAULT_CODEX_MODEL,
+        DEFAULT_CODEX_REASONING
+      ),
+      cursor: { model: parseModelName(parsed.cursor, DEFAULT_CURSOR_MODEL) },
       opencode: {
-        model:
-          typeof parsed.opencode?.model === "string"
-            ? parsed.opencode.model
-            : DEFAULT_OPENCODE_MODEL,
+        model: parseModelName(parsed.opencode, DEFAULT_OPENCODE_MODEL),
       },
-      pi: {
-        model:
-          typeof parsed.pi?.model === "string"
-            ? parsed.pi.model
-            : DEFAULT_PI_MODEL,
-        thinking:
-          typeof parsed.pi?.thinking === "string"
-            ? parsed.pi.thinking
-            : DEFAULT_PI_THINKING,
-      },
-      copilot: {
-        model:
-          typeof parsed.copilot?.model === "string"
-            ? parsed.copilot.model
-            : DEFAULT_COPILOT_MODEL,
-      },
-      tourClaude: parseModelSection(
-        parsed.tourClaude,
-        DEFAULT_TOUR_CLAUDE_MODEL
+      pi: parsePi(parsed.pi, initialState.pi),
+      copilot: { model: parseModelName(parsed.copilot, DEFAULT_COPILOT_MODEL) },
+      tourClaude: parseClaude(parsed.tourClaude, DEFAULT_TOUR_CLAUDE_MODEL),
+      tourCodex: parseCodex(
+        parsed.tourCodex,
+        DEFAULT_TOUR_CODEX_MODEL,
+        DEFAULT_TOUR_CODEX_REASONING
       ),
-      tourCodex: parseModelSection(parsed.tourCodex, DEFAULT_TOUR_CODEX_MODEL),
-      guideClaude: parseModelSection(
-        parsed.guideClaude,
-        DEFAULT_GUIDE_CLAUDE_MODEL
-      ),
-      guideCodex: parseModelSection(
+      guideClaude: parseClaude(parsed.guideClaude, DEFAULT_GUIDE_CLAUDE_MODEL),
+      guideCodex: parseCodex(
         parsed.guideCodex,
-        DEFAULT_GUIDE_CODEX_MODEL
+        DEFAULT_GUIDE_CODEX_MODEL,
+        DEFAULT_GUIDE_CODEX_REASONING
       ),
       guideCursor: {
-        model:
-          typeof parsed.guideCursor?.model === "string"
-            ? parsed.guideCursor.model
-            : DEFAULT_GUIDE_CURSOR_MODEL,
+        model: parseModelName(parsed.guideCursor, DEFAULT_GUIDE_CURSOR_MODEL),
       },
       guideOpencode: {
-        model:
-          typeof parsed.guideOpencode?.model === "string"
-            ? parsed.guideOpencode.model
-            : DEFAULT_GUIDE_OPENCODE_MODEL,
+        model: parseModelName(
+          parsed.guideOpencode,
+          DEFAULT_GUIDE_OPENCODE_MODEL
+        ),
       },
-      guidePi: {
-        model:
-          typeof parsed.guidePi?.model === "string"
-            ? parsed.guidePi.model
-            : DEFAULT_GUIDE_PI_MODEL,
-        thinking:
-          typeof parsed.guidePi?.thinking === "string"
-            ? parsed.guidePi.thinking
-            : DEFAULT_GUIDE_PI_THINKING,
-      },
+      guidePi: parsePi(parsed.guidePi, initialState.guidePi),
       guideCopilot: {
-        model:
-          typeof parsed.guideCopilot?.model === "string"
-            ? parsed.guideCopilot.model
-            : DEFAULT_GUIDE_COPILOT_MODEL,
+        model: parseModelName(parsed.guideCopilot, DEFAULT_GUIDE_COPILOT_MODEL),
       },
     };
   } catch {
@@ -368,7 +378,7 @@ export const effectiveModel = (
   saved: string,
   surfaceDefault: string
 ): string =>
-  catalog?.settled
+  catalog?.settled === true
     ? resolveModelChoice(saved, catalog.models, surfaceDefault)
     : saved;
 
@@ -378,7 +388,7 @@ export const effectiveEffort = (
   model: string,
   effort: string
 ): string =>
-  catalog?.settled
+  catalog?.settled === true
     ? resolveEffortChoice(effort, catalog.models, model)
     : effort;
 
@@ -393,7 +403,7 @@ export const effectiveFast = (
   model: string,
   fast: boolean
 ): boolean => {
-  if (!fast || !catalog?.settled) {
+  if (!fast || !(catalog?.settled === true)) {
     return fast;
   }
   if (savedModel && savedModel !== model) {
@@ -583,23 +593,27 @@ export const useAgentSettings = (catalogs?: ModelCatalogs) => {
     claudeModel,
     state.claude.perModel[state.claude.model]?.effort ?? DEFAULT_CLAUDE_EFFORT
   );
-  const codexModel = effectiveModel(
-    codexCatalog,
-    state.codex.model,
-    DEFAULT_CODEX_MODEL
-  );
-  const codexReasoning = effectiveEffort(
-    codexCatalog,
-    codexModel,
-    state.codex.perModel[state.codex.model]?.reasoning ??
-      DEFAULT_CODEX_REASONING
-  );
-  const codexFast = effectiveFast(
-    codexCatalog,
-    state.codex.model,
-    codexModel,
-    state.codex.perModel[state.codex.model]?.fast ?? DEFAULT_CODEX_FAST
-  );
+  const codexPreferences = () => {
+    const codexModel = effectiveModel(
+      codexCatalog,
+      state.codex.model,
+      DEFAULT_CODEX_MODEL
+    );
+    const codexReasoning = effectiveEffort(
+      codexCatalog,
+      codexModel,
+      state.codex.perModel[state.codex.model]?.reasoning ??
+        DEFAULT_CODEX_REASONING
+    );
+    const codexFast = effectiveFast(
+      codexCatalog,
+      state.codex.model,
+      codexModel,
+      state.codex.perModel[state.codex.model]?.fast ?? DEFAULT_CODEX_FAST
+    );
+    return { codexModel, codexReasoning, codexFast };
+  };
+  const { codexModel, codexReasoning, codexFast } = codexPreferences();
   const tourClaudeModel = effectiveModel(
     claudeCatalog,
     state.tourClaude.model,

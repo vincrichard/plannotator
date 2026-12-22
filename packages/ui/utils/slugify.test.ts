@@ -48,9 +48,9 @@ describe("slugifyHeading", () => {
   });
 });
 
-describe("buildHeadingSlugMap", () => {
-  const h = (id: string, content: string) => ({ id, type: "heading", content });
+const h = (id: string, content: string) => ({ id, type: "heading", content });
 
+describe("buildHeadingSlugMap", () => {
   test("assigns bare slug to the first occurrence", () => {
     const map = buildHeadingSlugMap([h("a", "Summary")]);
     expect(map.get("a")).toBe("summary");

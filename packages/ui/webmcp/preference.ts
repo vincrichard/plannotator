@@ -24,9 +24,7 @@ let cached: boolean | null = null;
 
 /** Whether the tools are enabled for this browser (default true; only an explicit opt-out disables). */
 export const getWebMcpToolsEnabled = (): boolean => {
-  if (cached === null) {
-    cached = storage.getItem(WEBMCP_TOOLS_COOKIE) !== "false";
-  }
+  cached ??= storage.getItem(WEBMCP_TOOLS_COOKIE) !== "false";
   return cached;
 };
 

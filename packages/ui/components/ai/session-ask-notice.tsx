@@ -2,6 +2,7 @@ import React from "react";
 
 import type { AIResponse } from "../../types";
 import { SESSION_ASK_ERROR_CODES } from "../../utils/ai-provider";
+import { hasText } from "../../utils/values";
 
 /** What the reviewer chose on an "Ask this session" answer that could not run. */
 export type SessionAskAction = "wait" | "interrupt";
@@ -55,7 +56,7 @@ export const SessionAskActions: React.FC<{
   onAction?: ((action: SessionAskAction) => void) | undefined;
   canInterrupt?: boolean | undefined;
 }> = ({ response, onAction, canInterrupt = true }) => {
-  if (!response.errorCode) {
+  if (!hasText(response.errorCode)) {
     return null;
   }
 
@@ -122,7 +123,7 @@ export const SessionAskActions: React.FC<{
 export const SessionAskNote: React.FC<{
   response: Pick<AIResponse, "notice">;
 }> = ({ response }) => {
-  if (!response.notice) {
+  if (!hasText(response.notice)) {
     return null;
   }
   return (

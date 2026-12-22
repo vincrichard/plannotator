@@ -21,23 +21,23 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../../hooks/use-annotation-highlighter";
+import { actAndFlush } from "../../test-setup/act";
 import { AnnotationType } from "../../types";
 import type { Annotation } from "../../types";
 import { parseMarkdownToBlocks } from "../../utils/parser";
+import { elementData, requireValue } from "../../utils/values";
+import type { ViewerHandle } from "../viewer";
 
 const hasDom = typeof document !== "undefined";
 
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
 const viewerMod = hasDom ? await import("../viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("../viewer"))["Viewer"];
 const contextMod = hasDom ? await import("./question-context") : null;
-const QuestionContext =
-  contextMod?.QuestionContext as (typeof import("./question-context"))["QuestionContext"];
 const targeting = hasDom ? await import("../../utils/block-targeting") : null;
 const blockquoteMod = hasDom ? await import("./blockquote-block") : null;
 
@@ -53,22 +53,18 @@ const QUOTE = [
 
 const DOC = ["# Reply", "", QUOTE, "", "After the quote."].join("\n");
 
-interface ViewerHandle {
-  applySharedAnnotations: (annotations: Annotation[]) => void;
-}
-
 let root: Root | null = null;
-let host: HTMLElement | null = null;
+let mountedHost: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await actAndFlush(() => {
+      requireValue(root).unmount();
     });
     root = null;
   }
-  host?.remove();
-  host = null;
+  mountedHost?.remove();
+  mountedHost = null;
   if (hasDom) {
     document.body.innerHTML = "";
   }
@@ -78,14 +74,15 @@ const mountViewer = async (
   markdown: string,
   reports: AnnotationRestoreReport[] = []
 ) => {
-  host = document.createElement("div");
-  document.body.append(host);
+  mountedHost = document.createElement("div");
+  document.body.append(mountedHost);
   const ref = React.createRef<ViewerHandle>();
-  await act(async () => {
-    root = createRoot(host!);
+  await actAndFlush(() => {
+    root = createRoot(requireValue(mountedHost));
+    const Viewer = requireValue(viewerMod?.Viewer);
     root.render(
       <Viewer
-        ref={ref as never}
+        ref={ref}
         blocks={parseMarkdownToBlocks(markdown)}
         markdown={markdown}
         annotations={[]}
@@ -95,11 +92,13 @@ const mountViewer = async (
         mode="comment"
         taterMode={false}
         disableCodePathValidation
-        onRestoreReport={(report) => reports.push(report)}
+        onRestoreReport={(report) => {
+          reports.push(report);
+        }}
       />
     );
   });
-  return { host: host, ref };
+  return { host: mountedHost, ref };
 };
 
 const quoteBlockId = (markdown: string): string => {
@@ -117,19 +116,19 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     const { host } = await mountViewer(DOC);
     const quotes = host.querySelectorAll("blockquote");
     expect(quotes).toHaveLength(1);
-    const quote = quotes[0]!;
-    expect(quote.getAttribute("data-block-id")).toBe(quoteBlockId(DOC));
+    const quote = requireValue(quotes[0]);
+    expect(quote.dataset.blockId).toBe(quoteBlockId(DOC));
     // Nothing inside claims a block id of its own.
     expect(quote.querySelectorAll("[data-block-id]")).toHaveLength(0);
 
     const pre = quote.querySelectorAll("pre");
     expect(pre).toHaveLength(1);
-    expect(pre[0]!.textContent).toContain(
+    expect(requireValue(pre[0]).textContent).toContain(
       "omp plugin install @plannotator/pi-extension"
     );
     // Code is code: no fence markers and no mention link inside it.
     expect(quote.textContent).not.toContain("```");
-    expect(pre[0]!.querySelector("a")).toBeNull();
+    expect(requireValue(pre[0]).querySelector("a")).toBeNull();
 
     const paragraphs = [...quote.querySelectorAll(":scope > p")].map(
       (p) => p.textContent
@@ -143,10 +142,12 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
   test("a prose quote renders one <p> per paragraph and nothing else", async () => {
     const md = "> first line\n> wraps here\n>\n> second paragraph";
     const { host } = await mountViewer(md);
-    const quote = host.querySelector("blockquote")!;
+    const quote = requireValue(host.querySelector("blockquote"));
     expect([...quote.children].map((c) => c.tagName)).toEqual(["P", "P"]);
-    expect(quote.children[0]!.textContent).toContain("first line");
-    expect(quote.children[1]!.textContent).toBe("second paragraph");
+    expect(requireValue(quote.children[0]).textContent).toContain("first line");
+    expect(requireValue(quote.children[1]).textContent).toBe(
+      "second paragraph"
+    );
   });
 
   test("a list and a nested quote stay inside the one quote", async () => {
@@ -156,9 +157,11 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     expect([...outer].filter((el) => el.tagName === "BLOCKQUOTE")).toHaveLength(
       1
     );
-    const quote = host.querySelector("blockquote[data-block-id]")!;
+    const quote = requireValue(host.querySelector("blockquote[data-block-id]"));
     expect(quote.querySelectorAll("blockquote")).toHaveLength(1);
-    expect(quote.querySelector("blockquote")!.textContent).toBe("nested note");
+    expect(requireValue(quote.querySelector("blockquote")).textContent).toBe(
+      "nested note"
+    );
     expect(quote.textContent).toContain("install");
     expect(quote.textContent).not.toContain("- install");
   });
@@ -166,8 +169,8 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
   test("an alert still renders as an alert", async () => {
     const { host } = await mountViewer("> [!NOTE]\n> Useful.\n>\n> More.");
     expect(host.querySelector("blockquote")).toBeNull();
-    const alert = host.querySelector('[data-block-type="alert"]')!;
-    expect(alert.getAttribute("data-alert-kind")).toBe("note");
+    const alert = requireValue(host.querySelector('[data-block-type="alert"]'));
+    expect(elementData(alert).alertKind).toBe("note");
   });
 
   test("comments on text in the quote and in its code block restore on the quote block", async () => {
@@ -184,16 +187,16 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
       originalText,
       createdA: 1,
     });
-    await act(async () => {
-      ref.current!.applySharedAnnotations([
+    await actAndFlush(() => {
+      requireValue(ref.current).applySharedAnnotations([
         comment("annProse", "Then restart OMP"),
         comment("annCode", "plugin install"),
       ]);
     });
-    const report = reports.at(-1)!;
+    const report = requireValue(reports.at(-1));
     expect(report.unanchored).toEqual([]);
     expect(report.moved).toBeUndefined();
-    const quote = host.querySelector("blockquote")!;
+    const quote = requireValue(host.querySelector("blockquote"));
     const marks = [...quote.querySelectorAll<HTMLElement>("mark")];
     const text = (id: string) =>
       marks
@@ -203,13 +206,15 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     expect(text("annProse")).toBe("Then restart OMP");
     expect(text("annCode")).toBe("plugin install");
     expect(
-      marks.find((m) => m.dataset.bindId === "annCode")!.closest("pre")
+      requireValue(marks.find((m) => m.dataset.bindId === "annCode")).closest(
+        "pre"
+      )
     ).not.toBeNull();
   });
 
   test("pinpoint and vim see the quote as one text block, not a code block", async () => {
     const { host } = await mountViewer(DOC);
-    const graph = targeting!.buildSemanticTargetGraph(host);
+    const graph = requireValue(targeting).buildSemanticTargetGraph(host);
     const quoteTargets = graph.targets.filter(
       (t) => t.blockId === quoteBlockId(DOC) && graph.blockKeys.includes(t.key)
     );
@@ -217,30 +222,31 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
   });
 });
 
-describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
-  const mountWithRepo = async (markdown: string) => {
-    host = document.createElement("div");
-    document.body.append(host);
-    await act(async () => {
-      root = createRoot(host!);
-      root.render(
-        <Viewer
-          blocks={parseMarkdownToBlocks(markdown)}
-          markdown={markdown}
-          annotations={[]}
-          onAddAnnotation={() => {}}
-          onSelectAnnotation={() => {}}
-          selectedAnnotationId={null}
-          mode="comment"
-          taterMode={false}
-          disableCodePathValidation
-          refRepo={{ display: "acme/app" }}
-        />
-      );
-    });
-    return host;
-  };
+const mountWithRepo = async (markdown: string) => {
+  mountedHost = document.createElement("div");
+  document.body.append(mountedHost);
+  await actAndFlush(() => {
+    root = createRoot(requireValue(mountedHost));
+    const Viewer = requireValue(viewerMod?.Viewer);
+    root.render(
+      <Viewer
+        blocks={parseMarkdownToBlocks(markdown)}
+        markdown={markdown}
+        annotations={[]}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode="comment"
+        taterMode={false}
+        disableCodePathValidation
+        refRepo={{ display: "acme/app" }}
+      />
+    );
+  });
+  return mountedHost;
+};
 
+describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
   test("`#123 fixed` starting a line keeps its issue link, at top level and in a quote", async () => {
     const el = await mountWithRepo(
       "#123 fixed at top level\n\n> #456 fixed in a quote"
@@ -260,15 +266,15 @@ describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
     const markdown = `${">".repeat(8000)} deepest`;
     const { host } = await mountViewer(markdown);
     const quotes = host.querySelectorAll("blockquote");
-    expect(quotes.length).toBe(blockquoteMod!.MAX_QUOTE_DEPTH);
+    expect(quotes.length).toBe(requireValue(blockquoteMod).MAX_QUOTE_DEPTH);
     // The innermost quote shows the rest as text, its markers included.
-    expect(quotes[quotes.length - 1]!.textContent).toContain("> deepest");
+    expect(requireValue([...quotes].at(-1)).textContent).toContain("> deepest");
   });
 
   test("a quote holding display math stays a text target", async () => {
     const markdown = "> Before\n>\n> $$\n> x^2\n> $$";
     const { host } = await mountViewer(markdown);
-    const graph = targeting!.buildSemanticTargetGraph(host);
+    const graph = requireValue(targeting).buildSemanticTargetGraph(host);
     const blockId = quoteBlockId(markdown);
     const kinds = graph.targets
       .filter((t) => t.blockId === blockId && graph.blockKeys.includes(t.key))
@@ -280,17 +286,20 @@ describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
 describe.skipIf(!hasDom)("BlockquoteBlock in a question card context", () => {
   test("the context renders the quote as one quote with a code block, without block ids", async () => {
     const markdown = ["Before the quote.", "", QUOTE].join("\n");
-    host = document.createElement("div");
-    document.body.append(host);
-    await act(async () => {
-      root = createRoot(host!);
+    mountedHost = document.createElement("div");
+    document.body.append(mountedHost);
+    await actAndFlush(() => {
+      root = createRoot(requireValue(mountedHost));
+      const QuestionContext = requireValue(contextMod?.QuestionContext);
       root.render(<QuestionContext id="ctx" markdown={markdown} />);
     });
-    const context = host.querySelector('[data-question-part="context"]')!;
+    const context = requireValue(
+      mountedHost.querySelector('[data-question-part="context"]')
+    );
     const quotes = context.querySelectorAll("blockquote");
     expect(quotes).toHaveLength(1);
-    expect(quotes[0]!.querySelectorAll("pre")).toHaveLength(1);
-    expect(quotes[0]!.textContent).not.toContain("```");
+    expect(requireValue(quotes[0]).querySelectorAll("pre")).toHaveLength(1);
+    expect(requireValue(quotes[0]).textContent).not.toContain("```");
     expect(context.querySelectorAll("[data-block-id]")).toHaveLength(0);
   });
 });

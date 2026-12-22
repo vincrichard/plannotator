@@ -13,6 +13,8 @@ import { ReviewAgentsIcon } from "./review-agents-icon";
 import { THEME_MODES } from "./theme-modes";
 import { useTheme } from "./theme-provider";
 
+const emptyCompactDocumentActions: never[] = [];
+const emptyCompactSessionActions: never[] = [];
 interface PlanHeaderMenuProps {
   appVersion: string;
   updateInfo?: UpdateInfo | null | undefined;
@@ -86,12 +88,13 @@ export const PlanHeaderMenu: React.FC<PlanHeaderMenuProps> = ({
   bearConfigured,
   octarineConfigured,
   compactTouchLayout = false,
-  compactSessionActions = [],
-  compactDocumentActions = [],
+  compactSessionActions = emptyCompactSessionActions,
+  compactDocumentActions = emptyCompactDocumentActions,
 }) => {
   const { theme, setTheme } = useTheme();
 
-  const showUpdateDot = !!updateInfo?.updateAvailable && !updateInfo.dismissed;
+  const showUpdateDot =
+    updateInfo?.updateAvailable === true && !updateInfo.dismissed;
 
   const anyNotesAppConfigured =
     isApiMode && (obsidianConfigured || bearConfigured || octarineConfigured);
@@ -106,6 +109,7 @@ export const PlanHeaderMenu: React.FC<PlanHeaderMenuProps> = ({
       }
       renderTrigger={({ isOpen, toggleMenu }) => (
         <button
+          type="button"
           id={
             compactTouchLayout ? "pn-compact-plan-options-trigger" : undefined
           }
@@ -164,6 +168,7 @@ export const PlanHeaderMenu: React.FC<PlanHeaderMenuProps> = ({
             <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
               {THEME_MODES.map(({ id, label, Icon }) => (
                 <button
+                  type="button"
                   data-pn-touch-target={compactTouchLayout || undefined}
                   key={id}
                   onClick={() => {

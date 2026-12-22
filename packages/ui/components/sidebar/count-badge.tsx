@@ -8,7 +8,7 @@ export const CountBadge: React.FC<{
 }> = ({ count, active, className }) => (
   <span
     className={`flex h-[18px] min-w-[18px] flex-shrink-0 items-center justify-center rounded px-1 font-mono text-[10px] leading-none ${
-      active
+      active === true
         ? "text-primary bg-primary/15"
         : "text-muted-foreground bg-muted/70"
     } ${className ?? ""}`}

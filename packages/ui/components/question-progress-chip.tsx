@@ -65,19 +65,22 @@ export const QuestionProgressChip: React.FC<QuestionProgressChipProps> = ({
     return null;
   }
   const label = `${done} of ${total} question${total === 1 ? "" : "s"} answered.${hasOpen ? " Go to next unanswered." : ""}`;
+  const getHasOpenTitle = () => {
+    if (hasOpen) {
+      return "Go to the next open question";
+    }
+    if (done >= total) {
+      return "All questions answered";
+    }
+    return "No open questions";
+  };
   return (
     <button
       type="button"
       data-question-progress="true"
       onClick={onJump}
       aria-label={label}
-      title={
-        hasOpen
-          ? "Go to the next open question"
-          : done >= total
-            ? "All questions answered"
-            : "No open questions"
-      }
+      title={getHasOpenTitle()}
       className={cn(
         "border-border bg-card text-muted-foreground inline-flex h-7 shrink-0 items-center gap-[7px] rounded-full border pr-2.5 pl-[7px] text-xs whitespace-nowrap transition-colors",
         "hover:border-primary/50 hover:text-foreground focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",

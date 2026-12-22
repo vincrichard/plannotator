@@ -1,7 +1,9 @@
+import { Button as CardButton } from "@base-ui/react/button";
 import React from "react";
 
 import type { Annotation, Block } from "../types";
 import { AnnotationType } from "../types";
+import { hasText } from "../utils/values";
 
 interface SidebarProps {
   annotations: Annotation[];
@@ -18,7 +20,7 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
   onDelete,
   selectedId,
 }) => {
-  const sortedAnnotations = [...annotations].sort((a, b) => {
+  const sortedAnnotations = annotations.toSorted((a, b) => {
     const blockA = blocks.findIndex((blk) => blk.id === a.blockId);
     const blockB = blocks.findIndex((blk) => blk.id === b.blockId);
     if (blockA !== blockB) {
@@ -46,7 +48,9 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
           </div>
         ) : (
           sortedAnnotations.map((ann) => (
-            <div
+            <CardButton
+              nativeButton={false}
+              render={<div />}
               key={ann.id}
               onClick={() => {
                 onSelect(ann.id);
@@ -68,11 +72,13 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
                   {ann.type}
                 </span>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onDelete(ann.id);
                   }}
                   className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-ring rounded p-1 opacity-0 transition-all group-hover:opacity-100 focus-visible:ring-2 focus-visible:outline-none"
+                  aria-label="Remove Annotation"
                   title="Remove Annotation"
                 >
                   <svg
@@ -93,15 +99,15 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
               </div>
 
               <div className="text-muted-foreground bg-muted mb-2 truncate rounded-lg p-2 font-mono text-sm text-xs">
-                "{ann.originalText}"
+                &quot;{ann.originalText}&quot;
               </div>
 
-              {ann.text && ann.type !== AnnotationType.DELETION && (
+              {hasText(ann.text) && ann.type !== AnnotationType.DELETION && (
                 <div className="text-foreground border-primary border-l-2 pl-3 text-sm font-medium">
                   {ann.text}
                 </div>
               )}
-            </div>
+            </CardButton>
           ))
         )}
       </div>

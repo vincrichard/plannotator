@@ -6,6 +6,7 @@ import type {
   CatalogModel,
   ModelsSource,
 } from "@plannotator/core/model-catalog";
+import { isRecord } from "@plannotator/core/project";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { AgentCapabilities } from "../types";
@@ -64,12 +65,32 @@ export const FALLBACK_MODELS: Record<CatalogEngine, CatalogModel[]> = {
 
 const isCatalogEngine = (engine: unknown): engine is CatalogEngine =>
   engine === "claude" || engine === "codex";
+const catalogProvider = (
+  items: unknown,
+  id: string
+): Record<string, unknown> | undefined => {
+  if (!Array.isArray(items)) {
+    return undefined;
+  }
+  for (const item of items) {
+    if (isRecord(item) && (item.id === id || item.name === id)) {
+      return item;
+    }
+  }
+  return undefined;
+};
+const isCatalogModel = (item: unknown): item is CatalogModel =>
+  isRecord(item) &&
+  typeof item.id === "string" &&
+  typeof item.label === "string";
 
 // One request per engine per page: every launcher surface shares the answer.
 // A failed request is forgotten so the next load retries it.
 const loads = new Map<CatalogEngine, Promise<LoadedCatalog>>();
 
-const loadCatalogEntry = (engine: CatalogEngine): Promise<LoadedCatalog> => {
+const loadCatalogEntry = async (
+  engine: CatalogEngine
+): Promise<LoadedCatalog> => {
   let load = loads.get(engine);
   if (!load) {
     const id = AI_PROVIDER_ID[engine];
@@ -77,19 +98,27 @@ const loadCatalogEntry = (engine: CatalogEngine): Promise<LoadedCatalog> => {
       loads.delete(engine);
       return { models: FALLBACK_MODELS[engine] };
     };
+
+    // A server whose Ask AI is a session bridge lists the SDK providers
+    // only under `catalogProviders` (never under `providers`, which Ask AI
+    // reads), so the launchers look in both.
+
     load = fetch(`/api/ai/capabilities?activate=${encodeURIComponent(id)}`)
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async (res): Promise<unknown> => (res.ok ? await res.json() : null))
       .then((data): LoadedCatalog => {
-        // A server whose Ask AI is a session bridge lists the SDK providers
-        // only under `catalogProviders` (never under `providers`, which Ask AI
-        // reads), so the launchers look in both.
-        const matches = (p: { id?: string; name?: string }) =>
-          p.id === id || p.name === id;
+        if (!isRecord(data)) {
+          return failed();
+        }
         const provider =
-          data?.providers?.find(matches) ??
-          data?.catalogProviders?.find(matches);
+          catalogProvider(data.providers, id) ??
+          catalogProvider(data.catalogProviders, id);
         const models = provider?.models;
-        if (!Array.isArray(models) || models.length === 0) {
+        if (
+          !provider ||
+          !Array.isArray(models) ||
+          models.length === 0 ||
+          !models.every(isCatalogModel)
+        ) {
           return failed();
         }
         // The server answers 200 with its static fallback when discovery
@@ -99,10 +128,10 @@ const loadCatalogEntry = (engine: CatalogEngine): Promise<LoadedCatalog> => {
           loads.delete(engine);
         }
         return {
-          models: models as CatalogModel[],
+          models,
           ...(provider.modelsSource === "fallback" ||
           provider.modelsSource === "discovered"
-            ? { modelsSource: provider.modelsSource as ModelsSource }
+            ? { modelsSource: provider.modelsSource }
             : {}),
           ...(typeof provider.toolVersion === "string" && provider.toolVersion
             ? { toolVersion: provider.toolVersion }
@@ -112,13 +141,13 @@ const loadCatalogEntry = (engine: CatalogEngine): Promise<LoadedCatalog> => {
       .catch(failed);
     loads.set(engine, load);
   }
-  return load;
+  return await load;
 };
 
-export const loadModelCatalog = (
+export const loadModelCatalog = async (
   engine: CatalogEngine
 ): Promise<CatalogModel[]> =>
-  loadCatalogEntry(engine).then((entry) => entry.models);
+  await loadCatalogEntry(engine).then((entry) => entry.models);
 
 /** Test seam: forget cached catalogs. */
 export const __resetModelCatalogsForTests = (): void => {
@@ -151,13 +180,15 @@ export const useModelCatalogs = (
       if (!(engine === "claude" ? claudeOn : codexOn)) {
         return;
       }
-      void loadCatalogEntry(engine).then((entry) => {
+      void (async () => {
+        const entry = await loadCatalogEntry(engine);
+
         if (mounted.current) {
           setLoaded((prev) =>
             prev[engine] === entry ? prev : { ...prev, [engine]: entry }
           );
         }
-      });
+      })();
     },
     [claudeOn, codexOn]
   );

@@ -1,6 +1,7 @@
 import React, { useRef } from "react";
 
 import type { Block } from "../../types";
+import { renderedId } from "../../utils/render-block";
 import { InlineMarkdown } from "../inline-markdown";
 
 interface TableBlockProps {
@@ -16,6 +17,13 @@ interface TableBlockProps {
   repoHost?: string | undefined;
 }
 
+const parseRow = (line: string): string[] =>
+  line
+    .replace(/^\|/u, "")
+    .replace(/\|$/u, "")
+    .split(/(?<!\\)\|/u)
+    .map((cell) => cell.trim().replaceAll("\\|", "|"));
+
 // Parse pipe-delimited markdown table content into headers + rows.
 // Exported so TableToolbar can reuse it to build a CSV copy without
 // needing a second parser.
@@ -23,17 +31,10 @@ export const parseTableContent = (
   content: string
 ): { headers: string[]; rows: string[][] } => {
   const lines = content.split("\n").filter((line) => line.trim());
-  const firstLine = lines[0];
+  const [firstLine] = lines;
   if (firstLine === undefined) {
     return { headers: [], rows: [] };
   }
-
-  const parseRow = (line: string): string[] =>
-    line
-      .replace(/^\|/u, "")
-      .replace(/\|$/u, "")
-      .split(/(?<!\\)\|/u)
-      .map((cell) => cell.trim().replaceAll("\\|", "|"));
 
   const headers = parseRow(firstLine);
   const rows: string[][] = [];
@@ -43,7 +44,7 @@ export const parseTableContent = (
       continue;
     }
     const line = rawLine.trim();
-    if (/^[\|\-:\s]+$/u.test(line)) {
+    if (/^[|\-:\s]+$/u.test(line)) {
       continue;
       // separator row
     }
@@ -124,7 +125,7 @@ export const TableBlock: React.FC<TableBlockProps> = ({
     <div
       ref={containerRef}
       className="my-4 overflow-x-auto"
-      data-block-id={block.id}
+      data-block-id={renderedId(block)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={onLeave}
     >

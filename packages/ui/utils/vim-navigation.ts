@@ -1,5 +1,6 @@
 import { getScrollViewportRect } from "../hooks/use-scroll-viewport";
 import { getAnnotatableTextNodes } from "./dom-selection";
+import { hasText } from "./values";
 
 /** A durable cursor location measured within one rendered Markdown block. */
 export interface VimTextPosition {
@@ -94,16 +95,16 @@ const getBlockElements = (container: HTMLElement): HTMLElement[] => {
   const seen = new Set<string>();
   const result: HTMLElement[] = [];
 
-  container
-    .querySelectorAll<HTMLElement>("[data-block-id]")
-    .forEach((element) => {
-      const { blockId } = element.dataset;
-      if (!blockId || seen.has(blockId) || element.tagName === "HR") {
-        return;
-      }
-      seen.add(blockId);
-      result.push(element);
-    });
+  for (const element of container.querySelectorAll<HTMLElement>(
+    "[data-block-id]"
+  )) {
+    const { blockId } = element.dataset;
+    if (!hasText(blockId) || seen.has(blockId) || element.tagName === "HR") {
+      continue;
+    }
+    seen.add(blockId);
+    result.push(element);
+  }
 
   return result;
 };
@@ -118,7 +119,7 @@ const getPositionAtBlockBoundary = (
   boundary: "start" | "end"
 ): VimTextPosition | null => {
   const { blockId } = block.dataset;
-  if (!blockId) {
+  if (!hasText(blockId)) {
     return null;
   }
   const textLength = getBlockText(block).length;
@@ -216,7 +217,7 @@ export const resolveTextPosition = (
     remaining -= node.length;
   }
 
-  const lastNode = nodes[nodes.length - 1];
+  const lastNode = nodes.at(-1);
   if (!lastNode) {
     return null;
   }
@@ -258,13 +259,17 @@ const normalizeDomPoint = (
   if (!previousChild) {
     return null;
   }
-  const previousTexts =
-    previousChild instanceof Text
-      ? [previousChild]
-      : previousChild instanceof Element
-        ? getAnnotatableTextNodes(previousChild)
-        : [];
-  const previousText = previousTexts[previousTexts.length - 1];
+  const getPreviousTexts = () => {
+    if (previousChild instanceof Text) {
+      return [previousChild];
+    }
+    if (previousChild instanceof Element) {
+      return getAnnotatableTextNodes(previousChild);
+    }
+    return [];
+  };
+  const previousTexts = getPreviousTexts();
+  const previousText = previousTexts.at(-1);
   return previousText
     ? { node: previousText, offset: previousText.length }
     : null;
@@ -284,7 +289,7 @@ export const serializeTextPosition = (
   const block =
     point.node.parentElement?.closest<HTMLElement>("[data-block-id]");
   const blockId = block?.dataset.blockId;
-  if (!block || !blockId || !container.contains(block)) {
+  if (!block || !hasText(blockId) || !container.contains(block)) {
     return null;
   }
 
@@ -351,7 +356,7 @@ export const getTextElementBounds = (
   element: HTMLElement
 ): { start: VimTextPosition; end: VimTextPosition } | null => {
   const nodes = getAnnotatableTextNodes(element);
-  const first = nodes[0];
+  const [first] = nodes;
   const last = nodes.at(-1);
   if (!first || !last) {
     return null;
@@ -422,9 +427,7 @@ const moveWithinBlock = (
   if (motion === "left" || motion === "right") {
     const boundaries = [...segmentBoundaries(text, "grapheme"), text.length];
     if (motion === "left") {
-      return (
-        boundaries.filter((boundary) => boundary < safeOffset).at(-1) ?? null
-      );
+      return boundaries.findLast((boundary) => boundary < safeOffset) ?? null;
     }
     return boundaries.find((boundary) => boundary > safeOffset) ?? null;
   }
@@ -435,13 +438,11 @@ const moveWithinBlock = (
     motion === "word-end"
   ) {
     const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
-    const words = [...segmenter.segment(text)].filter(
-      (segment) => segment.isWordLike
+    const words = [...segmenter.segment(text)].filter((segment) =>
+      Boolean(segment.isWordLike)
     );
     if (motion === "word-backward") {
-      return (
-        words.filter((word) => word.index < safeOffset).at(-1)?.index ?? null
-      );
+      return words.findLast((word) => word.index < safeOffset)?.index ?? null;
     }
     if (motion === "word-end") {
       const word = words.find(
@@ -481,8 +482,8 @@ export const moveTextPosition = (
   const blocks = getBlockElements(container).filter(
     (block) => getBlockText(block).length > 0
   );
-  const firstBlock = blocks[0];
-  const lastBlock = blocks[blocks.length - 1];
+  const [firstBlock] = blocks;
+  const lastBlock = blocks.at(-1);
   if (!firstBlock || !lastBlock) {
     return position;
   }
@@ -498,13 +499,16 @@ export const moveTextPosition = (
     return findInitialTextPosition(container, scrollViewport) ?? position;
   }
   if (motion === "block-backward" || motion === "block-forward") {
-    const delta = motion === "block-backward" ? -1 : 1;
-    const nextBlock =
-      blocks[Math.max(0, Math.min(blocks.length - 1, blockIndex + delta))];
-    if (!nextBlock) {
-      return position;
-    }
-    return getPositionAtBlockBoundary(nextBlock, "start") ?? position;
+    const moveBetweenBlocks = () => {
+      const delta = motion === "block-backward" ? -1 : 1;
+      const nextBlock =
+        blocks[Math.max(0, Math.min(blocks.length - 1, blockIndex + delta))];
+      if (!nextBlock) {
+        return position;
+      }
+      return getPositionAtBlockBoundary(nextBlock, "start") ?? position;
+    };
+    return moveBetweenBlocks();
   }
 
   const direction = motion === "left" || motion === "word-backward" ? -1 : 1;

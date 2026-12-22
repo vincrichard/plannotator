@@ -18,7 +18,8 @@ import { describe, expect, test } from "bun:test";
 
 import { ELEMENT_CONTEXT_SHED_ORDER } from "@plannotator/core/html-anchor";
 
-import { at } from "../../test-setup/assert";
+import { at, scriptUrl } from "../../test-setup/assert";
+import { compileBridge, bridgeFunction } from "../../test-setup/bridge";
 import { BRIDGE_SCRIPT } from "./bridge-script";
 
 // Failure to catch: the bridge and the parent's validator shedding different
@@ -26,13 +27,13 @@ import { BRIDGE_SCRIPT } from "./bridge-script";
 // context the bridge trimmed to fit is dropped whole at the trust boundary.
 describe("element context shed order", () => {
   test("the bridge's CTX_SHED_ORDER equals core's ELEMENT_CONTEXT_SHED_ORDER", () => {
-    const match = /var CTX_SHED_ORDER = (\[[^\]]*\]);/u.exec(BRIDGE_SCRIPT);
+    const match = /var CTX_SHED_ORDER = (?<part1>\[[^\]]*\]);/u.exec(
+      BRIDGE_SCRIPT
+    );
     if (!match) {
       throw new Error("bridge no longer defines CTX_SHED_ORDER");
     }
-    const bridgeOrder = JSON.parse(
-      at(match, 1).replaceAll("'", '"')
-    ) as string[];
+    const bridgeOrder: unknown = JSON.parse(at(match, 1).replaceAll("'", '"'));
     expect(bridgeOrder).toEqual([...ELEMENT_CONTEXT_SHED_ORDER]);
     expect(bridgeOrder).toContain("sourceName");
   });
@@ -60,14 +61,14 @@ const extractFunction = (source: string, name: string): string => {
 };
 
 const makeScrub = (live: unknown) =>
-  new Function(
-    "CTX_MAX_ATTR_VALUE",
-    "ctxTruncate",
-    "LIVE",
-    `${extractFunction(BRIDGE_SCRIPT, "ctxScrubUrl")}; return ctxScrubUrl;`
-  )(120, (s: string, max: number) => s.slice(0, max), live) as (
-    value: string
-  ) => string | null;
+  bridgeFunction(
+    compileBridge(
+      `${extractFunction(BRIDGE_SCRIPT, "ctxScrubUrl")}; return ctxScrubUrl;`,
+      "CTX_MAX_ATTR_VALUE",
+      "ctxTruncate",
+      "LIVE"
+    )(120, (s: string, max: number) => s.slice(0, max), live)
+  );
 const scrub = makeScrub(null);
 
 describe("ctxScrubUrl (bridge element context)", () => {
@@ -92,7 +93,7 @@ describe("ctxScrubUrl (bridge element context)", () => {
     );
     expect(scrub("https://example.com/a/b")).toBe("https://example.com/a/b");
     expect(scrub("data:image/png;base64,AAAA")).toBe("data:image/png;base64,…");
-    expect(scrub("javascript:steal()")).toBeNull();
+    expect(scrub(scriptUrl("steal()"))).toBeNull();
   });
 
   // Failure to catch: every srcdoc asset reaching the agent as

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { SelectionAction } from "../utils/selection-actions";
+import { nonEmpty, asInstance, hasText } from "../utils/values";
+import { PickerOption, PickerList } from "./ui/picker";
 
 /**
  * The host-actions dropdown: the same context-menu shape `QuickLabelDropdown`
@@ -46,17 +48,17 @@ export const SelectionActionsDropdown: React.FC<{
   onHover: (index: number) => void;
 }> = ({ actions, activeIndex, onSelect, onHover }) => (
   <div
+    role="presentation"
     className="py-1"
     onMouseDown={(e) => {
       e.stopPropagation();
     }}
   >
     {actions.map((action, index) => (
-      <button
+      <PickerOption
         key={action.id}
-        type="button"
-        role="option"
-        aria-selected={activeIndex === index}
+
+        selected={activeIndex === index}
         data-selection-action={action.id}
         onClick={() => {
           onSelect(action);
@@ -70,24 +72,24 @@ export const SelectionActionsDropdown: React.FC<{
             : "hover:bg-muted/60 active:bg-muted"
         }`}
       >
-        {action.icon ? (
+        {nonEmpty(action.icon) === undefined ? (
+          <span className="bg-primary/70 w-[3px] flex-shrink-0 self-stretch rounded-full" />
+        ) : (
           <span className="text-muted-foreground flex h-4 w-4 flex-shrink-0 items-center justify-center">
             {action.icon}
           </span>
-        ) : (
-          <span className="bg-primary/70 w-[3px] flex-shrink-0 self-stretch rounded-full" />
         )}
         <span className="min-w-0 flex-1">
           <span className="text-foreground/85 group-hover:text-foreground block truncate text-[11px] leading-tight">
             {action.label}
           </span>
-          {action.detail && (
+          {hasText(action.detail) && (
             <span className="text-muted-foreground/70 block truncate text-[9px] leading-tight">
               {action.detail}
             </span>
           )}
         </span>
-      </button>
+      </PickerOption>
     ))}
   </div>
 );
@@ -166,7 +168,7 @@ export const FloatingSelectionActionsPicker: React.FC<{
   // that opened the dropdown does not immediately close it.
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (ref.current && !ref.current.contains(asInstance(e.target, Node))) {
         onDismiss();
       }
     };
@@ -184,9 +186,9 @@ export const FloatingSelectionActionsPicker: React.FC<{
   }
 
   return createPortal(
-    <div
+    <PickerList
       ref={ref}
-      role="listbox"
+
       aria-label="Actions"
       data-selection-actions-picker
       data-floating-picker="true"
@@ -209,7 +211,7 @@ export const FloatingSelectionActionsPicker: React.FC<{
           onHover={setActiveIndex}
         />
       </div>
-    </div>,
+    </PickerList>,
     document.body
   );
 };

@@ -1,3 +1,4 @@
+import React from "react";
 /**
  * PlanDiffBadge — The +/- change badge
  *
@@ -5,9 +6,8 @@
  * Shows addition/deletion counts and toggles plan diff view when clicked.
  */
 
-import React from "react";
-
 import type { PlanDiffStats } from "../../utils/plan-diff-engine";
+import { hasText } from "../../utils/values";
 
 interface PlanDiffBadgeProps {
   stats: PlanDiffStats | null;
@@ -48,6 +48,7 @@ export const PlanDiffBadge: React.FC<PlanDiffBadgeProps> = ({
 
   return (
     <button
+      type="button"
       onClick={onToggle}
       className={`cursor-pointer rounded px-1.5 py-0.5 font-mono text-[9px] transition-colors ${
         isActive ? "bg-primary/15" : "bg-muted/50 hover:bg-muted"
@@ -65,7 +66,7 @@ export const PlanDiffBadge: React.FC<PlanDiffBadgeProps> = ({
       <span className={isActive ? "text-destructive" : "text-destructive/70"}>
         -{stats.deletions}
       </span>
-      {baselineLabel && (
+      {hasText(baselineLabel) && (
         <span className="text-muted-foreground/60 ml-1">{baselineLabel}</span>
       )}
     </button>

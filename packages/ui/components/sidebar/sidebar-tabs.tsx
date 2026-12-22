@@ -28,7 +28,6 @@ interface SidebarTabsProps {
 }
 
 export const SidebarTabs: React.FC<SidebarTabsProps> = ({
-  activeTab,
   onToggleTab,
   hasDiff,
   showVersionsTab,
@@ -46,19 +45,20 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
     data-sidebar-tabs="true"
     className={`flex flex-shrink-0 flex-col gap-1 pt-3 pl-0.5 ${className ?? ""}`}
   >
-    {showAgentTerminalTab && onToggleAgentTerminal && (
+    {showAgentTerminalTab === true && onToggleAgentTerminal && (
       <button
+        type="button"
         onClick={onToggleAgentTerminal}
         className={`sidebar-tab-flag group border-border/50 bg-card/80 relative flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors ${
-          isAgentTerminalOpen || isAgentTerminalRunning
+          isAgentTerminalOpen === true || isAgentTerminalRunning === true
             ? "text-primary"
             : "text-muted-foreground hover:text-foreground hover:bg-card"
         }`}
-        title={isAgentTerminalRunning ? "Agent running" : "Agent"}
+        title={isAgentTerminalRunning === true ? "Agent running" : "Agent"}
         aria-pressed={isAgentTerminalOpen}
       >
         <ReviewAgentsIcon className="h-3.5 w-3.5" />
-        {isAgentTerminalRunning && (
+        {isAgentTerminalRunning === true && (
           <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
         )}
       </button>
@@ -66,10 +66,12 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
 
     {/* TOC tab */}
     <button
+      type="button"
       onClick={() => {
         onToggleTab("toc");
       }}
       className="sidebar-tab-flag group border-border/50 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-card flex h-9 w-7 items-center justify-center rounded-r-md border border-l-0 backdrop-blur-sm transition-colors"
+      aria-label="Table of Contents"
       title="Table of Contents"
     >
       <svg
@@ -88,8 +90,9 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
     </button>
 
     {/* Versions tab — only shown when multiple versions exist */}
-    {showVersionsTab && (
+    {showVersionsTab === true && (
       <button
+        type="button"
         onClick={() => {
           onToggleTab("versions");
         }}
@@ -116,8 +119,9 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
       </button>
     )}
 
-    {showMessagesTab && (
+    {showMessagesTab === true && (
       <button
+        type="button"
         onClick={() => {
           onToggleTab("messages");
         }}
@@ -125,15 +129,16 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
         title="Pick a different message"
       >
         <MessagesIcon />
-        {hasMessageAnnotations && (
+        {hasMessageAnnotations === true && (
           <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
         )}
       </button>
     )}
 
     {/* Files tab */}
-    {showFilesTab && (
+    {showFilesTab === true && (
       <button
+        type="button"
         onClick={() => {
           onToggleTab("files");
         }}
@@ -153,7 +158,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
             d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
           />
         </svg>
-        {hasFileAnnotations && (
+        {hasFileAnnotations === true && (
           <span className="bg-primary absolute top-1 right-1 h-1.5 w-1.5 rounded-full" />
         )}
       </button>

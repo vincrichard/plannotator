@@ -1,3 +1,8 @@
+import { requireRecord } from "@plannotator/core/project";
+import {
+  SERVER_SESSION_FIELD,
+  SERVER_SESSION_MISMATCH_CODE,
+} from "@plannotator/core/server-session";
 /**
  * Client half of the stale-tab guard (packages/core/server-session.ts).
  *
@@ -12,12 +17,9 @@
  * path (plan approve/deny, annotate feedback/approve/exit, review
  * feedback/exit) reads the same value without threading it through props.
  */
-
-import {
-  SERVER_SESSION_FIELD,
-  SERVER_SESSION_MISMATCH_CODE,
-} from "@plannotator/core/server-session";
 import { useSyncExternalStore } from "react";
+
+import { hasText } from "./values";
 
 let nonce: string | null = null;
 let replaced = false;
@@ -37,11 +39,11 @@ export const currentServerSession = (): string | null => nonce;
 export const withServerSession = <T extends object>(
   body: T
 ): T & { serverSession?: string } =>
-  nonce ? { ...body, [SERVER_SESSION_FIELD]: nonce } : body;
+  hasText(nonce) ? { ...body, [SERVER_SESSION_FIELD]: nonce } : body;
 
 /** A decision URL with the nonce as a query parameter (exit posts carry no body). */
 export const withServerSessionQuery = (url: string): string => {
-  if (!nonce) {
+  if (!hasText(nonce)) {
     return url;
   }
   return `${url}${url.includes("?") ? "&" : "?"}${SERVER_SESSION_FIELD}=${encodeURIComponent(nonce)}`;
@@ -56,7 +58,7 @@ export const noteServerSessionMismatch = async (
   }
   let code: unknown;
   try {
-    code = ((await res.clone().json()) as { code?: unknown } | null)?.code;
+    ({ code } = requireRecord(await res.clone().json()));
   } catch {
     return false;
   }
@@ -67,7 +69,7 @@ export const noteServerSessionMismatch = async (
   return true;
 };
 
-export function markServerSessionReplaced(): void {
+export const markServerSessionReplaced = (): void => {
   if (replaced) {
     return;
   }
@@ -75,7 +77,7 @@ export function markServerSessionReplaced(): void {
   for (const listener of listeners) {
     listener();
   }
-}
+};
 
 export const isServerSessionReplaced = (): boolean => replaced;
 

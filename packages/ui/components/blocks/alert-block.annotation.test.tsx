@@ -11,21 +11,20 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, act } from "react";
+import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../../test-setup/assert";
-import { AnnotationType } from "../../types";
+import { actAndFlush } from "../../test-setup/act";
+import { mustText, at, must } from "../../test-setup/assert";
+import { useAnnotationHighlighter } from "../../test-setup/dom-hooks";
 import type { Annotation } from "../../types";
 import { fromShareable, toShareable } from "../../utils/sharing";
+import { hasText } from "../../utils/values";
 
 const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time; import lazily.
-const hookMod = hasDom
-  ? await import("../../hooks/use-annotation-highlighter")
-  : null;
 type HookReturn =
   import("../../hooks/use-annotation-highlighter").UseAnnotationHighlighterReturn;
 const alertMod = hasDom ? await import("./alert-block") : null;
@@ -44,9 +43,8 @@ const Harness = ({
   lead?: string | undefined;
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { useAnnotationHighlighter } = must(hookMod, "hookMod");
   const { AlertBlock } = must(alertMod, "alertMod");
-  resultRef.current = useAnnotationHighlighter({
+  const result = useAnnotationHighlighter({
     containerRef,
     annotations: [],
     onAddAnnotation: (ann) => {
@@ -56,9 +54,12 @@ const Harness = ({
     mode: "comment",
     verifyRestoredContent: true,
   });
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
+  });
   return (
     <div ref={containerRef}>
-      {lead ? <p data-block-id="p-0">{lead}</p> : null}
+      {hasText(lead) ? <p data-block-id="p-0">{lead}</p> : null}
       <AlertBlock blockId="alert-1" kind="tip" body={body} />
       <p data-block-id="p-1">Trailing paragraph BRAVO.</p>
     </div>
@@ -76,7 +77,7 @@ const mount = async (
   host = el;
   document.body.append(el);
   const resultRef: { current: HookReturn | null } = { current: null };
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -117,7 +118,7 @@ const textNodeWith = (selector: string, needle: string): Text => {
   let node: Node | null;
   while ((node = walker.nextNode())) {
     if ((node.textContent ?? "").includes(needle)) {
-      return node as Text;
+      return mustText(node);
     }
   }
   throw new Error(`Fixture no longer holds "${needle}" in one text node`);
@@ -129,13 +130,13 @@ const hiddenTypeWord = (): Text => {
   if (!node || node.nodeType !== Node.TEXT_NODE) {
     throw new Error("Expected the title row to render its hidden type word");
   }
-  return node as Text;
+  return mustText(node);
 };
 
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -153,10 +154,11 @@ const titleRowRange = (): Range => {
   const srOnly = document.querySelector(".alert-title .sr-only");
   const titleText = [...document.querySelectorAll(".alert-title span")]
     .map((el) => el.lastChild)
-    .find(
-      (node) =>
+    .find((node) =>
+      Boolean(
         node?.nodeType === Node.TEXT_NODE &&
         node.textContent?.includes("Browser quirks")
+      )
     );
   if (!srOnly?.firstChild || !titleText) {
     throw new Error(
@@ -175,10 +177,10 @@ describe("alert title annotations", () => {
     async () => {
       const added: Annotation[] = [];
       const hook = await mount(added);
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.highlightRange(titleRowRange());
       });
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.handleCommentSubmit("tighten this");
       });
 
@@ -208,10 +210,10 @@ describe("alert title annotations", () => {
       const range = document.createRange();
       range.setStart(text, start);
       range.setEnd(text, content.length);
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.highlightRange(range);
       });
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.handleCommentSubmit("why?");
       });
 
@@ -234,10 +236,10 @@ describe("alert title annotations", () => {
       const range = document.createRange();
       range.setStart(hiddenTypeWord(), 0);
       range.setEnd(body, body.length);
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.highlightRange(range);
       });
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.handleCommentSubmit("rewrite this");
       });
 
@@ -263,10 +265,10 @@ describe("alert title annotations", () => {
       const range = document.createRange();
       range.setStart(hiddenTypeWord(), 0);
       range.setEnd(lastTitleText, lastTitleText.length);
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.highlightRange(range);
       });
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.handleCommentSubmit("rename this");
       });
 
@@ -289,10 +291,10 @@ describe("alert title annotations", () => {
       const range = document.createRange();
       range.setStart(lead, 0);
       range.setEnd(title, title.length);
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.highlightRange(range);
       });
-      await act(async () => {
+      await actAndFlush(() => {
         hook.current.handleCommentSubmit("tie these together");
       });
 
@@ -310,16 +312,16 @@ describe("alert title annotations", () => {
     async () => {
       const added: Annotation[] = [];
       const first = await mount(added);
-      await act(async () => {
+      await actAndFlush(() => {
         first.current.highlightRange(titleRowRange());
       });
-      await act(async () => {
+      await actAndFlush(() => {
         first.current.handleCommentSubmit("tighten this");
       });
       // A share payload carries the quote and nothing else — the recipient's
       // restore is a text search over the rendered document.
       const shared = fromShareable(toShareable(added));
-      await act(async () => {
+      await actAndFlush(() => {
         must(root, "root").unmount();
       });
       root = null;
@@ -327,7 +329,7 @@ describe("alert title annotations", () => {
       document.body.innerHTML = "";
 
       const second = await mount([]);
-      await act(async () => {
+      await actAndFlush(() => {
         second.current.applyAnnotations(shared);
       });
 

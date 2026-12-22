@@ -1,11 +1,11 @@
+import { storage } from "./storage";
 /**
  * Bear Notes Integration Utility
  *
  * Manages settings for auto-saving plans to Bear.
  * Uses x-callback-url protocol - no vault detection needed.
  */
-
-import { storage } from "./storage";
+import { choice } from "./values";
 
 const STORAGE_KEY_ENABLED = "plannotator-bear-enabled";
 const STORAGE_KEY_CUSTOM_TAGS = "plannotator-bear-custom-tags";
@@ -30,8 +30,11 @@ export interface BearSettings {
 export const getBearSettings = (): BearSettings => ({
   enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
   customTags: storage.getItem(STORAGE_KEY_CUSTOM_TAGS) ?? "",
-  tagPosition:
-    (storage.getItem(STORAGE_KEY_TAG_POSITION) as TagPosition) || "append",
+  tagPosition: choice(
+    storage.getItem(STORAGE_KEY_TAG_POSITION),
+    ["prepend", "append"],
+    "append"
+  ),
   autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
 });
 
@@ -58,7 +61,7 @@ export const normalizeTags = (raw: string): string =>
         .replace(/^#+/u, "")
         .toLowerCase()
         .replaceAll(/\s+/gu, "-")
-        .replaceAll(/[^a-z0-9\-\/]/gu, "")
+        .replaceAll(/[^a-z0-9\-/]/gu, "")
         .replaceAll(/\/+/gu, "/")
         .replaceAll(/^\/|\/$/gu, "")
     )

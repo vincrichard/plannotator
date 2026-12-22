@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
+import { useAnnotationHighlighter } from "../test-setup/dom-hooks";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
@@ -13,9 +15,6 @@ const hasDom = typeof document !== "undefined";
 // `window` at module-eval time and throws under the default DOM-less
 // `bun test`. Import it lazily so this file loads cleanly when the DOM tests
 // are skipped (CI); DOM_TESTS=1 supplies a real DOM and the real module.
-const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const getUseAnnotationHighlighter = () =>
-  must(mod, "use-annotation-highlighter module").useAnnotationHighlighter;
 
 const Harness = ({
   mode,
@@ -25,7 +24,7 @@ const Harness = ({
   onAdd: (ann: Annotation) => void;
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const hook = getUseAnnotationHighlighter()({
+  const hook = useAnnotationHighlighter({
     containerRef,
     annotations: [],
     selectedAnnotationId: null,
@@ -48,6 +47,7 @@ const Harness = ({
       </p>
       {hook.commentPopover && (
         <button
+          type="button"
           data-testid="submit-comment"
           onClick={() => {
             hook.handleCommentSubmit("please check");
@@ -57,6 +57,7 @@ const Harness = ({
         </button>
       )}
       <button
+        type="button"
         data-testid="trigger-range"
         onClick={() => {
           const selection = window.getSelection();
@@ -69,6 +70,7 @@ const Harness = ({
         trigger
       </button>
       <button
+        type="button"
         data-testid="trigger-keyboard-range"
         onClick={() => {
           const selection = window.getSelection();
@@ -90,7 +92,7 @@ const SelectionProbeHarness = ({
   onSelect: (id: string | null) => void;
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  getUseAnnotationHighlighter()({
+  useAnnotationHighlighter({
     containerRef,
     annotations: [],
     selectedAnnotationId: null,
@@ -115,65 +117,69 @@ const SelectionProbeHarness = ({
   );
 };
 
+const runRange = async (triggerTestId: string) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const annotations: Annotation[] = [];
+
+  await actAndFlush(() => {
+    root.render(
+      <Harness
+        mode="redline"
+        onAdd={(ann) => {
+          annotations.push(ann);
+        }}
+      />
+    );
+  });
+
+  const before = host.querySelector<HTMLElement>('[data-testid="text-before"]');
+  if (!before?.firstChild) {
+    throw new Error("Missing selection fixture text");
+  }
+  const range = document.createRange();
+  range.setStart(before.firstChild, 0);
+  range.setEnd(before.firstChild, "Formula".length);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+
+  const trigger = host.querySelector<HTMLButtonElement>(
+    `[data-testid="${triggerTestId}"]`
+  );
+  if (!trigger) {
+    throw new Error(`Missing ${triggerTestId}`);
+  }
+  await actAndFlush(() => {
+    trigger.click();
+  });
+
+  const [annotation] = annotations;
+  act(() => {
+    root.unmount();
+  });
+  host.remove();
+  if (!annotation) {
+    throw new Error("Range did not create an annotation");
+  }
+  return annotation;
+};
+
+const comparable = (annotation: Annotation) => ({
+  type: annotation.type,
+  blockId: annotation.blockId,
+  startOffset: annotation.startOffset,
+  endOffset: annotation.endOffset,
+  originalText: annotation.originalText,
+});
+
 describe("useAnnotationHighlighter math annotations", () => {
   test.skipIf(!hasDom)(
     "keyboard ranges create the same annotation as the pointer range seam",
     async () => {
-      const runRange = async (triggerTestId: string) => {
-        const host = document.createElement("div");
-        document.body.append(host);
-        const root = createRoot(host);
-        const annotations: Annotation[] = [];
-
-        await act(async () => {
-          root.render(
-            <Harness mode="redline" onAdd={(ann) => annotations.push(ann)} />
-          );
-        });
-
-        const before = host.querySelector<HTMLElement>(
-          '[data-testid="text-before"]'
-        );
-        if (!before?.firstChild) {
-          throw new Error("Missing selection fixture text");
-        }
-        const range = document.createRange();
-        range.setStart(before.firstChild, 0);
-        range.setEnd(before.firstChild, "Formula".length);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-
-        const trigger = host.querySelector<HTMLButtonElement>(
-          `[data-testid="${triggerTestId}"]`
-        );
-        if (!trigger) {
-          throw new Error(`Missing ${triggerTestId}`);
-        }
-        await act(async () => {
-          trigger.click();
-        });
-
-        const annotation = annotations[0];
-        act(() => {
-          root.unmount();
-        });
-        host.remove();
-        if (!annotation) {
-          throw new Error("Range did not create an annotation");
-        }
-        return annotation;
-      };
-
       const pointer = await runRange("trigger-range");
       const keyboard = await runRange("trigger-keyboard-range");
-      const comparable = (annotation: Annotation) => ({
-        type: annotation.type,
-        blockId: annotation.blockId,
-        startOffset: annotation.startOffset,
-        endOffset: annotation.endOffset,
-        originalText: annotation.originalText,
-      });
 
       expect(comparable(keyboard)).toEqual(comparable(pointer));
       expect(comparable(keyboard)).toEqual({
@@ -194,9 +200,14 @@ describe("useAnnotationHighlighter math annotations", () => {
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
-          <Harness mode="redline" onAdd={(ann) => annotations.push(ann)} />
+          <Harness
+            mode="redline"
+            onAdd={(ann) => {
+              annotations.push(ann);
+            }}
+          />
         );
       });
 
@@ -205,7 +216,7 @@ describe("useAnnotationHighlighter math annotations", () => {
         "math"
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         math.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
         math.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
       });
@@ -234,9 +245,14 @@ describe("useAnnotationHighlighter math annotations", () => {
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
-          <Harness mode="comment" onAdd={(ann) => annotations.push(ann)} />
+          <Harness
+            mode="comment"
+            onAdd={(ann) => {
+              annotations.push(ann);
+            }}
+          />
         );
       });
 
@@ -265,7 +281,7 @@ describe("useAnnotationHighlighter math annotations", () => {
         "trigger-range"
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         trigger.click();
       });
 
@@ -274,7 +290,7 @@ describe("useAnnotationHighlighter math annotations", () => {
         "submit-comment"
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         submit.click();
       });
 
@@ -307,9 +323,14 @@ describe("useAnnotationHighlighter math annotations", () => {
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
-          <Harness mode="comment" onAdd={(ann) => annotations.push(ann)} />
+          <Harness
+            mode="comment"
+            onAdd={(ann) => {
+              annotations.push(ann);
+            }}
+          />
         );
       });
 
@@ -331,7 +352,7 @@ describe("useAnnotationHighlighter math annotations", () => {
       selection?.addRange(range);
 
       let defaultPrevented = false;
-      await act(async () => {
+      await actAndFlush(() => {
         math.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
         defaultPrevented = !math.dispatchEvent(
           new MouseEvent("mouseup", {
@@ -353,7 +374,7 @@ describe("useAnnotationHighlighter math annotations", () => {
         host.querySelector<HTMLButtonElement>('[data-testid="submit-comment"]'),
         "submit-comment"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         submit.click();
       });
 
@@ -379,9 +400,13 @@ describe("useAnnotationHighlighter math annotations", () => {
       const root = createRoot(host);
       const selections: (string | null)[] = [];
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
-          <SelectionProbeHarness onSelect={(id) => selections.push(id)} />
+          <SelectionProbeHarness
+            onSelect={(id) => {
+              selections.push(id);
+            }}
+          />
         );
       });
 
@@ -406,7 +431,7 @@ describe("useAnnotationHighlighter math annotations", () => {
       selection?.addRange(range);
 
       let defaultPrevented = false;
-      await act(async () => {
+      await actAndFlush(() => {
         defaultPrevented = !math.dispatchEvent(
           new MouseEvent("mouseup", {
             bubbles: true,

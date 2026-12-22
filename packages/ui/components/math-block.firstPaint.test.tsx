@@ -17,20 +17,23 @@
  * is restored after each test.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import katex from "katex";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import "../utils/math-eager";
+import { actAndFlush } from "../test-setup/act";
 import type { Block } from "../types";
+import "../utils/math-eager";
 import {
   getMathRenderer,
   getMathRendererSource,
   resetMathRenderer,
   setMathRenderer,
 } from "../utils/math";
+import { elementData } from "../utils/values";
 import { MathBlock } from "./blocks/math-block";
 
 const hasDom = typeof document !== "undefined";
@@ -51,7 +54,7 @@ let host: HTMLElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -75,9 +78,9 @@ const mount = (): {
   const mutations: MutationRecord[] = [];
   // Observe before the root mounts so the initial commit itself is recorded;
   // the first record is expected (the mount), everything after it is a swap.
-  const observer = new MutationObserver((records) =>
-    mutations.push(...records)
-  );
+  const observer = new MutationObserver((records) => {
+    mutations.push(...records);
+  });
   observer.observe(el, {
     childList: true,
     subtree: true,
@@ -102,15 +105,13 @@ describe("MathBlock first paint", () => {
 
       expect(html).toContain("katex-display");
       expect(html).not.toContain(">\\int_0^1 x^2 dx</div>");
-      expect(
-        el.querySelector("[data-math-tex]")?.getAttribute("data-math-tex")
-      ).toBe("\\int_0^1 x^2 dx");
+      expect(elementData(el.querySelector("[data-math-tex]")).mathTex).toBe(
+        "\\int_0^1 x^2 dx"
+      );
 
       // Let effects, microtasks and any pending re-render settle, then compare.
       await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 0);
-        });
+        await delay(0);
       });
       const mountRecords = mutations.filter(
         (m) => m.target === el && m.type === "childList"
@@ -132,11 +133,11 @@ describe("MathBlock first paint", () => {
 
       expect(html).not.toContain("katex");
       expect(html).toContain(">\\int_0^1 x^2 dx</div>");
-      expect(
-        el.querySelector("[data-math-tex]")?.getAttribute("data-block-id")
-      ).toBe("math-1");
+      expect(elementData(el.querySelector("[data-math-tex]")).blockId).toBe(
+        "math-1"
+      );
 
-      await act(async () => {
+      await actAndFlush(() => {
         setMathRenderer(katex);
       });
       expect(el.innerHTML).toContain("katex-display");

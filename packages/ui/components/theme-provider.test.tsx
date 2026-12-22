@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { configStore } from "../config/config-store";
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { stubFetch, requestUrl, at, must } from "../test-setup/assert";
+import { mediaQuery } from "../test-setup/media";
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
 import {
   BUILT_IN_THEMES,
   DEFAULT_COLOR_THEME,
-  normalizeThemePair,
   resetDefaultThemePair,
+  normalizeThemePair,
   seedThemePair,
   themesForHalf,
   themeSupportsHalf,
@@ -33,22 +36,22 @@ let originalFetch: typeof globalThis.fetch | null = null;
 const captureConfigPosts = (): string[] => {
   const posts: string[] = [];
   originalFetch = globalThis.fetch;
-  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : String(input);
-    if (url.includes("/api/config")) {
-      posts.push(String(init?.body ?? ""));
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.includes("/api/config")) {
+        posts.push(typeof init?.body === "string" ? init.body : "");
+      }
+      return await Promise.resolve(Response.json({}));
     }
-    return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
-  }) as typeof globalThis.fetch;
+  );
   return posts;
 };
 
 /** Let the store's 300ms server-sync debounce fire (or prove it never does). */
 const afterServerSyncDebounce = async (): Promise<void> => {
   await act(async () => {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 400);
-    });
+    await delay(400);
   });
 };
 
@@ -59,7 +62,10 @@ const drainPendingServerSync = async (posts: string[]): Promise<void> => {
 };
 
 const Probe = () => {
-  currentTheme = useTheme();
+  const theme = useTheme();
+  React.useLayoutEffect(() => {
+    currentTheme = theme;
+  });
   return null;
 };
 
@@ -89,7 +95,7 @@ const palette = (name: string): HTMLButtonElement => {
   return found;
 };
 
-function button(label: string): HTMLButtonElement {
+const button = (label: string): HTMLButtonElement => {
   const found = [...must(host, "host").querySelectorAll("button")].find(
     (candidate) => candidate.textContent?.trim() === label
   );
@@ -97,7 +103,7 @@ function button(label: string): HTMLButtonElement {
     throw new Error(`button "${label}" did not render`);
   }
   return found;
-}
+};
 
 const summaryButton = (prefix: string): HTMLButtonElement => {
   const found = [...must(host, "host").querySelectorAll("button")].find(
@@ -125,49 +131,12 @@ const installMatchMedia = (initialMatches: boolean) => {
     ["(prefers-color-scheme: light)", initialMatches],
     ["print", false],
   ]);
-  const listeners = new Map<
-    string,
-    Set<(event: MediaQueryListEvent) => void>
-  >();
-  const queries = new Map<string, MediaQueryList>();
-
-  const queryFor = (media: string): MediaQueryList => {
-    const existing = queries.get(media);
-    if (existing) {
-      return existing;
-    }
-    const own = new Set<(event: MediaQueryListEvent) => void>();
-    listeners.set(media, own);
-    const query = {
-      get matches() {
-        return state.get(media) ?? false;
-      },
-      media,
-      onchange: null,
-      addListener(listener: (event: MediaQueryListEvent) => void) {
-        own.add(listener);
-      },
-      removeListener(listener: (event: MediaQueryListEvent) => void) {
-        own.delete(listener);
-      },
-      addEventListener(
-        _type: string,
-        listener: EventListenerOrEventListenerObject
-      ) {
-        own.add(listener as (event: MediaQueryListEvent) => void);
-      },
-      removeEventListener(
-        _type: string,
-        listener: EventListenerOrEventListenerObject
-      ) {
-        own.delete(listener as (event: MediaQueryListEvent) => void);
-      },
-      dispatchEvent() {
-        return true;
-      },
-    } as MediaQueryList;
-    queries.set(media, query);
-    return query;
+  const queries = new Map<string, ReturnType<typeof mediaQuery>>();
+  const queryFor = (media: string) => {
+    const current =
+      queries.get(media) ?? mediaQuery(media, state.get(media) ?? false);
+    queries.set(media, current);
+    return current;
   };
 
   Object.defineProperty(window, "matchMedia", {
@@ -177,10 +146,7 @@ const installMatchMedia = (initialMatches: boolean) => {
 
   const emit = (media: string, matches: boolean) => {
     state.set(media, matches);
-    const event = { matches, media } as MediaQueryListEvent;
-    for (const listener of listeners.get(media) ?? []) {
-      listener(event);
-    }
+    queryFor(media).update(matches);
   };
 
   return {
@@ -203,13 +169,13 @@ const mountTheme = async (children?: React.ReactNode): Promise<void> => {
 };
 
 /** Mount WITHOUT pre-seeding the store, i.e. what a cookie-less visit hits. */
-async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
+const mountThemeFresh = async (children?: React.ReactNode): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <ThemeProvider>
         <Probe />
@@ -217,12 +183,12 @@ async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
       </ThemeProvider>
     );
   });
-}
+};
 
 const unmountTheme = async (): Promise<void> => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -394,6 +360,7 @@ describe("ThemeProvider", () => {
       originalFetch = null;
     }
     resetStorageBackend();
+    resetDefaultThemePair();
   });
 
   test.skipIf(!hasDom)(
@@ -408,7 +375,7 @@ describe("ThemeProvider", () => {
       expect(themeState().preferredMode).toBe("dark");
       expect(themeState().resolvedMode).toBe("dark");
 
-      await act(async () => {
+      await actAndFlush(() => {
         media.setMatches(true);
       });
       expect(themeState().mode).toBe("system");
@@ -443,7 +410,7 @@ describe("ThemeProvider", () => {
       ).toBe(true);
       expect(document.documentElement.classList.contains("light")).toBe(true);
 
-      await act(async () => {
+      await actAndFlush(() => {
         media.setMatches(false);
       });
       expect(themeState().colorTheme).toBe("kanagawa-wave");
@@ -497,13 +464,15 @@ describe("ThemeProvider", () => {
 
       const modeButtons = [
         ...must(host, "host").querySelectorAll("button"),
-      ].filter((button) =>
-        ["Light", "Dark", "System"].includes(button.textContent?.trim() ?? "")
+      ].filter((candidate) =>
+        ["Light", "Dark", "System"].includes(
+          candidate.textContent?.trim() ?? ""
+        )
       );
       expect(modeButtons.length).toBe(3);
-      expect(modeButtons.some((button) => button.disabled)).toBe(false);
+      expect(modeButtons.some((candidate) => candidate.disabled)).toBe(false);
 
-      await act(async () => {
+      await actAndFlush(() => {
         themeState().setMode("light");
       });
       expect(themeState().mode).toBe("light");
@@ -546,7 +515,7 @@ describe("ThemeProvider", () => {
       expect(paletteNames()).toContain("Kanagawa Lotus");
       expect(paletteNames()).not.toContain("Kanagawa Wave");
 
-      await act(async () => {
+      await actAndFlush(() => {
         clickButton(palette("Tinacious"));
       });
       expect(themeState().lightTheme).toBe("tinacious");
@@ -565,13 +534,13 @@ describe("ThemeProvider", () => {
       );
 
       // Assigning the other half leaves the visible palette alone.
-      await act(async () => {
+      await actAndFlush(() => {
         clickButton(button("Dark theme"));
       });
       expect(paletteNames()).toContain("Kanagawa Wave");
       expect(paletteNames()).not.toContain("Kanagawa Lotus");
 
-      await act(async () => {
+      await actAndFlush(() => {
         clickButton(palette("Dracula"));
       });
       expect(themeState().darkTheme).toBe("dracula");
@@ -581,7 +550,7 @@ describe("ThemeProvider", () => {
       // The summary names both halves and jumps the grid back to the light one.
       expect(must(host, "host").textContent).toContain("Tinacious");
       expect(must(host, "host").textContent).toContain("Dracula");
-      await act(async () => {
+      await actAndFlush(() => {
         clickButton(summaryButton("Light:"));
       });
       expect(paletteNames()).toContain("Kanagawa Lotus");
@@ -600,7 +569,7 @@ describe("ThemeProvider", () => {
       document.body.append(el);
       const r = createRoot(el);
       root = r;
-      await act(async () => {
+      await actAndFlush(() => {
         r.render(
           <ThemeProvider
             storageKey="host-mode"
@@ -666,6 +635,7 @@ describe("ThemeProvider server write-back", () => {
       originalFetch = null;
     }
     resetStorageBackend();
+    resetDefaultThemePair();
   });
 
   // A cookie-less visit (fresh profile, incognito, cleared cookies) must not
@@ -695,7 +665,7 @@ describe("ThemeProvider server write-back", () => {
       installMatchMedia(false);
 
       await mountThemeFresh();
-      await act(async () => {
+      await actAndFlush(() => {
         themeState().setHalfTheme("dark", "vesper");
       });
       await afterServerSyncDebounce();
@@ -716,7 +686,7 @@ describe("ThemeProvider server write-back", () => {
       installMatchMedia(false);
 
       await mountThemeFresh();
-      await act(async () => {
+      await actAndFlush(() => {
         themeState().setColorTheme("vesper");
       });
       await afterServerSyncDebounce();
@@ -765,6 +735,7 @@ describe("ThemeProvider legacy setColorTheme", () => {
     }
     configStore.resetServerSync();
     resetStorageBackend();
+    resetDefaultThemePair();
   });
 
   test.skipIf(!hasDom)(
@@ -776,7 +747,7 @@ describe("ThemeProvider legacy setColorTheme", () => {
       installMatchMedia(false);
 
       await mountTheme();
-      await act(async () => {
+      await actAndFlush(() => {
         themeState().setColorTheme("gruvbox");
       });
 
@@ -798,7 +769,7 @@ describe("ThemeProvider legacy setColorTheme", () => {
       await mountTheme();
       expect(themeState().colorTheme).toBe("one-light");
 
-      await act(async () => {
+      await actAndFlush(() => {
         themeState().setColorTheme("vesper");
       });
       expect(themeState().darkTheme).toBe("vesper");
@@ -808,7 +779,7 @@ describe("ThemeProvider legacy setColorTheme", () => {
       expect(themeState().colorTheme).toBe("one-light");
 
       // And it is what renders as soon as the OS goes dark.
-      await act(async () => {
+      await actAndFlush(() => {
         media.setMatches(false);
       });
       expect(themeState().colorTheme).toBe("vesper");
@@ -824,7 +795,7 @@ describe("ThemeProvider legacy setColorTheme", () => {
       installMatchMedia(false);
 
       await mountTheme();
-      await act(async () => {
+      await actAndFlush(() => {
         themeState().setColorTheme("kanagawa-lotus");
       });
 
@@ -834,6 +805,16 @@ describe("ThemeProvider legacy setColorTheme", () => {
     }
   );
 });
+
+const mountDarkPair = async (): Promise<void> => {
+  stored.set("plannotator-theme", "dark");
+  stored.set("plannotator-light-theme", "one-light");
+  stored.set("plannotator-dark-theme", "plannotator");
+  installMatchMedia(false);
+  await mountTheme();
+  expect(themeState().resolvedMode).toBe("dark");
+  expect(themeState().colorTheme).toBe("plannotator");
+};
 
 /**
  * Printing renders the LIGHT half of the pair, on every surface at once.
@@ -884,24 +865,15 @@ describe("ThemeProvider print mode", () => {
     }
     configStore.resetServerSync();
     resetStorageBackend();
+    resetDefaultThemePair();
   });
-
-  const mountDarkPair = async (): Promise<void> => {
-    stored.set("plannotator-theme", "dark");
-    stored.set("plannotator-light-theme", "one-light");
-    stored.set("plannotator-dark-theme", "plannotator");
-    installMatchMedia(false);
-    await mountTheme();
-    expect(themeState().resolvedMode).toBe("dark");
-    expect(themeState().colorTheme).toBe("plannotator");
-  };
 
   test.skipIf(!hasDom)(
     "beforeprint flips to the light half and afterprint restores",
     async () => {
       await mountDarkPair();
 
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new Event("beforeprint"));
       });
       expect(themeState().resolvedMode).toBe("light");
@@ -914,7 +886,7 @@ describe("ThemeProvider print mode", () => {
       expect(themeState().mode).toBe("dark");
       expect(themeState().darkTheme).toBe("plannotator");
 
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new Event("afterprint"));
       });
       expect(themeState().resolvedMode).toBe("dark");
@@ -931,7 +903,7 @@ describe("ThemeProvider print mode", () => {
       // Asserted INSIDE act, before it flushes: exactly what a real Cmd+P gives
       // the handler — one synchronous event, then the snapshot. A React state
       // flush would be too late, so the class write cannot depend on one.
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new Event("beforeprint"));
         expect(document.documentElement.classList.contains("light")).toBe(true);
         expect(
@@ -939,7 +911,7 @@ describe("ThemeProvider print mode", () => {
         ).toBe(true);
       });
 
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new Event("afterprint"));
       });
       expect(document.documentElement.classList.contains("light")).toBe(false);
@@ -956,13 +928,13 @@ describe("ThemeProvider print mode", () => {
       await mountTheme();
       expect(themeState().resolvedMode).toBe("dark");
 
-      await act(async () => {
+      await actAndFlush(() => {
         media.setPrintMedia(true);
       });
       expect(themeState().resolvedMode).toBe("light");
       expect(themeState().colorTheme).toBe("one-light");
 
-      await act(async () => {
+      await actAndFlush(() => {
         media.setPrintMedia(false);
       });
       expect(themeState().resolvedMode).toBe("dark");
@@ -978,7 +950,7 @@ describe("ThemeProvider print mode", () => {
     await mountTheme();
     const before = { ...themeState() };
 
-    await act(async () => {
+    await actAndFlush(() => {
       window.dispatchEvent(new Event("beforeprint"));
     });
     expect(themeState().resolvedMode).toBe(before.resolvedMode);

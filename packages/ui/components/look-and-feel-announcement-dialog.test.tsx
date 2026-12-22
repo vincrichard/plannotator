@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { LookAndFeelAnnouncementDialog } from "./look-and-feel-announcement-dialog";
 
 const hasDom = typeof document !== "undefined";
@@ -20,7 +21,7 @@ const mountDialog = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <LookAndFeelAnnouncementDialog
         isOpen
@@ -45,7 +46,7 @@ const option = (label: string): HTMLButtonElement => {
 describe("LookAndFeelAnnouncementDialog", () => {
   afterEach(async () => {
     if (root) {
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
     }
@@ -62,7 +63,7 @@ describe("LookAndFeelAnnouncementDialog", () => {
     async () => {
       await mountDialog();
 
-      const dialog = document.querySelector('[role="dialog"]');
+      const dialog = document.querySelector("dialog[open]");
       expect(dialog?.getAttribute("aria-modal")).toBe("true");
       expect(dialog?.textContent).not.toContain("0.20.0");
       expect(dialog?.textContent).not.toContain("release notes");
@@ -79,7 +80,7 @@ describe("LookAndFeelAnnouncementDialog", () => {
       const onDismiss = mock(() => {});
       await mountDialog({ onToggleGrid, onDismiss });
 
-      await act(async () => {
+      await actAndFlush(() => {
         option("Clean").click();
       });
       expect(onToggleGrid).toHaveBeenCalledWith(false);
@@ -92,7 +93,7 @@ describe("LookAndFeelAnnouncementDialog", () => {
       }
       expect(document.activeElement).toBe(continueButton);
 
-      await act(async () => {
+      await actAndFlush(() => {
         continueButton?.click();
       });
       expect(onDismiss).toHaveBeenCalledTimes(1);
@@ -109,14 +110,14 @@ describe("LookAndFeelAnnouncementDialog", () => {
       const onDismiss = mock(() => {});
       await mountDialog({ onDismiss });
 
-      await act(async () => {
+      await actAndFlush(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
       });
 
       expect(onDismiss).toHaveBeenCalledTimes(1);
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
       root = null;

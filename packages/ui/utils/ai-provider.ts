@@ -1,3 +1,7 @@
+import {
+  AGENT_CONFIG,
+  getAgentAIProviderTypes,
+} from "@plannotator/core/agents";
 /**
  * AI Provider Settings Utility
  *
@@ -5,16 +9,13 @@
  * Uses cookies (not localStorage) because each hook invocation runs on a
  * random port, and localStorage is scoped by origin including port.
  */
-
-import {
-  AGENT_CONFIG,
-  getAgentAIProviderTypes,
-} from "@plannotator/core/agents";
 import type { Origin } from "@plannotator/core/agents";
 import { resolveModelChoice } from "@plannotator/core/model-catalog";
 import type { CatalogModel } from "@plannotator/core/model-catalog";
+import { isRecord } from "@plannotator/core/project";
 
 import { storage } from "./storage";
+import { nonEmpty, hasText } from "./values";
 
 const PROVIDER_KEY = "plannotator-ai-provider";
 const MODELS_KEY = "plannotator-ai-models";
@@ -100,25 +101,32 @@ export const originHasDedicatedAIProvider = (
  * Get current AI provider settings from storage
  */
 export const getAIProviderSettings = (): AIProviderSettings => {
-  const providerId = storage.getItem(PROVIDER_KEY) || null;
+  const providerId = nonEmpty(storage.getItem(PROVIDER_KEY)) ?? null;
   let preferredModels: Record<string, string> = {};
   const providerByOrigin: Partial<Record<Origin, string>> = {};
   try {
     const raw = storage.getItem(MODELS_KEY);
-    if (raw) {
-      preferredModels = JSON.parse(raw);
+    if (hasText(raw)) {
+      const models: unknown = JSON.parse(raw);
+      if (isRecord(models)) {
+        preferredModels = Object.fromEntries(
+          Object.entries(models).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string"
+          )
+        );
+      }
     }
   } catch {
     // Invalid JSON — start fresh
   }
   try {
     const raw = storage.getItem(PROVIDER_BY_ORIGIN_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
+    if (hasText(raw)) {
+      const parsed: unknown = JSON.parse(raw);
+      if (isRecord(parsed)) {
         for (const [origin, value] of Object.entries(parsed)) {
-          if (origin in AGENT_CONFIG && typeof value === "string") {
-            providerByOrigin[origin as Origin] = value;
+          if (isOrigin(origin) && typeof value === "string") {
+            providerByOrigin[origin] = value;
           }
         }
       }
@@ -133,7 +141,7 @@ export const getAIProviderSettings = (): AIProviderSettings => {
  * Save AI provider settings to storage
  */
 export const saveAIProviderSettings = (settings: AIProviderSettings): void => {
-  if (settings.providerId) {
+  if (hasText(settings.providerId)) {
     storage.setItem(PROVIDER_KEY, settings.providerId);
   } else {
     storage.removeItem(PROVIDER_KEY);
@@ -217,7 +225,9 @@ export const resolveAIProviderSelection = (options: {
   }
 
   const byId = (id: string | null | undefined) =>
-    id ? (providers.find((provider) => provider.id === id) ?? null) : null;
+    hasText(id)
+      ? (providers.find((provider) => provider.id === id) ?? null)
+      : null;
 
   // "Ask this session" is the only choice when the server offers it, even when
   // the session is busy, blocked or gone: a saved pick never routes a question
@@ -249,16 +259,16 @@ export const saveAIProviderSelection = (options: {
   saveAIProviderSettings(applyAIProviderSelection(settings, options));
 };
 
-export function applyAIProviderSelection(
+export const applyAIProviderSelection = (
   settings: AIProviderSettings,
   options: {
     providerId: string | null;
     model?: string | null | undefined;
     origin?: Origin | null | undefined;
   }
-): AIProviderSettings {
+): AIProviderSettings => {
   const preferredModels = { ...settings.preferredModels };
-  if (options.providerId && options.model) {
+  if (hasText(options.providerId) && hasText(options.model)) {
     preferredModels[options.providerId] = options.model;
   }
 
@@ -267,13 +277,13 @@ export function applyAIProviderSelection(
   const hasOriginDefault = originHasDedicatedAIProvider(options.origin);
 
   if (options.origin && hasOriginDefault) {
-    if (options.providerId) {
+    if (hasText(options.providerId)) {
       providerByOrigin[options.origin] = options.providerId;
     } else {
-      delete providerByOrigin[options.origin];
+      Reflect.deleteProperty(providerByOrigin, options.origin);
     }
   } else {
-    providerId = options.providerId;
+    ({ providerId } = options);
   }
 
   return {
@@ -282,4 +292,6 @@ export function applyAIProviderSelection(
     preferredModels,
     providerByOrigin,
   };
-}
+};
+const isOrigin = (value: string): value is Origin =>
+  Object.hasOwn(AGENT_CONFIG, value);

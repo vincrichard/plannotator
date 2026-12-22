@@ -1,5 +1,9 @@
 import { extractCandidateCodePaths } from "@plannotator/core/extract-code-paths";
+import { isRecord, requireRecord } from "@plannotator/core/project";
 import { useEffect, useMemo, useState } from "react";
+
+import { hasText } from "../utils/values";
+import { useChanged } from "./use-changed";
 
 export type ValidationEntry =
   | { status: "found"; resolved: string }
@@ -34,32 +38,35 @@ export const useValidatedCodePaths = (
   const [validated, setValidated] = useState<ValidatedMap>(new Map());
   const [ready, setReady] = useState<boolean>(false);
 
-  useEffect(() => {
+  const candidates = useMemo(
+    () => (disabled === true ? [] : extractCandidateCodePaths(markdown)),
+    [disabled, markdown]
+  );
+  if (useChanged(candidates, baseDir)) {
     setValidated(new Map());
     setReady(false);
-
+  }
+  useEffect((): (() => void) | undefined => {
     // Host opt-out (e.g. a backend with no /api/doc/exists). Default undefined
     // for Plannotator => unchanged. When disabled we never probe and leave
     // ready=false, so gateCodePath's no-validation fallback renders code links
     // optimistically (clickable) instead of demoting them to plain text.
-    if (disabled) {
-      return;
+    if (disabled === true) {
+      return undefined;
     }
 
-    const candidates = extractCandidateCodePaths(markdown);
     if (candidates.length === 0) {
-      setReady(true);
-      return;
+      return undefined;
     }
 
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const res = await fetch("/api/doc/exists", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
-            baseDir
+            hasText(baseDir)
               ? { paths: candidates, base: baseDir }
               : { paths: candidates }
           ),
@@ -71,15 +78,15 @@ export const useValidatedCodePaths = (
           setReady(true);
           return;
         }
-        const data = (await res.json()) as {
-          results: Record<string, ValidationEntry>;
-        };
+        const { results } = requireRecord(await res.json());
         if (cancelled) {
           return;
         }
         const next: ValidatedMap = new Map();
-        for (const [k, v] of Object.entries(data.results ?? {})) {
-          next.set(k, v);
+        for (const [k, v] of Object.entries(isRecord(results) ? results : {})) {
+          if (isValidationEntry(v)) {
+            next.set(k, v);
+          }
         }
         setValidated(next);
         setReady(true);
@@ -93,10 +100,31 @@ export const useValidatedCodePaths = (
     return () => {
       cancelled = true;
     };
-  }, [markdown, baseDir, disabled]);
+  }, [candidates, baseDir, disabled]);
 
   // Stable reference: only changes when validated/ready actually change.
   // Without memoization, the parent provider's value is a fresh object every
   // render, forcing all context consumers (every InlineMarkdown) to re-render.
-  return useMemo(() => ({ validated, ready }), [validated, ready]);
+  const complete = ready || (disabled !== true && candidates.length === 0);
+  return useMemo(() => ({ validated, ready: complete }), [validated, complete]);
+};
+
+const isValidationEntry = (value: unknown): value is ValidationEntry => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  switch (value.status) {
+    case "found": {
+      return typeof value.resolved === "string";
+    }
+    case "ambiguous": {
+      return (
+        Array.isArray(value.matches) &&
+        value.matches.every((entry) => typeof entry === "string")
+      );
+    }
+    default: {
+      return value.status === "missing" || value.status === "unavailable";
+    }
+  }
 };

@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import type { ModelCatalogs } from "./use-model-catalogs";
 
@@ -54,8 +55,12 @@ describe.if(hasDom)("useAgentSettings Codex setters", () => {
     const store = must(storage, "storage");
     store.setStorageBackend({
       getItem: (k) => memory.get(k) ?? null,
-      setItem: (k, v) => void memory.set(k, v),
-      removeItem: (k) => void memory.delete(k),
+      setItem: (k, v) => {
+        void memory.set(k, v);
+      },
+      removeItem: (k) => {
+        void memory.delete(k);
+      },
     });
     store.setItem(
       "plannotator.agents",
@@ -66,39 +71,40 @@ describe.if(hasDom)("useAgentSettings Codex setters", () => {
     );
     const r = createRoot(document.createElement("div"));
     root = r;
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(<Harness />);
     });
     expect(must(latest, "latest").codexModel).toBe("gpt-6-sol");
     expect(must(latest, "latest").codexFast).toBe(false);
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(latest, "latest").setCodexFast(true);
     });
     // Before the fix the toggle wrote perModel['gpt-5.3-codex'] and did nothing.
     expect(must(latest, "latest").codexFast).toBe(true);
     expect(must(latest, "latest").codexModel).toBe("gpt-6-sol");
 
-    await act(async () => {
+    await actAndFlush(() => {
       must(latest, "latest").setTourCodexFast(true);
     });
     expect(must(latest, "latest").tourCodexFast).toBe(true);
   });
 });
 
+const codexCatalog = (ids: string[]): ModelCatalogs => ({
+  claude: { models: [], settled: false },
+  codex: {
+    models: ids.map((id, i) => ({
+      id,
+      label: id,
+      ...(i === 0 ? { default: true } : {}),
+    })),
+    settled: true,
+  },
+  load: () => {},
+});
+
 describe.if(hasDom)("useAgentSettings guide Codex default", () => {
-  const codexCatalog = (ids: string[]): ModelCatalogs => ({
-    claude: { models: [], settled: false },
-    codex: {
-      models: ids.map((id, i) => ({
-        id,
-        label: id,
-        ...(i === 0 ? { default: true } : {}),
-      })),
-      settled: true,
-    },
-    load: () => {},
-  });
   let current: Settings | null = null;
   const GuideHarness = ({ c }: { c: ModelCatalogs }) => {
     current = must(hookModule, "hookModule").useAgentSettings(c);
@@ -109,15 +115,19 @@ describe.if(hasDom)("useAgentSettings guide Codex default", () => {
     const store = must(storage, "storage");
     store.setStorageBackend({
       getItem: (k) => memory.get(k) ?? null,
-      setItem: (k, v) => void memory.set(k, v),
-      removeItem: (k) => void memory.delete(k),
+      setItem: (k, v) => {
+        void memory.set(k, v);
+      },
+      removeItem: (k) => {
+        void memory.delete(k);
+      },
     });
     if (saved) {
       store.setItem("plannotator.agents", JSON.stringify(saved));
     }
     const r = createRoot(document.createElement("div"));
     root = r;
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(<GuideHarness c={c} />);
     });
     return must(current, "current");

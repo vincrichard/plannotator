@@ -66,7 +66,7 @@ describe("AnnotationChangeTracker", () => {
       tracker
         .removedSince()
         .map((t) => t.id)
-        .sort()
+        .toSorted()
     ).toEqual(["g", "h"]);
     expect(tracker.knows("g")).toBe(true);
     expect(tracker.seqOf("g")).toBeUndefined();
@@ -147,8 +147,8 @@ describe("AnnotationChangeTracker", () => {
 
 describe("ChangeTrackerSet", () => {
   test("paths track independently with their own activity time", () => {
-    let now = 1;
-    const set = new ChangeTrackerSet(() => now++);
+    let now = 0;
+    const set = new ChangeTrackerSet(() => (now += 1));
     set.forPath("a.md").observe([human("x", "1")]);
     set.forPath("b.md").observe([human("y", "1")]);
     set.forPath("a.md").advance();
@@ -156,6 +156,6 @@ describe("ChangeTrackerSet", () => {
     expect(set.forPath("b.md").newSince()).toEqual(["y"]);
     expect(set.forPath("a.md").lastActivity).toBe(1);
     expect(set.forPath("b.md").lastActivity).toBe(2);
-    expect(set.paths().sort()).toEqual(["a.md", "b.md"]);
+    expect(set.paths().toSorted()).toEqual(["a.md", "b.md"]);
   });
 });

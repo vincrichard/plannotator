@@ -5,8 +5,12 @@ import type {
 } from "@plannotator/ui/components/viewer";
 
 const annotationHeader: ViewerAnnotationHeaderConfig = {
-  onInputMethodChange: () => {},
-  onModeChange: () => {},
+  onInputMethodChange: () => {
+    /* No action required. */
+  },
+  onModeChange: () => {
+    /* No action required. */
+  },
   hideQuickLabel: true,
 };
 

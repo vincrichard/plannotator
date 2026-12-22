@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 
 /**
  * "Is this document being rendered for paper right now?"
@@ -21,7 +21,9 @@ export const subscribePrintMedia = (
   setPrinting: (printing: boolean) => void
 ): (() => void) => {
   if (typeof window === "undefined") {
-    return () => {};
+    return () => {
+      /* No action required. */
+    };
   }
 
   const onBeforePrint = () => {
@@ -46,7 +48,7 @@ export const subscribePrintMedia = (
     setPrinting(event.matches);
   };
   query?.addEventListener?.("change", onMediaChange);
-  if (query?.matches) {
+  if (query?.matches === true) {
     setPrinting(true);
   }
 
@@ -70,7 +72,9 @@ export const usePrintMedia = (callbacks?: {
 }): boolean => {
   const [printing, setPrinting] = useState(false);
   const callbacksRef = useRef(callbacks);
-  callbacksRef.current = callbacks;
+  useLayoutEffect(() => {
+    callbacksRef.current = callbacks;
+  });
 
   useEffect(() => {
     let active = false;

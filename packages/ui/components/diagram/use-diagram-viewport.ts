@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { RefObject } from "react";
 
 import type { ScreenRect } from "../../utils/diagram-projection";
@@ -60,7 +66,9 @@ export const useDiagramViewport = (
 } => {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY);
   const contentRef = useRef(content);
-  contentRef.current = content;
+  useLayoutEffect(() => {
+    contentRef.current = content;
+  });
   // Whether the person zoomed or panned since the last fit. While true, a
   // new render (the draft preview) or a host resize (the Source pane
   // opening, the window) keeps their view; a fit (the key, the control, a
@@ -97,13 +105,13 @@ export const useDiagramViewport = (
   // re-render with a different bounding box) and on host resize (the
   // Source pane opening, the window), unless the person has zoomed or
   // panned since the last fit: then their view stands until they fit again.
-  useEffect(() => {
-    if (!adjustedRef.current) {
+  useEffect((): (() => void) | undefined => {
+    if (content !== null && !adjustedRef.current) {
       fit();
     }
     const host = hostRef.current;
     if (host === null || typeof ResizeObserver === "undefined") {
-      return;
+      return undefined;
     }
     const observer = new ResizeObserver(() => {
       if (!adjustedRef.current) {

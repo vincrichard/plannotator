@@ -22,7 +22,8 @@ export const parseInertSvg = (markup: string): SVGSVGElement | null => {
       root instanceof SVGSVGElement &&
       doc.querySelector("parsererror") === null
     ) {
-      return document.adoptNode(root) as SVGSVGElement;
+      document.adoptNode(root);
+      return root;
     }
   } catch {
     // Fall through to the template parse.

@@ -83,35 +83,35 @@ describe("exportAnnotations: diagram anchors", () => {
     };
     const plain = exportAnnotations(blocks(), [base]);
     const malformed = exportAnnotations(blocks(), [
-      { ...base, diagramAnchor: { kind: "node" } as never },
+      { ...base, diagramAnchor: { kind: "node" } },
     ]);
     expect(malformed).toBe(plain);
     expect(plain).not.toContain("Diagram node");
   });
 });
 
+const diagramAnnotation = (blockId: string): Annotation => ({
+  id: "d1",
+  blockId,
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  text: "Rename this step",
+  originalText: "Approve?",
+  createdA: 1,
+  diagramAnchor: {
+    v: 1,
+    family: "flowchart",
+    kind: "node",
+    id: "D",
+    label: "Approve?",
+    sourceLine: [7, 7],
+  },
+});
 describe("the other two export paths carry the location line too", () => {
   // What regresses: a folder / linked-doc annotate submit, and a single
   // copied entry, lose `Diagram node Approve? (D), line 7` while the main
   // export keeps it.
-  const ann = (blockId: string): Annotation => ({
-    id: "d1",
-    blockId,
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    text: "Rename this step",
-    originalText: "Approve?",
-    createdA: 1,
-    diagramAnchor: {
-      v: 1,
-      family: "flowchart",
-      kind: "node",
-      id: "D",
-      label: "Approve?",
-      sourceLine: [7, 7],
-    },
-  });
 
   test("exportLinkedDocAnnotations", () => {
     const docBlocks = blocks();
@@ -124,7 +124,7 @@ describe("the other two export paths carry the location line too", () => {
         [
           "docs/plan.md",
           {
-            annotations: [ann(fence.id)],
+            annotations: [diagramAnnotation(fence.id)],
             globalAttachments: [],
             blocks: docBlocks,
           },
@@ -137,14 +137,14 @@ describe("the other two export paths carry the location line too", () => {
   });
 
   test("exportAnnotationEntry", () => {
-    expect(exportAnnotationEntry(ann("block-x"))).toContain(
+    expect(exportAnnotationEntry(diagramAnnotation("block-x"))).toContain(
       'Feedback on: "Approve?"\nDiagram node Approve? (D), line 7\n> Rename this step'
     );
   });
 
   test("a whole-diagram comment prints the family and the fence range", () => {
     const whole: Annotation = {
-      ...ann("block-x"),
+      ...diagramAnnotation("block-x"),
       originalText: "flowchart LR",
       diagramAnchor: {
         v: 1,

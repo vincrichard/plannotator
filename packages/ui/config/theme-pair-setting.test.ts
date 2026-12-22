@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { requireRecord } from "@plannotator/core/project";
 
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
 import {
@@ -21,6 +24,8 @@ const installStorage = (seed: Record<string, string> = {}) => {
   });
   return values;
 };
+
+beforeEach(resetDefaultThemePair);
 
 afterEach(() => {
   resetStorageBackend();
@@ -165,9 +170,7 @@ describe("config store seeding", () => {
       light: "rose-pine",
       dark: "vesper",
     });
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 350);
-    });
+    await delay(350);
 
     expect(store.get("themePair")).toEqual({
       mode: "system",
@@ -217,12 +220,10 @@ describe("config store seeding", () => {
     store.init({
       theme: { mode: "system", light: "rose-pine", dark: "vesper" },
     });
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 350);
-    });
+    await delay(350);
 
     // The theme write is gone; the untouched setting still syncs.
-    const merged = Object.assign({}, ...synced) as Record<string, unknown>;
+    const merged = requireRecord(Object.assign({}, ...synced));
     expect(merged.theme).toBeUndefined();
     expect(merged.diffOptions).toEqual({ diffStyle: "unified" });
   });

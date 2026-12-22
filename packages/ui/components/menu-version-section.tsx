@@ -38,10 +38,8 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
   closeMenu,
 }) => {
   const [copied, setCopied] = useState(false);
-  const [updating, setUpdating] = useState<
-    "idle" | "starting" | "started" | string
-  >("idle");
-  const hasUpdate = !!updateInfo?.updateAvailable;
+  const [updating, setUpdating] = useState<string>("idle");
+  const hasUpdate = updateInfo?.updateAvailable === true;
   const command = updateInfo?.command ?? fallbackCommand(origin, isWSL);
 
   const handleCopy = async () => {
@@ -59,6 +57,15 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
     setUpdating("error" in result ? result.error : "started");
   };
 
+  const renderUpdatingContent = () => {
+    if (updating === "started") {
+      return `Updating to ${updateInfo?.latestVersion}…`;
+    }
+    if (updating === "starting") {
+      return "Starting…";
+    }
+    return "Update now";
+  };
   return (
     <div className="space-y-2 px-3 py-2" data-menu-version="">
       <div className="flex items-center justify-between gap-3">
@@ -106,7 +113,10 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
                 {command}
               </code>
               <button
-                onClick={handleCopy}
+                type="button"
+                onClick={() => {
+                  void handleCopy();
+                }}
                 className="border-border hover:bg-muted shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
               >
                 {copied ? "Copied" : "Copy"}
@@ -114,15 +124,14 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
             </div>
             {updateInfo.action === "script" && (
               <button
-                onClick={handleUpdate}
+                type="button"
+                onClick={() => {
+                  void handleUpdate();
+                }}
                 disabled={updating === "starting" || updating === "started"}
                 className="bg-primary text-primary-foreground mt-1 w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
               >
-                {updating === "started"
-                  ? `Updating to ${updateInfo.latestVersion}…`
-                  : updating === "starting"
-                    ? "Starting…"
-                    : "Update now"}
+                {renderUpdatingContent()}
               </button>
             )}
             {updating !== "idle" &&

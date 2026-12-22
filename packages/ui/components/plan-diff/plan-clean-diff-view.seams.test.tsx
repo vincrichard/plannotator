@@ -9,11 +9,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../../test-setup/assert";
+import { actAndFlush } from "../../test-setup/act";
+import { forEachInOrder, must } from "../../test-setup/assert";
 import { computePlanDiff } from "../../utils/plan-diff-engine";
 import { PlanCleanDiffView } from "./plan-clean-diff-view";
 import type { PlanDiffBlockRenderer } from "./plan-clean-diff-view";
@@ -38,18 +39,18 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     const root = createRoot(host);
     roots.push(root);
     hosts.push(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(node);
     });
     return host;
   };
 
   afterEach(async () => {
-    for (const root of roots) {
-      await act(async () => {
+    await forEachInOrder(roots, async (root) => {
+      await actAndFlush(() => {
         root.unmount();
       });
-    }
+    });
     for (const host of hosts) {
       host.remove();
     }
@@ -139,7 +140,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     // Context next to the change stays visible.
     expect(el.textContent).toContain("Text 5.");
 
-    await act(async () => {
+    await actAndFlush(() => {
       row.click();
     });
     expect(el.textContent).toContain("Text 1.");
@@ -150,7 +151,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     expect(hide.getAttribute("aria-expanded")).toBe("true");
     expect(hide.textContent).toMatch(/^Hide \d+ unchanged sections$/u);
 
-    await act(async () => {
+    await actAndFlush(() => {
       hide.click();
     });
     expect(el.textContent).not.toContain("Text 1.");

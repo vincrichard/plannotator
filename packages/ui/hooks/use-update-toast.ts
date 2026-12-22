@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { copyTextToClipboard } from "../utils/clipboard";
@@ -8,6 +8,7 @@ import {
   requestUpdateNow,
 } from "../utils/update-notice";
 import type { UpdateAdvert } from "../utils/update-notice";
+import { requireInstance } from "../utils/values";
 
 /** First look after the page settles: past the first-run announcements' own 4 s window. */
 export const UPDATE_TOAST_DELAY_MS = 5000;
@@ -26,7 +27,7 @@ const isTypingSomewhere = (): boolean => {
     tag === "TEXTAREA" ||
     tag === "INPUT" ||
     tag === "SELECT" ||
-    (el as HTMLElement).isContentEditable
+    requireInstance(el, HTMLElement).isContentEditable
   ) {
     return true;
   }
@@ -56,13 +57,15 @@ export const useUpdateToast = (input: {
   position?: "top-right" | "bottom-right";
 }): void => {
   const blockedRef = useRef(input.blocked);
-  blockedRef.current = input.blocked;
+  useLayoutEffect(() => {
+    blockedRef.current = input.blocked;
+  });
   const shown = useRef(false);
   const { advert, autoUpdateActive, suppressed, position } = input;
 
-  useEffect(() => {
-    if (!advert || autoUpdateActive || suppressed || shown.current) {
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (!advert || autoUpdateActive || suppressed === true || shown.current) {
+      return undefined;
     }
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout>;
@@ -85,15 +88,18 @@ export const useUpdateToast = (input: {
         closeButton: true,
         cancel: {
           label: "What's new",
-          onClick: () =>
-            window.open(advert.releaseUrl, "_blank", "noopener,noreferrer"),
+          onClick: () => {
+            window.open(advert.releaseUrl, "_blank", "noopener,noreferrer");
+          },
         },
         action:
           primary === "update"
             ? {
                 label: "Update",
                 onClick: () => {
-                  void requestUpdateNow().then((result) => {
+                  void (async () => {
+                    const result = await requestUpdateNow();
+
                     if ("error" in result) {
                       toast("The update didn't start", {
                         description: result.error,
@@ -108,13 +114,15 @@ export const useUpdateToast = (input: {
                         ...(position && { position }),
                       });
                     }
-                  });
+                  })();
                 },
               }
             : {
                 label: "Copy command",
                 onClick: () => {
-                  void copyTextToClipboard(advert.command).then((copied) => {
+                  void (async () => {
+                    const copied = await copyTextToClipboard(advert.command);
+
                     if (copied) {
                       toast("Command copied", {
                         description: advert.command,
@@ -122,7 +130,7 @@ export const useUpdateToast = (input: {
                         ...(position && { position }),
                       });
                     }
-                  });
+                  })();
                 },
               },
         classNames: {

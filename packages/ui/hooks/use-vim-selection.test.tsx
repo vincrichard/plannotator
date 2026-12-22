@@ -47,17 +47,21 @@ const VimHarness = ({
     },
   });
 
+  const handleVimOnMouseDown = vim.onMouseDown;
+  const handleVimOnBlur = vim.onBlur;
+  const handleVimOnFocus = vim.onFocus;
   return (
     <article
+      role={enabled ? "application" : undefined}
       ref={articleRef}
       tabIndex={enabled ? 0 : undefined}
       data-phase={vim.state.phase}
       data-target-key={vim.activeTarget?.key ?? ""}
       data-hud-key={vim.hudCommand?.key ?? ""}
       data-hud-command={vim.hudCommand?.description ?? ""}
-      onFocus={vim.onFocus}
-      onBlur={vim.onBlur}
-      onMouseDown={vim.onMouseDown}
+      onFocusCapture={handleVimOnFocus}
+      onBlurCapture={handleVimOnBlur}
+      onMouseDownCapture={handleVimOnMouseDown}
     >
       <p data-block-id="intro">
         Alpha <strong>bravo</strong> charlie
@@ -132,7 +136,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const actions: string[] = [];
     const { article, root } = mountHarness({
       enabled: false,
-      onRange: (text) => actions.push(text),
+      onRange: (text) => {
+        actions.push(text);
+      },
     });
 
     article.focus();
@@ -172,7 +178,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const { article, root } = mountHarness({
       enabled: true,
-      onRange: (text, mode) => actions.push({ text, mode }),
+      onRange: (text, mode) => {
+        actions.push({ text, mode });
+      },
     });
 
     act(() => {
@@ -203,7 +211,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const props: VimHarnessProps = {
       enabled: true,
-      onRange: (text, mode) => actions.push({ text, mode }),
+      onRange: (text, mode) => {
+        actions.push({ text, mode });
+      },
     };
     const { article, root } = mountHarness(props);
 
@@ -248,7 +258,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const first = mountHarness({
       enabled: true,
-      onRange: (text, mode) => actions.push({ text, mode }),
+      onRange: (text, mode) => {
+        actions.push({ text, mode });
+      },
     });
 
     act(() => {
@@ -270,7 +282,9 @@ describe.if(hasDom)("useVimSelection", () => {
 
     const second = mountHarness({
       enabled: true,
-      onRange: (text, mode) => actions.push({ text, mode }),
+      onRange: (text, mode) => {
+        actions.push({ text, mode });
+      },
     });
     act(() => {
       second.article.focus();
@@ -301,6 +315,7 @@ describe.if(hasDom)("useVimSelection", () => {
       value: {
         writeText: async (text: string) => {
           copied.push(text);
+          await Promise.resolve();
         },
       },
     });
@@ -449,7 +464,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const { article, root, host } = mountHarness({
       enabled: true,
-      onRange: (text, mode) => actions.push({ text, mode }),
+      onRange: (text, mode) => {
+        actions.push({ text, mode });
+      },
     });
 
     act(() => {
@@ -510,7 +527,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const { article, root } = mountHarness({
       enabled: true,
       hudEnabled: true,
-      onRange: (text, mode) => actions.push({ text, mode }),
+      onRange: (text, mode) => {
+        actions.push({ text, mode });
+      },
     });
 
     act(() => {
@@ -618,7 +637,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const actions: string[] = [];
     const { article, root } = mountHarness({
       enabled: true,
-      onRange: (text) => actions.push(text),
+      onRange: (text) => {
+        actions.push(text);
+      },
     });
 
     act(() => {

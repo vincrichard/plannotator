@@ -50,8 +50,8 @@ describe("MarkdownEditor module: wikiLinks re-export", () => {
     };
     const status: WikiLinkStatus = "missing";
     const config: WikiLinksConfig = {
-      suggest: async () => [suggestion],
-      resolve: async () => resolved,
+      suggest: async () => await Promise.resolve([suggestion]),
+      resolve: async () => await Promise.resolve(resolved),
       onOpen: () => {},
       openOnClick: true,
       maxSuggestions: 10,
@@ -75,7 +75,7 @@ describe("MarkdownEditor module: wikiLinks re-export", () => {
   test("slash and toolbar config types round-trip through the ui surface", () => {
     const item: SlashCommandItem = {
       label: "Callout",
-      snippet: "> ${}",
+      snippet: "> $".concat("{}"),
       icon: '<svg viewBox="0 0 16 16"></svg>',
     };
     const slashConfig: SlashCommandsConfig = {

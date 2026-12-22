@@ -41,7 +41,9 @@ export const MentionAutocompleteMenu: React.FC<{
           onSelect(index);
         }
       }}
-      onHover={() => {}}
+      onHover={() => {
+        /* No action required. */
+      }}
     />
   );
 };

@@ -6,13 +6,15 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
+import { elementData } from "../utils/values";
 
 const hasDom = typeof document !== "undefined";
 const panelModule = hasDom ? await import("./annotation-panel") : null;
@@ -36,12 +38,12 @@ const ann = (
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function render(annotations: Annotation[]) {
+const render = async (annotations: Annotation[]) => {
   const { AnnotationPanel } = must(panelModule, "panelModule");
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -56,12 +58,12 @@ async function render(annotations: Annotation[]) {
     );
   });
   return el;
-}
+};
 
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -77,8 +79,8 @@ describe.skipIf(!hasDom)("AnnotationPanel inReplyTo threading", () => {
       ann("other", 2),
       ann("r", 3, { inReplyTo: "p" }),
     ]);
-    const ids = [...el.querySelectorAll("[data-annotation-id]")].map((n) =>
-      n.getAttribute("data-annotation-id")
+    const ids = [...el.querySelectorAll("[data-annotation-id]")].map(
+      (n) => elementData(n).annotationId
     );
     expect(ids).toEqual(["p", "r", "other"]);
     const reply = el.querySelector('[data-annotation-reply="true"]');
@@ -94,8 +96,8 @@ describe.skipIf(!hasDom)("AnnotationPanel inReplyTo threading", () => {
       0
     );
     expect(
-      [...el.querySelectorAll("[data-annotation-id]")].map((n) =>
-        n.getAttribute("data-annotation-id")
+      [...el.querySelectorAll("[data-annotation-id]")].map(
+        (n) => elementData(n).annotationId
       )
     ).toEqual(["a", "r"]);
   });
@@ -107,8 +109,8 @@ describe.skipIf(!hasDom)("AnnotationPanel inReplyTo threading", () => {
       ann("r", 3, { inReplyTo: "x" }),
     ]);
     expect(
-      [...el.querySelectorAll("[data-annotation-id]")].map((n) =>
-        n.getAttribute("data-annotation-id")
+      [...el.querySelectorAll("[data-annotation-id]")].map(
+        (n) => elementData(n).annotationId
       )
     ).toEqual(["x", "r", "y"]);
     const replies = el.querySelectorAll('[data-annotation-reply="true"]');
@@ -124,8 +126,8 @@ describe.skipIf(!hasDom)("AnnotationPanel inReplyTo threading", () => {
       0
     );
     expect(
-      [...el.querySelectorAll("[data-annotation-id]")].map((n) =>
-        n.getAttribute("data-annotation-id")
+      [...el.querySelectorAll("[data-annotation-id]")].map(
+        (n) => elementData(n).annotationId
       )
     ).toEqual(["a", "b"]);
   });

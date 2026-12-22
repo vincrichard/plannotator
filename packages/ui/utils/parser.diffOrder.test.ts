@@ -63,11 +63,30 @@ const MIXED: Annotation[] = [
 
 const positions = (out: string, markers: string[]): number[] =>
   markers.map((m) => {
-    const at = out.indexOf(m);
-    expect(at).toBeGreaterThanOrEqual(0);
-    return at;
+    const position = out.indexOf(m);
+    expect(position).toBeGreaterThanOrEqual(0);
+    return position;
   });
 
+// The pre-fix comparator, verbatim: with no diff comments the export must
+// not move a single entry.
+
+const preFixSortVersionDiff = (annotations: Annotation[], blocks: Block[]) => {
+  const order = new Map<string, number>();
+  for (const [index, blk] of blocks.entries()) {
+    order.set(blk.id, index);
+  }
+  return annotations.toSorted((a, b) => {
+    if (a.blockId !== b.blockId) {
+      const byBlock =
+        (order.get(a.blockId) ?? -1) - (order.get(b.blockId) ?? -1);
+      if (byBlock) {
+        return byBlock;
+      }
+    }
+    return a.startOffset - b.startOffset;
+  });
+};
 describe("version-diff comments in exported feedback", () => {
   test("root export: document comments first, then diff comments in diff order", () => {
     const out = exportAnnotations(BLOCKS, MIXED);
@@ -77,7 +96,7 @@ describe("version-diff comments in exported feedback", () => {
       "DIFF-TWO",
       "DIFF-TEN",
     ]);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(order.toSorted((a, b) => a - b)).toEqual(order);
     expect(out).toContain("## 3. [In diff content] Feedback on:");
     expect(out).toContain(
       '## 4. [In diff content] Feedback on: "New paragraph"'
@@ -105,7 +124,7 @@ describe("version-diff comments in exported feedback", () => {
         "DIFF-TWO",
         "DIFF-TEN",
       ]);
-      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      expect(order.toSorted((a, b) => a - b)).toEqual(order);
     }
   });
 
@@ -120,25 +139,11 @@ describe("version-diff comments in exported feedback", () => {
       "BEFORE-THE-CHANGE",
       "DIFF-TWO",
     ]);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(order.toSorted((a, b) => a - b)).toEqual(order);
   });
 
   // The pre-fix comparator, verbatim: with no diff comments the export must
   // not move a single entry.
-  const preFixSort = (annotations: Annotation[], blocks: Block[]) => {
-    const order = new Map<string, number>();
-    blocks.forEach((blk, index) => order.set(blk.id, index));
-    return [...annotations].sort((a, b) => {
-      if (a.blockId !== b.blockId) {
-        const byBlock =
-          (order.get(a.blockId) ?? -1) - (order.get(b.blockId) ?? -1);
-        if (byBlock) {
-          return byBlock;
-        }
-      }
-      return a.startOffset - b.startOffset;
-    });
-  };
 
   test("without diff comments the root export is byte-identical to the pre-fix order (fuzzed)", () => {
     let seed = 1696;
@@ -162,13 +167,13 @@ describe("version-diff comments in exported feedback", () => {
       );
       // Every entry's text is unique, so its position in the output is its rank.
       const out = exportAnnotations(BLOCKS, annotations);
-      const expected = preFixSort(annotations, BLOCKS).map((a) =>
+      const expected = preFixSortVersionDiff(annotations, BLOCKS).map((a) =>
         must(a.text, "annotation text")
       );
       for (const text of expected) {
         expect(out).toContain(text);
       }
-      const emitted = [...expected].sort(
+      const emitted = expected.toSorted(
         (x, y) => out.indexOf(x) - out.indexOf(y)
       );
       expect(emitted).toEqual(expected);

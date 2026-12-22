@@ -14,11 +14,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
-import React, { useState, act } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../../test-setup/assert";
+import { actAndFlush } from "../../test-setup/act";
+import { valueSetter, at, must } from "../../test-setup/assert";
 import type { Annotation } from "../../types";
 import { exportAnnotations, parseMarkdownToBlocks } from "../../utils/parser";
 import {
@@ -29,6 +30,7 @@ import {
 import { BlockRenderer } from "../block-renderer";
 import type { QuestionBlockProps } from "./question-block";
 
+const emptyInitial: never[] = [];
 const hasDom = typeof document !== "undefined";
 
 const DOC = `# Plan
@@ -78,7 +80,7 @@ let latest: Annotation[] = [];
 const Harness = ({
   markdown,
   readOnly = false,
-  initial = [],
+  initial = emptyInitial,
   statusLabel,
 }: {
   markdown: string;
@@ -89,7 +91,9 @@ const Harness = ({
   const blocks = parseMarkdownToBlocks(markdown);
   const index = indexQuestionBlocks(blocks);
   const [annotations, setAnnotations] = useState<Annotation[]>(initial);
-  latest = annotations;
+  React.useLayoutEffect(() => {
+    latest = annotations;
+  });
   const answers = collectQuestionAnswers(annotations);
   const onAnswer = (
     blockId: string,
@@ -130,7 +134,7 @@ const mount = async (node: React.ReactElement) => {
   document.body.append(host);
   const nextRoot = createRoot(host);
   root = nextRoot;
-  await act(async () => {
+  await actAndFlush(() => {
     nextRoot.render(node);
   });
   return host;
@@ -139,7 +143,7 @@ const mount = async (node: React.ReactElement) => {
 afterEach(async () => {
   if (root) {
     const activeRoot = root;
-    await act(async () => {
+    await actAndFlush(() => {
       activeRoot.unmount();
     });
   }
@@ -173,15 +177,15 @@ const rowText = (card: HTMLElement | undefined, label: string) =>
     `span for "${label}"`
   );
 
-async function click(el: Element | null | undefined) {
+const click = async (el: Element | null | undefined) => {
   const target = must(el, "click target");
   if (!(target instanceof HTMLElement)) {
-    throw new Error("Expected HTMLElement click target");
+    throw new TypeError("Expected HTMLElement click target");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     target.click();
   });
-}
+};
 
 const type = async (
   el: HTMLInputElement | HTMLTextAreaElement | null | undefined,
@@ -193,23 +197,30 @@ const type = async (
       ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
   const setter = must(
-    Object.getOwnPropertyDescriptor(proto, "value")?.set,
+    valueSetter(Object.getOwnPropertyDescriptor(proto, "value")),
     "value setter"
   );
-  await act(async () => {
+  await actAndFlush(() => {
     setter.call(target, value);
     target.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
+const otherOption = (el: HTMLElement) =>
+  cardAt(el, 0).querySelector<HTMLInputElement>(
+    'input[aria-label^="Other answer"]'
+  );
 
 describe("QuestionBlock", () => {
   test.skipIf(!hasDom)(
     "renders every parseable question as a numbered card and an unparseable one as the callout",
     async () => {
       const el = await mount(<Harness markdown={DOC} />);
-      expect(
-        cards(el).map((c) => c.getAttribute("data-question-status"))
-      ).toEqual(["open", "open", "open", "settled"]);
+      expect(cards(el).map((c) => c.dataset.questionStatus)).toEqual([
+        "open",
+        "open",
+        "open",
+        "settled",
+      ]);
       expect(cardAt(el, 0).textContent).toContain("Question 1 of 4");
       // The block with no prompt keeps today's directive rendering.
       const callout = must(
@@ -235,9 +246,7 @@ describe("QuestionBlock", () => {
         `ann-question-${cardAt(el, 0).dataset.questionKey}`
       );
       expect(at(latest, 0).text).toBe("Answer: Nowhere");
-      expect(cardAt(el, 0).getAttribute("data-question-status")).toBe(
-        "answered"
-      );
+      expect(cardAt(el, 0).dataset.questionStatus).toBe("answered");
     }
   );
 
@@ -246,11 +255,12 @@ describe("QuestionBlock", () => {
   // and the Inbox refused it as "not one of the question's choices".
   const LONG_CHOICE =
     "Spike first. Find out what the sign-in grants (a Claude subscription paying for turns the platform runs?) and whether Anthropic allows it for a third-party product; the placeholder stays off the product until both answers are in";
-  for (const [form, line] of [
+  const cases = [
     ["no separator", LONG_CHOICE],
     ["a ' — ' why", `${LONG_CHOICE} — keeps it reversible`],
     ["a ' - ' why", `${LONG_CHOICE} - keeps it reversible`],
-  ] as const) {
+  ] as const;
+  const registerCase = (form: string, line: string) => {
     test.skipIf(!hasDom)(
       `a choice longer than 200 characters (${form}) is saved, shown and exported whole`,
       async () => {
@@ -261,9 +271,7 @@ describe("QuestionBlock", () => {
         );
         await click(rowText(cardAt(el, 0), "Spike first."));
         expect(answerOf(0)?.selected).toEqual([LONG_CHOICE]);
-        expect(cardAt(el, 0).getAttribute("data-question-status")).toBe(
-          "answered"
-        );
+        expect(cardAt(el, 0).dataset.questionStatus).toBe("answered");
         expect(
           cardAt(el, 0).querySelectorAll<HTMLInputElement>(
             'input[type="radio"]:checked'
@@ -272,6 +280,9 @@ describe("QuestionBlock", () => {
         expect(at(latest, 0).text).toBe(`Answer: ${LONG_CHOICE}`);
       }
     );
+  };
+  for (const [form, line] of cases) {
+    registerCase(form, line);
   }
 
   test.skipIf(!hasDom)(
@@ -353,7 +364,7 @@ describe("QuestionBlock", () => {
         skipped: true,
         note: "not sure yet",
       });
-      expect(card().getAttribute("data-question-status")).toBe("skipped");
+      expect(card().dataset.questionStatus).toBe("skipped");
       await click(button(card(), "Unskip"));
       expect(answerOf(0)).toMatchObject({ selected: [], note: "not sure yet" });
       expect(answerOf(0)?.skipped).toBeUndefined();
@@ -411,7 +422,7 @@ describe("QuestionBlock", () => {
     async () => {
       const el = await mount(<Harness markdown={DOC} />);
       const text = rowText(cardAt(el, 0), "Server-side");
-      await act(async () => {
+      await actAndFlush(() => {
         text.dispatchEvent(
           new PointerEvent("pointerdown", {
             bubbles: true,
@@ -435,7 +446,7 @@ describe("QuestionBlock", () => {
       range.selectNodeContents(text);
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
-      await act(async () => {
+      await actAndFlush(() => {
         text.dispatchEvent(
           new PointerEvent("pointerdown", {
             bubbles: true,
@@ -458,7 +469,7 @@ describe("QuestionBlock", () => {
 
       // A still click with nothing selected is a pick.
       window.getSelection()?.removeAllRanges();
-      await act(async () => {
+      await actAndFlush(() => {
         text.dispatchEvent(
           new PointerEvent("pointerdown", {
             bubbles: true,
@@ -641,7 +652,7 @@ describe("QuestionBlock", () => {
       );
       const el = await mount(<Harness markdown={markdown} initial={stored} />);
       const card = cardAt(el, 0);
-      expect(card.getAttribute("data-question-status")).toBe("answered");
+      expect(card.dataset.questionStatus).toBe("answered");
       expect(
         card.querySelector<HTMLInputElement>("input:checked")?.closest("label")
           ?.textContent
@@ -719,10 +730,6 @@ describe("QuestionBlock", () => {
           },
           q.question.key
         );
-      const other = (el: HTMLElement) =>
-        cardAt(el, 0).querySelector<HTMLInputElement>(
-          'input[aria-label^="Other answer"]'
-        );
 
       let el = await mount(
         <Harness
@@ -731,9 +738,9 @@ describe("QuestionBlock", () => {
           initial={answer({ selected: ["Redis"] })}
         />
       );
-      expect(other(el)).toBeNull();
+      expect(otherOption(el)).toBeNull();
       const firstRoot = must(root, "root");
-      await act(async () => {
+      await actAndFlush(() => {
         firstRoot.unmount();
       });
       must(host, "host").remove();
@@ -745,16 +752,16 @@ describe("QuestionBlock", () => {
           initial={answer({ other: "Postgres" })}
         />
       );
-      expect(other(el)?.value).toBe("Postgres");
+      expect(otherOption(el)?.value).toBe("Postgres");
       const secondRoot = must(root, "root");
-      await act(async () => {
+      await actAndFlush(() => {
         secondRoot.unmount();
       });
       must(host, "host").remove();
 
       // An editable card keeps the row to type into.
       el = await mount(<Harness markdown={UNMATCHED} />);
-      expect(other(el)).not.toBeNull();
+      expect(otherOption(el)).not.toBeNull();
     }
   );
 

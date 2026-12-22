@@ -7,12 +7,21 @@ import type { Root } from "react-dom/client";
 import type { AIChatEntry } from "../../hooks/use-ai-chat";
 import { at } from "../../test-setup/assert";
 import type { AIResponse } from "../../types";
+import { requireValue } from "../../utils/values";
 
 const hasDom = typeof document !== "undefined";
 const panelModule = hasDom ? await import("./document-ai-chat-panel") : null;
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
+const unmountNotice = () => {
+  act(() => {
+    root?.unmount();
+  });
+  host?.remove();
+  root = null;
+  host = null;
+};
 
 afterEach(() => {
   act(() => {
@@ -34,25 +43,31 @@ const entry = (response: Partial<AIResponse>): AIChatEntry => ({
   },
 });
 
-function render(props: Record<string, unknown>) {
-  const { DocumentAIChatPanel } = panelModule!;
+const render = (
+  props: Record<string, unknown> & { messages: AIChatEntry[] }
+) => {
+  const { DocumentAIChatPanel } = requireValue(panelModule);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() => {
-    root!.render(
+    requireValue(root).render(
       <DocumentAIChatPanel
         isCreatingSession={false}
         isStreaming={false}
-        {...(props as { messages: AIChatEntry[] })}
+        {...props}
       />
     );
   });
   return host;
-}
+};
 
-const buttonsIn = (container: Element, selector: string): HTMLButtonElement[] =>
-  Array.from(container.querySelectorAll(`${selector} button`));
+const buttonsIn = (
+  container: Element,
+  selector: string
+): HTMLButtonElement[] => [
+  ...container.querySelectorAll<HTMLButtonElement>(`${selector} button`),
+];
 
 describe.if(hasDom)(
   "Ask this session notices in the document chat panel",
@@ -91,9 +106,11 @@ describe.if(hasDom)(
         at(choices, 0).click();
       });
       expect(onSessionAskAction.mock.calls).toEqual([["q1", "wait"]]);
-      const stop = el.querySelector<HTMLButtonElement>(
-        'button[aria-label="Stop listening"]'
-      )!;
+      const stop = requireValue(
+        el.querySelector<HTMLButtonElement>(
+          'button[aria-label="Stop listening"]'
+        )
+      );
       expect(stop.title).toContain("keeps running");
       act(() => {
         stop.click();
@@ -162,6 +179,7 @@ describe.if(hasDom)(
       const onSessionAskAction = mock(
         (_questionId: string, _action: string) => {}
       );
+
       for (const [errorCode, kind] of [
         ["session_gone", "gone"],
         ["session_blocked", "blocked"],
@@ -175,12 +193,7 @@ describe.if(hasDom)(
         ).not.toBeNull();
         expect(el.querySelector("[data-session-ask-actions]")).toBeNull();
         expect(el.querySelectorAll("[data-ai-message] button").length).toBe(0);
-        act(() => {
-          root?.unmount();
-        });
-        host?.remove();
-        root = null;
-        host = null;
+        unmountNotice();
       }
       expect(onSessionAskAction).not.toHaveBeenCalled();
     });

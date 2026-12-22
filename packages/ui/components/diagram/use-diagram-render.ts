@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { useChanged } from "../../hooks/use-changed";
 import { renderDiagram } from "../../utils/diagram-render";
 import type {
   DiagramKind,
@@ -10,7 +11,7 @@ import type {
 
 const isRenderError = (
   result: DiagramRenderResult
-): result is DiagramRenderError => result.ok === false;
+): result is DiagramRenderError => !result.ok;
 
 export interface DiagramRenderState {
   /** The last GOOD render's sanitized svg root, kept (dimmed) under a
@@ -56,43 +57,50 @@ export const useDiagramRender = (
     pending: true,
   });
 
+  if (useChanged(documentId, kind, source, theme, retryToken)) {
+    setState({
+      ...state,
+      pending: true,
+      error: state.error?.runtimeUnavailable === true ? null : state.error,
+    });
+  }
   useEffect(() => {
     let cancelled = false;
     renderCounter += 1;
-    const renderId = `diagram-${documentId.replaceAll(/[^\w-]/gu, "")}-${renderCounter}`;
+    const renderId = `diagram-${documentId.replaceAll(/[^\w-]/gu, "")}-${retryToken}-${renderCounter}`;
     // A new attempt after a failed engine load (a Retry) shows the pending
     // state again rather than the stale error; a parse error stays on
     // screen until the new result lands, so a typing burst does not blink.
-    setState((current) => {
-      const error = current.error?.runtimeUnavailable ? null : current.error;
-      return current.pending && error === current.error
-        ? current
-        : { ...current, error, pending: true };
-    });
-    void renderDiagram(kind, renderId, source, theme).then(
-      (result: DiagramRenderResult) => {
-        if (cancelled) {
-          return;
-        }
-        if (isRenderError(result)) {
-          const error = {
-            message: result.message,
-            line: result.line,
-            runtimeUnavailable: result.runtimeUnavailable,
-          };
-          setState((current) => ({ ...current, error, pending: false }));
-          return;
-        }
-        const { svgNode } = result;
-        setState((current) => ({
-          svgNode,
-          renderId,
-          renderVersion: current.renderVersion + 1,
-          error: null,
-          pending: false,
-        }));
+
+    void (async () => {
+      const result: DiagramRenderResult = await renderDiagram(
+        kind,
+        renderId,
+        source,
+        theme
+      );
+
+      if (cancelled) {
+        return;
       }
-    );
+      if (isRenderError(result)) {
+        const error = {
+          message: result.message,
+          line: result.line,
+          runtimeUnavailable: result.runtimeUnavailable,
+        };
+        setState((current) => ({ ...current, error, pending: false }));
+        return;
+      }
+      const { svgNode } = result;
+      setState((current) => ({
+        svgNode,
+        renderId,
+        renderVersion: current.renderVersion + 1,
+        error: null,
+        pending: false,
+      }));
+    })();
     return () => {
       cancelled = true;
     };

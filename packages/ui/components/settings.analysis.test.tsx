@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { Settings } from "./settings";
 
 const hasDom = typeof document !== "undefined";
@@ -12,7 +13,7 @@ let root: Root | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -32,7 +33,7 @@ describe("Settings Analysis tab", () => {
       document.body.append(host);
       const r = createRoot(host);
       root = r;
-      await act(async () => {
+      await actAndFlush(() => {
         r.render(
           <Settings
             taterMode={false}
@@ -46,7 +47,7 @@ describe("Settings Analysis tab", () => {
       const analysisTab = [
         ...document.querySelectorAll<HTMLButtonElement>("button"),
       ].find((button) => button.textContent?.trim() === "Analysis");
-      await act(async () => {
+      await actAndFlush(() => {
         analysisTab?.click();
       });
 

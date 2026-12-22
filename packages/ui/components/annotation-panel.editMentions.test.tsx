@@ -17,9 +17,12 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, mustHtml } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
+import { elementData, requireValue } from "../utils/values";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -64,8 +67,8 @@ const mountEditing = async (
 ) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAndFlush(() => {
+    root = createRoot(requireValue(host));
     root.render(
       <AnnotationPanel
         isOpen
@@ -88,7 +91,7 @@ const mountEditing = async (
   if (!pencil) {
     throw new Error("the card rendered no edit affordance");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     pencil.click();
   });
   await act(async () => {});
@@ -96,8 +99,8 @@ const mountEditing = async (
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await actAndFlush(() => {
+      requireValue(root).unmount();
     });
   }
   root = null;
@@ -118,21 +121,21 @@ const editBox = (): HTMLTextAreaElement => {
   return el;
 };
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
-  await act(async () => {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
     if (setter) {
       setter.call(el, value);
     } else {
       el.value = value;
     }
-    el.selectionStart = el.selectionEnd = value.length;
+    el.selectionEnd = value.length;
+    el.selectionStart = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 const press = async (
   el: HTMLTextAreaElement,
@@ -145,7 +148,7 @@ const press = async (
     cancelable: true,
     ...init,
   });
-  await act(async () => {
+  await actAndFlush(() => {
     el.dispatchEvent(event);
   });
   return event;
@@ -154,7 +157,7 @@ const press = async (
 const picker = () => document.querySelector("[data-mention-picker]");
 const options = () =>
   [...document.querySelectorAll("[data-mention-option]")].map((b) =>
-    b.getAttribute("data-mention-option")!
+    requireValue(elementData(b).mentionOption)
   );
 
 describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
@@ -174,7 +177,7 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     expect(enter.defaultPrevented).toBe(false);
     await press(el, "Enter", { metaKey: true });
     expect(edits.updates.length).toBe(1);
-    const update = edits.updates[0];
+    const [update] = edits.updates;
     if (!update) {
       throw new Error("missing update");
     }
@@ -194,7 +197,9 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     expect(options()).toEqual(["user_1"]);
     const listboxId = el.getAttribute("aria-controls");
     expect(listboxId).not.toBeNull();
-    expect(document.getElementById(listboxId!)).toBe(picker() as HTMLElement);
+    expect(
+      document.querySelector<HTMLElement>(`[id="${requireValue(listboxId)}"]`)
+    ).toBe(mustHtml(picker()));
     // nothing preselected
     expect(el.hasAttribute("aria-activedescendant")).toBe(false);
   });
@@ -214,7 +219,12 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     const seen: string[][] = [];
     const edits: Edits = { updates: [] };
     await mountEditing(
-      { people: PEOPLE, onMentionsChange: (ids) => seen.push([...ids]) },
+      {
+        people: PEOPLE,
+        onMentionsChange: (ids) => {
+          seen.push([...ids]);
+        },
+      },
       edits
     );
     const el = editBox();
@@ -244,7 +254,7 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     await type(el, "just words");
     await press(el, "Enter", { metaKey: true });
     expect(edits.updates.length).toBe(1);
-    const update = edits.updates[0];
+    const [update] = edits.updates;
     if (!update) {
       throw new Error("missing update");
     }
@@ -286,7 +296,12 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     const blocked: string[] = [];
     const edits: Edits = { updates: [] };
     await mountEditing(
-      { people: PEOPLE, onPickBlocked: (p) => blocked.push(p.id) },
+      {
+        people: PEOPLE,
+        onPickBlocked: (p) => {
+          blocked.push(p.id);
+        },
+      },
       edits
     );
     const el = editBox();
@@ -313,10 +328,12 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
 
     // The panel is presentation-only, so the annotation prop did not change;
     // what matters is that the second session starts with nobody picked.
-    const pencil = document.querySelector<HTMLButtonElement>(
-      'button[title="Edit annotation"]'
-    )!;
-    await act(async () => {
+    const pencil = requireValue(
+      document.querySelector<HTMLButtonElement>(
+        'button[title="Edit annotation"]'
+      )
+    );
+    await actAndFlush(() => {
       pencil.click();
     });
     await act(async () => {});
@@ -339,8 +356,8 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
       ),
     ].find((b) => b.textContent === "Save");
     expect(save).toBeDefined();
-    await act(async () => {
-      save!.click();
+    await actAndFlush(() => {
+      requireValue(save).click();
     });
     expect(edits.updates[0]).toEqual({
       text: "ping @Dana Ruiz ",

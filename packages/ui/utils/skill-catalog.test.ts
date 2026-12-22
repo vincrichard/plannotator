@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { at } from "../test-setup/assert";
+import { at, stubFetch as createFetch } from "../test-setup/assert";
 import {
   fetchSkillCatalog,
   getCachedSkillCatalog,
@@ -18,10 +18,10 @@ const realFetch = globalThis.fetch;
 
 const stubFetch = (impl: () => Promise<Response> | Response) => {
   let calls = 0;
-  globalThis.fetch = ((..._args: unknown[]) => {
+  globalThis.fetch = createFetch(async () => {
     calls += 1;
-    return Promise.resolve(impl());
-  }) as typeof fetch;
+    return await Promise.resolve(impl());
+  });
   return () => calls;
 };
 
@@ -93,8 +93,9 @@ describe("fetchSkillCatalog", () => {
   });
 
   test("network failure → empty catalog, no throw", async () => {
-    globalThis.fetch = (() =>
-      Promise.reject(new Error("boom"))) as unknown as typeof fetch;
+    stubFetch(() => {
+      throw new Error("boom");
+    });
     expect(await fetchSkillCatalog()).toEqual([]);
   });
 
@@ -107,11 +108,8 @@ describe("fetchSkillCatalog", () => {
 describe("resetSkillCatalogCache", () => {
   test("invalidates an outstanding request: the next fetch consults the new backend", async () => {
     // A request is left inflight (as app.tsx's primeSkillCatalog does)…
-    let resolveOld!: (r: Response) => void;
-    globalThis.fetch = (() =>
-      new Promise<Response>((resolve) => {
-        resolveOld = resolve;
-      })) as unknown as typeof fetch;
+    const { promise, resolve: resolveOld } = Promise.withResolvers<Response>();
+    stubFetch(async () => await promise);
     const oldPromise = fetchSkillCatalog();
 
     // …then the cache is reset and a different backend is stubbed.
@@ -133,11 +131,8 @@ describe("resetSkillCatalogCache", () => {
   });
 
   test("a request outstanding at reset resolves without reviving dead cache state", async () => {
-    let resolveOld!: (r: Response) => void;
-    globalThis.fetch = (() =>
-      new Promise<Response>((resolve) => {
-        resolveOld = resolve;
-      })) as unknown as typeof fetch;
+    const { promise, resolve: resolveOld } = Promise.withResolvers<Response>();
+    stubFetch(async () => await promise);
     const oldPromise = fetchSkillCatalog();
 
     resetSkillCatalogCache();
@@ -154,11 +149,14 @@ describe("skillCatalogTransport seam", () => {
     const calls = stubFetch(() =>
       Response.json({ skills: [{ name: "via-fetch", root: "claude" }] })
     );
-    setSkillCatalogTransport(async () => [
-      { name: "host-skill", root: "claude", humanOnly: false },
-      // dropped
-      { name: "", root: "claude", humanOnly: false },
-    ]);
+    setSkillCatalogTransport(
+      async () =>
+        await Promise.resolve([
+          { name: "host-skill", root: "claude", humanOnly: false },
+          // dropped
+          { name: "", root: "claude", humanOnly: false },
+        ])
+    );
 
     const skills = await fetchSkillCatalog();
     expect(skills.map((s) => s.name)).toEqual(["host-skill"]);
@@ -167,19 +165,20 @@ describe("skillCatalogTransport seam", () => {
 
     resetSkillCatalogTransport();
     resetSkillCatalogCache();
-    expect((await fetchSkillCatalog()).map((s) => s.name)).toEqual([
-      "via-fetch",
-    ]);
+    const fetchSkillCatalogResult = await fetchSkillCatalog();
+    expect(fetchSkillCatalogResult.map((s) => s.name)).toEqual(["via-fetch"]);
   });
 
   test("a throwing host transport degrades to an empty catalog", async () => {
-    setSkillCatalogTransport(() => Promise.reject(new Error("host boom")));
+    setSkillCatalogTransport(
+      async () => await Promise.reject(new Error("host boom"))
+    );
     expect(await fetchSkillCatalog()).toEqual([]);
   });
 });
 
 describe("primeSkillContentsForExport", () => {
-  const HUMAN_ONLY_CATALOG = [
+  const HUMAN_ONLY_CATALOG: SkillCatalogEntry[] = [
     { name: "write-better", root: "claude", humanOnly: false },
     {
       name: "plannotator-review",
@@ -191,19 +190,19 @@ describe("primeSkillContentsForExport", () => {
 
   const stubCatalogAndContent = () => {
     setSkillCatalogTransport(
-      async () => HUMAN_ONLY_CATALOG as SkillCatalogEntry[]
+      async () => await Promise.resolve(HUMAN_ONLY_CATALOG)
     );
     const requested: string[] = [];
     setSkillContentTransport(async (name) => {
       requested.push(name);
-      return {
+      return await Promise.resolve({
         name,
         dir: `/skills/${name}`,
         path: `/skills/${name}/SKILL.md`,
         content: `# Instructions for ${name}`,
         truncated: false,
         humanOnly: true,
-      };
+      });
     });
     return requested;
   };
@@ -258,7 +257,7 @@ describe("primeSkillContentsForExport", () => {
   test("edge-triggered: a later prime that lands a NEW skill reports true exactly once", async () => {
     setSkillCatalogTransport(
       async () =>
-        [
+        await Promise.resolve([
           {
             name: "alpha",
             root: "claude",
@@ -271,16 +270,19 @@ describe("primeSkillContentsForExport", () => {
             humanOnly: true,
             dir: "/skills/beta",
           },
-        ] as SkillCatalogEntry[]
+        ] satisfies SkillCatalogEntry[])
     );
-    setSkillContentTransport(async (name) => ({
-      name,
-      dir: `/skills/${name}`,
-      path: `/skills/${name}/SKILL.md`,
-      content: `# ${name}`,
-      truncated: false,
-      humanOnly: true,
-    }));
+    setSkillContentTransport(
+      async (name) =>
+        await Promise.resolve({
+          name,
+          dir: `/skills/${name}`,
+          path: `/skills/${name}/SKILL.md`,
+          content: `# ${name}`,
+          truncated: false,
+          humanOnly: true,
+        })
+    );
 
     expect(await primeSkillContentsForExport(["$alpha"])).toBe(true);
     expect(await primeSkillContentsForExport(["$alpha"])).toBe(false);
@@ -313,9 +315,11 @@ describe("primeSkillContentsForExport", () => {
 
   test("a failing content transport degrades to the name + directory fallback, never throws", async () => {
     setSkillCatalogTransport(
-      async () => HUMAN_ONLY_CATALOG as SkillCatalogEntry[]
+      async () => await Promise.resolve(HUMAN_ONLY_CATALOG)
     );
-    setSkillContentTransport(() => Promise.reject(new Error("gone")));
+    setSkillContentTransport(
+      async () => await Promise.reject(new Error("gone"))
+    );
     expect(await primeSkillContentsForExport(["$plannotator-review"])).toBe(
       false
     );
@@ -329,9 +333,9 @@ describe("primeSkillContentsForExport", () => {
 
   test("a malformed content payload is treated as no content", async () => {
     setSkillCatalogTransport(
-      async () => HUMAN_ONLY_CATALOG as SkillCatalogEntry[]
+      async () => await Promise.resolve(HUMAN_ONLY_CATALOG)
     );
-    setSkillContentTransport(async () => ({ nope: true }));
+    setSkillContentTransport(async () => await Promise.resolve({ nope: true }));
     expect(await primeSkillContentsForExport(["$plannotator-review"])).toBe(
       false
     );
@@ -342,23 +346,19 @@ describe("primeSkillContentsForExport", () => {
 
   test("a reset while a content request is outstanding keeps it from writing dead state", async () => {
     setSkillCatalogTransport(
-      async () => HUMAN_ONLY_CATALOG as SkillCatalogEntry[]
+      async () => await Promise.resolve(HUMAN_ONLY_CATALOG)
     );
-    let resolveContent!: (value: unknown) => void;
-    setSkillContentTransport(
-      () =>
-        new Promise((resolve) => {
-          resolveContent = resolve;
-        })
-    );
+    const started = Promise.withResolvers<undefined>();
+    const contentRequest = Promise.withResolvers<unknown>();
+    setSkillContentTransport(async () => {
+      started.resolve(undefined);
+      return await contentRequest.promise;
+    });
     const pending = primeSkillContentsForExport(["$plannotator-review"]);
-    // The content request starts after the (async) catalog fetch resolves.
-    while (!resolveContent) {
-      await Bun.sleep(0);
-    }
+    await started.promise;
 
     resetSkillCatalogCache();
-    resolveContent({
+    contentRequest.resolve({
       name: "plannotator-review",
       dir: "/skills/plannotator-review",
       path: "/skills/plannotator-review/SKILL.md",

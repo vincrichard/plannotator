@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
 import { AnnotationToolbar } from "./annotation-toolbar";
 
@@ -22,7 +23,7 @@ let anchor: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -50,7 +51,7 @@ const mount = async (props: {
   host = hostEl;
   const r = createRoot(hostEl);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <AnnotationToolbar
         element={anchorEl}
@@ -58,7 +59,7 @@ const mount = async (props: {
         onAnnotate={() => {}}
         onClose={() => {}}
         onRequestComment={() => {}}
-        onQuickLabel={props.withQuickLabels ? () => {} : undefined}
+        onQuickLabel={props.withQuickLabels === true ? () => {} : undefined}
         commentOnly={props.commentOnly}
       />
     );
@@ -95,7 +96,7 @@ describe.if(hasDom)("AnnotationToolbar commentOnly seam", () => {
       document.querySelector<HTMLElement>(".annotation-toolbar"),
       "annotation toolbar"
     );
-    expect(toolbar.hasAttribute("data-pn-annotation-toolbar-centered")).toBe(
+    expect(toolbar.dataset.pnAnnotationToolbarCentered !== undefined).toBe(
       false
     );
     expect(

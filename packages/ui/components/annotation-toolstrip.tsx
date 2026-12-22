@@ -253,6 +253,7 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
         {/* Help */}
         {!compact && showHelpLink && (
           <button
+            type="button"
             onClick={() => {
               setShowHelp(true);
             }}
@@ -266,21 +267,24 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
       {/* Help Video Dialog */}
       {showHelp && (
         <div
+          role="presentation"
           className="bg-background/80 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
           onClick={() => {
             setShowHelp(false);
           }}
         >
           <div
+            role="presentation"
             className="bg-card border-border relative w-full max-w-2xl rounded-xl border shadow-2xl"
             onClick={(e) => {
               e.stopPropagation();
             }}
           >
-            {taterMode && <TaterSpritePullup />}
+            {taterMode === true && <TaterSpritePullup />}
             <div className="border-border flex items-center justify-between border-b p-4">
               <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
                 <button
+                  type="button"
                   onClick={() => {
                     setHelpTab("selection");
                   }}
@@ -293,6 +297,7 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
                   Selection Modes
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setHelpTab("plannotator");
                   }}
@@ -306,6 +311,8 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
                 </button>
               </div>
               <button
+                aria-label="Close help"
+                type="button"
                 onClick={() => {
                   setShowHelp(false);
                 }}
@@ -328,6 +335,7 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
             </div>
             <div className="aspect-video">
               <iframe
+                sandbox="allow-scripts allow-presentation allow-popups"
                 key={helpTab}
                 width="100%"
                 height="100%"
@@ -341,7 +349,7 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
                     ? "How Selection Modes Work"
                     : "How Plannotator Works"
                 }
-                frameBorder="0"
+                className="border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
@@ -423,13 +431,14 @@ const ToolstripButton: React.FC<{
   const [labelWidth, setLabelWidth] = useState(0);
   const measureRef = useRef<HTMLSpanElement>(null);
   const styles = colorStyles[color];
-  const [isTouchDevice] = useState(
-    () => "ontouchstart" in window || navigator.maxTouchPoints > 0
+  const isTouchDevice = React.useMemo(
+    () => "ontouchstart" in window || navigator.maxTouchPoints > 0,
+    []
   );
 
   // Measure label text width synchronously before first paint
   useLayoutEffect(() => {
-    if (measureRef.current) {
+    if (measureRef.current?.textContent === label) {
       setLabelWidth(measureRef.current.offsetWidth);
     }
   }, [label]);
@@ -437,19 +446,29 @@ const ToolstripButton: React.FC<{
   // iconOnly: never expand (mobile sticky lane).
   // compact: only active expands (sm+ sticky lane — shows current mode).
   // default: active or hovered expands (top-of-doc full toolstrip).
-  const expanded = iconOnly
-    ? false
-    : compact
-      ? active
-      : active || hovered || isTouchDevice;
+  const getExpanded = () => {
+    if (iconOnly) {
+      return false;
+    }
+    if (compact) {
+      return active;
+    }
+    return active || hovered || isTouchDevice;
+  };
+  const expanded = getExpanded();
   const expandedWidth = H_PAD + ICON_INNER + GAP + labelWidth + H_PAD;
   const currentWidth = expanded ? expandedWidth : ICON_SIZE;
 
-  const colorClass = active
-    ? styles.active
-    : hovered
-      ? styles.hover
-      : styles.inactive;
+  const getColorClass = () => {
+    if (active) {
+      return styles.active;
+    }
+    if (hovered) {
+      return styles.hover;
+    }
+    return styles.inactive;
+  };
+  const colorClass = getColorClass();
 
   const transition = mounted
     ? `width ${DURATION}ms cubic-bezier(0.25, 0.46, 0.45, 0.94), background-color ${DURATION}ms ease, color ${DURATION}ms ease, box-shadow ${DURATION}ms ease`
@@ -461,6 +480,7 @@ const ToolstripButton: React.FC<{
 
   return (
     <button
+      type="button"
       onClick={onClick}
       onMouseEnter={() => {
         setHovered(true);

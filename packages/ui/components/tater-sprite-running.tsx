@@ -1,4 +1,3 @@
-/// <reference path="../globals.d.ts" />
 import React from "react";
 
 import spriteSheet from "../sprite_package_additional/sprite.png";

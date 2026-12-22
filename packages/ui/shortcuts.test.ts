@@ -23,6 +23,22 @@ import {
   validateShortcutRegistry,
 } from "./shortcuts";
 
+const reviewClaimants = (binding: string) =>
+  listRegistryShortcuts(reviewSettingsShortcutRegistry)
+    .filter((entry) => entry.bindings.includes(binding))
+    .map((entry) => `${entry.scopeId}.${entry.actionId}`);
+const keyEvent = (
+  init: KeyboardEventInit & { key: string; preventDefault?: () => void }
+) => ({
+  code: "",
+  shiftKey: false,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  preventDefault: () => {},
+  ...init,
+});
+
 describe("shortcuts", () => {
   it("distinguishes minus navigation from shifted underscore and ordinary typing", () => {
     const event = {
@@ -275,7 +291,7 @@ describe("shortcuts", () => {
           getShortcut(registry, "annotation-mode", actionId)?.bindings
         ).toEqual(bindings);
 
-        const firstBinding = bindings[0];
+        const [firstBinding] = bindings;
         if (firstBinding === undefined) {
           throw new Error(`missing binding for ${actionId}`);
         }
@@ -290,68 +306,68 @@ describe("shortcuts", () => {
   // The quick-label picker claims bare digits. Holding Shift has to steer the
   // keystroke to the mode switcher instead of firing both.
   it("does not fire the bare-digit label picker while Shift is held", () => {
-    const shiftedDigit = {
+    const shiftedDigit = keyEvent({
       key: "!",
       code: "Digit1",
       ctrlKey: false,
       metaKey: false,
       shiftKey: true,
       altKey: false,
-    } as KeyboardEvent;
+    });
 
     expect(matchesShortcutBinding(shiftedDigit, "1-0")).toBe(false);
     expect(matchesShortcutBinding(shiftedDigit, "Shift+1")).toBe(true);
   });
 
   it("matches normalized runtime bindings", () => {
-    const submitEvent = {
+    const submitEvent = keyEvent({
       key: "Enter",
       ctrlKey: true,
       metaKey: false,
       shiftKey: false,
       altKey: false,
       code: "Enter",
-    } as KeyboardEvent;
-    const reverseSearchEvent = {
+    });
+    const reverseSearchEvent = keyEvent({
       key: "F3",
       ctrlKey: false,
       metaKey: false,
       shiftKey: true,
       altKey: false,
       code: "F3",
-    } as KeyboardEvent;
-    const typeEvent = {
+    });
+    const typeEvent = keyEvent({
       key: "A",
       ctrlKey: false,
       metaKey: false,
       shiftKey: true,
       altKey: false,
       code: "KeyA",
-    } as KeyboardEvent;
-    const quickLabelEvent = {
+    });
+    const quickLabelEvent = keyEvent({
       key: "3",
       ctrlKey: false,
       metaKey: false,
       shiftKey: false,
       altKey: true,
       code: "Digit3",
-    } as KeyboardEvent;
-    const macOptionQuickLabelEvent = {
+    });
+    const macOptionQuickLabelEvent = keyEvent({
       key: "£",
       ctrlKey: false,
       metaKey: false,
       shiftKey: false,
       altKey: true,
       code: "Digit3",
-    } as KeyboardEvent;
-    const wrongEvent = {
+    });
+    const wrongEvent = keyEvent({
       key: "Enter",
       ctrlKey: false,
       metaKey: false,
       shiftKey: false,
       altKey: true,
       code: "Enter",
-    } as KeyboardEvent;
+    });
     const spaceEvent = {
       key: " ",
       ctrlKey: false,
@@ -383,19 +399,23 @@ describe("shortcuts", () => {
 
   it("dispatches matching registry actions", () => {
     const calls: string[] = [];
-    const event = {
+    const event = keyEvent({
       key: "Enter",
       ctrlKey: true,
       metaKey: false,
       shiftKey: false,
       altKey: false,
-    } as KeyboardEvent;
+    });
 
     const handled = dispatchShortcutEvent(
       planReviewSettingsShortcutRegistry[0],
       {
-        submitPlan: () => calls.push("submitPlan"),
-        quickSave: () => calls.push("quickSave"),
+        submitPlan: () => {
+          calls.push("submitPlan");
+        },
+        quickSave: () => {
+          calls.push("quickSave");
+        },
       },
       event
     );
@@ -406,21 +426,25 @@ describe("shortcuts", () => {
 
   it("can dispatch annotate submit after plan submit declines the same binding", () => {
     const calls: string[] = [];
-    const event = {
+    const event = keyEvent({
       key: "Enter",
       ctrlKey: true,
       metaKey: false,
       shiftKey: false,
       altKey: false,
-      preventDefault: () => calls.push("preventDefault"),
-    } as unknown as KeyboardEvent;
+      preventDefault: () => {
+        calls.push("preventDefault");
+      },
+    });
 
     const handled = dispatchShortcutEvent(
       planEditorShortcuts,
       {
         submitPlan: {
           when: () => false,
-          handle: () => calls.push("submitPlan"),
+          handle: () => {
+            calls.push("submitPlan");
+          },
         },
         submitAnnotations: {
           when: () => true,
@@ -458,25 +482,31 @@ describe("shortcuts", () => {
     });
 
     const calls: string[] = [];
-    const event = {
+    const event = keyEvent({
       key: "Enter",
       ctrlKey: false,
       metaKey: false,
       shiftKey: false,
       altKey: false,
-      preventDefault: () => calls.push("preventDefault"),
-    } as unknown as KeyboardEvent;
+      preventDefault: () => {
+        calls.push("preventDefault");
+      },
+    });
 
     const handled = dispatchShortcutEvent(
       guardedScope,
       {
         primary: {
           when: () => false,
-          handle: () => calls.push("primary"),
+          handle: () => {
+            calls.push("primary");
+          },
         },
         fallback: {
           when: () => true,
-          handle: () => calls.push("fallback"),
+          handle: () => {
+            calls.push("fallback");
+          },
         },
       },
       event
@@ -498,10 +528,10 @@ describe("shortcuts", () => {
   });
 
   it("matches key names for sequential binding support", () => {
-    const altEvent = { key: "Alt" } as KeyboardEvent;
-    const shiftEvent = { key: "Shift" } as KeyboardEvent;
-    const metaEvent = { key: "Meta" } as KeyboardEvent;
-    const ctrlEvent = { key: "Control" } as KeyboardEvent;
+    const altEvent = keyEvent({ key: "Alt" });
+    const shiftEvent = keyEvent({ key: "Shift" });
+    const metaEvent = keyEvent({ key: "Meta" });
+    const ctrlEvent = keyEvent({ key: "Control" });
 
     expect(matchesKeyName(altEvent, "Alt")).toBe(true);
     expect(matchesKeyName(altEvent, "Shift")).toBe(false);
@@ -525,7 +555,7 @@ describe("shortcuts", () => {
     });
 
     let preventDefaultCalls = 0;
-    const event = {
+    const event = keyEvent({
       key: "s",
       ctrlKey: true,
       metaKey: false,
@@ -534,7 +564,7 @@ describe("shortcuts", () => {
       preventDefault: () => {
         preventDefaultCalls += 1;
       },
-    } as unknown as KeyboardEvent;
+    });
 
     const handled = dispatchShortcutEvent(
       guardedScope,
@@ -554,16 +584,15 @@ describe("shortcuts", () => {
   });
 
   it("assigns review history, copy, and collapse chords to their real registry owners", () => {
-    const claimants = (binding: string) =>
-      listRegistryShortcuts(reviewSettingsShortcutRegistry)
-        .filter((entry) => entry.bindings.includes(binding))
-        .map((entry) => `${entry.scopeId}.${entry.actionId}`);
-
-    expect(claimants("Mod+Z")).toEqual(["history.undo"]);
-    expect(claimants("Mod+Shift+Z")).toEqual(["history.redo"]);
-    expect(claimants("Mod+Y")).toEqual(["history.redo"]);
-    expect(claimants("Z")).toEqual(["review-all-files-diff.undoCollapse"]);
-    expect(claimants("Mod+Shift+Y")).toEqual(["review-editor.copyFeedback"]);
+    expect(reviewClaimants("Mod+Z")).toEqual(["history.undo"]);
+    expect(reviewClaimants("Mod+Shift+Z")).toEqual(["history.redo"]);
+    expect(reviewClaimants("Mod+Y")).toEqual(["history.redo"]);
+    expect(reviewClaimants("Z")).toEqual([
+      "review-all-files-diff.undoCollapse",
+    ]);
+    expect(reviewClaimants("Mod+Shift+Y")).toEqual([
+      "review-editor.copyFeedback",
+    ]);
   });
 
   it("switches annotation mode on Shift+1-4 across keyboard layouts", () => {
@@ -581,7 +610,7 @@ describe("shortcuts", () => {
     };
 
     // Shift+2 reports '@' on a US layout, so matching has to fall back to event.code.
-    const shiftedDigit = {
+    const shiftedDigit = keyEvent({
       key: "@",
       code: "Digit2",
       ctrlKey: false,
@@ -589,12 +618,12 @@ describe("shortcuts", () => {
       shiftKey: true,
       altKey: false,
       preventDefault,
-    } as unknown as KeyboardEvent;
+    });
     expect(
       dispatchShortcutEvent(annotationModeShortcuts, handlers, shiftedDigit)
     ).toBe(true);
 
-    const plainDigit = {
+    const plainDigit = keyEvent({
       key: "3",
       code: "Digit3",
       ctrlKey: false,
@@ -602,7 +631,7 @@ describe("shortcuts", () => {
       shiftKey: true,
       altKey: false,
       preventDefault,
-    } as unknown as KeyboardEvent;
+    });
     expect(
       dispatchShortcutEvent(annotationModeShortcuts, handlers, plainDigit)
     ).toBe(true);
@@ -638,7 +667,7 @@ describe("shortcuts", () => {
 
   it("leaves annotation mode alone when Alt is held", () => {
     // AltGr sends Ctrl+Alt; the binding declares no Alt, so it must not fire.
-    const altGrEvent = {
+    const altGrEvent = keyEvent({
       key: "1",
       code: "Digit1",
       ctrlKey: false,
@@ -648,7 +677,7 @@ describe("shortcuts", () => {
       preventDefault: () => {
         throw new Error("should not run");
       },
-    } as unknown as KeyboardEvent;
+    });
 
     const handled = dispatchShortcutEvent(
       annotationModeShortcuts,

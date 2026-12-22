@@ -19,14 +19,16 @@ import { linkWidgets, refreshLinkWidgets } from "./markdown-editor";
 import type { LinkWidgetSpec, LinkWidgetLink } from "./markdown-editor";
 
 class ChipWidget extends WidgetType {
-  constructor(readonly url: string) {
+  readonly url: string;
+  constructor(url: string) {
     super();
+    this.url = url;
   }
   eq(other: ChipWidget): boolean {
     return other.url === this.url;
   }
   toDOM(): HTMLElement {
-    throw new Error("not rendered in this test");
+    throw new Error(`Widget for ${this.url} is not rendered in this test`);
   }
 }
 

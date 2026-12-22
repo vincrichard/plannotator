@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, useState, act } from "react";
+import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { ViewerHandle } from "../components/viewer";
+import { actAndFlush } from "../test-setup/act";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 import { useLinkedDoc } from "./use-linked-doc";
 import type { UseLinkedDocReturn } from "./use-linked-doc";
@@ -75,7 +76,7 @@ const mountHarness = async (): Promise<() => UseLinkedDocReturn> => {
   root = createRoot(host);
 
   let latest: UseLinkedDocReturn | null = null;
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <LinkedDocHarness
         onLatest={(v) => {
@@ -96,7 +97,7 @@ const mountHarness = async (): Promise<() => UseLinkedDocReturn> => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -113,7 +114,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
     async () => {
       const current = await mountHarness();
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/a.md",
@@ -138,7 +139,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
     async () => {
       const current = await mountHarness();
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/b.md",
@@ -171,7 +172,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
     async () => {
       const current = await mountHarness();
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/a.md",
@@ -186,7 +187,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
       });
       expect(current().diffPreviousPlan).toBe("a v1");
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().back();
       });
       expect(current().isActive).toBe(false);
@@ -195,7 +196,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
       // caller like the missing-on-disk openLoaded path, which never carries
       // /api/doc's history fields) — the cache from the first visit must
       // still supply them.
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/a.md",
@@ -217,7 +218,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
     async () => {
       const current = await mountHarness();
 
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/a.md",
@@ -234,7 +235,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
 
       // Open a different document directly (activateDocument's "already
       // viewing a linked doc" branch, not back()).
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/c.md",
@@ -250,7 +251,7 @@ describe("useLinkedDoc — per-document diff baseline", () => {
       expect(current().diffVersionInfo).toBeNull();
 
       // And back to the first document — its baseline is still cached.
-      await act(async () => {
+      await actAndFlush(() => {
         current().openLoaded(
           {
             filepath: "/root/docs/a.md",

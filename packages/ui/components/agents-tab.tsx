@@ -1,3 +1,4 @@
+import { Button as CardButton } from "@base-ui/react/button";
 import { isTerminalStatus } from "@plannotator/core/agent-jobs";
 import { GUIDE_ENGINE_LABEL } from "@plannotator/core/guide";
 import {
@@ -10,6 +11,7 @@ import {
   PI_THINKING_LEVELS,
 } from "@plannotator/core/model-catalog";
 import type { CatalogModel } from "@plannotator/core/model-catalog";
+import { isRecord } from "@plannotator/core/project";
 import {
   Bot,
   Play,
@@ -43,6 +45,9 @@ import { useModelCatalogs } from "../hooks/use-model-catalogs";
 import type { ModelCatalogs } from "../hooks/use-model-catalogs";
 import { cn } from "../lib/utils";
 import type { AgentJobInfo, AgentCapabilities } from "../types";
+import { runWithCleanup } from "../utils/async";
+import type { CallbackResult } from "../utils/values";
+import { hasText } from "../utils/values";
 import {
   ConfigRow,
   SegmentedPicker,
@@ -151,7 +156,7 @@ const REVIEW_ENGINE_ICON: Record<
   copilot: CopilotIcon,
 };
 
-export type AgentLaunchResult = AgentJobInfo | null | void;
+export type AgentLaunchResult = CallbackResult<AgentJobInfo | null>;
 
 interface AgentsTabProps {
   jobs: AgentJobInfo[];
@@ -196,16 +201,16 @@ export const formatDuration = (ms: number): string => {
 };
 
 export const ElapsedTime = ({ startedAt }: { startedAt: number }) => {
-  const [, setTick] = useState(0);
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => {
-      setTick((t) => t + 1);
+      setNow(Date.now());
     }, 1000);
     return () => {
       clearInterval(timer);
     };
   }, []);
-  return <>{formatDuration(Date.now() - startedAt)}</>;
+  return formatDuration(now - startedAt);
 };
 
 // --- Status square (colored tile + lucide glyph, matches the prototype) ---
@@ -269,7 +274,7 @@ const formatModel = (
     return catalogLabel(CURSOR_MODELS, model);
   }
   if (provider === "opencode") {
-    return model ? model : "Default";
+    return model || "Default";
   }
   if (provider === "pi") {
     return model || "Default";
@@ -322,18 +327,21 @@ const AddReviewDialog = ({
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/agents/skills")
-      .then((r) => r.json())
-      .then((d) => {
-        if (alive) {
-          setSkills(Array.isArray(d.skills) ? d.skills : []);
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setSkills([]);
-        }
-      });
+    (async () => {
+      const d: unknown = await fetch("/api/agents/skills").then(
+        async (r): Promise<unknown> => await r.json()
+      );
+
+      if (alive) {
+        setSkills(
+          isRecord(d) && Array.isArray(d.skills) ? d.skills.filter(isSkill) : []
+        );
+      }
+    })().catch(() => {
+      if (alive) {
+        setSkills([]);
+      }
+    });
     return () => {
       alive = false;
     };
@@ -356,8 +364,14 @@ const AddReviewDialog = ({
         body: JSON.stringify({ name }),
       });
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d.error ?? "Could not add review.");
+        const d: unknown = await res.json().catch(() => ({}));
+        setError(
+          isRecord(d) && typeof d.error === "string"
+            ? d.error
+            : "Could not add review."
+        );
+        setBusy(null);
+        return;
       }
       onEnabled(name);
     } catch (error_) {
@@ -368,13 +382,58 @@ const AddReviewDialog = ({
     }
   };
 
+  const renderSkills = () => {
+    if (skills === null) {
+      return (
+        <div className="text-muted-foreground/40 flex items-center justify-center py-8">
+          <Loader2 className="animate-spin" size={14} />
+        </div>
+      );
+    }
+    if (candidates.length === 0) {
+      return (
+        <p className="text-muted-foreground/40 px-2 py-8 text-center text-[11px]">
+          {query ? "No matching skills." : "No skills left to add."}
+        </p>
+      );
+    }
+    return candidates.map((s) => (
+      <button
+        key={`${s.root}:${s.name}`}
+        type="button"
+        disabled={busy !== null}
+        onClick={() => {
+          void enable(s.name);
+        }}
+        className="hover:bg-surface-1/50 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors disabled:opacity-50"
+      >
+        <span className="text-foreground/90 min-w-0 flex-1 truncate text-[12px]">
+          {s.name}
+        </span>
+        <span className="text-muted-foreground/40 shrink-0 text-[9px] tracking-wide uppercase">
+          {s.root}
+        </span>
+        {busy === s.name ? (
+          <Loader2 className="shrink-0 animate-spin" size={11} />
+        ) : (
+          <Plus className="text-muted-foreground/40 shrink-0" size={11} />
+        )}
+      </button>
+    ));
+  };
   return (
-    <div
+    <dialog
+      open
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
+
       aria-modal="true"
     >
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Dismiss"
+        className="absolute inset-0 bg-black/40"
+        onClick={onClose}
+      />
       <div className="bg-card ring-border/20 relative z-10 flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-xl shadow-[var(--card-shadow)] ring-1">
         <div className="border-border/40 flex items-center justify-between border-b px-3 py-2.5">
           <span className="text-foreground text-[12px] font-medium">
@@ -404,50 +463,15 @@ const AddReviewDialog = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-1.5">
-          {skills === null ? (
-            <div className="text-muted-foreground/40 flex items-center justify-center py-8">
-              <Loader2 className="animate-spin" size={14} />
-            </div>
-          ) : candidates.length === 0 ? (
-            <p className="text-muted-foreground/40 px-2 py-8 text-center text-[11px]">
-              {query ? "No matching skills." : "No skills left to add."}
-            </p>
-          ) : (
-            candidates.map((s) => (
-              <button
-                key={`${s.root}:${s.name}`}
-                type="button"
-                disabled={busy !== null}
-                onClick={() => enable(s.name)}
-                className="hover:bg-surface-1/50 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors disabled:opacity-50"
-              >
-                <span className="text-foreground/90 min-w-0 flex-1 truncate text-[12px]">
-                  {s.name}
-                </span>
-                <span className="text-muted-foreground/40 shrink-0 text-[9px] tracking-wide uppercase">
-                  {s.root}
-                </span>
-                {busy === s.name ? (
-                  <Loader2 className="shrink-0 animate-spin" size={11} />
-                ) : (
-                  <Plus
-                    className="text-muted-foreground/40 shrink-0"
-                    size={11}
-                  />
-                )}
-              </button>
-            ))
-          )}
-        </div>
+        <div className="flex-1 overflow-y-auto p-1.5">{renderSkills()}</div>
 
-        {error && (
+        {hasText(error) && (
           <p className="border-border/40 border-t px-3 py-2 text-[10px] text-red-500">
             {error}
           </p>
         )}
       </div>
-    </div>
+    </dialog>
   );
 };
 
@@ -474,87 +498,96 @@ const JobCard = ({
 }) => {
   const isTerminal = isTerminalStatus(job.status);
 
+  const getDetailHandler = (): (() => void) | undefined => {
+    if (onViewDetails) {
+      return () => {
+        onViewDetails();
+      };
+    }
+    if (isTerminal) {
+      return onToggle;
+    }
+    return undefined;
+  };
+  const renderJobHeader = () => (
+    <div className="flex items-start gap-2.5">
+      <StatusSquare status={job.status} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="text-foreground truncate text-[12px] font-medium">
+            {job.label}
+          </span>
+          {onViewDetails && (
+            <ExternalLink
+              className="text-muted-foreground/30 shrink-0"
+              size={9}
+            />
+          )}
+        </div>
+        <div className="text-muted-foreground/50 mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
+          <span className="bg-surface-1 rounded px-1 py-px">
+            {job.provider}
+          </span>
+          {hasText(job.model) && (
+            <span className="bg-surface-1 rounded px-1 py-px font-mono">
+              {formatModel(job.provider, job.engine, job.model, catalogs)}
+            </span>
+          )}
+          {hasText(job.effort) && (
+            <span className="bg-surface-1 rounded px-1 py-px">
+              {formatEffort(job.effort)}
+            </span>
+          )}
+          {hasText(job.reasoningEffort) && (
+            <span className="bg-surface-1 rounded px-1 py-px">
+              {formatEffort(job.reasoningEffort)}
+            </span>
+          )}
+          {hasText(job.thinking) && (
+            <span className="bg-surface-1 rounded px-1 py-px">
+              {formatThinking(job.thinking)}
+            </span>
+          )}
+          {job.fastMode === true && (
+            <span className="rounded bg-amber-500/10 px-1 py-px text-amber-600 dark:text-amber-400">
+              <Zap className="inline" size={7} /> fast
+            </span>
+          )}
+          <span className="text-muted-foreground/30">·</span>
+          <span className="tabular-nums">
+            {isTerminal && job.endedAt !== undefined && job.endedAt !== 0 ? (
+              formatDuration(job.endedAt - job.startedAt)
+            ) : (
+              <ElapsedTime startedAt={job.startedAt} />
+            )}
+          </span>
+          {annotationCount > 0 && (
+            <>
+              <span className="text-muted-foreground/30">·</span>
+              <span className="tabular-nums">
+                {annotationCount} finding{annotationCount === 1 ? "" : "s"}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
   return (
-    <div
+    <CardButton
+      nativeButton={false}
+      render={<div />}
       className={cn(
         "group hover:bg-surface-1/50 relative cursor-pointer rounded-lg px-2.5 py-2 transition-colors",
         expanded && "bg-surface-1/40"
       )}
-      onClick={
-        onViewDetails
-          ? () => {
-              onViewDetails();
-            }
-          : isTerminal
-            ? onToggle
-            : undefined
-      }
+      onClick={getDetailHandler()}
     >
-      <div className="flex items-start gap-2.5">
-        <StatusSquare status={job.status} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-foreground truncate text-[12px] font-medium">
-              {job.label}
-            </span>
-            {onViewDetails && (
-              <ExternalLink
-                className="text-muted-foreground/30 shrink-0"
-                size={9}
-              />
-            )}
-          </div>
-          <div className="text-muted-foreground/50 mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
-            <span className="bg-surface-1 rounded px-1 py-px">
-              {job.provider}
-            </span>
-            {job.model && (
-              <span className="bg-surface-1 rounded px-1 py-px font-mono">
-                {formatModel(job.provider, job.engine, job.model, catalogs)}
-              </span>
-            )}
-            {job.effort && (
-              <span className="bg-surface-1 rounded px-1 py-px">
-                {formatEffort(job.effort)}
-              </span>
-            )}
-            {job.reasoningEffort && (
-              <span className="bg-surface-1 rounded px-1 py-px">
-                {formatEffort(job.reasoningEffort)}
-              </span>
-            )}
-            {job.thinking && (
-              <span className="bg-surface-1 rounded px-1 py-px">
-                {formatThinking(job.thinking)}
-              </span>
-            )}
-            {job.fastMode && (
-              <span className="rounded bg-amber-500/10 px-1 py-px text-amber-600 dark:text-amber-400">
-                <Zap className="inline" size={7} /> fast
-              </span>
-            )}
-            <span className="text-muted-foreground/30">·</span>
-            <span className="tabular-nums">
-              {isTerminal && job.endedAt ? (
-                formatDuration(job.endedAt - job.startedAt)
-              ) : (
-                <ElapsedTime startedAt={job.startedAt} />
-              )}
-            </span>
-            {annotationCount > 0 && (
-              <>
-                <span className="text-muted-foreground/30">·</span>
-                <span className="tabular-nums">
-                  {annotationCount} finding{annotationCount === 1 ? "" : "s"}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+      {renderJobHeader()}
 
       {!isTerminal && (
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onKill();
@@ -566,28 +599,31 @@ const JobCard = ({
         </button>
       )}
 
-      {job.warning && (
-        <p
-          role="status"
+      {hasText(job.warning) && (
+        <output
           data-agent-job-warning
           className="text-warning mt-1.5 ml-4 text-[10px] leading-snug"
         >
           {job.warning}
-        </p>
+        </output>
       )}
 
       {/* Error details — fallback for when the dockview detail panel is not available */}
-      {!onViewDetails && job.status === "failed" && job.error && expanded && (
-        <div className="bg-destructive/5 border-destructive/20 mt-2 rounded border p-2">
-          <pre className="text-destructive/80 max-h-24 overflow-y-auto font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap">
-            {job.error}
-          </pre>
-        </div>
-      )}
+      {!onViewDetails &&
+        job.status === "failed" &&
+        hasText(job.error) &&
+        expanded && (
+          <div className="bg-destructive/5 border-destructive/20 mt-2 rounded border p-2">
+            <pre className="text-destructive/80 max-h-24 overflow-y-auto font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap">
+              {job.error}
+            </pre>
+          </div>
+        )}
 
       {/* Open guide — a completed guide job's direct affordance into the takeover. */}
       {job.provider === "guide" && job.status === "done" && onOpenGuide && (
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onOpenGuide();
@@ -597,7 +633,7 @@ const JobCard = ({
           Open guide
         </button>
       )}
-    </div>
+    </CardButton>
   );
 };
 
@@ -620,7 +656,7 @@ const PendingLaunchCard = ({
           </span>
         </div>
         <div className="text-muted-foreground/50 mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
-          {provider && (
+          {hasText(provider) && (
             <span className="bg-surface-1 rounded px-1 py-px">{provider}</span>
           )}
           <span>requesting launch</span>
@@ -633,6 +669,102 @@ const PendingLaunchCard = ({
     </div>
   </div>
 );
+
+// Effort / reasoning picker for Claude and Codex: only the levels the
+// selected model accepts, and no picker at all for a model that takes none.
+const renderEffortPicker = (
+  label: string,
+  models: readonly CatalogModel[],
+  model: string,
+  value: string,
+  onChange: (value: string) => void
+) => {
+  const options = effortSelectOptions(models, model);
+  if (options.length === 0) {
+    return null;
+  }
+  return (
+    <ConfigRow label={label} stacked>
+      <SegmentedPicker options={options} value={value} onChange={onChange} />
+    </ConfigRow>
+  );
+};
+
+const renderStaticChoice = (label: string, icon?: React.ReactNode) => (
+  <div className="border-border/30 bg-surface-1/30 flex items-center gap-2 rounded-lg border px-2.5 py-1.5">
+    {icon}
+    <span className="text-foreground/80 text-[11px]">{label}</span>
+  </div>
+);
+const renderMarkerEngineConfig = (
+  model: string,
+  models: { value: string; label: string }[],
+  setModel: (value: string) => void
+) => (
+  <>
+    <div className="flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400">
+      <span className="rounded bg-amber-500/10 px-1 py-px font-medium">
+        experimental
+      </span>
+      <span className="text-muted-foreground/50">
+        Findings are prompt-enforced
+      </span>
+    </div>
+    <ConfigRow label="Model" stacked>
+      {models.length > 1 ? (
+        <SelectMenu value={model} options={models} onChange={setModel} />
+      ) : (
+        renderStaticChoice(catalogLabel(models, model))
+      )}
+    </ConfigRow>
+  </>
+);
+
+const renderEngineSelect = <E extends string>(
+  value: E,
+  onChange: (engine: E) => void,
+  engines: E[],
+  iconMap: Record<E, React.FC<{ className?: string }>>,
+  labelMap: Record<E, string>,
+  configLabel = "Engine"
+) => {
+  const StaticIcon: React.FC<{ className?: string }> = iconMap[value];
+  return (
+    <ConfigRow label={configLabel} stacked>
+      {engines.length > 1 ? (
+        // Tap an agent's mark to pick it — no dropdown.
+        <div className="flex items-center gap-1.5">
+          {engines.map((engine) => {
+            const Icon: React.FC<{ className?: string }> = iconMap[engine];
+            const selected = value === engine;
+            return (
+              <button
+                key={engine}
+                type="button"
+                onClick={() => {
+                  onChange(engine);
+                }}
+                title={labelMap[engine]}
+                aria-label={labelMap[engine]}
+                aria-pressed={selected}
+                className={cn(
+                  "flex h-9 w-9 items-center justify-center rounded-lg border transition-all",
+                  selected
+                    ? "border-primary/40 bg-primary/5"
+                    : "border-border/30 bg-surface-1/30 opacity-40 hover:opacity-100"
+                )}
+              >
+                <Icon className="h-5 w-5" />
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        renderStaticChoice(labelMap[value], <StaticIcon className="h-4 w-4" />)
+      )}
+    </ConfigRow>
+  );
+};
 
 // --- Main component ---
 
@@ -723,12 +855,16 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   } = settings;
   const guideForkProvider = capabilities?.guideForkProvider;
   const forkGuide = selectedMode === "guide" && !!guideForkProvider;
-  const activeEngine =
-    selectedMode === "review"
-      ? reviewEngine
-      : selectedMode === "tour"
-        ? tourEngine
-        : guideEngine;
+  const getActiveEngine = () => {
+    if (selectedMode === "review") {
+      return reviewEngine;
+    }
+    if (selectedMode === "tour") {
+      return tourEngine;
+    }
+    return guideEngine;
+  };
+  const activeEngine = getActiveEngine();
   const loadCatalog = catalogs.load;
   useEffect(() => {
     if (!forkGuide) {
@@ -748,14 +884,21 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   const [addReviewOpen, setAddReviewOpen] = useState(false);
 
   const refreshReviewProfiles = useCallback(() => {
-    fetch("/api/agents/review-profiles")
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.profiles) && d.profiles.length > 0) {
-          setReviewProfiles(d.profiles);
+    void (async () => {
+      const d: unknown = await fetch("/api/agents/review-profiles").then(
+        async (r): Promise<unknown> => await r.json()
+      );
+
+      if (isRecord(d) && Array.isArray(d.profiles) && d.profiles.length > 0) {
+        const profiles = d.profiles.filter(isReviewProfile);
+        if (profiles.length > 0) {
+          setReviewProfiles(profiles);
         }
+      }
+    })()
+      .catch(() => {
+        /* No action required. */
       })
-      .catch(() => {})
       .finally(() => {
         setProfilesLoaded(true);
       });
@@ -765,29 +908,16 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     refreshReviewProfiles();
   }, [refreshReviewProfiles]);
 
-  const claudeAvailable =
-    capabilities?.providers.some((p) => p.id === "claude" && p.available) ??
-    false;
-  const codexAvailable =
-    capabilities?.providers.some((p) => p.id === "codex" && p.available) ??
-    false;
-  const tourAvailable =
-    capabilities?.providers.some((p) => p.id === "tour" && p.available) ??
-    false;
-  const guideAvailable =
-    capabilities?.providers.some((p) => p.id === "guide" && p.available) ??
-    false;
-  const cursorAvailable =
-    capabilities?.providers.some((p) => p.id === "cursor" && p.available) ??
-    false;
-  const opencodeAvailable =
-    capabilities?.providers.some((p) => p.id === "opencode" && p.available) ??
-    false;
-  const piAvailable =
-    capabilities?.providers.some((p) => p.id === "pi" && p.available) ?? false;
-  const copilotAvailable =
-    capabilities?.providers.some((p) => p.id === "copilot" && p.available) ??
-    false;
+  const available = (id: string) =>
+    capabilities?.providers.some((p) => p.id === id && p.available) ?? false;
+  const claudeAvailable = available("claude");
+  const codexAvailable = available("codex");
+  const tourAvailable = available("tour");
+  const guideAvailable = available("guide");
+  const cursorAvailable = available("cursor");
+  const opencodeAvailable = available("opencode");
+  const piAvailable = available("pi");
+  const copilotAvailable = available("copilot");
 
   // Cursor's model catalog is account-specific and discovered server-side, so
   // prefer the live list from the capability; fall back to `auto`-only when the
@@ -893,18 +1023,35 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
   const firstAvailableEngine = availableEngines[0] ?? null;
   const firstAvailableReviewEngine = availableReviewEngines[0] ?? null;
-  const engineAvailable = (engine: AgentEngine) =>
-    engine === "claude" ? claudeAvailable : codexAvailable;
-  const reviewEngineAvailable = (engine: ReviewEngine) =>
-    engine === "cursor"
-      ? cursorAvailable
-      : engine === "opencode"
-        ? opencodeAvailable
-        : engine === "pi"
-          ? piAvailable
-          : engine === "copilot"
-            ? copilotAvailable
-            : engineAvailable(engine);
+  const engineAvailable = useCallback(
+    (engine: AgentEngine) =>
+      engine === "claude" ? claudeAvailable : codexAvailable,
+    [claudeAvailable, codexAvailable]
+  );
+  const reviewEngineAvailable = useCallback(
+    (engine: ReviewEngine) => {
+      if (engine === "cursor") {
+        return cursorAvailable;
+      }
+      if (engine === "opencode") {
+        return opencodeAvailable;
+      }
+      if (engine === "pi") {
+        return piAvailable;
+      }
+      if (engine === "copilot") {
+        return copilotAvailable;
+      }
+      return engineAvailable(engine);
+    },
+    [
+      cursorAvailable,
+      opencodeAvailable,
+      piAvailable,
+      copilotAvailable,
+      engineAvailable,
+    ]
+  );
 
   // Reconcile mode + engine choices against live capabilities. Runs when
   // capabilities change or the stored selection becomes invalid.
@@ -912,7 +1059,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     if (!capabilities || availableModes.length === 0) {
       return;
     }
-    const firstMode = availableModes[0];
+    const [firstMode] = availableModes;
     if (
       (!selectedMode || !availableModes.includes(selectedMode)) &&
       firstMode
@@ -929,6 +1076,8 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
       setGuideEngine(firstAvailableReviewEngine);
     }
   }, [
+    engineAvailable,
+    reviewEngineAvailable,
     capabilities,
     availableModes,
     firstAvailableEngine,
@@ -1030,7 +1179,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   const annotationCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const ann of externalAnnotations) {
-      if (ann.source) {
+      if (hasText(ann.source)) {
         counts.set(ann.source, (counts.get(ann.source) ?? 0) + 1);
       }
     }
@@ -1040,7 +1189,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // Sort: running first, then by startedAt descending
   const sortedJobs = useMemo(
     () =>
-      [...jobs].sort((a, b) => {
+      jobs.toSorted((a, b) => {
         const aRunning = !isTerminalStatus(a.status);
         const bRunning = !isTerminalStatus(b.status);
         if (aRunning !== bRunning) {
@@ -1209,118 +1358,80 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // does — the fallback on failure), so a launch never uses an unresolved pick.
   const modelsReady = (engine: ReviewEngine) =>
     engine === "claude" || engine === "codex" ? catalogs[engine].settled : true;
-  const canLaunch =
-    selectedMode === "review"
-      ? reviewEngineAvailable(reviewEngine) &&
+  const getCanLaunch = () => {
+    if (selectedMode === "review") {
+      return (
+        reviewEngineAvailable(reviewEngine) &&
         reviewReady &&
         modelsReady(reviewEngine)
-      : selectedMode === "tour"
-        ? tourAvailable &&
-          engineAvailable(tourEngine) &&
-          modelsReady(tourEngine)
-        : selectedMode === "guide"
-          ? guideAvailable &&
-            guideLaunchable &&
-            (!!guideForkProvider ||
-              (reviewEngineAvailable(guideEngine) && modelsReady(guideEngine)))
-          : false;
+      );
+    }
+    if (selectedMode === "tour") {
+      return (
+        tourAvailable && engineAvailable(tourEngine) && modelsReady(tourEngine)
+      );
+    }
+    if (selectedMode === "guide") {
+      return (
+        guideAvailable &&
+        guideLaunchable &&
+        (!!guideForkProvider ||
+          (reviewEngineAvailable(guideEngine) && modelsReady(guideEngine)))
+      );
+    }
+    return false;
+  };
+  const canLaunch = getCanLaunch();
+
+  const getParams = () => {
+    if (selectedMode === "review") {
+      return buildReviewLaunch(reviewEngine);
+    }
+    if (selectedMode === "tour") {
+      return buildTourLaunch();
+    }
+    return buildGuideLaunch();
+  };
 
   const handleLaunch = async () => {
     if (!canLaunch || launchingRef.current) {
       return;
     }
-    const params =
-      selectedMode === "review"
-        ? buildReviewLaunch(reviewEngine)
-        : selectedMode === "tour"
-          ? buildTourLaunch()
-          : buildGuideLaunch();
+    const params = getParams();
     launchingRef.current = true;
     setPendingLaunch({
       label: params.label ?? "Agent job",
-      ...(params.provider && { provider: params.provider }),
+      ...(hasText(params.provider) && { provider: params.provider }),
       startedAt: Date.now(),
     });
     setLaunchError(null);
 
-    try {
-      const result = await onLaunch(params);
-      if (result === null) {
-        setLaunchError("Could not start agent job.");
+    await runWithCleanup(
+      async () => {
+        try {
+          const result = await onLaunch(params);
+          if (result === null) {
+            setLaunchError("Could not start agent job.");
+          }
+        } catch (error) {
+          setLaunchError(
+            error instanceof Error
+              ? error.message
+              : "Could not start agent job."
+          );
+        }
+      },
+      () => {
+        launchingRef.current = false;
+        setPendingLaunch(null);
       }
-    } catch (error) {
-      setLaunchError(
-        error instanceof Error ? error.message : "Could not start agent job."
-      );
-    } finally {
-      launchingRef.current = false;
-      setPendingLaunch(null);
-    }
+    );
   };
 
   const modeOptions = availableModes.map((mode) => ({
     value: mode,
     label: MODE_LABEL[mode],
   }));
-  const renderStaticChoice = (label: string, icon?: React.ReactNode) => (
-    <div className="border-border/30 bg-surface-1/30 flex items-center gap-2 rounded-lg border px-2.5 py-1.5">
-      {icon}
-      <span className="text-foreground/80 text-[11px]">{label}</span>
-    </div>
-  );
-
-  // Icon-button engine row, shared by Tour (narrow claude/codex set) and Review
-  // (wide claude/codex/cursor/opencode set). The caller passes the engine list
-  // plus its icon/label maps so the same control renders four equal options for
-  // Review exactly as it renders two for Tour.
-  const renderEngineSelect = <E extends string>(
-    value: E,
-    onChange: (engine: E) => void,
-    engines: E[],
-    iconMap: Record<E, React.FC<{ className?: string }>>,
-    labelMap: Record<E, string>,
-    configLabel: string = "Engine"
-  ) => {
-    const StaticIcon: React.FC<{ className?: string }> = iconMap[value];
-    return (
-      <ConfigRow label={configLabel} stacked>
-        {engines.length > 1 ? (
-          // Tap an agent's mark to pick it — no dropdown.
-          <div className="flex items-center gap-1.5">
-            {engines.map((engine) => {
-              const Icon: React.FC<{ className?: string }> = iconMap[engine];
-              const selected = value === engine;
-              return (
-                <button
-                  key={engine}
-                  type="button"
-                  onClick={() => {
-                    onChange(engine);
-                  }}
-                  title={labelMap[engine]}
-                  aria-label={labelMap[engine]}
-                  aria-pressed={selected}
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-lg border transition-all",
-                    selected
-                      ? "border-primary/40 bg-primary/5"
-                      : "border-border/30 bg-surface-1/30 opacity-40 hover:opacity-100"
-                  )}
-                >
-                  <Icon className="h-5 w-5" />
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          renderStaticChoice(
-            labelMap[value],
-            <StaticIcon className="h-4 w-4" />
-          )
-        )}
-      </ConfigRow>
-    );
-  };
 
   // Model picker for Claude and Codex, or a quiet loading row while that
   // engine's catalog is still settling (launch is held until it does).
@@ -1352,52 +1463,301 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     </ConfigRow>
   );
 
-  // Effort / reasoning picker for Claude and Codex: only the levels the
-  // selected model accepts, and no picker at all for a model that takes none.
-  const renderEffortPicker = (
-    label: string,
-    models: readonly CatalogModel[],
-    model: string,
-    value: string,
-    onChange: (value: string) => void
-  ) => {
-    const options = effortSelectOptions(models, model);
-    if (options.length === 0) {
-      return null;
-    }
-    return (
-      <ConfigRow label={label} stacked>
-        <SegmentedPicker options={options} value={value} onChange={onChange} />
-      </ConfigRow>
-    );
-  };
-
   // Cursor and OpenCode share the same review config: an "experimental" note and
   // a single model picker driven by their live (or fallback) catalog.
-  const renderMarkerEngineConfig = (
-    model: string,
-    models: { value: string; label: string }[],
-    setModel: (value: string) => void
-  ) => (
-    <>
-      <div className="flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400">
-        <span className="rounded bg-amber-500/10 px-1 py-px font-medium">
-          experimental
-        </span>
-        <span className="text-muted-foreground/50">
-          Findings are prompt-enforced
-        </span>
-      </div>
-      <ConfigRow label="Model" stacked>
-        {models.length > 1 ? (
-          <SelectMenu value={model} options={models} onChange={setModel} />
-        ) : (
-          renderStaticChoice(catalogLabel(models, model))
-        )}
-      </ConfigRow>
-    </>
-  );
 
+  const renderJobList = () => (
+    <div className="flex-1 space-y-1 overflow-y-auto p-2">
+      {pendingLaunch && (
+        <PendingLaunchCard
+          label={pendingLaunch.label}
+          {...(pendingLaunch.provider === undefined
+            ? {}
+            : { provider: pendingLaunch.provider })}
+          startedAt={pendingLaunch.startedAt}
+        />
+      )}
+      {sortedJobs.length === 0 && !pendingLaunch ? (
+        <div className="flex flex-col items-center py-10 text-center">
+          <div className="bg-surface-1/50 mb-2 flex h-8 w-8 items-center justify-center rounded-full">
+            <ReviewAgentsIcon className="text-muted-foreground/40 h-4 w-4" />
+          </div>
+          <p className="text-muted-foreground/40 text-[11px]">No agent jobs</p>
+          <p className="text-muted-foreground/35 mt-0.5 text-[10px]">
+            Launch an agent above
+          </p>
+        </div>
+      ) : (
+        sortedJobs.map((job) => (
+          <JobCard
+            key={job.id}
+            job={job}
+            catalogs={catalogs}
+            annotationCount={annotationCounts.get(job.source) ?? 0}
+            onKill={() => {
+              onKillJob(job.id);
+            }}
+            expanded={expandedJobId === job.id}
+            onToggle={() => {
+              setExpandedJobId(expandedJobId === job.id ? null : job.id);
+            }}
+            {...(onOpenJobDetail
+              ? {
+                  onViewDetails: () => {
+                    onOpenJobDetail(job.id);
+                  },
+                }
+              : {})}
+            {...(onOpenGuide && (canOpenGuideJob?.(job) ?? true)
+              ? {
+                  onOpenGuide: () => {
+                    onOpenGuide(job.id);
+                  },
+                }
+              : {})}
+          />
+        ))
+      )}
+    </div>
+  );
+  const renderGuideSettings = () =>
+    selectedMode === "guide" &&
+    !forkGuide && (
+      <>
+        {renderEngineSelect(
+          guideEngine,
+          setGuideEngine,
+          availableReviewEngines,
+          REVIEW_ENGINE_ICON,
+          REVIEW_ENGINE_LABEL
+        )}
+        {guideEngine === "claude" &&
+          renderCatalogModelPicker(
+            "claude",
+            guideClaudeModel,
+            setGuideClaudeModel
+          )}
+        {guideEngine === "codex" &&
+          renderCatalogModelPicker(
+            "codex",
+            guideCodexModel,
+            setGuideCodexModel
+          )}
+
+        {/* Claude-only: effort level */}
+        {guideEngine === "claude" &&
+          renderEffortPicker(
+            "Effort",
+            catalogs.claude.models,
+            guideClaudeModel,
+            guideClaudeEffort,
+            setGuideClaudeEffort
+          )}
+
+        {/* Codex-only: reasoning effort. No "Fast mode" toggle here
+                    (unlike review/tour's codex blocks above) — fast mode is
+                    deliberately not offered for guide. */}
+        {guideEngine === "codex" &&
+          renderEffortPicker(
+            "Reasoning",
+            catalogs.codex.models,
+            guideCodexModel,
+            guideCodexReasoning,
+            setGuideCodexReasoning
+          )}
+
+        {/* Marker engines: same live-catalog model picker as review mode,
+                    but bound to the guide-scoped settings (see useAgentSettings) so
+                    tuning these doesn't change the next Cursor/OpenCode/Pi review. */}
+        {guideEngine === "cursor" &&
+          renderMarkerEngineConfig(
+            guideCursorModel,
+            cursorModels,
+            setGuideCursorModel
+          )}
+        {guideEngine === "opencode" &&
+          renderMarkerEngineConfig(
+            guideOpencodeModel,
+            opencodeModels,
+            setGuideOpencodeModel
+          )}
+        {guideEngine === "pi" && (
+          <>
+            {renderMarkerEngineConfig(guidePiModel, piModels, setGuidePiModel)}
+            <ConfigRow label="Thinking" stacked>
+              <SegmentedPicker
+                options={PI_THINKING}
+                value={guidePiThinking}
+                onChange={setGuidePiThinking}
+              />
+            </ConfigRow>
+          </>
+        )}
+        {guideEngine === "copilot" &&
+          renderMarkerEngineConfig(
+            guideCopilotModel,
+            copilotModels,
+            setGuideCopilotModel
+          )}
+      </>
+    );
+  const renderTourSettings = () =>
+    selectedMode === "tour" && (
+      <>
+        {renderEngineSelect(
+          tourEngine,
+          setTourEngine,
+          availableEngines,
+          ENGINE_ICON,
+          ENGINE_LABEL
+        )}
+        {tourEngine === "claude"
+          ? renderCatalogModelPicker(
+              "claude",
+              tourClaudeModel,
+              setTourClaudeModel
+            )
+          : renderCatalogModelPicker(
+              "codex",
+              tourCodexModel,
+              setTourCodexModel
+            )}
+
+        {/* Claude-only: effort level */}
+        {tourEngine === "claude" &&
+          renderEffortPicker(
+            "Effort",
+            catalogs.claude.models,
+            tourClaudeModel,
+            tourClaudeEffort,
+            setTourClaudeEffort
+          )}
+
+        {/* Codex-only: reasoning effort + fast mode */}
+        {tourEngine === "codex" && (
+          <>
+            {renderEffortPicker(
+              "Reasoning",
+              catalogs.codex.models,
+              tourCodexModel,
+              tourCodexReasoning,
+              setTourCodexReasoning
+            )}
+            {modelSupportsFast(catalogs.codex.models, tourCodexModel) && (
+              <ConfigRow label="Fast mode">
+                <Toggle checked={tourCodexFast} onChange={setTourCodexFast} />
+              </ConfigRow>
+            )}
+          </>
+        )}
+      </>
+    );
+  const renderReviewSettings = () =>
+    selectedMode === "review" && (
+      <>
+        {/* Provider (engine) picker — icon-button row over the wide set
+                    (claude/codex/cursor/opencode), above the review selector. */}
+        {renderEngineSelect(
+          reviewEngine,
+          setReviewEngine,
+          availableReviewEngines,
+          REVIEW_ENGINE_ICON,
+          REVIEW_ENGINE_LABEL,
+          "Provider"
+        )}
+        <ConfigRow label="Review" stacked>
+          <SelectMenu
+            value={effectiveReviewProfileId}
+            options={reviewProfiles.map((p) => ({
+              value: p.id,
+              label: p.label,
+            }))}
+            onChange={setReviewProfileId}
+            footerAction={{
+              label: "Add new review",
+              onClick: () => {
+                setAddReviewOpen(true);
+              },
+            }}
+          />
+        </ConfigRow>
+        {reviewEngine === "claude" && (
+          <>
+            {renderCatalogModelPicker("claude", claudeModel, setClaudeModel)}
+            {renderEffortPicker(
+              "Effort",
+              catalogs.claude.models,
+              claudeModel,
+              claudeEffort,
+              setClaudeEffort
+            )}
+          </>
+        )}
+        {reviewEngine === "codex" && (
+          <>
+            {renderCatalogModelPicker("codex", codexModel, setCodexModel)}
+            {renderEffortPicker(
+              "Reasoning",
+              catalogs.codex.models,
+              codexModel,
+              codexReasoning,
+              setCodexReasoning
+            )}
+            {modelSupportsFast(catalogs.codex.models, codexModel) && (
+              <ConfigRow label="Fast mode">
+                <Toggle checked={codexFast} onChange={setCodexFast} />
+              </ConfigRow>
+            )}
+          </>
+        )}
+        {reviewEngine === "cursor" &&
+          renderMarkerEngineConfig(cursorModel, cursorModels, setCursorModel)}
+        {reviewEngine === "opencode" &&
+          renderMarkerEngineConfig(
+            opencodeModel,
+            opencodeModels,
+            setOpencodeModel
+          )}
+        {reviewEngine === "pi" && (
+          <>
+            {renderMarkerEngineConfig(piModel, piModels, setPiModel)}
+            <ConfigRow label="Thinking" stacked>
+              <SegmentedPicker
+                options={PI_THINKING}
+                value={piThinking}
+                onChange={setPiThinking}
+              />
+            </ConfigRow>
+          </>
+        )}
+        {reviewEngine === "copilot" &&
+          renderMarkerEngineConfig(
+            copilotModel,
+            copilotModels,
+            setCopilotModel
+          )}
+      </>
+    );
+  const renderModeSelector = () =>
+    availableModes.length > 1 ? (
+      <SelectMenu
+        value={selectedMode ?? ""}
+        options={modeOptions}
+        onChange={(next) => {
+          const mode = availableModes.find((candidate) => candidate === next);
+          if (mode) {
+            setSelectedMode(mode);
+          }
+        }}
+        icon={<Bot className="text-muted-foreground/50 shrink-0" size={12} />}
+        placeholder="Select mode"
+      />
+    ) : (
+      renderStaticChoice(
+        availableModes[0] ? MODE_LABEL[availableModes[0]] : "",
+        <Bot className="text-muted-foreground/50 shrink-0" size={12} />
+      )
+    );
   return (
     <div className="flex h-full flex-col">
       {/* Launch panel (pinned to the top) */}
@@ -1408,182 +1768,11 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
           </div>
 
           <div className="space-y-2">
-            {availableModes.length > 1 ? (
-              <SelectMenu
-                value={selectedMode ?? ""}
-                options={modeOptions}
-                onChange={(next) => {
-                  setSelectedMode(next as AgentMode);
-                }}
-                icon={
-                  <Bot
-                    className="text-muted-foreground/50 shrink-0"
-                    size={12}
-                  />
-                }
-                placeholder="Select mode"
-              />
-            ) : (
-              renderStaticChoice(
-                availableModes[0] ? MODE_LABEL[availableModes[0]] : "",
-                <Bot className="text-muted-foreground/50 shrink-0" size={12} />
-              )
-            )}
+            {renderModeSelector()}
 
-            {selectedMode === "review" && (
-              <>
-                {/* Provider (engine) picker — icon-button row over the wide set
-                    (claude/codex/cursor/opencode), above the review selector. */}
-                {renderEngineSelect(
-                  reviewEngine,
-                  setReviewEngine,
-                  availableReviewEngines,
-                  REVIEW_ENGINE_ICON,
-                  REVIEW_ENGINE_LABEL,
-                  "Provider"
-                )}
-                <ConfigRow label="Review" stacked>
-                  <SelectMenu
-                    value={effectiveReviewProfileId}
-                    options={reviewProfiles.map((p) => ({
-                      value: p.id,
-                      label: p.label,
-                    }))}
-                    onChange={setReviewProfileId}
-                    footerAction={{
-                      label: "Add new review",
-                      onClick: () => {
-                        setAddReviewOpen(true);
-                      },
-                    }}
-                  />
-                </ConfigRow>
-                {reviewEngine === "claude" && (
-                  <>
-                    {renderCatalogModelPicker(
-                      "claude",
-                      claudeModel,
-                      setClaudeModel
-                    )}
-                    {renderEffortPicker(
-                      "Effort",
-                      catalogs.claude.models,
-                      claudeModel,
-                      claudeEffort,
-                      setClaudeEffort
-                    )}
-                  </>
-                )}
-                {reviewEngine === "codex" && (
-                  <>
-                    {renderCatalogModelPicker(
-                      "codex",
-                      codexModel,
-                      setCodexModel
-                    )}
-                    {renderEffortPicker(
-                      "Reasoning",
-                      catalogs.codex.models,
-                      codexModel,
-                      codexReasoning,
-                      setCodexReasoning
-                    )}
-                    {modelSupportsFast(catalogs.codex.models, codexModel) && (
-                      <ConfigRow label="Fast mode">
-                        <Toggle checked={codexFast} onChange={setCodexFast} />
-                      </ConfigRow>
-                    )}
-                  </>
-                )}
-                {reviewEngine === "cursor" &&
-                  renderMarkerEngineConfig(
-                    cursorModel,
-                    cursorModels,
-                    setCursorModel
-                  )}
-                {reviewEngine === "opencode" &&
-                  renderMarkerEngineConfig(
-                    opencodeModel,
-                    opencodeModels,
-                    setOpencodeModel
-                  )}
-                {reviewEngine === "pi" && (
-                  <>
-                    {renderMarkerEngineConfig(piModel, piModels, setPiModel)}
-                    <ConfigRow label="Thinking" stacked>
-                      <SegmentedPicker
-                        options={PI_THINKING}
-                        value={piThinking}
-                        onChange={setPiThinking}
-                      />
-                    </ConfigRow>
-                  </>
-                )}
-                {reviewEngine === "copilot" &&
-                  renderMarkerEngineConfig(
-                    copilotModel,
-                    copilotModels,
-                    setCopilotModel
-                  )}
-              </>
-            )}
+            {renderReviewSettings()}
 
-            {selectedMode === "tour" && (
-              <>
-                {renderEngineSelect(
-                  tourEngine,
-                  setTourEngine,
-                  availableEngines,
-                  ENGINE_ICON,
-                  ENGINE_LABEL
-                )}
-                {tourEngine === "claude"
-                  ? renderCatalogModelPicker(
-                      "claude",
-                      tourClaudeModel,
-                      setTourClaudeModel
-                    )
-                  : renderCatalogModelPicker(
-                      "codex",
-                      tourCodexModel,
-                      setTourCodexModel
-                    )}
-
-                {/* Claude-only: effort level */}
-                {tourEngine === "claude" &&
-                  renderEffortPicker(
-                    "Effort",
-                    catalogs.claude.models,
-                    tourClaudeModel,
-                    tourClaudeEffort,
-                    setTourClaudeEffort
-                  )}
-
-                {/* Codex-only: reasoning effort + fast mode */}
-                {tourEngine === "codex" && (
-                  <>
-                    {renderEffortPicker(
-                      "Reasoning",
-                      catalogs.codex.models,
-                      tourCodexModel,
-                      tourCodexReasoning,
-                      setTourCodexReasoning
-                    )}
-                    {modelSupportsFast(
-                      catalogs.codex.models,
-                      tourCodexModel
-                    ) && (
-                      <ConfigRow label="Fast mode">
-                        <Toggle
-                          checked={tourCodexFast}
-                          onChange={setTourCodexFast}
-                        />
-                      </ConfigRow>
-                    )}
-                  </>
-                )}
-              </>
-            )}
+            {renderTourSettings()}
 
             {forkGuide && (
               <p className="text-muted-foreground text-xs">
@@ -1591,93 +1780,14 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
                 session with its conversation context.
               </p>
             )}
-            {selectedMode === "guide" && !forkGuide && (
-              <>
-                {renderEngineSelect(
-                  guideEngine,
-                  setGuideEngine,
-                  availableReviewEngines,
-                  REVIEW_ENGINE_ICON,
-                  REVIEW_ENGINE_LABEL
-                )}
-                {guideEngine === "claude" &&
-                  renderCatalogModelPicker(
-                    "claude",
-                    guideClaudeModel,
-                    setGuideClaudeModel
-                  )}
-                {guideEngine === "codex" &&
-                  renderCatalogModelPicker(
-                    "codex",
-                    guideCodexModel,
-                    setGuideCodexModel
-                  )}
-
-                {/* Claude-only: effort level */}
-                {guideEngine === "claude" &&
-                  renderEffortPicker(
-                    "Effort",
-                    catalogs.claude.models,
-                    guideClaudeModel,
-                    guideClaudeEffort,
-                    setGuideClaudeEffort
-                  )}
-
-                {/* Codex-only: reasoning effort. No "Fast mode" toggle here
-                    (unlike review/tour's codex blocks above) — fast mode is
-                    deliberately not offered for guide. */}
-                {guideEngine === "codex" &&
-                  renderEffortPicker(
-                    "Reasoning",
-                    catalogs.codex.models,
-                    guideCodexModel,
-                    guideCodexReasoning,
-                    setGuideCodexReasoning
-                  )}
-
-                {/* Marker engines: same live-catalog model picker as review mode,
-                    but bound to the guide-scoped settings (see useAgentSettings) so
-                    tuning these doesn't change the next Cursor/OpenCode/Pi review. */}
-                {guideEngine === "cursor" &&
-                  renderMarkerEngineConfig(
-                    guideCursorModel,
-                    cursorModels,
-                    setGuideCursorModel
-                  )}
-                {guideEngine === "opencode" &&
-                  renderMarkerEngineConfig(
-                    guideOpencodeModel,
-                    opencodeModels,
-                    setGuideOpencodeModel
-                  )}
-                {guideEngine === "pi" && (
-                  <>
-                    {renderMarkerEngineConfig(
-                      guidePiModel,
-                      piModels,
-                      setGuidePiModel
-                    )}
-                    <ConfigRow label="Thinking" stacked>
-                      <SegmentedPicker
-                        options={PI_THINKING}
-                        value={guidePiThinking}
-                        onChange={setGuidePiThinking}
-                      />
-                    </ConfigRow>
-                  </>
-                )}
-                {guideEngine === "copilot" &&
-                  renderMarkerEngineConfig(
-                    guideCopilotModel,
-                    copilotModels,
-                    setGuideCopilotModel
-                  )}
-              </>
-            )}
+            {renderGuideSettings()}
           </div>
 
           <button
-            onClick={handleLaunch}
+            type="button"
+            onClick={() => {
+              void handleLaunch();
+            }}
             disabled={!canLaunch || pendingLaunch !== null}
             aria-busy={pendingLaunch !== null}
             className="bg-primary text-primary-foreground hover:bg-primary/90 mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-medium transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
@@ -1689,7 +1799,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
             )}
             {pendingLaunch ? "Starting..." : "Run"}
           </button>
-          {launchError && (
+          {hasText(launchError) && (
             <p className="text-destructive/80 mt-2 text-[10px] leading-snug">
               {launchError}
             </p>
@@ -1698,65 +1808,13 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
       )}
 
       {/* Job list (scrolls; launch controls are pinned above) */}
-      <div className="flex-1 space-y-1 overflow-y-auto p-2">
-        {pendingLaunch && (
-          <PendingLaunchCard
-            label={pendingLaunch.label}
-            {...(pendingLaunch.provider === undefined
-              ? {}
-              : { provider: pendingLaunch.provider })}
-            startedAt={pendingLaunch.startedAt}
-          />
-        )}
-        {sortedJobs.length === 0 && !pendingLaunch ? (
-          <div className="flex flex-col items-center py-10 text-center">
-            <div className="bg-surface-1/50 mb-2 flex h-8 w-8 items-center justify-center rounded-full">
-              <ReviewAgentsIcon className="text-muted-foreground/40 h-4 w-4" />
-            </div>
-            <p className="text-muted-foreground/40 text-[11px]">
-              No agent jobs
-            </p>
-            <p className="text-muted-foreground/35 mt-0.5 text-[10px]">
-              Launch an agent above
-            </p>
-          </div>
-        ) : (
-          sortedJobs.map((job) => (
-            <JobCard
-              key={job.id}
-              job={job}
-              catalogs={catalogs}
-              annotationCount={annotationCounts.get(job.source) ?? 0}
-              onKill={() => {
-                onKillJob(job.id);
-              }}
-              expanded={expandedJobId === job.id}
-              onToggle={() => {
-                setExpandedJobId(expandedJobId === job.id ? null : job.id);
-              }}
-              {...(onOpenJobDetail
-                ? {
-                    onViewDetails: () => {
-                      onOpenJobDetail(job.id);
-                    },
-                  }
-                : {})}
-              {...(onOpenGuide && (canOpenGuideJob?.(job) ?? true)
-                ? {
-                    onOpenGuide: () => {
-                      onOpenGuide(job.id);
-                    },
-                  }
-                : {})}
-            />
-          ))
-        )}
-      </div>
+      {renderJobList()}
 
       {/* Kill all — pinned at the bottom */}
       {runningCount >= 2 && (
         <div className="px-3 pt-1 pb-2">
           <button
+            type="button"
             onClick={onKillAll}
             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/5 py-1.5 text-[10px] font-medium text-red-600 transition-colors hover:bg-red-500/10 dark:text-red-400"
           >
@@ -1789,3 +1847,18 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     </div>
   );
 };
+
+const isSkill = (entry: unknown): entry is CatalogSkill =>
+  isRecord(entry) &&
+  typeof entry.name === "string" &&
+  typeof entry.root === "string" &&
+  typeof entry.sourcePath === "string" &&
+  typeof entry.enabled === "boolean";
+
+const isReviewProfile = (
+  profile: unknown
+): profile is { id: string; label: string; default?: boolean } =>
+  isRecord(profile) &&
+  typeof profile.id === "string" &&
+  typeof profile.label === "string" &&
+  (profile.default === undefined || typeof profile.default === "boolean");

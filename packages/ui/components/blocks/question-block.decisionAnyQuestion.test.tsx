@@ -21,14 +21,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import type { IndexedQuestion } from "@plannotator/core/question-block";
-import React, { useState, act } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../../test-setup/assert";
+import { actAndFlush } from "../../test-setup/act";
+import { forEachInOrder, at, must } from "../../test-setup/assert";
 import { parseMarkdownToBlocks } from "../../utils/parser";
 import { BlockRenderer } from "../block-renderer";
 
+const emptyExtra = {};
 const hasDom = typeof document !== "undefined";
 // Viewer reads the DOM at module scope; load it only under DOM_TESTS.
 const viewerModule = hasDom ? await import("../viewer") : null;
@@ -63,7 +65,7 @@ type Props = Partial<React.ComponentProps<typeof BlockRenderer>>;
 
 /** Renders every block; `perQuestion` adds props for each question block. */
 const Cards = ({
-  extra = {},
+  extra = emptyExtra,
   readOnly = false,
   perQuestion,
 }: {
@@ -117,8 +119,9 @@ const Host = ({
         },
         ...(withOpener
           ? {
-              onOpenQuestionDecision: (key: string, anchor: HTMLElement) =>
-                opened?.push([key, anchor]),
+              onOpenQuestionDecision: (key: string, anchor: HTMLElement) => {
+                opened?.push([key, anchor]);
+              },
             }
           : {}),
       })}
@@ -133,19 +136,19 @@ const mount = async (node: React.ReactElement) => {
   document.body.append(host);
   const root = createRoot(host);
   roots.push({ root, host });
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(node);
   });
   return host;
 };
 
 afterEach(async () => {
-  for (const { root, host } of roots.splice(0)) {
-    await act(async () => {
+  await forEachInOrder(roots.splice(0), async ({ root, host }) => {
+    await actAndFlush(() => {
       root.unmount();
     });
     host.remove();
-  }
+  });
 });
 
 const cards = (
@@ -169,15 +172,15 @@ const decisionRow = (card: HTMLElement) =>
 const hasTagText = (card: HTMLElement) =>
   (card.textContent ?? "").includes("Records a decision");
 
-async function click(el: Element | null | undefined) {
+const click = async (el: Element | null | undefined) => {
   const target = must(el, "click target");
   if (!(target instanceof HTMLElement)) {
-    throw new Error("Expected HTMLElement click target");
+    throw new TypeError("Expected HTMLElement click target");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     target.click();
   });
-}
+};
 
 /** Focusable controls in document (tab) order; none of these set tabindex. */
 const tabbables = (el: HTMLElement) =>
@@ -185,7 +188,8 @@ const tabbables = (el: HTMLElement) =>
     ...el.querySelectorAll<HTMLElement>("button, input, textarea, a[href]"),
   ].filter(
     (n) =>
-      !(n as HTMLButtonElement).disabled && n.getAttribute("tabindex") !== "-1"
+      !(n instanceof HTMLButtonElement && n.disabled) &&
+      n.getAttribute("tabindex") !== "-1"
   );
 
 describe("decision recording on a question without a decision line", () => {
@@ -205,9 +209,7 @@ describe("decision recording on a question without a decision line", () => {
       );
       const [plain, flagged] = cards(el);
       expect(hasTagText(plain)).toBe(false);
-      expect(plain.hasAttribute("data-question-decision-recording")).toBe(
-        false
-      );
+      expect(plain.dataset.questionDecisionRecording !== undefined).toBe(false);
       expect(decisionRow(plain) === null).toBe(true);
       // The flagged question still gets its tag and the new opener.
       expect(opener(flagged) !== null).toBe(true);
@@ -225,11 +227,11 @@ describe("decision recording on a question without a decision line", () => {
           }}
         />
       );
-      const plainWithout = cards(none)[0];
+      const [plainWithout] = cards(none);
       expect(hasTagText(plainWithout)).toBe(false);
-      expect(
-        plainWithout.hasAttribute("data-question-decision-recording")
-      ).toBe(false);
+      expect(plainWithout.dataset.questionDecisionRecording !== undefined).toBe(
+        false
+      );
 
       const supplied = await mount(
         <Cards
@@ -239,11 +241,11 @@ describe("decision recording on a question without a decision line", () => {
           }}
         />
       );
-      const plainOff = cards(supplied)[0];
+      const [plainOff] = cards(supplied);
       expect(hasTagText(plainOff)).toBe(true);
       expect(plainOff.dataset.questionDecisionRecording).toBe("off");
       // The question's kind attribute does not move: it still has no decision line.
-      expect(plainOff.hasAttribute("data-question-decision")).toBe(false);
+      expect(plainOff.dataset.questionDecision !== undefined).toBe(false);
       expect(decisionRow(plainOff) === null).toBe(true);
     }
   );
@@ -253,7 +255,7 @@ describe("decision recording on a question without a decision line", () => {
     async () => {
       const toggles: [string, boolean][] = [];
       const el = await mount(<Host toggles={toggles} withOpener={false} />);
-      const plain = cards(el)[0];
+      const [plain] = cards(el);
       const key = must(plain.dataset.questionKey, "questionKey");
       const button = must(toggle(plain), "toggle button");
       expect(button.getAttribute("aria-pressed")).toBe("false");
@@ -263,7 +265,7 @@ describe("decision recording on a question without a decision line", () => {
 
       await click(button);
       expect(toggles).toEqual([[key, true]]);
-      const on = cards(el)[0];
+      const [on] = cards(el);
       expect(must(toggle(on)).getAttribute("aria-pressed")).toBe("true");
       expect(must(toggle(on)).getAttribute("style") === null).toBe(true);
       expect(decisionRow(on)?.textContent).toContain(
@@ -290,7 +292,7 @@ describe("decision recording on a question without a decision line", () => {
           }}
         />
       );
-      const linked = cards(el)[2];
+      const { 2: linked } = cards(el);
       expect(toggle(linked) === null).toBe(true);
       expect(opener(linked) === null).toBe(true);
       expect(hasTagText(linked)).toBe(false);
@@ -306,7 +308,7 @@ describe("the separate opener for the host decision card", () => {
       const toggles: [string, boolean][] = [];
       const opened: [string, HTMLElement][] = [];
       const el = await mount(<Host toggles={toggles} opened={opened} />);
-      const flagged = cards(el)[1];
+      const [, flagged] = cards(el);
       const key = must(flagged.dataset.questionKey, "questionKey");
       const sw = must(toggle(flagged), "toggle switch");
       const words = must(opener(flagged), "opener words");
@@ -314,7 +316,7 @@ describe("the separate opener for the host decision card", () => {
       expect(sw.contains(words) || words.contains(sw)).toBe(false);
       const swParent = must(sw.parentElement, "switch parent");
       expect(swParent === words.parentElement).toBe(true);
-      expect(swParent.hasAttribute("data-question-decision-tag")).toBe(true);
+      expect(swParent.dataset.questionDecisionTag !== undefined).toBe(true);
       expect(sw.getAttribute("aria-pressed")).toBe("true");
       expect(sw.getAttribute("aria-label")).toBe("Record as a decision");
       expect(words.getAttribute("aria-haspopup")).toBe("dialog");
@@ -332,7 +334,7 @@ describe("the separate opener for the host decision card", () => {
       expect(opened.length).toBe(1);
       // Off: the whole tag draws off, and the words still open the card (the
       // host decides what an off question's card does).
-      const off = cards(el)[1];
+      const [, off] = cards(el);
       const offParent = must(
         must(toggle(off), "off toggle").parentElement,
         "off toggle parent"
@@ -353,7 +355,7 @@ describe("the separate opener for the host decision card", () => {
     "both targets are in the tab order, switch first, with a focus ring",
     async () => {
       const el = await mount(<Host toggles={[]} opened={[]} />);
-      const plain = cards(el)[0];
+      const [plain] = cards(el);
       const order = tabbables(plain);
       const swEl = must(toggle(plain), "toggle switch");
       const wordsEl = must(opener(plain), "opener words");
@@ -380,11 +382,13 @@ describe("the separate opener for the host decision card", () => {
           extra={{
             questionDecisionScope: "any",
             questionDecisionRecording: true,
-            onOpenQuestionDecision: (k, a) => opened.push([k, a]),
+            onOpenQuestionDecision: (k, a) => {
+              opened.push([k, a]);
+            },
           }}
         />
       );
-      const plain = cards(el)[0];
+      const [plain] = cards(el);
       expect(toggle(plain) === null).toBe(true);
       await click(opener(plain));
       expect(opened.length).toBe(1);
@@ -396,7 +400,7 @@ describe("the separate opener for the host decision card", () => {
     async () => {
       const toggles: [string, boolean][] = [];
       const el = await mount(<Host toggles={toggles} withOpener={false} />);
-      const flagged = cards(el)[1];
+      const [, flagged] = cards(el);
       expect(opener(flagged) === null).toBe(true);
       expect(
         flagged.querySelector("[data-question-decision-tag]") === null
@@ -407,6 +411,13 @@ describe("the separate opener for the host decision card", () => {
     }
   );
 });
+
+// useId differs between roots; everything else must match.
+const html = (el: HTMLElement) =>
+  el.innerHTML.replaceAll(
+    /(?<part1>q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/gu,
+    "$1#"
+  );
 
 describe("read-only and no-prop cards", () => {
   test.skipIf(!hasDom)("a read-only card is never interactive", async () => {
@@ -479,10 +490,12 @@ describe("read-only and no-prop cards", () => {
           questionDecisionRecording={(q: IndexedQuestion) =>
             q.question.decisionOnAnswer ? undefined : false
           }
-          onOpenQuestionDecision={(key: string) => opened.push(key)}
+          onOpenQuestionDecision={(key: string) => {
+            opened.push(key);
+          }}
         />
       );
-      const plain = cards(el)[0];
+      const [plain] = cards(el);
       expect(plain.dataset.questionDecisionRecording).toBe("off");
       await click(opener(plain));
       expect(opened).toEqual([must(plain.dataset.questionKey)]);
@@ -492,12 +505,6 @@ describe("read-only and no-prop cards", () => {
   test.skipIf(!hasDom)(
     "no host props: the card markup is unchanged by the new props being absent",
     async () => {
-      // useId differs between roots; everything else must match.
-      const html = (el: HTMLElement) =>
-        el.innerHTML.replaceAll(
-          /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/gu,
-          "$1#"
-        );
       const plain = await mount(<Cards />);
       // An explicit undefined for each new seam is the same card.
       const spelled = await mount(
@@ -514,7 +521,7 @@ describe("read-only and no-prop cards", () => {
       // question's tag is a plain span with its row.
       const [p, flagged] = cards(plain);
       expect(hasTagText(p)).toBe(false);
-      expect(p.hasAttribute("data-question-decision-recording")).toBe(false);
+      expect(p.dataset.questionDecisionRecording !== undefined).toBe(false);
       expect(
         flagged.querySelector(
           "button[data-question-decision-toggle], [data-question-decision-tag]"

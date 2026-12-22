@@ -55,7 +55,7 @@ const DialogContent = React.forwardRef<
         {...props}
       >
         {children}
-        {!hideClose && (
+        {!(hideClose === true) && (
           <DialogPrimitive.Close
             data-pn-touch-target="true"
             data-pn-touch-target-icon="true"

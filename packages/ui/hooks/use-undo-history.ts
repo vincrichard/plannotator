@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useMemo } from "react";
 
 import {
   createUndoHistoryState,
@@ -6,7 +6,7 @@ import {
   takeRedoAction,
   takeUndoAction,
 } from "../utils/undo-history";
-import type { HistoryDirection, UndoHistoryState } from "../utils/undo-history";
+import type { HistoryDirection } from "../utils/undo-history";
 
 /** Imperative bounded history API used by surface-specific command adapters. */
 export interface UndoHistoryApi<TAction> {
@@ -41,75 +41,70 @@ export const useUndoHistory = <TAction>({
   apply,
   capacity = 50,
 }: UndoHistoryOptions<TAction>): UndoHistoryApi<TAction> => {
-  const optionsRef = useRef({ apply, capacity });
-  optionsRef.current = { apply, capacity };
-  const historyRef = useRef<{
-    context: string;
-    state: UndoHistoryState<TAction>;
-  }>({ context, state: createUndoHistoryState<TAction>() });
-  if (historyRef.current.context !== context) {
-    historyRef.current = { context, state: createUndoHistoryState<TAction>() };
-  }
-  const apiRef = useRef<UndoHistoryApi<TAction> | null>(null);
+  const history = useMemo(() => createHistory<TAction>(), []);
+  useLayoutEffect(() => {
+    history.configure({ context, apply, capacity });
+  }, [history, context, apply, capacity]);
+  return history.api;
+};
 
-  if (!apiRef.current) {
-    apiRef.current = {
-      get canUndo() {
-        return historyRef.current.state.past.length > 0;
-      },
-      get canRedo() {
-        return historyRef.current.state.future.length > 0;
-      },
-      record(action) {
-        const history = historyRef.current;
-        history.state = recordUndoAction(
-          history.state,
-          action,
-          optionsRef.current.capacity
-        );
-      },
-      replaceLast(expected, next) {
-        const history = historyRef.current;
-        const { past, future } = history.state;
-        if (
-          past.length === 0 ||
-          past[past.length - 1] !== expected ||
-          future.length > 0
-        ) {
-          return false;
-        }
-        history.state = {
-          past:
-            next === null ? past.slice(0, -1) : [...past.slice(0, -1), next],
-          future,
-        };
-        return true;
-      },
-      undo() {
-        const history = historyRef.current;
-        const step = takeUndoAction(history.state);
-        if (step.action === null) {
-          return false;
-        }
-        history.state = step.state;
-        optionsRef.current.apply(step.action, "undo");
-        return true;
-      },
-      redo() {
-        const history = historyRef.current;
-        const step = takeRedoAction(history.state, optionsRef.current.capacity);
-        if (step.action === null) {
-          return false;
-        }
-        history.state = step.state;
-        optionsRef.current.apply(step.action, "redo");
-        return true;
-      },
-      clear() {
-        historyRef.current.state = createUndoHistoryState<TAction>();
-      },
-    };
-  }
-
-  return apiRef.current;
+const createHistory = <TAction>() => {
+  let options: Required<UndoHistoryOptions<TAction>> | undefined;
+  const history = { state: createUndoHistoryState<TAction>() };
+  const api: UndoHistoryApi<TAction> = {
+    get canUndo() {
+      return history.state.past.length > 0;
+    },
+    get canRedo() {
+      return history.state.future.length > 0;
+    },
+    record(action) {
+      history.state = recordUndoAction(
+        history.state,
+        action,
+        options?.capacity ?? 50
+      );
+    },
+    replaceLast(expected, next) {
+      const { past, future } = history.state;
+      if (past.length === 0 || past.at(-1) !== expected || future.length > 0) {
+        return false;
+      }
+      history.state = {
+        past: next === null ? past.slice(0, -1) : [...past.slice(0, -1), next],
+        future,
+      };
+      return true;
+    },
+    undo() {
+      const step = takeUndoAction(history.state);
+      if (step.action === null) {
+        return false;
+      }
+      history.state = step.state;
+      options?.apply(step.action, "undo");
+      return true;
+    },
+    redo() {
+      const step = takeRedoAction(history.state, options?.capacity ?? 50);
+      if (step.action === null) {
+        return false;
+      }
+      history.state = step.state;
+      options?.apply(step.action, "redo");
+      return true;
+    },
+    clear() {
+      history.state = createUndoHistoryState<TAction>();
+    },
+  };
+  return {
+    api,
+    configure(next: Required<UndoHistoryOptions<TAction>>) {
+      if (next.context !== options?.context) {
+        api.clear();
+      }
+      options = next;
+    },
+  };
 };

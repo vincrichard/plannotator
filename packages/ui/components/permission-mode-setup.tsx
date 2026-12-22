@@ -120,6 +120,7 @@ export const PermissionModeSetup: React.FC<PermissionModeSetupProps> = ({
             You can change this later in Settings.
           </p>
           <button
+            type="button"
             onClick={handleConfirm}
             className="bg-primary text-primary-foreground rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
           >

@@ -15,11 +15,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
+import { actAndFlush } from "../test-setup/act";
 import { at, must, mustHtml } from "../test-setup/assert";
 import { parseMarkdownToBlocks } from "./parser";
 
@@ -56,7 +57,7 @@ let host: HTMLDivElement | null = null;
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -73,7 +74,7 @@ const mount = async (doc = DOC): Promise<HTMLDivElement> => {
   document.body.append(el);
   const r = createRoot(el);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <>
         {blocks.map((block) => {

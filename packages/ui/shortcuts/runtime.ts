@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { hasText } from "../utils/values";
 import type { ShortcutDefinition, ShortcutScopeDefinition } from "./core";
 import {
   matchesKeyName,
@@ -8,25 +9,40 @@ import {
   parseDoubleTapBinding,
 } from "./core";
 
-type ShortcutActionId<TScope extends ShortcutScopeDefinition<any>> =
+type ShortcutActionId<TScope extends ShortcutScopeDefinition> =
   keyof TScope["shortcuts"] & string;
 
-export interface ShortcutHandlerConfig {
-  when?: (event: KeyboardEvent) => boolean;
-  handle: (event: KeyboardEvent) => void;
+type DispatchEvent = Pick<
+  KeyboardEvent,
+  | "key"
+  | "code"
+  | "shiftKey"
+  | "metaKey"
+  | "ctrlKey"
+  | "altKey"
+  | "preventDefault"
+>;
+
+export interface ShortcutHandlerConfig<
+  E extends DispatchEvent = KeyboardEvent,
+> {
+  when?: (event: E) => boolean;
+  handle: (event: E) => void;
 }
 
-export type ShortcutHandler =
-  | ((event: KeyboardEvent) => void)
-  | ShortcutHandlerConfig;
+export type ShortcutHandler<E extends DispatchEvent = KeyboardEvent> =
+  | ((event: E) => void)
+  | ShortcutHandlerConfig<E>;
 
-export type ShortcutHandlers<TScope extends ShortcutScopeDefinition<any>> =
-  Partial<Record<ShortcutActionId<TScope>, ShortcutHandler>>;
+export type ShortcutHandlers<
+  TScope extends ShortcutScopeDefinition,
+  E extends DispatchEvent = KeyboardEvent,
+> = Partial<Record<ShortcutActionId<TScope>, ShortcutHandler<E>>>;
 
 type ShortcutEventTarget = "window" | "document" | EventTarget | null;
 
 export interface UseShortcutScopeOptions<
-  TScope extends ShortcutScopeDefinition<any>,
+  TScope extends ShortcutScopeDefinition,
 > {
   scope: TScope;
   handlers: ShortcutHandlers<TScope>;
@@ -47,9 +63,9 @@ interface ShortcutSequenceState {
 
 const SHORTCUT_SEQUENCE_WINDOW_MS = 500;
 
-const normalizeShortcutHandler = (
-  handler: ShortcutHandler
-): ShortcutHandlerConfig => {
+const normalizeShortcutHandler = <E extends DispatchEvent>(
+  handler: ShortcutHandler<E>
+): ShortcutHandlerConfig<E> => {
   if (typeof handler === "function") {
     return { handle: handler };
   }
@@ -57,7 +73,7 @@ const normalizeShortcutHandler = (
   return handler;
 };
 
-const getShortcutEntries = <TScope extends ShortcutScopeDefinition<any>>(
+const getShortcutEntries = <TScope extends ShortcutScopeDefinition>(
   scope: TScope
 ): [ShortcutActionId<TScope>, ShortcutDefinition][] =>
   // SAFETY: ShortcutScopeDefinition constrains every own value in `shortcuts`
@@ -67,7 +83,7 @@ const getShortcutEntries = <TScope extends ShortcutScopeDefinition<any>>(
     ShortcutDefinition,
   ][];
 
-// TODO(migration): no cross-scope arbitration. When two scopes bind the
+// Migration limitation: no cross-scope arbitration. When two scopes bind the
 // same key (e.g. `Escape` in both an outer editor scope and an inner
 // dialog scope), both `useShortcutScope` listeners fire on a single
 // keypress. Add `if (event.defaultPrevented) return false;` at the top
@@ -75,11 +91,12 @@ const getShortcutEntries = <TScope extends ShortcutScopeDefinition<any>>(
 // `preventDefault: true` (or once we flip the default). Until then,
 // callers must guard with `when` to prevent double-handling.
 export const dispatchShortcutEvent = <
-  TScope extends ShortcutScopeDefinition<any>,
+  TScope extends ShortcutScopeDefinition,
+  E extends DispatchEvent = KeyboardEvent,
 >(
   scope: TScope,
-  handlers: ShortcutHandlers<TScope>,
-  event: KeyboardEvent,
+  handlers: ShortcutHandlers<TScope, E>,
+  event: E,
   options?: { stopOnMatch?: boolean }
 ): boolean => {
   const stopOnMatch = options?.stopOnMatch ?? true;
@@ -103,7 +120,7 @@ export const dispatchShortcutEvent = <
       continue;
     }
 
-    if (shortcut.preventDefault) {
+    if (shortcut.preventDefault === true) {
       event.preventDefault();
     }
 
@@ -136,7 +153,7 @@ const getEventTarget = (target: ShortcutEventTarget): EventTarget | null => {
  * after a match, timeout, or unrelated key. Handlers are read through a ref so
  * listener lifetime follows only the scope, target, and dispatch options.
  */
-export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
+export const useShortcutScope = <TScope extends ShortcutScopeDefinition>({
   scope,
   handlers,
   target = "window",
@@ -149,10 +166,10 @@ export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
     handlersRef.current = handlers;
   }, [handlers]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const eventTarget = getEventTarget(target);
     if (!eventTarget || !("addEventListener" in eventTarget)) {
-      return;
+      return undefined;
     }
 
     const handleKeyDown = (event: Event) => {
@@ -178,7 +195,10 @@ export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
 
       for (const candidate of active) {
         const group = candidate.groups[candidate.nextIndex];
-        if (!group || !matchesShortcutBindingGroup(keyboardEvent, group)) {
+        if (
+          !hasText(group) ||
+          !matchesShortcutBindingGroup(keyboardEvent, group)
+        ) {
           continue;
         }
         if (candidate.nextIndex === candidate.groups.length - 1) {
@@ -191,7 +211,7 @@ export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
           if (when && !when(keyboardEvent)) {
             continue;
           }
-          if (shortcut.preventDefault) {
+          if (shortcut.preventDefault === true) {
             keyboardEvent.preventDefault();
           }
           handle(keyboardEvent);
@@ -210,32 +230,36 @@ export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
         return;
       }
 
-      const started: ShortcutSequenceCandidate[] = [];
-      for (const [actionId, shortcut] of getShortcutEntries(scope)) {
-        const handler = handlersRef.current[actionId];
-        if (!handler) {
-          continue;
-        }
-        const { when } = normalizeShortcutHandler(handler);
-        if (when && !when(keyboardEvent)) {
-          continue;
-        }
-
-        for (const binding of shortcut.bindings) {
-          const groups = binding.trim().split(/\s+/u).filter(Boolean);
-          const doubleTapKey = parseDoubleTapBinding(binding);
-          if (
-            groups.length < 2 ||
-            groups.includes("hold") ||
-            (doubleTapKey !== null &&
-              ["Alt", "Shift", "Mod"].includes(doubleTapKey)) ||
-            !matchesShortcutBindingGroup(keyboardEvent, groups[0] ?? "")
-          ) {
+      const startSequences = () => {
+        const started: ShortcutSequenceCandidate[] = [];
+        for (const [actionId, shortcut] of getShortcutEntries(scope)) {
+          const handler = handlersRef.current[actionId];
+          if (!handler) {
             continue;
           }
-          started.push({ actionId, groups, nextIndex: 1 });
+          const { when } = normalizeShortcutHandler(handler);
+          if (when && !when(keyboardEvent)) {
+            continue;
+          }
+
+          for (const binding of shortcut.bindings) {
+            const groups = binding.trim().split(/\s+/u).filter(Boolean);
+            const doubleTapKey = parseDoubleTapBinding(binding);
+            if (
+              groups.length < 2 ||
+              groups.includes("hold") ||
+              (doubleTapKey !== null &&
+                ["Alt", "Shift", "Mod"].includes(doubleTapKey)) ||
+              !matchesShortcutBindingGroup(keyboardEvent, groups[0] ?? "")
+            ) {
+              continue;
+            }
+            started.push({ actionId, groups, nextIndex: 1 });
+          }
         }
-      }
+        return started;
+      };
+      const started = startSequences();
 
       sequenceRef.current =
         started.length > 0
@@ -256,9 +280,7 @@ export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
   }, [scope, stopOnMatch, target]);
 };
 
-export const createShortcutScopeHook = <
-  TScope extends ShortcutScopeDefinition<any>,
->(
+export const createShortcutScopeHook = <TScope extends ShortcutScopeDefinition>(
   scope: TScope
 ) =>
   function useScopedShortcutScope(
@@ -280,17 +302,18 @@ export const createShortcutScopeHook = <
 //                  `inputMethodShortcuts` is currently driven by the
 //                  bespoke `useInputMethodSwitch` hook in the plan editor.
 //
-// TODO: when the app.tsx migration starts touching hold semantics, add a
+// When the app.tsx migration starts touching hold semantics, add a
 // `useHoldShortcuts` here paired with a `parseHoldBinding` in core.ts so the
 // registry-driven path actually fires.
 
 // --- Double-tap shortcut support ---
 
-export type DoubleTapHandlers<TScope extends ShortcutScopeDefinition<any>> =
-  Partial<Record<ShortcutActionId<TScope>, ShortcutHandler>>;
+export type DoubleTapHandlers<TScope extends ShortcutScopeDefinition> = Partial<
+  Record<ShortcutActionId<TScope>, ShortcutHandler>
+>;
 
 export interface UseDoubleTapShortcutsOptions<
-  TScope extends ShortcutScopeDefinition<any>,
+  TScope extends ShortcutScopeDefinition,
 > {
   scope: TScope;
   handlers: DoubleTapHandlers<TScope>;
@@ -305,9 +328,7 @@ export interface UseDoubleTapShortcutsOptions<
  * within `window` ms, the handler fires. Regular (keydown) bindings
  * in the same scope are ignored — use `useShortcutScope` for those.
  */
-export const useDoubleTapShortcuts = <
-  TScope extends ShortcutScopeDefinition<any>,
->({
+export const useDoubleTapShortcuts = <TScope extends ShortcutScopeDefinition>({
   scope,
   handlers,
   window: tapWindow = 300,
@@ -317,7 +338,7 @@ export const useDoubleTapShortcuts = <
     handlersRef.current = handlers;
   }, [handlers]);
 
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     // Pre-parse which actions have double-tap bindings
     const doubleTapActions: {
       actionId: ShortcutActionId<TScope>;
@@ -327,7 +348,7 @@ export const useDoubleTapShortcuts = <
     for (const [actionId, shortcut] of getShortcutEntries(scope)) {
       for (const binding of shortcut.bindings) {
         const keyName = parseDoubleTapBinding(binding);
-        if (keyName) {
+        if (hasText(keyName)) {
           doubleTapActions.push({
             actionId,
             keyName,
@@ -338,7 +359,7 @@ export const useDoubleTapShortcuts = <
     }
 
     if (doubleTapActions.length === 0) {
-      return;
+      return undefined;
     }
 
     // Track last keyup timestamp per key
@@ -429,7 +450,7 @@ export const useDoubleTapShortcuts = <
 };
 
 export const createDoubleTapShortcutsHook = <
-  TScope extends ShortcutScopeDefinition<any>,
+  TScope extends ShortcutScopeDefinition,
 >(
   scope: TScope
 ) =>

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { ConfirmDialog } from "./confirm-dialog";
 
 const hasDom = typeof document !== "undefined";
@@ -42,19 +44,17 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(ui);
   });
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await delay(0);
   });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -90,7 +90,7 @@ describe("ConfirmDialog mobile foundation", () => {
         "Keep editing",
         "Discard",
       ]);
-      const firstAction = actions[0];
+      const [firstAction] = actions;
       if (!firstAction) {
         throw new Error("missing first action");
       }
@@ -110,7 +110,7 @@ describe("ConfirmDialog mobile foundation", () => {
       await mount(<Harness showCancel onClose={onClose} />);
       expect(document.activeElement?.textContent).toBe("Keep editing");
 
-      await act(async () => {
+      await actAndFlush(() => {
         document.activeElement?.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Escape",
@@ -137,7 +137,7 @@ describe("ConfirmDialog mobile foundation", () => {
         '[data-slot="dialog-overlay"]'
       );
 
-      await act(async () => {
+      await actAndFlush(() => {
         backdrop?.dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true })
         );
@@ -160,7 +160,7 @@ describe("ConfirmDialog mobile foundation", () => {
       const onConfirm = mock(() => {});
       await mount(<Harness onConfirm={onConfirm} />);
 
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Enter",

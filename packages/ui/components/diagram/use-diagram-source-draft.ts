@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import { runWithCleanup } from "../../utils/async";
 
 /**
  * The draft-and-save model behind the Source pane: the pane's buffer is
@@ -58,7 +66,8 @@ export const useDiagramSourceDraft = ({
   readonly onSave: ((source: string) => Promise<SaveResult>) | undefined;
 }): DiagramSourceDraft => {
   const [baseline, setBaseline] = useState(source);
-  const [draft, setDraftState] = useState(source);
+  const [draftState, setDraftState] = useState(source);
+  const draft = draftState;
   const [preview, setPreview] = useState(source);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -67,7 +76,9 @@ export const useDiagramSourceDraft = ({
   const [newer, setNewer] = useState<string | null>(null);
   const dirty = draft !== baseline;
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+  });
 
   // A new source (the host's refresh, our own save echoed back) is adopted
   // when the draft is clean; a dirty draft keeps its text and the strip
@@ -89,9 +100,9 @@ export const useDiagramSourceDraft = ({
   }, [source]);
 
   // The live preview: one render per typing burst.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (draft === preview) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => {
       setPreview(draft);
@@ -121,23 +132,28 @@ export const useDiagramSourceDraft = ({
     const text = draft;
     setSaving(true);
     setSaveError(null);
-    try {
-      const result = await onSave(text);
-      if (result.status === "stale") {
-        setNewer(result.currentSource);
-      } else {
-        setBaseline(text);
-        setNewer(null);
+    await runWithCleanup(
+      async () => {
+        try {
+          const result = await onSave(text);
+          if (result.status === "stale") {
+            setNewer(result.currentSource);
+          } else {
+            setBaseline(text);
+            setNewer(null);
+          }
+        } catch (error) {
+          setSaveError(
+            error instanceof Error && error.message
+              ? error.message
+              : "The diagram could not be saved."
+          );
+        }
+      },
+      () => {
+        setSaving(false);
       }
-    } catch (error) {
-      setSaveError(
-        error instanceof Error && error.message
-          ? error.message
-          : "The diagram could not be saved."
-      );
-    } finally {
-      setSaving(false);
-    }
+    );
   }, [draft, editable, onSave, saving]);
 
   const discard = useCallback(() => {

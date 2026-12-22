@@ -115,15 +115,17 @@ export const DiagramSourcePane = ({
   const editableCompartment = useRef(new Compartment());
   const marksCompartment = useRef(new Compartment());
   const draftRef = useRef(draft);
-  draftRef.current = draft;
+  React.useLayoutEffect(() => {
+    draftRef.current = draft;
+  });
 
   const initialEditableRef = useRef(editable);
 
   // One view for the pane's life; props reconfigure compartments.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     const host = hostRef.current;
     if (host === null) {
-      return;
+      return undefined;
     }
     const editableExtensions = (on: boolean): Extension => [
       EditorView.editable.of(on),
@@ -217,6 +219,8 @@ export const DiagramSourcePane = ({
     }
   }, [markedLines]);
 
+  const handleDraftReload = draft.reload;
+  const handleDraftDiscard = draft.discard;
   return (
     <section
       data-diagram-source-pane=""
@@ -226,7 +230,7 @@ export const DiagramSourcePane = ({
       // the pane. In a popout that outer handler closes it, and one
       // keystroke mid-draft would take the pane, the preview and the
       // person's place with it.
-      onKeyDown={(event) => {
+      onKeyDownCapture={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) {
           return;
         }
@@ -256,7 +260,7 @@ export const DiagramSourcePane = ({
               variant="ghost"
               size="xs"
               disabled={!draft.dirty || draft.saving}
-              onClick={draft.discard}
+              onClick={handleDraftDiscard}
             >
               Discard
             </Button>
@@ -264,7 +268,9 @@ export const DiagramSourcePane = ({
               type="button"
               size="xs"
               disabled={!draft.dirty || draft.saving || draft.stale}
-              onClick={() => void draft.save()}
+              onClick={() => {
+                void draft.save();
+              }}
             >
               {draft.saving ? "Saving…" : "Save"}
             </Button>
@@ -278,7 +284,7 @@ export const DiagramSourcePane = ({
             dataAttr="data-diagram-reload-strip"
             title="Changed since you opened"
             action={
-              <Button variant="outline" size="xs" onClick={draft.reload}>
+              <Button variant="outline" size="xs" onClick={handleDraftReload}>
                 Reload
               </Button>
             }

@@ -16,6 +16,9 @@
  * the module exports later during test execution.
  */
 import { afterEach, describe, expect, it } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { requireRecord } from "@plannotator/core/project";
 
 import * as storageModule from "../utils/storage";
 import { configStore } from "./index";
@@ -46,13 +49,11 @@ describe("configStore.setServerSync seam", () => {
     configStore.set("displayName", "test-tater");
 
     // Server write-back is debounced at 300 ms — wait for the timer to fire.
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 350);
-    });
+    await delay(350);
 
     expect(synced.length).toBeGreaterThanOrEqual(1);
     // The payload must contain the displayName key from toServer().
-    const merged = Object.assign({}, ...synced) as Record<string, unknown>;
+    const merged = requireRecord(Object.assign({}, ...synced));
     expect(merged).toHaveProperty("displayName", "test-tater");
   });
 
@@ -64,9 +65,7 @@ describe("configStore.setServerSync seam", () => {
     configStore.resetServerSync();
 
     configStore.set("displayName", "another-tater");
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 350);
-    });
+    await delay(350);
 
     expect(fakeCalled).toHaveLength(0);
   });

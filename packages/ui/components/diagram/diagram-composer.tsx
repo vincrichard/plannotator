@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { cn } from "../../lib/utils";
+import { runWithCleanup } from "../../utils/async";
 import type { ScreenRect } from "../../utils/diagram-projection";
 import { SparklesIcon } from "../sparkles-icon";
 import { Button } from "../ui/button";
@@ -93,13 +94,18 @@ export const DiagramComposer = ({
     }
     setAsking(true);
     let accepted = false;
-    try {
-      accepted = await onAskAI(question);
-    } catch (error) {
-      console.error("Ask AI action failed:", error);
-    } finally {
-      setAsking(false);
-    }
+    await runWithCleanup(
+      async () => {
+        try {
+          accepted = await onAskAI(question);
+        } catch (error_) {
+          console.error("Ask AI action failed:", error_);
+        }
+      },
+      () => {
+        setAsking(false);
+      }
+    );
     if (!accepted) {
       setRefocus((n) => n + 1);
     }
@@ -127,9 +133,10 @@ export const DiagramComposer = ({
   };
 
   return (
-    <div
+    <dialog
+      open
       data-diagram-composer=""
-      role="dialog"
+
       aria-label={`Comment on ${diagramTargetText(target)}`}
       className="border-border bg-card pointer-events-auto absolute z-10 flex w-72 flex-col gap-1.5 rounded-md border p-2 shadow-lg"
       style={{ left, top: Math.max(0, anchorRect.top) }}
@@ -186,7 +193,9 @@ export const DiagramComposer = ({
               <button
                 type="button"
                 data-diagram-ask-ai=""
-                onClick={() => void askAI()}
+                onClick={() => {
+                  void askAI();
+                }}
                 disabled={!canAskAI}
                 className="text-muted-foreground hover:bg-muted hover:text-primary inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 title={
@@ -224,6 +233,6 @@ export const DiagramComposer = ({
           </div>
         </>
       )}
-    </div>
+    </dialog>
   );
 };

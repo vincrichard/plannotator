@@ -30,13 +30,15 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../test-setup/assert";
+import { nextFrame, actAndFlush } from "../test-setup/act";
+import { valueSetter, forEachInOrder, must } from "../test-setup/assert";
 import {
   resetSkillCatalogCache,
   resetSkillCatalogTransport,
   setSkillCatalogTransport,
 } from "../utils/skill-catalog";
 import type { SkillCatalogEntry } from "../utils/skill-references";
+import { numericLength } from "../utils/values";
 import type { CommentPopoverProps } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
@@ -73,7 +75,7 @@ const mountPopover = async (props: Partial<CommentPopoverProps> = {}) => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -97,13 +99,13 @@ beforeEach(() => {
     return;
   }
   resetSkillCatalogCache();
-  setSkillCatalogTransport(async () => catalog);
+  setSkillCatalogTransport(async () => await Promise.resolve(catalog));
 });
 
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -129,17 +131,17 @@ const textarea = (): HTMLTextAreaElement => {
 };
 
 const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
-  await act(async () => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
     if (setter) {
       setter.call(el, value);
     } else {
       el.value = value;
     }
-    el.selectionStart = el.selectionEnd = value.length;
+    el.selectionEnd = value.length;
+    el.selectionStart = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
@@ -171,7 +173,7 @@ const clippingAncestor = (el: HTMLElement): HTMLElement | null => {
       style.overflow,
       style.overflowX,
       style.overflowY,
-    ].some((value) => /^(auto|clip|hidden|scroll)$/u.test(value));
+    ].some((value) => /^(?:auto|clip|hidden|scroll)$/u.test(value));
     if (clipsOverflow) {
       return ancestor;
     }
@@ -192,9 +194,9 @@ const makeRect = (top: number, bottom: number): DOMRect => ({
   toJSON: () => ({}),
 });
 
-function setInnerHeight(value: number) {
+const setInnerHeight = (value: number) => {
   Object.defineProperty(window, "innerHeight", { configurable: true, value });
-}
+};
 
 /**
  * Stub the geometry the component measures: the composer wrapper's viewport
@@ -212,7 +214,7 @@ const stubGeometry = (wrapper: { top: number; bottom: number }) => {
 };
 
 const remeasure = async () => {
-  await act(async () => {
+  await actAndFlush(() => {
     window.dispatchEvent(new Event("resize"));
   });
 };
@@ -227,11 +229,11 @@ const assertMenuInsideViewport = (): {
 } => {
   const menuEl = menu();
   const listEl = list();
-  const direction = menuEl.getAttribute("data-skill-menu-placement");
+  const direction = menuEl.dataset.skillMenuPlacement;
   if (direction !== "above" && direction !== "below") {
     throw new Error(`missing placement attribute: ${String(direction)}`);
   }
-  const maxListHeight = Number.parseFloat(listEl.style.maxHeight);
+  const maxListHeight = numericLength(listEl.style.maxHeight);
   expect(Number.isFinite(maxListHeight)).toBe(true);
   const natural = listEl.querySelectorAll("[data-skill-item]").length * ROW;
   // chrome is 0 in happy-dom
@@ -386,11 +388,7 @@ describe("SkillReferenceMenu adaptive placement", () => {
       setInnerHeight(320);
       await remeasure();
       await act(async () => {
-        await new Promise((resolve) => {
-          requestAnimationFrame(() => {
-            resolve(undefined);
-          });
-        });
+        await nextFrame();
       });
       expect(
         document.querySelector(".pn-visible-viewport-overlay")
@@ -411,7 +409,7 @@ describe("SkillReferenceMenu adaptive placement", () => {
       expect(assertMenuInsideViewport().direction).toBe("above");
       // The document scrolls; the tracked popover follows its anchor to the top.
       stubGeometry({ top: 30, bottom: 130 });
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(new Event("scroll"));
       });
       const { direction } = assertMenuInsideViewport();
@@ -461,12 +459,12 @@ describe("SkillReferenceMenu adaptive placement", () => {
       const menuEl = menu();
       const before = menuEl.outerHTML;
       const placementBefore = assertMenuInsideViewport();
-      for (const name of ["zebra", "alpha-00"]) {
+      await forEachInOrder(["zebra", "alpha-00"], async (name) => {
         const row = must(
           document.querySelector(`[data-skill-item="${name}"]`),
           `row ${name}`
         );
-        await act(async () => {
+        await actAndFlush(() => {
           row.dispatchEvent(new Event("pointermove", { bubbles: true }));
           row.dispatchEvent(new Event("pointerover", { bubbles: true }));
           row.dispatchEvent(new Event("pointerenter", { bubbles: true }));
@@ -483,12 +481,12 @@ describe("SkillReferenceMenu adaptive placement", () => {
           placementBefore.maxListHeight
         );
         expect(menu().outerHTML).toBe(before);
-        await act(async () => {
+        await actAndFlush(() => {
           row.dispatchEvent(new Event("pointerout", { bubbles: true }));
           row.dispatchEvent(new Event("pointerleave", { bubbles: true }));
         });
         expect(menu().outerHTML).toBe(before);
-      }
+      });
     }
   );
 
@@ -513,7 +511,7 @@ describe("SkillReferenceMenu adaptive placement", () => {
       if (!header) {
         throw new Error("drag handle did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         header.dispatchEvent(
           new MouseEvent("pointerdown", {
             bubbles: true,
@@ -526,7 +524,7 @@ describe("SkillReferenceMenu adaptive placement", () => {
       });
       // The popover lands near the top edge; the wrapper rect follows it.
       stubGeometry({ top: 20, bottom: 120 });
-      await act(async () => {
+      await actAndFlush(() => {
         document.dispatchEvent(
           new MouseEvent("pointermove", { clientX: 200, clientY: 30 })
         );

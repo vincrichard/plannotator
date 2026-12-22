@@ -2,8 +2,10 @@ import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 
 import type { ImageAttachment } from "../types";
+import { runWithCleanup } from "../utils/async";
 import { modKey } from "../utils/platform";
 import { getUploadTransport } from "../utils/upload";
+import { nonEmpty } from "../utils/values";
 import { ImageThumbnail, getImageSrc } from "./image-thumbnail";
 import { ImageAnnotator } from "./ImageAnnotator";
 
@@ -124,9 +126,21 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
   // Paste image from clipboard when popover is open (per-annotation attachments).
   // Uses capture phase + stopPropagation to prevent the global paste handler in
   // app.tsx from also processing the same event.
-  useEffect(() => {
+  const handleFileSelect = (file: File) => {
+    // Derive name before opening annotator so user sees it immediately
+    const initialName = deriveImageName(
+      file.name,
+      images.map((i) => i.name)
+    );
+    const blobUrl = URL.createObjectURL(file);
+    setAnnotatorImage({ file, blobUrl, initialName });
+    // Close popover when annotator opens
+    setIsOpen(false);
+  };
+  const selectPastedFile = React.useEffectEvent(handleFileSelect);
+  useEffect((): (() => void) | undefined => {
     if (!isOpen || annotatorImage) {
-      return;
+      return undefined;
     }
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -139,7 +153,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
           e.stopPropagation();
           const file = item.getAsFile();
           if (file) {
-            handleFileSelect(file);
+            selectPastedFile(file);
           }
           return;
         }
@@ -151,57 +165,55 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
     };
   }, [isOpen, annotatorImage]);
 
-  const handleFileSelect = (file: File) => {
-    // Derive name before opening annotator so user sees it immediately
-    const initialName = deriveImageName(
-      file.name,
-      images.map((i) => i.name)
-    );
-    const blobUrl = URL.createObjectURL(file);
-    setAnnotatorImage({ file, blobUrl, initialName });
-    // Close popover when annotator opens
-    setIsOpen(false);
-  };
-
   const handleAnnotatorAccept = async (
     blob: Blob,
     hasDrawings: boolean,
     name: string
   ) => {
     setUploading(true);
-    try {
-      // Use annotated blob if drawings exist, otherwise original file
-      const fileToUpload = annotatorImage
-        ? hasDrawings
-          ? new File([blob], "annotated.png", { type: "image/png" })
-          : annotatorImage.file
-        : editingImage
-          ? // Re-editing: always upload the new blob
-            new File([blob], "annotated.png", { type: "image/png" })
-          : null;
+    await runWithCleanup(
+      async () => {
+        try {
+          // Use annotated blob if drawings exist, otherwise original file
+          const getFileToUpload = () => {
+            if (annotatorImage) {
+              if (hasDrawings) {
+                return new File([blob], "annotated.png", { type: "image/png" });
+              }
+              return annotatorImage.file;
+            }
+            if (editingImage) {
+              return new File([blob], "annotated.png", { type: "image/png" });
+            }
+            return null;
+          };
+          const fileToUpload = getFileToUpload();
 
-      if (fileToUpload) {
-        const data = await getUploadTransport().upload(fileToUpload);
-        if (data.path) {
-          // If re-editing, remove old path first
-          if (editingImage) {
-            onRemove(editingImage.path);
+          if (fileToUpload) {
+            const data = await getUploadTransport().upload(fileToUpload);
+            if (data.path) {
+              // If re-editing, remove old path first
+              if (editingImage) {
+                onRemove(editingImage.path);
+              }
+              // Use the name from the annotator (user may have edited it)
+              onAdd({ path: data.path, name });
+            }
           }
-          // Use the name from the annotator (user may have edited it)
-          onAdd({ path: data.path, name });
+        } catch (error) {
+          console.error("Upload failed:", error);
         }
+      },
+      () => {
+        setUploading(false);
+        // Cleanup
+        if (annotatorImage) {
+          URL.revokeObjectURL(annotatorImage.blobUrl);
+          setAnnotatorImage(null);
+        }
+        setEditingImage(null);
       }
-    } catch (error) {
-      console.error("Upload failed:", error);
-    } finally {
-      setUploading(false);
-      // Cleanup
-      if (annotatorImage) {
-        URL.revokeObjectURL(annotatorImage.blobUrl);
-        setAnnotatorImage(null);
-      }
-      setEditingImage(null);
-    }
+    );
   };
 
   const handleAnnotatorClose = () => {
@@ -224,7 +236,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    const file = e.dataTransfer.files[0];
+    const [file] = e.dataTransfer.files;
     if (file && file.type.startsWith("image/")) {
       handleFileSelect(file);
     }
@@ -234,7 +246,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
     const trimmed = manualPath.trim();
     if (trimmed) {
       const name = deriveImageName(
-        trimmed.split("/").pop() || "image",
+        nonEmpty(trimmed.split("/").pop()) ?? "image",
         images.map((i) => i.name)
       );
       onAdd({ path: trimmed, name });
@@ -244,9 +256,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
 
   const handleClearAll = (e: React.MouseEvent) => {
     e.stopPropagation();
-    images.forEach((img) => {
+    for (const img of images) {
       onRemove(img.path);
-    });
+    }
   };
 
   // Determine annotator props
@@ -257,6 +269,12 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
   const annotatorInitialName =
     annotatorImage?.initialName ?? editingImage?.name ?? "";
 
+  const renderButtonLabel = () =>
+    (!hideLabel || images.length > 0) && (
+      <span className={variant === "inline" ? "sr-only" : ""}>
+        {images.length > 0 ? `${images.length}` : "Images"}
+      </span>
+    );
   return (
     <>
       {/* Trigger Button */}
@@ -299,6 +317,8 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
             </div>
             {/* Clear all button on hover */}
             <button
+              aria-label="Clear all attachments"
+              type="button"
               onClick={handleClearAll}
               className="bg-destructive text-destructive-foreground absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100"
             >
@@ -332,11 +352,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
             />
           </svg>
         )}
-        {(!hideLabel || images.length > 0) && (
-          <span className={variant === "inline" ? "sr-only" : ""}>
-            {images.length > 0 ? `${images.length}` : "Images"}
-          </span>
-        )}
+        {renderButtonLabel()}
       </button>
 
       {/* Popover */}
@@ -344,7 +360,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
         createPortal(
           <>
             {/* Backdrop */}
-            <div
+            <button
+              type="button"
+              aria-label="Dismiss"
               className="fixed inset-0 z-[90]"
               data-popover-layer
               onClick={() => {
@@ -354,6 +372,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
 
             {/* Popover content */}
             <div
+              role="presentation"
               className="bg-card border-border fixed z-[100] w-72 rounded-xl border p-3 shadow-2xl"
               data-popover-layer
               style={{ top: position.top, left: position.left }}
@@ -376,7 +395,8 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                 </p>
 
                 {/* Drop zone / file picker */}
-                <div
+                <button
+                  type="button"
                   onDragOver={(e) => {
                     e.preventDefault();
                     setDragOver(true);
@@ -440,7 +460,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                       </span>
                     </>
                   )}
-                </div>
+                </button>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -458,9 +478,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                       setManualPath(e.target.value);
                     }}
                     onKeyDown={(e) => {
-                      e.key === "Enter" &&
-                        !e.nativeEvent.isComposing &&
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                         handleManualAdd();
+                      }
                     }}
                     placeholder="Paste path or URL..."
                     className="bg-background border-border focus:ring-primary flex-1 rounded-md border px-2 py-1.5 text-xs focus:ring-1 focus:outline-none"

@@ -13,12 +13,14 @@
  * - two labels with the same text collide (their derived ids are equal).
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../../test-setup/assert";
+import { actAndFlush } from "../../test-setup/act";
+import { valueSetter, mustText, at, must } from "../../test-setup/assert";
 import type { Annotation } from "../../types";
 import type { QuickLabel } from "../../utils/quick-labels";
 
@@ -36,17 +38,17 @@ const storageModule = hasDom ? await import("../../utils/storage") : null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function unmount() {
+const unmount = async () => {
   const mounted = root;
   if (mounted) {
-    await act(async () => {
+    await actAndFlush(() => {
       mounted.unmount();
     });
   }
   root = null;
   host?.remove();
   host = null;
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -77,7 +79,7 @@ const mount = async (ui: React.ReactElement) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(ui);
   });
 };
@@ -99,7 +101,7 @@ const openLabelsTab = async () => {
   if (!tab) {
     throw new Error("Labels tab did not render");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     tab.click();
   });
 };
@@ -130,24 +132,26 @@ const rowByText = (text: string) => {
 const typeInto = async (input: HTMLInputElement | null, value: string) => {
   const target = must(input, "input");
   const setter = must(
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set,
+    valueSetter(
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")
+    ),
     "value setter"
   );
-  await act(async () => {
+  await actAndFlush(() => {
     setter.call(target, value);
     target.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
 
-async function click(el: Element | null | undefined) {
+const click = async (el: Element | null | undefined) => {
   const target = must(el, "click target");
   if (!(target instanceof HTMLElement)) {
-    throw new Error("Expected HTMLElement click target");
+    throw new TypeError("Expected HTMLElement click target");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     target.click();
   });
-}
+};
 
 const pressAltDigit = (digit: number) => {
   window.dispatchEvent(
@@ -177,16 +181,24 @@ const labelForAltDigit = async (
       positionMode="center-above"
       onAnnotate={() => {}}
       onClose={() => {}}
-      onQuickLabel={(label) => applied.push(label)}
+      onQuickLabel={(label) => {
+        applied.push(label);
+      }}
     />
   );
-  await act(async () => {
+  await actAndFlush(() => {
     pressAltDigit(digit);
   });
   await unmount();
   anchor.remove();
   return applied[0];
 };
+const matchingLabel = (emoji: string, color: string): QuickLabel => ({
+  id: "same",
+  emoji,
+  text: "Same",
+  color,
+});
 
 describe.if(hasDom)(
   "Settings → Labels: reorder and editable emoji (#1736)",
@@ -227,8 +239,10 @@ describe.if(hasDom)(
       await unmount();
 
       expect(await labelForAltDigit(1)).toEqual(verify);
-      expect((await labelForAltDigit(2))?.text).toBe("Clarify this");
-      expect((await labelForAltDigit(3))?.text).toBe("Missing overview");
+      const labelForAltDigitResult = await labelForAltDigit(2);
+      expect(labelForAltDigitResult?.text).toBe("Clarify this");
+      const labelForAltDigitResult2 = await labelForAltDigit(3);
+      expect(labelForAltDigitResult2?.text).toBe("Missing overview");
     });
 
     test("an edited emoji is saved and a new annotation uses it; an invalid entry is not saved", async () => {
@@ -262,7 +276,9 @@ describe.if(hasDom)(
           blocks={parser.parseMarkdownToBlocks(markdown)}
           markdown={markdown}
           annotations={[]}
-          onAddAnnotation={(ann) => added.push(ann)}
+          onAddAnnotation={(ann) => {
+            added.push(ann);
+          }}
           onSelectAnnotation={() => {}}
           selectedAnnotationId={null}
           mode="selection"
@@ -279,8 +295,8 @@ describe.if(hasDom)(
       );
       let node: Text | null = null;
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (n.textContent?.includes("rollout plan")) {
-          node = n as Text;
+        if (n.textContent?.includes("rollout plan") === true) {
+          node = mustText(n);
           break;
         }
       }
@@ -298,12 +314,10 @@ describe.if(hasDom)(
         article.dispatchEvent(
           new MouseEvent("mouseup", { bubbles: true, cancelable: true })
         );
-        await new Promise((r) => {
-          setTimeout(r, 20);
-        });
+        await delay(20);
       });
       expect(document.querySelector(".annotation-toolbar")).not.toBeNull();
-      await act(async () => {
+      await actAndFlush(() => {
         pressAltDigit(1);
       });
 
@@ -355,7 +369,7 @@ describe.if(hasDom)(
       expect(movedRow.contains(textInput)).toBe(true);
       await typeInto(textInput, "Verify against the code first");
       await typeInto(tipInput, "Read the code before trusting this.");
-      await act(async () => {
+      await actAndFlush(() => {
         tipInput.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
         );
@@ -371,15 +385,10 @@ describe.if(hasDom)(
 
     test("labels with the same text render as distinct rows without key collisions", async () => {
       const labels = must(labelsModule, "labelsModule");
-      const same = (emoji: string, color: string): QuickLabel => ({
-        id: "same",
-        emoji,
-        text: "Same",
-        color,
-      });
+
       labels.saveQuickLabels([
-        same("🅰️", "blue"),
-        same("🅱️", "red"),
+        matchingLabel("🅰️", "blue"),
+        matchingLabel("🅱️", "red"),
         { id: "other", emoji: "🧪", text: "Other", color: "green" },
       ]);
 
@@ -394,7 +403,9 @@ describe.if(hasDom)(
         await mount(
           <QuickLabelDropdown
             labels={labels.getQuickLabels()}
-            onSelect={(l) => picked.push(l)}
+            onSelect={(l) => {
+              picked.push(l);
+            }}
           />
         );
         const buttons = [...must(host, "host").querySelectorAll("button")];

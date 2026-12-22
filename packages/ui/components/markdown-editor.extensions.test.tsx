@@ -15,9 +15,10 @@
 import { describe, test, expect } from "bun:test";
 
 import { EditorView } from "@codemirror/view";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { MarkdownEditor } from "./markdown-editor";
 import type { MarkdownEditorHandle } from "./markdown-editor";
 import { ThemeProvider } from "./theme-provider";
@@ -47,7 +48,7 @@ describe("MarkdownEditor shim: extensions passthrough", () => {
         current: null,
       };
       const root = createRoot(host);
-      await act(async () => {
+      await actAndFlush(() => {
         root.render(
           <ThemeProvider>
             <MarkdownEditor
@@ -71,7 +72,7 @@ describe("MarkdownEditor shim: extensions passthrough", () => {
       // Byte fidelity is unaffected by a decoration-only consumer extension.
       expect(handleRef.current?.getMarkdown()).toBe(SOURCE);
 
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();

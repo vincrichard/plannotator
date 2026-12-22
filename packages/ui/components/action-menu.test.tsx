@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { useVimDocumentFocus } from "../hooks/use-vim-document-focus";
+import { actAndFlush } from "../test-setup/act";
 import { ActionMenu } from "./action-menu";
 
 const hasDom = typeof document !== "undefined";
@@ -18,12 +19,14 @@ const renderMenu = async (
   document.body.append(host);
   const r = createRoot(host);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <ActionMenu
         panelWidth={panelWidth}
         renderTrigger={({ toggleMenu }) => (
-          <button onClick={toggleMenu}>Open</button>
+          <button type="button" onClick={toggleMenu}>
+            Open
+          </button>
         )}
       >
         {() => <div>Panel</div>}
@@ -34,7 +37,7 @@ const renderMenu = async (
   if (!trigger) {
     throw new Error("ActionMenu trigger did not render");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     trigger.click();
   });
   const panel = [...host.querySelectorAll("div")].find(
@@ -51,7 +54,7 @@ describe("ActionMenu panel geometry", () => {
   afterEach(async () => {
     if (root) {
       const r = root;
-      await act(async () => {
+      await actAndFlush(() => {
         r.unmount();
       });
     }
@@ -83,7 +86,7 @@ describe("ActionMenu Escape with vim document focus", () => {
   afterEach(async () => {
     if (root) {
       const r = root;
-      await act(async () => {
+      await actAndFlush(() => {
         r.unmount();
       });
     }
@@ -118,13 +121,15 @@ describe("ActionMenu Escape with vim document focus", () => {
       document.body.append(host);
       const r = createRoot(host);
       root = r;
-      await act(async () => {
+      await actAndFlush(() => {
         r.render(
           <>
             <VimHarness />
             <ActionMenu
               renderTrigger={({ toggleMenu }) => (
-                <button onClick={toggleMenu}>Open</button>
+                <button type="button" onClick={toggleMenu}>
+                  Open
+                </button>
               )}
             >
               {() => <div>Panel</div>}
@@ -137,7 +142,7 @@ describe("ActionMenu Escape with vim document focus", () => {
       if (!trigger) {
         throw new Error("ActionMenu trigger did not render");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         trigger.click();
       });
       expect(
@@ -147,7 +152,7 @@ describe("ActionMenu Escape with vim document focus", () => {
       // mount-time autofocus may have fired
       const callsBeforeEscape = focusCalls.length;
 
-      await act(async () => {
+      await actAndFlush(() => {
         document.body.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Escape",

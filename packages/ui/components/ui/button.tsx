@@ -4,6 +4,7 @@ import type { VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
 import { cn } from "../../lib/utils";
+import { nonEmpty } from "../../utils/values";
 
 /**
  * Button — the canonical action primitive (shared by the frontend shell and the
@@ -51,7 +52,7 @@ const buttonVariants = cva(
 
 type ButtonIcon = React.ReactNode;
 
-function Button({
+const Button = ({
   children,
   className,
   variant,
@@ -63,38 +64,36 @@ function Button({
   VariantProps<typeof buttonVariants> & {
     iconLeft?: ButtonIcon;
     iconRight?: ButtonIcon;
-  }) {
-  return (
-    <ButtonPrimitive
-      {...props}
-      data-slot="button"
-      data-pn-touch-target="true"
-      data-pn-touch-target-icon={size === "icon" ? "true" : undefined}
-      className={cn(buttonVariants({ variant, size, className }))}
-    >
-      {iconLeft ? (
-        <span
-          data-slot="button-icon"
-          data-side="left"
-          aria-hidden="true"
-          className="shrink-0"
-        >
-          {iconLeft}
-        </span>
-      ) : null}
-      {children}
-      {iconRight ? (
-        <span
-          data-slot="button-icon"
-          data-side="right"
-          aria-hidden="true"
-          className="shrink-0"
-        >
-          {iconRight}
-        </span>
-      ) : null}
-    </ButtonPrimitive>
-  );
-}
+  }) => (
+  <ButtonPrimitive
+    {...props}
+    data-slot="button"
+    data-pn-touch-target="true"
+    data-pn-touch-target-icon={size === "icon" ? "true" : undefined}
+    className={cn(buttonVariants({ variant, size, className }))}
+  >
+    {nonEmpty(iconLeft) === undefined ? null : (
+      <span
+        data-slot="button-icon"
+        data-side="left"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        {iconLeft}
+      </span>
+    )}
+    {children}
+    {nonEmpty(iconRight) === undefined ? null : (
+      <span
+        data-slot="button-icon"
+        data-side="right"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        {iconRight}
+      </span>
+    )}
+  </ButtonPrimitive>
+);
 
 export { Button, buttonVariants };

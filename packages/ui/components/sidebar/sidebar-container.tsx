@@ -1,3 +1,4 @@
+import React from "react";
 /**
  * SidebarContainer — Shared sidebar shell
  *
@@ -5,12 +6,11 @@
  * Tab bar at top switches between them.
  */
 
-import React from "react";
-
 import type { UseFileBrowserReturn } from "../../hooks/use-file-browser";
 import type { VersionInfo, VersionEntry } from "../../hooks/use-plan-diff";
 import type { SidebarTab } from "../../hooks/use-sidebar";
 import type { Block, Annotation } from "../../types";
+import { hasText } from "../../utils/values";
 import { MessagesIcon } from "../icons/messages-icon";
 import { OverlayScrollArea } from "../overlay-scroll-area";
 import { ReviewAgentsIcon } from "../review-agents-icon";
@@ -166,8 +166,8 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
     if (focusable.length === 0) {
       return;
     }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
+    const [first] = focusable;
+    const last = focusable.at(-1);
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last?.focus();
@@ -177,6 +177,236 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
     }
   };
 
+  const handleFileBrowserToggleCollapse = (dirPath: string) => {
+    fileBrowser?.toggleCollapse(dirPath);
+  };
+  const handleFileBrowserToggleFolder = (key: string) => {
+    fileBrowser?.toggleFolder(key);
+  };
+  const renderSidebarContents = () => (
+    <OverlayScrollArea
+      className={
+        compact
+          ? "min-h-0 flex-1 overscroll-contain [-webkit-overflow-scrolling:touch]"
+          : "min-h-0 flex-1"
+      }
+    >
+      {activeTab === "toc" && showContentsTab && (
+        <TableOfContents
+          blocks={blocks}
+          annotations={annotations}
+          activeId={activeSection}
+          onNavigate={onTocNavigate}
+          className=""
+          linkedDocFilepath={linkedDocFilepath}
+          onLinkedDocBack={onLinkedDocBack}
+          backLabel={backLabel}
+        />
+      )}
+      {activeTab === "versions" && (
+        <VersionBrowser
+          versionInfo={versionInfo}
+          versions={versions}
+          selectedBaseVersion={selectedBaseVersion}
+          onSelectBaseVersion={onSelectBaseVersion}
+          isPlanDiffActive={isPlanDiffActive}
+          hasPreviousVersion={hasPreviousVersion}
+          onActivatePlanDiff={onActivatePlanDiff}
+          isLoading={isLoadingVersions}
+          isSelectingVersion={isSelectingVersion}
+          fetchingVersion={fetchingVersion}
+          onFetchVersions={onFetchVersions}
+        />
+      )}
+      {activeTab === "files" && showFilesTab === true && fileBrowser && (
+        <FileBrowser
+          dirs={fileBrowser.dirs}
+          expandedFolders={fileBrowser.expandedFolders}
+          onToggleFolder={handleFileBrowserToggleFolder}
+          collapsedDirs={fileBrowser.collapsedDirs}
+          onToggleCollapse={handleFileBrowserToggleCollapse}
+          onSelectFile={
+            onFilesSelectFile ??
+            (() => {
+              /* No action required. */
+            })
+          }
+          activeFile={fileBrowser.activeFile}
+          onFetchAll={
+            onFilesFetchAll ??
+            (() => {
+              /* No action required. */
+            })
+          }
+          onRetryVaultDir={onFilesRetryVaultDir}
+          annotationCounts={fileAnnotationCounts}
+          highlightedFiles={highlightedFiles}
+          editStatuses={fileEditStatuses}
+          selectionPending={compact && Boolean(pendingFileLabel)}
+        />
+      )}
+      {activeTab === "archive" && showArchiveTab === true && (
+        <ArchiveBrowser
+          plans={archivePlans}
+          selectedFile={selectedArchiveFile}
+          onSelect={onArchiveSelect}
+          isLoading={isLoadingArchive}
+        />
+      )}
+      {activeTab === "messages" &&
+        showMessagesTab === true &&
+        messages &&
+        onSelectMessage && (
+          <MessagesBrowser
+            messages={messages}
+            selectedMessageId={selectedMessageId ?? null}
+            onSelect={onSelectMessage}
+            annotationCounts={messageAnnotationCounts}
+          />
+        )}
+    </OverlayScrollArea>
+  );
+  const renderSidebarHeader = () => (
+    <div
+      className={
+        compact
+          ? "border-border/50 flex min-h-11 items-center gap-1 overflow-x-auto border-b px-2 py-1"
+          : "border-border/50 flex h-10 min-w-0 flex-shrink-0 items-center gap-0.5 overflow-hidden border-b px-2"
+      }
+    >
+      {!compact &&
+        showAgentTerminalButton === true &&
+        onToggleAgentTerminal && (
+          <ActionButton
+            active={Boolean(isAgentTerminalOpen)}
+            running={Boolean(isAgentTerminalRunning)}
+            onClick={onToggleAgentTerminal}
+            icon={<ReviewAgentsIcon className="h-3 w-3" />}
+            label="Agent"
+          />
+        )}
+      {showContentsTab && (
+        <TabButton
+          active={activeTab === "toc"}
+          onClick={() => {
+            onTabChange("toc");
+          }}
+          icon={
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 6h16M4 10h16M4 14h10M4 18h10"
+              />
+            </svg>
+          }
+          label="Contents"
+          touch={compact}
+        />
+      )}
+      {showVersionsTab === true && (
+        <TabButton
+          active={activeTab === "versions"}
+          onClick={() => {
+            onTabChange("versions");
+          }}
+          icon={
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          }
+          label="Versions"
+          touch={compact}
+        />
+      )}
+      {showMessagesTab === true && (
+        <TabButton
+          active={activeTab === "messages"}
+          onClick={() => {
+            onTabChange("messages");
+          }}
+          icon={<MessagesIcon className="h-3 w-3" />}
+          label="Messages"
+          badge={
+            messageAnnotationCounts !== undefined &&
+            messageAnnotationCounts.size > 0
+          }
+          touch={compact}
+        />
+      )}
+      {showFilesTab === true && (
+        <TabButton
+          active={activeTab === "files"}
+          onClick={() => {
+            onTabChange("files");
+          }}
+          icon={
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
+            </svg>
+          }
+          label="Files"
+          {...(hasFileAnnotations === undefined
+            ? {}
+            : { badge: hasFileAnnotations })}
+          touch={compact}
+        />
+      )}
+      {showArchiveTab === true && (
+        <TabButton
+          active={activeTab === "archive"}
+          onClick={() => {
+            onTabChange("archive");
+          }}
+          icon={
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"
+              />
+            </svg>
+          }
+          label="Archive"
+          touch={compact}
+        />
+      )}
+      {/* No header close button — the sidebar collapses via the resize-handle
+            hover button (see ResizeHandle onCollapse). */}
+    </div>
+  );
   return (
     <aside
       id={compact ? "pn-compact-plan-navigator" : undefined}
@@ -188,7 +418,7 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
       role={compact ? "dialog" : undefined}
       aria-modal={compact ? true : undefined}
       aria-label={compact ? "Plan navigator" : undefined}
-      onKeyDown={compact ? handleCompactKeyDown : undefined}
+      onKeyDownCapture={compact ? handleCompactKeyDown : undefined}
       className={
         compact
           ? "pn-visible-viewport-stage bg-card text-foreground z-[90] flex flex-col overflow-hidden"
@@ -204,7 +434,7 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
               className="text-muted-foreground truncate text-[11px]"
               aria-live="polite"
             >
-              {pendingFileLabel
+              {hasText(pendingFileLabel)
                 ? `Opening ${pendingFileLabel}…`
                 : "Choose what to review"}
             </p>
@@ -238,216 +468,10 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
       )}
 
       {/* Tab bar */}
-      <div
-        className={
-          compact
-            ? "border-border/50 flex min-h-11 items-center gap-1 overflow-x-auto border-b px-2 py-1"
-            : "border-border/50 flex h-10 min-w-0 flex-shrink-0 items-center gap-0.5 overflow-hidden border-b px-2"
-        }
-      >
-        {!compact && showAgentTerminalButton && onToggleAgentTerminal && (
-          <ActionButton
-            active={!!isAgentTerminalOpen}
-            running={!!isAgentTerminalRunning}
-            onClick={onToggleAgentTerminal}
-            icon={<ReviewAgentsIcon className="h-3 w-3" />}
-            label="Agent"
-          />
-        )}
-        {showContentsTab && (
-          <TabButton
-            active={activeTab === "toc"}
-            onClick={() => {
-              onTabChange("toc");
-            }}
-            icon={
-              <svg
-                className="h-3 w-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 6h16M4 10h16M4 14h10M4 18h10"
-                />
-              </svg>
-            }
-            label="Contents"
-            touch={compact}
-          />
-        )}
-        {showVersionsTab && (
-          <TabButton
-            active={activeTab === "versions"}
-            onClick={() => {
-              onTabChange("versions");
-            }}
-            icon={
-              <svg
-                className="h-3 w-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            }
-            label="Versions"
-            touch={compact}
-          />
-        )}
-        {showMessagesTab && (
-          <TabButton
-            active={activeTab === "messages"}
-            onClick={() => {
-              onTabChange("messages");
-            }}
-            icon={<MessagesIcon className="h-3 w-3" />}
-            label="Messages"
-            badge={
-              messageAnnotationCounts !== undefined &&
-              messageAnnotationCounts.size > 0
-            }
-            touch={compact}
-          />
-        )}
-        {showFilesTab && (
-          <TabButton
-            active={activeTab === "files"}
-            onClick={() => {
-              onTabChange("files");
-            }}
-            icon={
-              <svg
-                className="h-3 w-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                />
-              </svg>
-            }
-            label="Files"
-            {...(hasFileAnnotations === undefined
-              ? {}
-              : { badge: hasFileAnnotations })}
-            touch={compact}
-          />
-        )}
-        {showArchiveTab && (
-          <TabButton
-            active={activeTab === "archive"}
-            onClick={() => {
-              onTabChange("archive");
-            }}
-            icon={
-              <svg
-                className="h-3 w-3"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"
-                />
-              </svg>
-            }
-            label="Archive"
-            touch={compact}
-          />
-        )}
-        {/* No header close button — the sidebar collapses via the resize-handle
-            hover button (see ResizeHandle onCollapse). */}
-      </div>
+      {renderSidebarHeader()}
 
       {/* Content area */}
-      <OverlayScrollArea
-        className={
-          compact
-            ? "min-h-0 flex-1 overscroll-contain [-webkit-overflow-scrolling:touch]"
-            : "min-h-0 flex-1"
-        }
-      >
-        {activeTab === "toc" && showContentsTab && (
-          <TableOfContents
-            blocks={blocks}
-            annotations={annotations}
-            activeId={activeSection}
-            onNavigate={onTocNavigate}
-            className=""
-            linkedDocFilepath={linkedDocFilepath}
-            onLinkedDocBack={onLinkedDocBack}
-            backLabel={backLabel}
-          />
-        )}
-        {activeTab === "versions" && (
-          <VersionBrowser
-            versionInfo={versionInfo}
-            versions={versions}
-            selectedBaseVersion={selectedBaseVersion}
-            onSelectBaseVersion={onSelectBaseVersion}
-            isPlanDiffActive={isPlanDiffActive}
-            hasPreviousVersion={hasPreviousVersion}
-            onActivatePlanDiff={onActivatePlanDiff}
-            isLoading={isLoadingVersions}
-            isSelectingVersion={isSelectingVersion}
-            fetchingVersion={fetchingVersion}
-            onFetchVersions={onFetchVersions}
-          />
-        )}
-        {activeTab === "files" && showFilesTab && fileBrowser && (
-          <FileBrowser
-            dirs={fileBrowser.dirs}
-            expandedFolders={fileBrowser.expandedFolders}
-            onToggleFolder={fileBrowser.toggleFolder}
-            collapsedDirs={fileBrowser.collapsedDirs}
-            onToggleCollapse={fileBrowser.toggleCollapse}
-            onSelectFile={onFilesSelectFile ?? (() => {})}
-            activeFile={fileBrowser.activeFile}
-            onFetchAll={onFilesFetchAll ?? (() => {})}
-            onRetryVaultDir={onFilesRetryVaultDir}
-            annotationCounts={fileAnnotationCounts}
-            highlightedFiles={highlightedFiles}
-            editStatuses={fileEditStatuses}
-            selectionPending={compact && !!pendingFileLabel}
-          />
-        )}
-        {activeTab === "archive" && showArchiveTab && (
-          <ArchiveBrowser
-            plans={archivePlans}
-            selectedFile={selectedArchiveFile}
-            onSelect={onArchiveSelect}
-            isLoading={isLoadingArchive}
-          />
-        )}
-        {activeTab === "messages" &&
-          showMessagesTab &&
-          messages &&
-          onSelectMessage && (
-            <MessagesBrowser
-              messages={messages}
-              selectedMessageId={selectedMessageId ?? null}
-              onSelect={onSelectMessage}
-              annotationCounts={messageAnnotationCounts}
-            />
-          )}
-      </OverlayScrollArea>
+      {renderSidebarContents()}
     </aside>
   );
 };
@@ -472,7 +496,7 @@ const TabButton: React.FC<{
   >
     {icon}
     {label}
-    {badge && (
+    {badge === true && (
       <span className="bg-primary absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
     )}
   </button>
@@ -489,16 +513,16 @@ const ActionButton: React.FC<{
     type="button"
     onClick={onClick}
     aria-pressed={active}
-    title={running ? "Agent running" : label}
+    title={running === true ? "Agent running" : label}
     className={`relative flex min-w-0 shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
-      active || running
+      active || running === true
         ? "bg-primary/10 text-primary"
         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
     }`}
   >
     {icon}
     {label}
-    {running && (
+    {running === true && (
       <span className="bg-primary absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
     )}
   </button>

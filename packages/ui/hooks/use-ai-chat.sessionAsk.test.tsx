@@ -6,10 +6,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { AIContext } from "@plannotator/core";
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
 import * as useAIChatModule from "./use-ai-chat";
 import type { AITransport } from "./use-ai-chat";
@@ -42,9 +44,12 @@ const Harness = ({
 }: {
   resultRef: { current: HookResult | null };
 }) => {
-  resultRef.current = useAIChat({
+  const result = useAIChat({
     context: CONTEXT,
     providerId: "session-bridge",
+  });
+  React.useLayoutEffect(() => {
+    resultRef.current = result;
   });
   return null;
 };
@@ -56,7 +61,7 @@ afterEach(async () => {
   resetAITransport();
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -70,7 +75,7 @@ const mount = async (): Promise<{ readonly current: HookResult }> => {
   host = el;
   document.body.append(el);
   const resultRef: { current: HookResult | null } = { current: null };
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(<Harness resultRef={resultRef} />);
@@ -86,10 +91,11 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
   test("a plain question sends exactly the old query body (no busy policy)", async () => {
     const queries: unknown[] = [];
     setAITransport({
-      session: async () => Response.json({ sessionId: "s1" }),
+      session: async () =>
+        await Promise.resolve(Response.json({ sessionId: "s1" })),
       query: async (body) => {
         queries.push(body);
-        return sse({ type: "text_delta", delta: "hi" });
+        return await Promise.resolve(sse({ type: "text_delta", delta: "hi" }));
       },
       abort: async () => {},
       permission: () => {},
@@ -104,20 +110,25 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
   test('agent_busy → "Ask when it finishes" re-asks in place with the wait policy', async () => {
     const queries: Record<string, unknown>[] = [];
     setAITransport({
-      session: async () => Response.json({ sessionId: "s1" }),
+      session: async () =>
+        await Promise.resolve(Response.json({ sessionId: "s1" })),
       query: async (body) => {
-        queries.push(body as Record<string, unknown>);
+        queries.push(requireRecord(body));
         if (queries.length === 1) {
-          return sse({
-            type: "error",
-            code: "agent_busy",
-            error: "The session is busy with another turn.",
-          });
+          return await Promise.resolve(
+            sse({
+              type: "error",
+              code: "agent_busy",
+              error: "The session is busy with another turn.",
+            })
+          );
         }
-        return sse(
-          { type: "status", status: "waiting" },
-          { type: "status", status: "running" },
-          { type: "text_delta", delta: "answer" }
+        return await Promise.resolve(
+          sse(
+            { type: "status", status: "waiting" },
+            { type: "status", status: "running" },
+            { type: "text_delta", delta: "answer" }
+          )
         );
       },
       abort: async () => {},
@@ -150,11 +161,18 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
   // hides the partial answer and raises the panel's error banner.
   test("session_taken_over keeps the streamed answer and records the note, not an error", async () => {
     setAITransport({
-      session: async () => Response.json({ sessionId: "s1" }),
+      session: async () =>
+        await Promise.resolve(Response.json({ sessionId: "s1" })),
       query: async () =>
-        sse(
-          { type: "text_delta", delta: "Because " },
-          { type: "error", code: "session_taken_over", error: "NOTE-SENTINEL" }
+        await Promise.resolve(
+          sse(
+            { type: "text_delta", delta: "Because " },
+            {
+              type: "error",
+              code: "session_taken_over",
+              error: "NOTE-SENTINEL",
+            }
+          )
         ),
       abort: async () => {},
       permission: () => {},
@@ -176,14 +194,18 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
     const queries: Record<string, unknown>[] = [];
     setAITransport({
       session: async (body) => {
-        sessions.push(body as Record<string, unknown>);
-        return Response.json({ sessionId: `s${sessions.length}` });
+        sessions.push(requireRecord(body));
+        return await Promise.resolve(
+          Response.json({ sessionId: `s${sessions.length}` })
+        );
       },
       query: async (body) => {
-        queries.push(body as Record<string, unknown>);
-        return queries.length === 1
-          ? sse({ type: "error", code: "session_gone", error: "gone" })
-          : sse({ type: "text_delta", delta: "from pi-sdk" });
+        queries.push(requireRecord(body));
+        return await Promise.resolve(
+          queries.length === 1
+            ? sse({ type: "error", code: "session_gone", error: "gone" })
+            : sse({ type: "text_delta", delta: "from pi-sdk" })
+        );
       },
       abort: async () => {},
       permission: () => {},

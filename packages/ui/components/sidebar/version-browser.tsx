@@ -55,7 +55,7 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
   hasPreviousVersion,
   onActivatePlanDiff,
   isLoading,
-  isSelectingVersion,
+
   fetchingVersion,
   onFetchVersions,
 }) => {
@@ -92,6 +92,7 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
       {/* Show Diff button if not active */}
       {hasPreviousVersion && !isPlanDiffActive && (
         <button
+          type="button"
           onClick={onActivatePlanDiff}
           className="bg-primary/10 text-primary hover:bg-primary/20 border-primary/20 mb-3 w-full rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
         >
@@ -114,11 +115,13 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
             <div className="space-y-0.5">
               {versions
                 .filter((v) => v.version !== currentVersion)
-                .reverse()
+                .toReversed()
                 .map((v) => {
                   const isSelected = selectedBaseVersion === v.version;
                   return (
                     <button
+                      aria-label={`Compare with version ${v.version}`}
+                      type="button"
                       key={v.version}
                       onClick={() => {
                         onSelectBaseVersion(v.version);

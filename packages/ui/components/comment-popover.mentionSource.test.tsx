@@ -14,8 +14,10 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { at, must } from "../test-setup/assert";
+import { actAndFlush } from "../test-setup/act";
+import { valueSetter, at, must } from "../test-setup/assert";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
+import { elementData } from "../utils/values";
 
 const hasDom = typeof document !== "undefined";
 
@@ -43,7 +45,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -67,7 +69,7 @@ const mountPopover = async (
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
@@ -97,17 +99,17 @@ const textarea = (): HTMLTextAreaElement => {
 };
 
 const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(el),
-    "value"
-  )?.set;
-  await act(async () => {
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
     if (setter) {
       setter.call(el, value);
     } else {
       el.value = value;
     }
-    el.selectionStart = el.selectionEnd = value.length;
+    el.selectionEnd = value.length;
+    el.selectionStart = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
@@ -126,7 +128,7 @@ const press = async (
     cancelable: true,
     ...init,
   });
-  await act(async () => {
+  await actAndFlush(() => {
     el.dispatchEvent(event);
   });
   return event;
@@ -136,8 +138,8 @@ const picker = (): Element | null =>
   document.querySelector("[data-mention-picker]");
 
 const options = (): (string | null)[] =>
-  [...document.querySelectorAll("[data-mention-option]")].map((b) =>
-    b.getAttribute("data-mention-option")
+  [...document.querySelectorAll("[data-mention-option]")].map(
+    (b) => elementData(b).mentionOption ?? null
   );
 
 describe.if(hasDom)("CommentPopover mentionSource seam", () => {
@@ -183,7 +185,12 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     const seen: string[][] = [];
     const submitted: Submitted = { args: [] };
     await mountPopover(
-      { people: PEOPLE, onMentionsChange: (ids) => seen.push([...ids]) },
+      {
+        people: PEOPLE,
+        onMentionsChange: (ids) => {
+          seen.push([...ids]);
+        },
+      },
       submitted
     );
     const el = textarea();
@@ -205,7 +212,12 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     const seen: string[][] = [];
     const submitted: Submitted = { args: [] };
     await mountPopover(
-      { people: PEOPLE, onMentionsChange: (ids) => seen.push([...ids]) },
+      {
+        people: PEOPLE,
+        onMentionsChange: (ids) => {
+          seen.push([...ids]);
+        },
+      },
       submitted
     );
     const el = textarea();
@@ -223,7 +235,12 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     const blocked: string[] = [];
     const submitted: Submitted = { args: [] };
     await mountPopover(
-      { people: PEOPLE, onPickBlocked: (p) => blocked.push(p.id) },
+      {
+        people: PEOPLE,
+        onPickBlocked: (p) => {
+          blocked.push(p.id);
+        },
+      },
       submitted
     );
     const el = textarea();
@@ -294,10 +311,9 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
       ...document.querySelectorAll<HTMLElement>("[data-mention-option]"),
     ];
     expect(
-      rows.map((r) =>
-        r
-          .querySelector("[data-mention-avatar]")
-          ?.getAttribute("data-mention-avatar")
+      rows.map(
+        (r) =>
+          elementData(r.querySelector("[data-mention-avatar]")).mentionAvatar
       )
     ).toEqual(["image", "initials", "initials"]);
     expect(
@@ -316,7 +332,7 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     ).toBe("P");
     // The avatar precedes the label in DOM order.
     const first = must(at(rows, 0).firstElementChild, "first child");
-    expect(first.getAttribute("data-mention-avatar")).toBe("image");
+    expect(elementData(first).mentionAvatar).toBe("image");
   });
 
   test("an empty people list shows the honest-empty notice and is not navigable", async () => {
@@ -359,7 +375,7 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     await mountPopover({ people: PEOPLE }, submitted);
     const el = textarea();
     await type(el, "ping @dan");
-    await act(async () => {
+    await actAndFlush(() => {
       must(
         document.querySelector('[data-mention-option="user_2"]'),
         "user_2 option"

@@ -1,3 +1,4 @@
+import { hasText } from "./values";
 /**
  * Bot callback integration for Plannotator share URLs.
  *
@@ -45,16 +46,16 @@ export const getCallbackConfig = (
   let cb = searchParams.get("cb");
   let ct = searchParams.get("ct");
 
-  if (!cb || !ct) {
+  if (!hasText(cb) || !hasText(ct)) {
     const qIdx = loc.hash.indexOf("?");
     if (qIdx !== -1) {
       const hashParams = new URLSearchParams(loc.hash.slice(qIdx + 1));
-      cb = cb ?? hashParams.get("cb");
-      ct = ct ?? hashParams.get("ct");
+      cb ??= hashParams.get("cb");
+      ct ??= hashParams.get("ct");
     }
   }
 
-  if (!cb || !ct) {
+  if (!hasText(cb) || !hasText(ct)) {
     return null;
   }
 

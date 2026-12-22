@@ -1,6 +1,8 @@
-import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 
-import { must } from "../test-setup/assert";
+import { requireRecord } from "@plannotator/core/project";
+
+import { scriptUrl, must, stubFetch } from "../test-setup/assert";
 import { getCallbackConfig, executeCallback, CallbackAction } from "./callback";
 
 // --- getCallbackConfig ---
@@ -111,7 +113,7 @@ describe("getCallbackConfig", () => {
     expect(
       getCallbackConfig(
         loc(
-          `https://share.plannotator.ai/?cb=${encodeURIComponent("javascript:alert(1)")}&ct=tok`
+          `https://share.plannotator.ai/?cb=${encodeURIComponent(scriptUrl("alert(1)"))}&ct=tok`
         )
       )
     ).toBeNull();
@@ -159,9 +161,9 @@ afterEach(() => {
 
 describe("executeCallback", () => {
   test("approve: 200 response returns success toast", async () => {
-    globalThis.fetch = mock(
-      async () => new Response("{}", { status: 200 })
-    ) as any;
+    globalThis.fetch = stubFetch(
+      async () => await Promise.resolve(new Response("{}", { status: 200 }))
+    );
     const result = await executeCallback(
       CallbackAction.Approve,
       mockConfig,
@@ -172,9 +174,9 @@ describe("executeCallback", () => {
   });
 
   test("feedback: 200 response returns success toast", async () => {
-    globalThis.fetch = mock(
-      async () => new Response("{}", { status: 200 })
-    ) as any;
+    globalThis.fetch = stubFetch(
+      async () => await Promise.resolve(new Response("{}", { status: 200 }))
+    );
     const result = await executeCallback(
       CallbackAction.Feedback,
       mockConfig,
@@ -185,9 +187,9 @@ describe("executeCallback", () => {
   });
 
   test("401 response returns expiry message", async () => {
-    globalThis.fetch = mock(
-      async () => new Response("{}", { status: 401 })
-    ) as any;
+    globalThis.fetch = stubFetch(
+      async () => await Promise.resolve(new Response("{}", { status: 401 }))
+    );
     const result = await executeCallback(
       CallbackAction.Approve,
       mockConfig,
@@ -198,9 +200,9 @@ describe("executeCallback", () => {
   });
 
   test("500 response returns generic failure message", async () => {
-    globalThis.fetch = mock(
-      async () => new Response("{}", { status: 500 })
-    ) as any;
+    globalThis.fetch = stubFetch(
+      async () => await Promise.resolve(new Response("{}", { status: 500 }))
+    );
     const result = await executeCallback(
       CallbackAction.Approve,
       mockConfig,
@@ -211,9 +213,9 @@ describe("executeCallback", () => {
   });
 
   test("network failure returns error toast", async () => {
-    globalThis.fetch = mock(async () => {
-      throw new Error("Network error");
-    }) as any;
+    globalThis.fetch = stubFetch(
+      async () => await Promise.reject(new Error("Network error"))
+    );
     const result = await executeCallback(
       CallbackAction.Approve,
       mockConfig,
@@ -225,12 +227,12 @@ describe("executeCallback", () => {
 
   test("POSTs correct JSON body for approve", async () => {
     const captured: { body: string | null } = { body: null };
-    globalThis.fetch = mock(async (_url: string, init: RequestInit) => {
-      captured.body = init.body as string;
-      return new Response("{}", { status: 200 });
-    }) as any;
+    globalThis.fetch = stubFetch(async (_url, init) => {
+      captured.body = typeof init?.body === "string" ? init.body : null;
+      return await Promise.resolve(new Response("{}", { status: 200 }));
+    });
     await executeCallback(CallbackAction.Approve, mockConfig, mockAnnotatedUrl);
-    const body = JSON.parse(must(captured.body, "capturedBody"));
+    const body = requireRecord(JSON.parse(must(captured.body, "capturedBody")));
     expect(body.action).toBe("approve");
     expect(body.token).toBe("tok-test");
     expect(body.annotated_url).toBe(mockAnnotatedUrl);
@@ -238,16 +240,16 @@ describe("executeCallback", () => {
 
   test("POSTs correct JSON body for feedback", async () => {
     const captured: { body: string | null } = { body: null };
-    globalThis.fetch = mock(async (_url: string, init: RequestInit) => {
-      captured.body = init.body as string;
-      return new Response("{}", { status: 200 });
-    }) as any;
+    globalThis.fetch = stubFetch(async (_url, init) => {
+      captured.body = typeof init?.body === "string" ? init.body : null;
+      return await Promise.resolve(new Response("{}", { status: 200 }));
+    });
     await executeCallback(
       CallbackAction.Feedback,
       mockConfig,
       mockAnnotatedUrl
     );
-    const body = JSON.parse(must(captured.body, "capturedBody"));
+    const body = requireRecord(JSON.parse(must(captured.body, "capturedBody")));
     expect(body.action).toBe("feedback");
     expect(body.token).toBe("tok-test");
     expect(body.annotated_url).toBe(mockAnnotatedUrl);

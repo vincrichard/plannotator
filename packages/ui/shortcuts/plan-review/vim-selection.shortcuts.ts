@@ -189,73 +189,52 @@ export const describeVimSelectionAction = (
   actionId: VimSelectionActionId,
   context: VimSelectionHudContext
 ): string => {
-  switch (actionId) {
-    case "moveDown": {
-      if (context === "inline") {
-        return "Next semantic sibling";
-      }
-      if (context === "text" || context === "visual") {
-        return "Next line";
-      }
-      if (context === "visual-block") {
-        return "Extend to next block";
-      }
-      return "Next block";
+  const textNavigation = context === "text" || context === "visual";
+  if (actionId === "moveDown") {
+    if (context === "inline") {
+      return "Next semantic sibling";
     }
-    case "moveUp": {
-      if (context === "inline") {
-        return "Previous semantic sibling";
-      }
-      if (context === "text" || context === "visual") {
-        return "Previous line";
-      }
-      if (context === "visual-block") {
-        return "Extend to previous block";
-      }
-      return "Previous block";
+    if (textNavigation) {
+      return "Next line";
     }
-    case "moveOut": {
-      return context === "text" || context === "visual"
-        ? "Move left one character"
-        : "Move to containing target";
+    if (context === "visual-block") {
+      return "Extend to next block";
     }
-    case "refine": {
-      return context === "text" || context === "visual"
-        ? "Move right one character"
-        : "Refine into child or text";
-    }
-    case "visual": {
-      return context === "visual"
-        ? "Return to Normal mode"
-        : "Start Visual selection";
-    }
-    case "visualBlock": {
-      return context === "visual-block"
-        ? "Return to block navigation"
-        : "Select the whole block";
-    }
-    case "documentStart":
-    case "documentEnd":
-    case "wordForward":
-    case "wordBackward":
-    case "wordEnd":
-    case "lineStart":
-    case "lineEnd":
-    case "previousTextBlock":
-    case "nextTextBlock":
-    case "swapSelectionEnds":
-    case "activeAnnotation":
-    case "annotationMenu":
-    case "comment":
-    case "redline":
-    case "markup":
-    case "label":
-    case "copy":
-    case "cancel":
-    case "help": {
-      return vimSelectionShortcuts.shortcuts[actionId].description;
-    }
+    return "Next block";
   }
+  if (actionId === "moveUp") {
+    if (context === "inline") {
+      return "Previous semantic sibling";
+    }
+    if (textNavigation) {
+      return "Previous line";
+    }
+    if (context === "visual-block") {
+      return "Extend to previous block";
+    }
+    return "Previous block";
+  }
+  if (actionId === "moveOut") {
+    return textNavigation
+      ? "Move left one character"
+      : "Move to containing target";
+  }
+  if (actionId === "refine") {
+    return textNavigation
+      ? "Move right one character"
+      : "Refine into child or text";
+  }
+  if (actionId === "visual") {
+    return context === "visual"
+      ? "Return to Normal mode"
+      : "Start Visual selection";
+  }
+  if (actionId === "visualBlock") {
+    return context === "visual-block"
+      ? "Return to block navigation"
+      : "Select the whole block";
+  }
+  return vimSelectionShortcuts.shortcuts[actionId].description;
 };
 
 /** Parse an unknown bridge value into a registered Vim action identifier. */

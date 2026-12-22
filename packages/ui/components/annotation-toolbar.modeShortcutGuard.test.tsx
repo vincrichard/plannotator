@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { useAnnotationModeShortcuts } from "../shortcuts/plan-review/annotation-mode.shortcuts";
+import { actAndFlush } from "../test-setup/act";
 import { AnnotationToolbar } from "./annotation-toolbar";
 
 /**
@@ -25,7 +26,7 @@ let anchor: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -75,7 +76,7 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(ui);
   });
 };
@@ -83,8 +84,14 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
 describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
   test("with no toolbar open, Shift+3 switches to redline", async () => {
     const modes: string[] = [];
-    await mount(<ModeShortcutHost onMode={(m) => modes.push(m)} />);
-    await act(async () => {
+    await mount(
+      <ModeShortcutHost
+        onMode={(m) => {
+          modes.push(m);
+        }}
+      />
+    );
+    await actAndFlush(() => {
       pressShiftDigit(3, "#");
     });
     expect(modes).toEqual(["redline"]);
@@ -98,18 +105,24 @@ describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
     document.body.append(anchor);
     await mount(
       <>
-        <ModeShortcutHost onMode={(m) => modes.push(m)} />
+        <ModeShortcutHost
+          onMode={(m) => {
+            modes.push(m);
+          }}
+        />
         <AnnotationToolbar
           element={anchor}
           positionMode="center-above"
           onAnnotate={() => {}}
           onClose={() => {}}
-          onRequestComment={(initialChar) => commentChars.push(initialChar)}
+          onRequestComment={(initialChar) => {
+            commentChars.push(initialChar);
+          }}
         />
       </>
     );
     expect(document.querySelector(".annotation-toolbar")).not.toBeNull();
-    await act(async () => {
+    await actAndFlush(() => {
       pressShiftDigit(1, "!");
     });
     // The character reached the comment path with its identity intact...
@@ -125,7 +138,11 @@ describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
     document.body.append(anchor);
     const withToolbar = (
       <>
-        <ModeShortcutHost onMode={(m) => modes.push(m)} />
+        <ModeShortcutHost
+          onMode={(m) => {
+            modes.push(m);
+          }}
+        />
         <AnnotationToolbar
           element={anchor}
           positionMode="center-above"
@@ -136,15 +153,21 @@ describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
       </>
     );
     await mount(withToolbar);
-    await act(async () => {
+    await actAndFlush(() => {
       pressShiftDigit(2, "@");
     });
     expect(modes).toEqual([]);
     // The toolbar unmounts (selection resolved/dismissed): shortcuts return.
-    await act(async () => {
-      root?.render(<ModeShortcutHost onMode={(m) => modes.push(m)} />);
+    await actAndFlush(() => {
+      root?.render(
+        <ModeShortcutHost
+          onMode={(m) => {
+            modes.push(m);
+          }}
+        />
+      );
     });
-    await act(async () => {
+    await actAndFlush(() => {
       pressShiftDigit(2, "@");
     });
     expect(modes).toEqual(["comment"]);

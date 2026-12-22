@@ -9,18 +9,42 @@
  * created annotations.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
+import { valueSetter, forEachInOrder } from "../../test-setup/assert";
+import { observePosts } from "../../test-setup/messages";
 import type { Annotation } from "../../types";
 import { AnnotationType } from "../../types";
 import { THUMBS_UP_LABEL } from "../../utils/quick-labels";
+import { requireValue, hasText } from "../../utils/values";
 import { BRIDGE_PROTOCOL_VERSION } from "./bridge-script";
 
 const hasDom = typeof document !== "undefined";
 const hookModule = hasDom ? await import("./use-html-annotation") : null;
 const htmlViewerModule = hasDom ? await import("./html-viewer") : null;
+type ParsedMessage = ReturnType<
+  NonNullable<typeof hookModule>["parseBridgeMessage"]
+>;
+const expectSelection = (message: ParsedMessage) => {
+  if (message?.type !== "plannotator-bridge-selection") {
+    throw new Error("Expected a selection");
+  }
+  return message;
+};
+const readSelection = (wire: unknown) =>
+  expectSelection(requireValue(hookModule).parseBridgeMessage(wire));
+const readAddedTarget = (wire: unknown) => {
+  const message = requireValue(hookModule).parseBridgeMessage(wire);
+  if (message?.type !== "plannotator-bridge-multi-target-added") {
+    throw new Error("Expected an added target");
+  }
+  return message;
+};
 
 // Unmount every root before clearing the DOM: leaving HtmlViewer instances
 // mounted would keep their window message listeners alive and leak into other
@@ -31,7 +55,7 @@ afterEach(async () => {
   if (!hasDom) {
     return;
   }
-  await act(async () => {
+  await actAndFlush(() => {
     for (const root of mountedRoots.splice(0)) {
       root.unmount();
     }
@@ -42,7 +66,7 @@ afterEach(async () => {
 describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
   test("accepts a well-formed anchor", () => {
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: "#hero > p:nth-of-type(2)",
         tagName: "p",
         text: "Some text",
@@ -56,7 +80,10 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
 
   test("accepts an anchor without a text snapshot", () => {
     expect(
-      hookModule!.parseHtmlElementAnchor({ selector: "main", tagName: "main" })
+      requireValue(hookModule).parseHtmlElementAnchor({
+        selector: "main",
+        tagName: "main",
+      })
     ).toEqual({ selector: "main", tagName: "main" });
   });
 
@@ -66,7 +93,7 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
     // treats an empty snapshot on a WEAK selector as a rejection at restore
     // time, so passing it through the DTO is safe.
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: 'span[data-testid="close-btn"]',
         tagName: "span",
         text: "",
@@ -79,33 +106,41 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
   });
 
   test("rejects non-records and missing/empty fields", () => {
-    expect(hookModule!.parseHtmlElementAnchor(null)).toBeNull();
-    expect(hookModule!.parseHtmlElementAnchor("main")).toBeNull();
-    expect(hookModule!.parseHtmlElementAnchor({})).toBeNull();
+    expect(requireValue(hookModule).parseHtmlElementAnchor(null)).toBeNull();
+    expect(requireValue(hookModule).parseHtmlElementAnchor("main")).toBeNull();
+    expect(requireValue(hookModule).parseHtmlElementAnchor({})).toBeNull();
     expect(
-      hookModule!.parseHtmlElementAnchor({ selector: "", tagName: "p" })
+      requireValue(hookModule).parseHtmlElementAnchor({
+        selector: "",
+        tagName: "p",
+      })
     ).toBeNull();
-    expect(hookModule!.parseHtmlElementAnchor({ selector: "p" })).toBeNull();
     expect(
-      hookModule!.parseHtmlElementAnchor({ selector: "p", tagName: 42 })
+      requireValue(hookModule).parseHtmlElementAnchor({ selector: "p" })
+    ).toBeNull();
+    expect(
+      requireValue(hookModule).parseHtmlElementAnchor({
+        selector: "p",
+        tagName: 42,
+      })
     ).toBeNull();
   });
 
   test("rejects oversized fields (size caps)", () => {
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: "x".repeat(1025),
         tagName: "p",
       })
     ).toBeNull();
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: "p",
         tagName: "x".repeat(65),
       })
     ).toBeNull();
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: "p",
         tagName: "p",
         text: "x".repeat(401),
@@ -115,7 +150,7 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
 
   test("carries a valid normalized marker point through validation", () => {
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: "#geo",
         tagName: "div",
         point: { x: 0.25, y: 0.5 },
@@ -125,7 +160,7 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
 
   test("clamps out-of-range point values into 0..1", () => {
     expect(
-      hookModule!.parseHtmlElementAnchor({
+      requireValue(hookModule).parseHtmlElementAnchor({
         selector: "#geo",
         tagName: "div",
         point: { x: 7, y: -3 },
@@ -143,13 +178,13 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
       42,
       null,
     ]) {
-      const parsed = hookModule!.parseHtmlElementAnchor({
+      const parsed = requireValue(hookModule).parseHtmlElementAnchor({
         selector: "#geo",
         tagName: "div",
         point,
       });
       expect(parsed).toEqual({ selector: "#geo", tagName: "div" });
-      expect((parsed as { point?: unknown }).point).toBeUndefined();
+      expect(requireValue(parsed).point).toBeUndefined();
     }
   });
 });
@@ -158,7 +193,7 @@ describe.if(hasDom)("parseBridgeMessage selection additions", () => {
   const rect = { top: 10, left: 10, width: 100, height: 20 };
 
   test("carries a validated anchor and the pinpoint flag", () => {
-    const parsed = hookModule!.parseBridgeMessage({
+    const parsed = requireValue(hookModule).parseBridgeMessage({
       type: "plannotator-bridge-selection",
       text: "Hello",
       rect,
@@ -173,7 +208,7 @@ describe.if(hasDom)("parseBridgeMessage selection additions", () => {
   });
 
   test("a malformed anchor is dropped without rejecting the selection", () => {
-    const parsed = hookModule!.parseBridgeMessage({
+    const parsed = requireValue(hookModule).parseBridgeMessage({
       type: "plannotator-bridge-selection",
       text: "Hello",
       rect,
@@ -181,30 +216,30 @@ describe.if(hasDom)("parseBridgeMessage selection additions", () => {
       pinpoint: "yes",
     });
     expect(parsed).toMatchObject({ text: "Hello", pinpoint: false });
-    expect((parsed as { anchor?: unknown }).anchor).toBeUndefined();
+    expect(expectSelection(parsed).anchor).toBeUndefined();
   });
 
   test("truncation never splits a surrogate pair at the cap boundary", () => {
     // An astral character straddling the cut would leave a lone high
     // surrogate that turns into U+FFFD once UTF-8-encoded (drafts, feedback,
     // share URLs) — the cut must back off one unit instead.
-    const cap = hookModule!.MAX_SELECTION_TEXT_LENGTH;
-    const straddling = `${"x".repeat(cap - 1)}\u{1F600}` + `tail`;
-    const parsed = hookModule!.parseBridgeMessage({
+    const cap = requireValue(hookModule).MAX_SELECTION_TEXT_LENGTH;
+    const straddling = `${"x".repeat(cap - 1)}\u{1F600}tail`;
+    const parsed = readSelection({
       type: "plannotator-bridge-selection",
       text: straddling,
       rect,
-    }) as { text: string };
+    });
     expect(parsed.text.length).toBe(cap - 1);
     expect(parsed.text.endsWith("x")).toBe(true);
     expect(/[\uD800-\uDBFF]$/u.test(parsed.text)).toBe(false);
     // A pair that fits entirely under the cap is untouched.
     const fitting = `${"y".repeat(cap - 2)}\u{1F600}`;
-    const kept = hookModule!.parseBridgeMessage({
+    const kept = readSelection({
       type: "plannotator-bridge-selection",
       text: fitting,
       rect,
-    }) as { text: string };
+    });
     expect(kept.text).toBe(fitting);
   });
 
@@ -212,67 +247,105 @@ describe.if(hasDom)("parseBridgeMessage selection additions", () => {
     // The page controls element text entirely, so one pinpoint click on a huge
     // <pre> could otherwise ship an unbounded string into React state, drafts,
     // exported feedback, and share URLs.
-    const cap = hookModule!.MAX_SELECTION_TEXT_LENGTH;
-    const parsed = hookModule!.parseBridgeMessage({
+    const cap = requireValue(hookModule).MAX_SELECTION_TEXT_LENGTH;
+    const parsed = requireValue(hookModule).parseBridgeMessage({
       type: "plannotator-bridge-selection",
       text: "x".repeat(cap + 590_000),
       rect,
     });
     expect(parsed).not.toBeNull();
-    expect((parsed as { text: string }).text.length).toBe(cap);
+    expect(expectSelection(parsed).text.length).toBe(cap);
     // At or under the cap passes through untouched.
-    const exact = hookModule!.parseBridgeMessage({
+    const exact = requireValue(hookModule).parseBridgeMessage({
       type: "plannotator-bridge-selection",
       text: "y".repeat(cap),
       rect,
     });
-    expect((exact as { text: string }).text).toBe("y".repeat(cap));
+    expect(expectSelection(exact).text).toBe("y".repeat(cap));
   });
 });
 
-describe.if(hasDom)("pinpoint click-to-pin flow", () => {
-  const mountViewer = async (options: {
-    mode: "selection" | "redline" | "comment";
-    onAdd: (ann: Annotation) => void;
-  }) => {
-    if (!htmlViewerModule) {
-      throw new Error("DOM test environment is not registered");
+const composerThumbsUp = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>(
+    '[data-comment-popover] button[aria-label="Looks good"]'
+  );
+
+const saveComment = async () => {
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      "[data-comment-popover] button"
+    ),
+  ].find((b) => b.textContent === "Save");
+  if (!button) {
+    throw new Error("Save button missing");
+  }
+  await actAndFlush(() => {
+    button.click();
+  });
+};
+
+const typeCommentPinpointClick = async (value: string) => {
+  const el = document.querySelector<HTMLTextAreaElement>(
+    "[data-comment-popover] textarea"
+  );
+  if (!el) {
+    throw new Error("composer textarea missing");
+  }
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
     }
-    const { HtmlViewer } = htmlViewerModule;
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    mountedRoots.push(root);
-    await act(async () => {
-      root.render(
-        <HtmlViewer
-          rawHtml="<html><body><p>Pinpoint target</p></body></html>"
-          annotations={[]}
-          onAddAnnotation={options.onAdd}
-          onSelectAnnotation={() => {}}
-          selectedAnnotationId={null}
-          mode={options.mode}
-          inputMethod="pinpoint"
-        />
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const mountViewerPinpointClick = async (options: {
+  mode: "selection" | "redline" | "comment";
+  onAdd: (ann: Annotation) => void;
+}) => {
+  if (!htmlViewerModule) {
+    throw new Error("DOM test environment is not registered");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  const handleAdd = options.onAdd;
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml="<html><body><p>Pinpoint target</p></body></html>"
+        annotations={[]}
+        onAddAnnotation={handleAdd}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode={options.mode}
+        inputMethod="pinpoint"
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postSelection = async (data: Record<string, unknown>) => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: iframe.contentWindow,
+          data,
+        })
       );
     });
-    const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) {
-      throw new Error("HTML iframe missing");
-    }
-    const postSelection = async (data: Record<string, unknown>) => {
-      await act(async () => {
-        window.dispatchEvent(
-          new MessageEvent("message", {
-            source: iframe.contentWindow,
-            data,
-          })
-        );
-      });
-    };
-    return { postSelection };
   };
-
+  return { postSelection };
+};
+describe.if(hasDom)("pinpoint click-to-pin flow", () => {
   const selectionMessage = {
     type: "plannotator-bridge-selection",
     text: "Pinpoint target",
@@ -284,43 +357,8 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     },
   };
 
-  const typeComment = async (value: string) => {
-    const el = document.querySelector<HTMLTextAreaElement>(
-      "[data-comment-popover] textarea"
-    );
-    if (!el) {
-      throw new Error("composer textarea missing");
-    }
-    const setter = Object.getOwnPropertyDescriptor(
-      Object.getPrototypeOf(el),
-      "value"
-    )?.set;
-    await act(async () => {
-      if (setter) {
-        setter.call(el, value);
-      } else {
-        el.value = value;
-      }
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  };
-
-  const saveComment = async () => {
-    const button = [
-      ...document.querySelectorAll<HTMLButtonElement>(
-        "[data-comment-popover] button"
-      ),
-    ].find((b) => b.textContent === "Save");
-    if (!button) {
-      throw new Error("Save button missing");
-    }
-    await act(async () => {
-      button.click();
-    });
-  };
-
   test("a pinpoint selection opens the comment composer, not the toolbar", async () => {
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
       onAdd: () => {},
     });
@@ -330,7 +368,7 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
   });
 
   test("a plain drag selection still opens the markup toolbar", async () => {
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
       onAdd: () => {},
     });
@@ -343,7 +381,7 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     // The restricted restore: exactly ONE label affordance (the hardcoded
     // 👍 "Looks good") came back to HTML surfaces. Delete and the Zap
     // picker staying gone is what preserves the comment-only ruling.
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
       onAdd: () => {},
     });
@@ -364,9 +402,11 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     // produce the same labeled-comment shape the markdown surface produces,
     // never a DELETION and never a bare comment.
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({ ...selectionMessage, anchor: undefined });
     const toolbar = document.querySelector(".annotation-toolbar");
@@ -379,7 +419,7 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     if (!thumbs) {
       throw new Error("thumbs-up missing");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       thumbs.click();
     });
     expect(added).toHaveLength(1);
@@ -388,20 +428,17 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     expect(added[0]?.text).toBe("Looks good");
   });
 
-  const composerThumbsUp = (): HTMLButtonElement | null =>
-    document.querySelector<HTMLButtonElement>(
-      '[data-comment-popover] button[aria-label="Looks good"]'
-    );
-
   test("the pinpoint composer thumbs-up labels the pinned element in one click", async () => {
     // A pinpoint click opens the composer, never the toolbar, so without
     // this button an element cannot get a one-click thumbs-up at all. It
     // must mint the same labeled comment the toolbar 👍 does, on the pinned
     // element, carrying the anchor and element context a typed comment would.
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({
       ...selectionMessage,
@@ -414,17 +451,17 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     }
     // Emoji only: the "Looks good" name lives in aria-label / tooltip.
     expect(thumbs.textContent).toBe("👍");
-    await act(async () => {
+    await actAndFlush(() => {
       thumbs.click();
     });
     expect(added).toHaveLength(1);
-    expect(added[0]!.type).toBe(AnnotationType.COMMENT);
-    expect(added[0]!.isQuickLabel).toBe(true);
-    expect(added[0]!.text).toBe(THUMBS_UP_LABEL.text);
-    expect(added[0]!.quickLabelTip).toBe(THUMBS_UP_LABEL.tip);
-    expect(added[0]!.originalText).toBe("Pinpoint target");
-    expect(added[0]!.htmlAnchor).toEqual(selectionMessage.anchor);
-    expect(added[0]!.elementContext).toMatchObject({
+    expect(requireValue(added[0]).type).toBe(AnnotationType.COMMENT);
+    expect(requireValue(added[0]).isQuickLabel).toBe(true);
+    expect(requireValue(added[0]).text).toBe(THUMBS_UP_LABEL.text);
+    expect(requireValue(added[0]).quickLabelTip).toBe(THUMBS_UP_LABEL.tip);
+    expect(requireValue(added[0]).originalText).toBe("Pinpoint target");
+    expect(requireValue(added[0]).htmlAnchor).toEqual(selectionMessage.anchor);
+    expect(requireValue(added[0]).elementContext).toMatchObject({
       tag: "p",
       path: "body > p",
     });
@@ -433,9 +470,11 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
 
   test("Mod+Enter still saves the typed comment; the thumbs-up takes no key and disables once typed", async () => {
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({ ...selectionMessage, pinpoint: true });
     const textarea = document.querySelector<HTMLTextAreaElement>(
@@ -445,7 +484,7 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
       throw new Error("composer textarea missing");
     }
     const pressModEnter = async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         textarea.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Enter",
@@ -461,19 +500,21 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     await pressModEnter();
     expect(added).toHaveLength(0);
 
-    await typeComment("the spacing is off here");
+    await typeCommentPinpointClick("the spacing is off here");
     expect(composerThumbsUp()?.disabled).toBe(true);
     await pressModEnter();
     expect(added).toHaveLength(1);
-    expect(added[0]!.text).toBe("the spacing is off here");
-    expect(added[0]!.isQuickLabel).toBeUndefined();
+    expect(requireValue(added[0]).text).toBe("the spacing is off here");
+    expect(requireValue(added[0]).isQuickLabel).toBeUndefined();
   });
 
   test("redline mode is CLAMPED on HTML surfaces: a pinpoint selection opens the composer instead of auto-deleting", async () => {
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "redline",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({ ...selectionMessage, pinpoint: true });
     // No DELETION was created; the comment composer owns the draft.
@@ -485,9 +526,11 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     // A hostile page controls modeOverride, so the clamp must sit on the
     // message path, not just on the host-passed mode.
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "selection",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({
       ...selectionMessage,
@@ -496,151 +539,146 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     });
     expect(added.length).toBe(0);
     expect(document.querySelector("[data-comment-popover]")).not.toBeNull();
-    await typeComment("clamped");
+    await typeCommentPinpointClick("clamped");
     await saveComment();
     expect(added.length).toBe(1);
-    expect(added[0]!.type).toBe("COMMENT" as Annotation["type"]);
+    expect(requireValue(added[0]).type).toBe(AnnotationType.COMMENT);
   });
 
   test("a selection with a malformed anchor commits without one", async () => {
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "comment",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({
       ...selectionMessage,
       anchor: { selector: "x".repeat(2000), tagName: "p" },
       pinpoint: true,
     });
-    await typeComment("no anchor");
+    await typeCommentPinpointClick("no anchor");
     await saveComment();
     expect(added.length).toBe(1);
-    expect(added[0]!.htmlAnchor).toBeUndefined();
+    expect(requireValue(added[0]).htmlAnchor).toBeUndefined();
   });
 
   test("the anchor point (selected relative point) rides onto the committed annotation", async () => {
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "comment",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({
       ...selectionMessage,
       anchor: { ...selectionMessage.anchor, point: { x: 0.75, y: 0.1 } },
       pinpoint: true,
     });
-    await typeComment("with point");
+    await typeCommentPinpointClick("with point");
     await saveComment();
     expect(added.length).toBe(1);
-    expect(added[0]!.originalText).toBe("Pinpoint target");
-    expect(added[0]!.htmlAnchor?.point).toEqual({ x: 0.75, y: 0.1 });
+    expect(requireValue(added[0]).originalText).toBe("Pinpoint target");
+    expect(requireValue(added[0]).htmlAnchor?.point).toEqual({
+      x: 0.75,
+      y: 0.1,
+    });
   });
 
   test("a hostile anchor point is dropped while the anchor itself commits", async () => {
     const added: Annotation[] = [];
-    const { postSelection } = await mountViewer({
+    const { postSelection } = await mountViewerPinpointClick({
       mode: "comment",
-      onAdd: (ann) => added.push(ann),
+      onAdd: (ann) => {
+        added.push(ann);
+      },
     });
     await postSelection({
       ...selectionMessage,
       anchor: { ...selectionMessage.anchor, point: { x: "evil", y: [1] } },
       pinpoint: true,
     });
-    await typeComment("hostile point");
+    await typeCommentPinpointClick("hostile point");
     await saveComment();
     expect(added.length).toBe(1);
-    expect(added[0]!.htmlAnchor).toEqual({
+    expect(requireValue(added[0]).htmlAnchor).toEqual({
       selector: "p:nth-of-type(1)",
       tagName: "p",
       text: "Pinpoint target",
     });
-    expect(added[0]!.htmlAnchor?.point).toBeUndefined();
+    expect(requireValue(added[0]).htmlAnchor?.point).toBeUndefined();
   });
 });
 
+const mountWithAnnotations = async (annotations: Annotation[]) => {
+  if (!htmlViewerModule) {
+    throw new Error("DOM test environment is not registered");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml="<html><body><p>Sync target</p></body></html>"
+        annotations={annotations}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode="selection"
+        inputMethod="pinpoint"
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postedToIframe: Record<string, unknown>[] = [];
+  observePosts(iframe.contentWindow, (data) => {
+    postedToIframe.push(data);
+  });
+  const postReady = async () => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: iframe.contentWindow,
+          data: {
+            type: "plannotator-bridge-ready",
+            protocolVersion: BRIDGE_PROTOCOL_VERSION,
+          },
+        })
+      );
+    });
+  };
+  return { postReady, postedToIframe };
+};
+
+const savedAnnotation = (
+  id: string,
+  createdA: number,
+  type = AnnotationType.COMMENT
+): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type,
+  originalText: "x",
+  createdA,
+});
 describe.if(hasDom)(
   "ordered saved-annotation sync (placed-marker numbering)",
   () => {
-    const mountWithAnnotations = async (annotations: Annotation[]) => {
-      if (!htmlViewerModule) {
-        throw new Error("DOM test environment is not registered");
-      }
-      const { HtmlViewer } = htmlViewerModule;
-      const host = document.createElement("div");
-      document.body.append(host);
-      const root = createRoot(host);
-      mountedRoots.push(root);
-      await act(async () => {
-        root.render(
-          <HtmlViewer
-            rawHtml="<html><body><p>Sync target</p></body></html>"
-            annotations={annotations}
-            onAddAnnotation={() => {}}
-            onSelectAnnotation={() => {}}
-            selectedAnnotationId={null}
-            mode="selection"
-            inputMethod="pinpoint"
-          />
-        );
-      });
-      const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) {
-        throw new Error("HTML iframe missing");
-      }
-      const postedToIframe: Record<string, unknown>[] = [];
-      const realPost = iframe.contentWindow.postMessage.bind(
-        iframe.contentWindow
-      );
-      (
-        iframe.contentWindow as unknown as {
-          postMessage: (data: unknown) => void;
-        }
-      ).postMessage = (data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object") {
-          postedToIframe.push(data as Record<string, unknown>);
-        }
-        return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-      };
-      const postReady = async () => {
-        await act(async () => {
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              source: iframe.contentWindow,
-              data: {
-                type: "plannotator-bridge-ready",
-                protocolVersion: BRIDGE_PROTOCOL_VERSION,
-              },
-            })
-          );
-        });
-      };
-      return { postReady, postedToIframe };
-    };
-
-    function ann(
-      id: string,
-      createdA: number,
-      type = "COMMENT" as Annotation["type"]
-    ): Annotation {
-      return {
-        id,
-        blockId: "",
-        startOffset: 0,
-        endOffset: 0,
-        type,
-        originalText: "x",
-        createdA,
-      };
-    }
-
     test("on bridge ready, the ordered collection syncs export-matching numbers (globals occupy slots)", async () => {
-      const { AnnotationType } = await import("../../types");
       const annotations = [
-        ann("global-1", 5, AnnotationType.GLOBAL_COMMENT),
-        ann("ann-late", 20),
-        ann("ann-early", 10),
+        savedAnnotation("global-1", 5, AnnotationType.GLOBAL_COMMENT),
+        savedAnnotation("ann-late", 20),
+        savedAnnotation("ann-early", 10),
       ];
       const { postReady, postedToIframe } =
         await mountWithAnnotations(annotations);
@@ -656,14 +694,16 @@ describe.if(hasDom)(
       // annotations interleave server-stamped timestamps). The global (array
       // position 1) has no page location and ships no entry: the on-page
       // numbers start at 2, leaving the gap where the global sits.
-      expect(syncs.at(-1)!.annotations).toEqual([
+      expect(requireValue(syncs.at(-1)).annotations).toEqual([
         { id: "ann-late", number: 2 },
         { id: "ann-early", number: 3 },
       ]);
     });
 
     test("no sync is posted before the bridge is ready", async () => {
-      const { postedToIframe } = await mountWithAnnotations([ann("a", 1)]);
+      const { postedToIframe } = await mountWithAnnotations([
+        savedAnnotation("a", 1),
+      ]);
       expect(
         postedToIframe.some(
           (m) => m.type === "plannotator-bridge-sync-annotations"
@@ -678,7 +718,7 @@ describe.if(hasDom)(
       // descends here and must NOT reorder anything (external annotations
       // interleave server-stamped timestamps).
       const annotations = Array.from({ length: 520 }, (_, i) =>
-        ann(`bulk-${i}`, 1000 - i)
+        savedAnnotation(`bulk-${i}`, 1000 - i)
       );
       const { postReady, postedToIframe } =
         await mountWithAnnotations(annotations);
@@ -686,10 +726,10 @@ describe.if(hasDom)(
       const syncs = postedToIframe.filter(
         (m) => m.type === "plannotator-bridge-sync-annotations"
       );
-      const list = syncs.at(-1)!.annotations as {
-        id: string;
-        number: number;
-      }[];
+      const list = requireValue(syncs.at(-1)).annotations;
+      if (!Array.isArray(list)) {
+        throw new TypeError("Expected an annotation list");
+      }
       expect(list.length).toBe(512);
       expect(list[0]).toEqual({ id: "bulk-0", number: 1 });
       expect(list[511]).toEqual({ id: "bulk-511", number: 512 });
@@ -700,19 +740,19 @@ describe.if(hasDom)(
 describe.if(hasDom)("mark-click validation (trust boundary)", () => {
   test("mark-click ids are capped at 256 chars like the bridge sync cap (m1)", () => {
     expect(
-      hookModule!.parseBridgeMessage({
+      requireValue(hookModule).parseBridgeMessage({
         type: "plannotator-bridge-mark-click",
         id: "x".repeat(256),
       })
     ).toEqual({ type: "plannotator-bridge-mark-click", id: "x".repeat(256) });
     expect(
-      hookModule!.parseBridgeMessage({
+      requireValue(hookModule).parseBridgeMessage({
         type: "plannotator-bridge-mark-click",
         id: "x".repeat(257),
       })
     ).toBeNull();
     expect(
-      hookModule!.parseBridgeMessage({
+      requireValue(hookModule).parseBridgeMessage({
         type: "plannotator-bridge-mark-click",
         id: 42,
       })
@@ -725,7 +765,7 @@ describe.if(hasDom)(
   () => {
     test("multi-target-added: well-formed DTO passes with validated anchor", () => {
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-multi-target-added",
           key: "ht-2",
           label: "Button",
@@ -743,20 +783,20 @@ describe.if(hasDom)(
 
     test("multi-target-added: missing/oversized key or text rejects the message", () => {
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-multi-target-added",
           text: "Create",
         })
       ).toBeNull();
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-multi-target-added",
           key: "x".repeat(65),
           text: "Create",
         })
       ).toBeNull();
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-multi-target-added",
           key: "ht-2",
           text: 42,
@@ -765,7 +805,7 @@ describe.if(hasDom)(
     });
 
     test("multi-target-added: anchor point validates like the primary anchor point", () => {
-      const good = hookModule!.parseBridgeMessage({
+      const good = readAddedTarget({
         type: "plannotator-bridge-multi-target-added",
         key: "ht-6",
         text: "Create",
@@ -775,9 +815,9 @@ describe.if(hasDom)(
           text: "Create",
           point: { x: 0.9, y: 0.2 },
         },
-      }) as { anchor?: { point?: { x: number; y: number } } };
+      });
       expect(good.anchor?.point).toEqual({ x: 0.9, y: 0.2 });
-      const bad = hookModule!.parseBridgeMessage({
+      const bad = readAddedTarget({
         type: "plannotator-bridge-multi-target-added",
         key: "ht-7",
         text: "Create",
@@ -787,14 +827,7 @@ describe.if(hasDom)(
           text: "Create",
           point: { x: "evil", y: 0.2 },
         },
-      }) as {
-        anchor?: {
-          selector: string;
-          tagName: string;
-          text?: string;
-          point?: unknown;
-        };
-      };
+      });
       expect(bad.anchor).toEqual({
         selector: "span.btn",
         tagName: "span",
@@ -804,22 +837,26 @@ describe.if(hasDom)(
     });
 
     test("multi-target-added: hostile label is truncated, hostile anchor dropped, text capped", () => {
-      const parsed = hookModule!.parseBridgeMessage({
+      const parsed = readAddedTarget({
         type: "plannotator-bridge-multi-target-added",
         key: "ht-3",
         label: "L".repeat(500),
-        text: "x".repeat(hookModule!.MAX_SELECTION_TEXT_LENGTH + 5000),
+        text: "x".repeat(
+          requireValue(hookModule).MAX_SELECTION_TEXT_LENGTH + 5000
+        ),
         anchor: { selector: "x".repeat(2000), tagName: "p" },
-      }) as { label?: string; text: string; anchor?: unknown };
+      });
       expect(parsed).not.toBeNull();
-      expect(parsed.label!.length).toBe(64);
-      expect(parsed.text.length).toBe(hookModule!.MAX_SELECTION_TEXT_LENGTH);
+      expect(requireValue(parsed.label).length).toBe(64);
+      expect(parsed.text.length).toBe(
+        requireValue(hookModule).MAX_SELECTION_TEXT_LENGTH
+      );
       expect(parsed.anchor).toBeUndefined();
     });
 
     test("multi-target-removed and pointer messages validate their fields", () => {
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-multi-target-removed",
           key: "ht-2",
         })
@@ -828,13 +865,13 @@ describe.if(hasDom)(
         key: "ht-2",
       });
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-multi-target-removed",
           key: 7,
         })
       ).toBeNull();
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-pointer",
           x: 12,
           y: 34,
@@ -848,7 +885,7 @@ describe.if(hasDom)(
       });
       // shift is a strict boolean: absent or truthy-but-not-true reads false.
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-pointer",
           x: 12,
           y: 34,
@@ -860,7 +897,7 @@ describe.if(hasDom)(
         shift: false,
       });
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-pointer",
           x: 12,
           y: 34,
@@ -873,7 +910,7 @@ describe.if(hasDom)(
         shift: false,
       });
       expect(
-        hookModule!.parseBridgeMessage({
+        requireValue(hookModule).parseBridgeMessage({
           type: "plannotator-bridge-pointer",
           x: Infinity,
           y: 1,
@@ -882,119 +919,156 @@ describe.if(hasDom)(
     });
 
     test("hostile labels with newlines are collapsed at the trust boundary (D2)", () => {
-      const parsed = hookModule!.parseBridgeMessage({
+      const parsed = readAddedTarget({
         type: "plannotator-bridge-multi-target-added",
         key: "ht-4",
         label: "Save\n## INJECTED HEADING",
         text: "Save",
-      }) as { label?: string };
+      });
       expect(parsed.label).toBe("Save ## INJECTED HEADING");
-      const selection = hookModule!.parseBridgeMessage({
+      const selection = readSelection({
         type: "plannotator-bridge-selection",
         text: "Save",
         rect: { top: 1, left: 1, width: 10, height: 10 },
         pinpoint: true,
         targetKey: "ht-1",
         targetLabel: "  a\r\n\tb  ",
-      }) as { targetLabel?: string };
+      });
       expect(selection.targetLabel).toBe("a b");
       // Whitespace-only labels vanish instead of becoming empty brackets.
-      const blank = hookModule!.parseBridgeMessage({
+      const blank = readAddedTarget({
         type: "plannotator-bridge-multi-target-added",
         key: "ht-5",
         label: " \n\t ",
         text: "x",
-      }) as { label?: string };
+      });
       expect(blank.label).toBeUndefined();
     });
 
     test("selection: targetKey validated, targetLabel truncated", () => {
       const rect = { top: 10, left: 10, width: 100, height: 20 };
-      const parsed = hookModule!.parseBridgeMessage({
+      const parsed = readSelection({
         type: "plannotator-bridge-selection",
         text: "Hello",
         rect,
         pinpoint: true,
         targetKey: "ht-1",
         targetLabel: "Z".repeat(200),
-      }) as { targetKey?: string; targetLabel?: string };
+      });
       expect(parsed.targetKey).toBe("ht-1");
-      expect(parsed.targetLabel!.length).toBe(64);
-      const badKey = hookModule!.parseBridgeMessage({
+      expect(requireValue(parsed.targetLabel).length).toBe(64);
+      const badKey = readSelection({
         type: "plannotator-bridge-selection",
         text: "Hello",
         rect,
         pinpoint: true,
         targetKey: "x".repeat(65),
-      }) as { targetKey?: string };
+      });
       expect(badKey.targetKey).toBeUndefined();
     });
   }
 );
 
+const chips = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>("[data-target-chip]"),
+];
+
+const addedTarget = (key: string, text: string) => ({
+  type: "plannotator-bridge-multi-target-added",
+  key,
+  label: "Button",
+  text,
+  anchor: {
+    selector: `span[data-testid="${key}"]`,
+    tagName: "span",
+    text,
+  },
+});
+
+const saveMultiTarget = async () => {
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      "[data-comment-popover] button"
+    ),
+  ].find((b) => b.textContent === "Save");
+  if (!button) {
+    throw new Error("Save button missing");
+  }
+  await actAndFlush(() => {
+    button.click();
+  });
+};
+const typeCommentMultiTarget = async (value: string) => {
+  const el = document.querySelector<HTMLTextAreaElement>(
+    "[data-comment-popover] textarea"
+  );
+  if (!el) {
+    throw new Error("composer textarea missing");
+  }
+  const setter = valueSetter(
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+  );
+  await actAndFlush(() => {
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const mountViewerMultiTarget = async (
+  onAdd: (ann: Annotation) => void,
+  mode: "selection" | "quickLabel" = "selection",
+  extraProps: { maxAdditionalTargets?: number } = {}
+) => {
+  if (!htmlViewerModule) {
+    throw new Error("DOM test environment is not registered");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        {...extraProps}
+        rawHtml="<html><body><p>Pinpoint target</p></body></html>"
+        annotations={[]}
+        onAddAnnotation={onAdd}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode={mode}
+        inputMethod="pinpoint"
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  // Record everything the parent posts INTO the iframe (arm-multi-select,
+  // remove-target echoes, ...) by wrapping contentWindow.postMessage.
+  const postedToIframe: Record<string, unknown>[] = [];
+  observePosts(iframe.contentWindow, (data) => {
+    postedToIframe.push(data);
+  });
+  const post = async (data: Record<string, unknown>) => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: iframe.contentWindow,
+          data,
+        })
+      );
+    });
+  };
+  return { post, postedToIframe };
+};
 describe.if(hasDom)(
   "multi-target composer flow (chips, promotion, submit)",
   () => {
-    async function mountViewer(
-      onAdd: (ann: Annotation) => void,
-      mode: "selection" | "quickLabel" = "selection",
-      extraProps: { maxAdditionalTargets?: number } = {}
-    ) {
-      if (!htmlViewerModule) {
-        throw new Error("DOM test environment is not registered");
-      }
-      const { HtmlViewer } = htmlViewerModule;
-      const host = document.createElement("div");
-      document.body.append(host);
-      const root = createRoot(host);
-      mountedRoots.push(root);
-      await act(async () => {
-        root.render(
-          <HtmlViewer
-            {...extraProps}
-            rawHtml="<html><body><p>Pinpoint target</p></body></html>"
-            annotations={[]}
-            onAddAnnotation={onAdd}
-            onSelectAnnotation={() => {}}
-            selectedAnnotationId={null}
-            mode={mode}
-            inputMethod="pinpoint"
-          />
-        );
-      });
-      const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) {
-        throw new Error("HTML iframe missing");
-      }
-      // Record everything the parent posts INTO the iframe (arm-multi-select,
-      // remove-target echoes, ...) by wrapping contentWindow.postMessage.
-      const postedToIframe: Record<string, unknown>[] = [];
-      const realPost = iframe.contentWindow.postMessage.bind(
-        iframe.contentWindow
-      );
-      (
-        iframe.contentWindow as unknown as {
-          postMessage: (data: unknown) => void;
-        }
-      ).postMessage = (data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object") {
-          postedToIframe.push(data as Record<string, unknown>);
-        }
-        return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-      };
-      const post = async (data: Record<string, unknown>) => {
-        await act(async () => {
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              source: iframe.contentWindow,
-              data,
-            })
-          );
-        });
-      };
-      return { post, postedToIframe };
-    }
-
     const rect = { top: 10, left: 10, width: 120, height: 24 };
 
     const primarySelection = (overrides: Record<string, unknown> = {}) => ({
@@ -1008,74 +1082,25 @@ describe.if(hasDom)(
       ...overrides,
     });
 
-    const addedTarget = (key: string, text: string) => ({
-      type: "plannotator-bridge-multi-target-added",
-      key,
-      label: "Button",
-      text,
-      anchor: {
-        selector: `span[data-testid="${key}"]`,
-        tagName: "span",
-        text,
-      },
-    });
-
-    const chips = (): HTMLElement[] => [
-      ...document.querySelectorAll<HTMLElement>("[data-target-chip]"),
-    ];
-
-    async function typeComment(value: string) {
-      const el = document.querySelector<HTMLTextAreaElement>(
-        "[data-comment-popover] textarea"
-      );
-      if (!el) {
-        throw new Error("composer textarea missing");
-      }
-      const setter = Object.getOwnPropertyDescriptor(
-        Object.getPrototypeOf(el),
-        "value"
-      )?.set;
-      await act(async () => {
-        if (setter) {
-          setter.call(el, value);
-        } else {
-          el.value = value;
-        }
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-    }
-
-    const save = async () => {
-      const button = [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          "[data-comment-popover] button"
-        ),
-      ].find((b) => b.textContent === "Save");
-      if (!button) {
-        throw new Error("Save button missing");
-      }
-      await act(async () => {
-        button.click();
-      });
-    };
-
     test("pinpoint draft renders a primary chip; shift-adds append chips and submit as ONE comment", async () => {
       const added: Annotation[] = [];
-      const { post } = await mountViewer((ann) => added.push(ann));
+      const { post } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
       expect(document.querySelector("[data-comment-popover]")).not.toBeNull();
       expect(chips().length).toBe(1);
-      expect(chips()[0]!.getAttribute("data-target-chip-primary")).toBe("true");
+      expect(requireValue(chips()[0]).dataset.targetChipPrimary).toBe("true");
 
       await post(addedTarget("ht-2", "Create"));
       await post(addedTarget("ht-3", "Cancel"));
       expect(chips().length).toBe(3);
 
-      await typeComment("Unify these buttons");
-      await save();
+      await typeCommentMultiTarget("Unify these buttons");
+      await saveMultiTarget();
 
       expect(added.length).toBe(1);
-      const ann = added[0]!;
+      const ann = requireValue(added[0]);
       expect(ann.text).toBe("Unify these buttons");
       expect(ann.originalText).toBe("Primary text");
       expect(ann.htmlAnchor).toEqual({
@@ -1109,17 +1134,21 @@ describe.if(hasDom)(
 
     test("single-target pinpoint submit carries NO additional-targets array", async () => {
       const added: Annotation[] = [];
-      const { post } = await mountViewer((ann) => added.push(ann));
+      const { post } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
-      await typeComment("Just this one");
-      await save();
+      await typeCommentMultiTarget("Just this one");
+      await saveMultiTarget();
       expect(added.length).toBe(1);
-      expect(added[0]!.htmlAdditionalTargets).toBeUndefined();
+      expect(requireValue(added[0]).htmlAdditionalTargets).toBeUndefined();
     });
 
     test("removing the primary promotes the next target onto the comment", async () => {
       const added: Annotation[] = [];
-      const { post } = await mountViewer((ann) => added.push(ann));
+      const { post } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
       await post(addedTarget("ht-2", "Create"));
       expect(chips().length).toBe(2);
@@ -1130,24 +1159,24 @@ describe.if(hasDom)(
         key: "ht-1",
       });
       expect(chips().length).toBe(1);
-      expect(chips()[0]!.getAttribute("data-target-chip")).toBe("ht-2");
-      expect(chips()[0]!.getAttribute("data-target-chip-primary")).toBe("true");
+      expect(requireValue(chips()[0]).dataset.targetChip).toBe("ht-2");
+      expect(requireValue(chips()[0]).dataset.targetChipPrimary).toBe("true");
 
-      await typeComment("Promoted");
-      await save();
+      await typeCommentMultiTarget("Promoted");
+      await saveMultiTarget();
       expect(added.length).toBe(1);
       // the promoted target's text
-      expect(added[0]!.originalText).toBe("Create");
-      expect(added[0]!.htmlAnchor).toEqual({
+      expect(requireValue(added[0]).originalText).toBe("Create");
+      expect(requireValue(added[0]).htmlAnchor).toEqual({
         selector: 'span[data-testid="ht-2"]',
         tagName: "span",
         text: "Create",
       });
-      expect(added[0]!.htmlAdditionalTargets).toBeUndefined();
+      expect(requireValue(added[0]).htmlAdditionalTargets).toBeUndefined();
     });
 
     test("removing the final target cancels the draft (composer closes)", async () => {
-      const { post } = await mountViewer(() => {});
+      const { post } = await mountViewerMultiTarget(() => {});
       await post(primarySelection());
       expect(document.querySelector("[data-comment-popover]")).not.toBeNull();
       await post({
@@ -1160,7 +1189,9 @@ describe.if(hasDom)(
 
     test("chip remove button removes that target from the draft", async () => {
       const added: Annotation[] = [];
-      const { post } = await mountViewer((ann) => added.push(ann));
+      const { post } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
       await post(addedTarget("ht-2", "Create"));
       expect(chips().length).toBe(2);
@@ -1171,29 +1202,36 @@ describe.if(hasDom)(
       if (!removeButton) {
         throw new Error("chip remove button missing");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         removeButton.click();
       });
       expect(chips().length).toBe(1);
 
-      await typeComment("Back to one");
-      await save();
-      expect(added[0]!.htmlAdditionalTargets).toBeUndefined();
+      await typeCommentMultiTarget("Back to one");
+      await saveMultiTarget();
+      expect(requireValue(added[0]).htmlAdditionalTargets).toBeUndefined();
     });
 
     test("the additional-target array is capped at 16 at the trust boundary", async () => {
       const added: Annotation[] = [];
-      const { post } = await mountViewer((ann) => added.push(ann));
+      const { post } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
-      for (let i = 0; i < 25; i += 1) {
-        await post(addedTarget(`flood-${i}`, `Target ${i}`));
-      }
+      await forEachInOrder(
+        Array.from({ length: 25 }, (_, index) => index),
+        async (i) => {
+          await post(addedTarget(`flood-${i}`, `Target ${i}`));
+        }
+      );
       // primary + 16
       expect(chips().length).toBe(17);
 
-      await typeComment("Capped");
-      await save();
-      expect(added[0]!.htmlAdditionalTargets!.length).toBe(16);
+      await typeCommentMultiTarget("Capped");
+      await saveMultiTarget();
+      expect(
+        requireValue(requireValue(added[0]).htmlAdditionalTargets).length
+      ).toBe(16);
     });
 
     test("maxAdditionalTargets lowers the cap end to end: chips, the saved array, and the bridge arm", async () => {
@@ -1201,8 +1239,10 @@ describe.if(hasDom)(
       // stop growing), in the saved annotation, and in what the bridge is
       // armed with, so the in-page toggle stops at the same number.
       const added: Annotation[] = [];
-      const { post, postedToIframe } = await mountViewer(
-        (ann) => added.push(ann),
+      const { post, postedToIframe } = await mountViewerMultiTarget(
+        (ann) => {
+          added.push(ann);
+        },
         "selection",
         { maxAdditionalTargets: 3 }
       );
@@ -1212,44 +1252,52 @@ describe.if(hasDom)(
         key: "ht-1",
         max: 3,
       });
-      for (let i = 0; i < 8; i += 1) {
-        await post(addedTarget(`host-cap-${i}`, `Target ${i}`));
-      }
+      await forEachInOrder(
+        Array.from({ length: 8 }, (_, index) => index),
+        async (i) => {
+          await post(addedTarget(`host-cap-${i}`, `Target ${i}`));
+        }
+      );
       // primary + 3
       expect(chips().length).toBe(4);
 
-      await typeComment("Host capped");
-      await save();
-      expect(added[0]!.htmlAdditionalTargets!.length).toBe(3);
+      await typeCommentMultiTarget("Host capped");
+      await saveMultiTarget();
+      expect(
+        requireValue(requireValue(added[0]).htmlAdditionalTargets).length
+      ).toBe(3);
 
       // The composer's one-click 👍 submits the shift-click targets too, under
       // the same cap.
       await post(primarySelection({ targetKey: "ht-2" }));
-      for (let i = 0; i < 8; i += 1) {
-        await post(addedTarget(`host-cap-b-${i}`, `Target ${i}`));
-      }
+      await forEachInOrder(
+        Array.from({ length: 8 }, (_, index) => index),
+        async (i) => {
+          await post(addedTarget(`host-cap-b-${i}`, `Target ${i}`));
+        }
+      );
       const thumbs = document.querySelector<HTMLButtonElement>(
         '[data-comment-popover] button[aria-label="Looks good"]'
       );
       if (!thumbs) {
         throw new Error("composer thumbs-up missing");
       }
-      await act(async () => {
+      await actAndFlush(() => {
         thumbs.click();
       });
-      expect(added[1]!.isQuickLabel).toBe(true);
-      expect(added[1]!.htmlAdditionalTargets!.map((t) => t.text)).toEqual([
-        "Target 0",
-        "Target 1",
-        "Target 2",
-      ]);
+      expect(requireValue(added[1]).isQuickLabel).toBe(true);
+      expect(
+        requireValue(requireValue(added[1]).htmlAdditionalTargets).map(
+          (t) => t.text
+        )
+      ).toEqual(["Target 0", "Target 1", "Target 2"]);
     });
 
     test("without maxAdditionalTargets the arm message and the 16 cap are unchanged", async () => {
       const added: Annotation[] = [];
-      const { post, postedToIframe } = await mountViewer((ann) =>
-        added.push(ann)
-      );
+      const { post, postedToIframe } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
       const arm = postedToIframe.find(
         (m) => m.type === "plannotator-bridge-arm-multi-select"
@@ -1258,11 +1306,11 @@ describe.if(hasDom)(
         type: "plannotator-bridge-arm-multi-select",
         key: "ht-1",
       });
-      expect("max" in arm!).toBe(false);
+      expect("max" in requireValue(arm)).toBe(false);
     });
 
     test("adds are ignored when no pinpoint draft is open (drag selections stay single-target)", async () => {
-      const { post, postedToIframe } = await mountViewer(() => {});
+      const { post, postedToIframe } = await mountViewerMultiTarget(() => {});
       // Drag selection (no pinpoint flag): opens the toolbar, arms nothing.
       await post({
         type: "plannotator-bridge-selection",
@@ -1279,7 +1327,7 @@ describe.if(hasDom)(
     });
 
     test("the composer flow arms the bridge with the primary key (D1)", async () => {
-      const armed = await mountViewer(() => {});
+      const armed = await mountViewerMultiTarget(() => {});
       await armed.post(primarySelection());
       expect(armed.postedToIframe).toContainEqual({
         type: "plannotator-bridge-arm-multi-select",
@@ -1293,7 +1341,7 @@ describe.if(hasDom)(
       // composer (which mirrors targets) — never the label picker. This also
       // keeps the D1 invariant vacuously safe: every pinpoint draft that arms
       // the bridge is mirrored by the composer.
-      const quick = await mountViewer(() => {}, "quickLabel");
+      const quick = await mountViewerMultiTarget(() => {}, "quickLabel");
       await quick.post(primarySelection());
       expect(document.querySelector("[data-comment-popover]")).not.toBe(null);
       expect(quick.postedToIframe).toContainEqual({
@@ -1306,9 +1354,9 @@ describe.if(hasDom)(
 
     test("a forged multi-target-removed still echoes remove-target to resync the bridge (D4)", async () => {
       const added: Annotation[] = [];
-      const { post, postedToIframe } = await mountViewer((ann) =>
-        added.push(ann)
-      );
+      const { post, postedToIframe } = await mountViewerMultiTarget((ann) => {
+        added.push(ann);
+      });
       await post(primarySelection());
       await post(addedTarget("ht-2", "Create"));
       expect(chips().length).toBe(2);
@@ -1321,7 +1369,7 @@ describe.if(hasDom)(
         key: "ht-1",
       });
       expect(chips().length).toBe(1);
-      expect(chips()[0]!.getAttribute("data-target-chip")).toBe("ht-2");
+      expect(requireValue(chips()[0]).dataset.targetChip).toBe("ht-2");
       expect(postedToIframe).toContainEqual({
         type: "plannotator-bridge-remove-target",
         key: "ht-1",
@@ -1329,7 +1377,7 @@ describe.if(hasDom)(
     });
 
     test("bridge pointer messages with shift drive the composer yield (D3)", async () => {
-      const { post } = await mountViewer(() => {});
+      const { post } = await mountViewerMultiTarget(() => {});
       await post(primarySelection());
       const popover = document.querySelector<HTMLElement>(
         "[data-comment-popover]"
@@ -1363,142 +1411,118 @@ describe.if(hasDom)(
   }
 );
 
-describe.if(hasDom)("readOnly view-only contract", () => {
-  // The promise made to hosts (HANDOFF.md 0.29.0): readOnly disables every
-  // authoring entry point but is NOT blank — committed annotations restore,
-  // markers paint with export-matching numbers, and marker clicks still
-  // navigate. View-only review contexts depend on all three.
-  const mountReadOnly = async (
-    annotations: Annotation[],
-    onSelect: (id: string | null) => void = () => {}
-  ) => {
-    if (!htmlViewerModule) {
-      throw new Error("DOM test environment is not registered");
-    }
-    const { HtmlViewer } = htmlViewerModule;
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    mountedRoots.push(root);
-    await act(async () => {
-      root.render(
-        <HtmlViewer
-          rawHtml="<html><body><p>Read-only target</p></body></html>"
-          annotations={annotations}
-          onAddAnnotation={() => {}}
-          onSelectAnnotation={onSelect}
-          selectedAnnotationId={null}
-          mode="selection"
-          inputMethod="pinpoint"
-          readOnly
-        />
+// The promise made to hosts (HANDOFF.md 0.29.0): readOnly disables every
+// authoring entry point but is NOT blank — committed annotations restore,
+// markers paint with export-matching numbers, and marker clicks still
+// navigate. View-only review contexts depend on all three.
+const mountReadOnly = async (
+  annotations: Annotation[],
+  onSelect: (id: string | null) => void = () => {}
+) => {
+  if (!htmlViewerModule) {
+    throw new Error("DOM test environment is not registered");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml="<html><body><p>Read-only target</p></body></html>"
+        annotations={annotations}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={onSelect}
+        selectedAnnotationId={null}
+        mode="selection"
+        inputMethod="pinpoint"
+        readOnly
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postedToIframe: Record<string, unknown>[] = [];
+  observePosts(iframe.contentWindow, (data) => {
+    postedToIframe.push(data);
+  });
+  const post = async (data: Record<string, unknown>) => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: iframe.contentWindow,
+          data,
+        })
       );
     });
-    const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) {
-      throw new Error("HTML iframe missing");
-    }
-    const postedToIframe: Record<string, unknown>[] = [];
-    const realPost = iframe.contentWindow.postMessage.bind(
-      iframe.contentWindow
-    );
-    (
-      iframe.contentWindow as unknown as {
-        postMessage: (data: unknown) => void;
-      }
-    ).postMessage = (data: unknown, ...rest: unknown[]) => {
-      if (data && typeof data === "object") {
-        postedToIframe.push(data as Record<string, unknown>);
-      }
-      return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-    };
-    const post = async (data: Record<string, unknown>) => {
-      await act(async () => {
-        window.dispatchEvent(
-          new MessageEvent("message", {
-            source: iframe.contentWindow,
-            data,
-          })
-        );
-      });
-    };
-    return { post, postedToIframe };
   };
+  return { post, postedToIframe };
+};
 
-  const committed = (id: string): Annotation =>
-    ({
-      id,
-      blockId: "",
-      startOffset: 0,
-      endOffset: 0,
-      type: "COMMENT",
-      text: "noted",
-      originalText: "Read-only target",
-      createdA: 1,
-      htmlAnchor: { selector: "p", tagName: "p", text: "Read-only target" },
-    }) as Annotation;
+const committedReadOnly = (id: string): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  text: "noted",
+  originalText: "Read-only target",
+  createdA: 1,
+  htmlAnchor: { selector: "p", tagName: "p", text: "Read-only target" },
+});
+const mountWith = async (scrollBehavior?: "smooth" | "auto") => {
+  const { HtmlViewer } = requireValue(htmlViewerModule);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml="<html><body><p>Read-only target</p></body></html>"
+        annotations={[committedReadOnly("sel-1")]}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode="selection"
+        inputMethod="pinpoint"
+        scrollBehavior={scrollBehavior}
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const posted: Record<string, unknown>[] = [];
+  observePosts(iframe.contentWindow, (data) => {
+    posted.push(data);
+  });
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml="<html><body><p>Read-only target</p></body></html>"
+        annotations={[committedReadOnly("sel-1")]}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId="sel-1"
+        mode="selection"
+        inputMethod="pinpoint"
+        scrollBehavior={scrollBehavior}
+      />
+    );
+  });
+  return posted.filter((m) => m.type === "plannotator-bridge-scroll-to");
+};
 
+describe.if(hasDom)("readOnly view-only contract", () => {
   test("scroll-to carries the host scrollBehavior only when one is passed", async () => {
     // Reduced motion cannot be observed inside the sandbox, so the host
     // passes it. Absent, the message must be exactly today's shape so the
     // bridge keeps scrolling smoothly for hosts that never set it.
-    if (!htmlViewerModule) {
-      throw new Error("DOM test environment is not registered");
-    }
-    const { HtmlViewer } = htmlViewerModule;
-    const mountWith = async (scrollBehavior?: "smooth" | "auto") => {
-      const host = document.createElement("div");
-      document.body.append(host);
-      const root = createRoot(host);
-      mountedRoots.push(root);
-      await act(async () => {
-        root.render(
-          <HtmlViewer
-            rawHtml="<html><body><p>Read-only target</p></body></html>"
-            annotations={[committed("sel-1")]}
-            onAddAnnotation={() => {}}
-            onSelectAnnotation={() => {}}
-            selectedAnnotationId={null}
-            mode="selection"
-            inputMethod="pinpoint"
-            scrollBehavior={scrollBehavior}
-          />
-        );
-      });
-      const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) {
-        throw new Error("HTML iframe missing");
-      }
-      const posted: Record<string, unknown>[] = [];
-      const realPost = iframe.contentWindow.postMessage.bind(
-        iframe.contentWindow
-      );
-      (
-        iframe.contentWindow as unknown as {
-          postMessage: (data: unknown) => void;
-        }
-      ).postMessage = (data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object") {
-          posted.push(data as Record<string, unknown>);
-        }
-        return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-      };
-      await act(async () => {
-        root.render(
-          <HtmlViewer
-            rawHtml="<html><body><p>Read-only target</p></body></html>"
-            annotations={[committed("sel-1")]}
-            onAddAnnotation={() => {}}
-            onSelectAnnotation={() => {}}
-            selectedAnnotationId="sel-1"
-            mode="selection"
-            inputMethod="pinpoint"
-            scrollBehavior={scrollBehavior}
-          />
-        );
-      });
-      return posted.filter((m) => m.type === "plannotator-bridge-scroll-to");
-    };
     expect(await mountWith(undefined)).toEqual([
       { type: "plannotator-bridge-scroll-to", id: "sel-1" },
     ]);
@@ -1509,8 +1533,8 @@ describe.if(hasDom)("readOnly view-only contract", () => {
 
   test("readOnly still restores markers and syncs export-matching numbers on ready", async () => {
     const { post, postedToIframe } = await mountReadOnly([
-      committed("ro-1"),
-      committed("ro-2"),
+      committedReadOnly("ro-1"),
+      committedReadOnly("ro-2"),
     ]);
     await post({
       type: "plannotator-bridge-ready",
@@ -1523,12 +1547,12 @@ describe.if(hasDom)("readOnly view-only contract", () => {
     expect(restores.map((m) => m.id)).toEqual(["ro-1", "ro-2"]);
     // Anchor-first restore must survive readOnly: the anchor is forwarded so
     // the bridge can pin the marker at the element, not just text-search.
-    expect((restores[0]!.anchor as { selector: string }).selector).toBe("p");
+    expect(requireRecord(requireValue(restores[0]).anchor).selector).toBe("p");
 
     const syncs = postedToIframe.filter(
       (m) => m.type === "plannotator-bridge-sync-annotations"
     );
-    expect(syncs.at(-1)!.annotations).toEqual([
+    expect(requireValue(syncs.at(-1)).annotations).toEqual([
       { id: "ro-1", number: 1 },
       { id: "ro-2", number: 2 },
     ]);
@@ -1536,9 +1560,9 @@ describe.if(hasDom)("readOnly view-only contract", () => {
 
   test("readOnly marker clicks still navigate via onSelectAnnotation", async () => {
     const selected: (string | null)[] = [];
-    const { post } = await mountReadOnly([committed("ro-1")], (id) =>
-      selected.push(id)
-    );
+    const { post } = await mountReadOnly([committedReadOnly("ro-1")], (id) => {
+      selected.push(id);
+    });
     await post({
       type: "plannotator-bridge-ready",
       protocolVersion: BRIDGE_PROTOCOL_VERSION,
@@ -1548,7 +1572,7 @@ describe.if(hasDom)("readOnly view-only contract", () => {
   });
 
   test("readOnly ignores selection messages: no toolbar, no composer", async () => {
-    const { post } = await mountReadOnly([committed("ro-1")]);
+    const { post } = await mountReadOnly([committedReadOnly("ro-1")]);
     await post({
       type: "plannotator-bridge-ready",
       protocolVersion: BRIDGE_PROTOCOL_VERSION,
@@ -1567,14 +1591,92 @@ describe.if(hasDom)("readOnly view-only contract", () => {
   });
 });
 
+const mountUnion = async (initial: Annotation[], received: string[][]) => {
+  if (!htmlViewerModule) {
+    throw new Error("DOM test environment is not registered");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  const added: Annotation[] = [];
+  const render = async (
+    annotations: Annotation[],
+    rawHtml = "<html><body><p>Page</p></body></html>"
+  ) => {
+    await actAndFlush(() => {
+      root.render(
+        <HtmlViewer
+          rawHtml={rawHtml}
+          annotations={annotations}
+          onAddAnnotation={(ann) => {
+            added.push(ann);
+          }}
+          onSelectAnnotation={() => {}}
+          selectedAnnotationId={null}
+          mode="comment"
+          inputMethod="pinpoint"
+          onUnanchoredChange={(ids) => {
+            received.push(ids);
+          }}
+        />
+      );
+    });
+  };
+  await render(initial);
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postedToIframe: Record<string, unknown>[] = [];
+  observePosts(iframe.contentWindow, (data) => {
+    postedToIframe.push(data);
+  });
+  const post = async (data: Record<string, unknown>) => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", { source: iframe.contentWindow, data })
+      );
+    });
+  };
+  const ready = async () => {
+    await post({
+      type: "plannotator-bridge-ready",
+      protocolVersion: BRIDGE_PROTOCOL_VERSION,
+    });
+  };
+  return { render, post, ready, added, postedToIframe };
+};
+
+const pageRow = (
+  id: string,
+  overrides: Partial<Annotation> = {}
+): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  text: "noted",
+  originalText: "Page",
+  createdA: 1,
+  ...overrides,
+});
+
 describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
   const MSG = "plannotator-bridge-unanchored";
 
   test("accepts a bounded report, including the empty recovery set", () => {
     expect(
-      hookModule!.parseBridgeMessage({ type: MSG, ids: ["a-1", "b-2"] })
+      requireValue(hookModule).parseBridgeMessage({
+        type: MSG,
+        ids: ["a-1", "b-2"],
+      })
     ).toEqual({ type: MSG, ids: ["a-1", "b-2"] });
-    expect(hookModule!.parseBridgeMessage({ type: MSG, ids: [] })).toEqual({
+    expect(
+      requireValue(hookModule).parseBridgeMessage({ type: MSG, ids: [] })
+    ).toEqual({
       type: MSG,
       ids: [],
     });
@@ -1583,17 +1685,23 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
   test("out-of-contract reports are rejected whole (forged-message posture)", () => {
     // The real bridge caps at 512 ids of <=256 chars; anything past that is a
     // hostile page forging the message, so nothing salvageable is delivered.
-    expect(hookModule!.parseBridgeMessage({ type: MSG, ids: "a" })).toBeNull();
-    expect(hookModule!.parseBridgeMessage({ type: MSG })).toBeNull();
-    expect(hookModule!.parseBridgeMessage({ type: MSG, ids: [42] })).toBeNull();
     expect(
-      hookModule!.parseBridgeMessage({
+      requireValue(hookModule).parseBridgeMessage({ type: MSG, ids: "a" })
+    ).toBeNull();
+    expect(
+      requireValue(hookModule).parseBridgeMessage({ type: MSG })
+    ).toBeNull();
+    expect(
+      requireValue(hookModule).parseBridgeMessage({ type: MSG, ids: [42] })
+    ).toBeNull();
+    expect(
+      requireValue(hookModule).parseBridgeMessage({
         type: MSG,
         ids: ["ok", "x".repeat(257)],
       })
     ).toBeNull();
     expect(
-      hookModule!.parseBridgeMessage({
+      requireValue(hookModule).parseBridgeMessage({
         type: MSG,
         ids: Array.from({ length: 513 }, () => "a"),
       })
@@ -1612,7 +1720,7 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     document.body.append(host);
     const root = createRoot(host);
     mountedRoots.push(root);
-    await act(async () => {
+    await actAndFlush(() => {
       root.render(
         <HtmlViewer
           rawHtml="<html><body><p>Page</p></body></html>"
@@ -1623,7 +1731,9 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
           mode="selection"
           inputMethod="pinpoint"
           readOnly
-          onUnanchoredChange={(ids) => received.push(ids)}
+          onUnanchoredChange={(ids) => {
+            received.push(ids);
+          }}
         />
       );
     });
@@ -1631,7 +1741,7 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     if (!iframe?.contentWindow) {
       throw new Error("HTML iframe missing");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
           source: iframe.contentWindow,
@@ -1641,84 +1751,6 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     });
     expect(received).toEqual([["lost-1"]]);
   });
-
-  const pageRow = (
-    id: string,
-    overrides: Partial<Annotation> = {}
-  ): Annotation => ({
-    id,
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    text: "noted",
-    originalText: "Page",
-    createdA: 1,
-    ...overrides,
-  });
-
-  const mountUnion = async (initial: Annotation[], received: string[][]) => {
-    if (!htmlViewerModule) {
-      throw new Error("DOM test environment is not registered");
-    }
-    const { HtmlViewer } = htmlViewerModule;
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    mountedRoots.push(root);
-    const added: Annotation[] = [];
-    const render = async (
-      annotations: Annotation[],
-      rawHtml = "<html><body><p>Page</p></body></html>"
-    ) => {
-      await act(async () => {
-        root.render(
-          <HtmlViewer
-            rawHtml={rawHtml}
-            annotations={annotations}
-            onAddAnnotation={(ann) => added.push(ann)}
-            onSelectAnnotation={() => {}}
-            selectedAnnotationId={null}
-            mode="comment"
-            inputMethod="pinpoint"
-            onUnanchoredChange={(ids) => received.push(ids)}
-          />
-        );
-      });
-    };
-    await render(initial);
-    const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) {
-      throw new Error("HTML iframe missing");
-    }
-    const postedToIframe: Record<string, unknown>[] = [];
-    const realPost = iframe.contentWindow.postMessage.bind(
-      iframe.contentWindow
-    );
-    (
-      iframe.contentWindow as unknown as {
-        postMessage: (data: unknown) => void;
-      }
-    ).postMessage = (data: unknown, ...rest: unknown[]) => {
-      if (data && typeof data === "object") {
-        postedToIframe.push(data as Record<string, unknown>);
-      }
-      return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-    };
-    const post = async (data: Record<string, unknown>) => {
-      await act(async () => {
-        window.dispatchEvent(
-          new MessageEvent("message", { source: iframe.contentWindow, data })
-        );
-      });
-    };
-    const ready = () =>
-      post({
-        type: "plannotator-bridge-ready",
-        protocolVersion: BRIDGE_PROTOCOL_VERSION,
-      });
-    return { render, post, ready, added, postedToIframe };
-  };
 
   test("on ready the viewer asks the bridge for one complete report AFTER its restore batch", async () => {
     // The bridge only posts when its set changes from empty, so a fresh
@@ -1855,11 +1887,10 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     if (!textarea) {
       throw new Error("composer textarea missing");
     }
-    const setter = Object.getOwnPropertyDescriptor(
-      Object.getPrototypeOf(textarea),
-      "value"
-    )?.set;
-    await act(async () => {
+    const setter = valueSetter(
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(textarea), "value")
+    );
+    await actAndFlush(() => {
       if (setter) {
         setter.call(textarea, "swap me");
       } else {
@@ -1875,11 +1906,11 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     if (!save) {
       throw new Error("Save button missing");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       save.click();
     });
     const localId = added[0]?.id;
-    if (!localId) {
+    if (!hasText(localId)) {
       throw new Error("no created annotation");
     }
 
@@ -1894,77 +1925,72 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
 
     // A minted id the host DOES keep in its list is a real row and passes.
     await render([pageRow("srv-1"), pageRow(localId)]);
-    expect(received.at(-1)).toEqual([localId, "srv-1"].sort());
+    expect(received.at(-1)).toEqual([localId, "srv-1"].toSorted());
   });
 });
+
+const mountModeViewer = async (
+  options: {
+    annotateModeActive?: boolean;
+    onAnnotateModeExit?: () => void;
+    onAnnotateModeToggle?: () => void;
+    onStep?: (dir: 1 | -1) => void;
+  } = {}
+) => {
+  if (!htmlViewerModule) {
+    throw new Error("DOM test environment is not registered");
+  }
+  const { HtmlViewer } = htmlViewerModule;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  const {
+    onAnnotateModeExit: handleAnnotateModeExit,
+    onAnnotateModeToggle: handleAnnotateModeToggle,
+    onStep: handleStep,
+  } = options;
+  await actAndFlush(() => {
+    root.render(
+      <HtmlViewer
+        rawHtml="<html><body><p>Mode target</p></body></html>"
+        annotations={[]}
+        onAddAnnotation={() => {}}
+        onSelectAnnotation={() => {}}
+        selectedAnnotationId={null}
+        mode="selection"
+        inputMethod="pinpoint"
+        annotateModeActive={options.annotateModeActive}
+        onAnnotateModeExit={handleAnnotateModeExit}
+        onAnnotateModeToggle={handleAnnotateModeToggle}
+        onStep={handleStep}
+      />
+    );
+  });
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postedToIframe: Record<string, unknown>[] = [];
+  observePosts(iframe.contentWindow, (data) => {
+    postedToIframe.push(data);
+  });
+  const post = async (data: Record<string, unknown>) => {
+    await actAndFlush(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: iframe.contentWindow,
+          data,
+        })
+      );
+    });
+  };
+  return { post, postedToIframe };
+};
 
 describe.if(hasDom)(
   "Interact/Annotate mode on static (srcdoc) surfaces",
   () => {
-    const mountModeViewer = async (
-      options: {
-        annotateModeActive?: boolean;
-        onAnnotateModeExit?: () => void;
-        onAnnotateModeToggle?: () => void;
-        onStep?: (dir: 1 | -1) => void;
-      } = {}
-    ) => {
-      if (!htmlViewerModule) {
-        throw new Error("DOM test environment is not registered");
-      }
-      const { HtmlViewer } = htmlViewerModule;
-      const host = document.createElement("div");
-      document.body.append(host);
-      const root = createRoot(host);
-      mountedRoots.push(root);
-      await act(async () => {
-        root.render(
-          <HtmlViewer
-            rawHtml="<html><body><p>Mode target</p></body></html>"
-            annotations={[]}
-            onAddAnnotation={() => {}}
-            onSelectAnnotation={() => {}}
-            selectedAnnotationId={null}
-            mode="selection"
-            inputMethod="pinpoint"
-            annotateModeActive={options.annotateModeActive}
-            onAnnotateModeExit={options.onAnnotateModeExit}
-            onAnnotateModeToggle={options.onAnnotateModeToggle}
-            onStep={options.onStep}
-          />
-        );
-      });
-      const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) {
-        throw new Error("HTML iframe missing");
-      }
-      const postedToIframe: Record<string, unknown>[] = [];
-      const realPost = iframe.contentWindow.postMessage.bind(
-        iframe.contentWindow
-      );
-      (
-        iframe.contentWindow as unknown as {
-          postMessage: (data: unknown) => void;
-        }
-      ).postMessage = (data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object") {
-          postedToIframe.push(data as Record<string, unknown>);
-        }
-        return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-      };
-      const post = async (data: Record<string, unknown>) => {
-        await act(async () => {
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              source: iframe.contentWindow,
-              data,
-            })
-          );
-        });
-      };
-      return { post, postedToIframe };
-    };
-
     test("static surfaces default to Annotate armed: set-annotate-mode active:true rides every ready", async () => {
       const { post, postedToIframe } = await mountModeViewer();
       await post({
@@ -1975,7 +2001,7 @@ describe.if(hasDom)(
         (m) => m.type === "plannotator-bridge-set-annotate-mode"
       );
       expect(modePosts.length).toBe(1);
-      expect(modePosts[0]!.active).toBe(true);
+      expect(requireValue(modePosts[0]).active).toBe(true);
     });
 
     test("a host-driven Interact state is pushed instead of the default", async () => {
@@ -1990,7 +2016,7 @@ describe.if(hasDom)(
         (m) => m.type === "plannotator-bridge-set-annotate-mode"
       );
       expect(modePosts.length).toBe(1);
-      expect(modePosts[0]!.active).toBe(false);
+      expect(requireValue(modePosts[0]).active).toBe(false);
     });
 
     test("parent-side Esc with the draft composer open belongs to the composer, never the mode", async () => {
@@ -2013,7 +2039,7 @@ describe.if(hasDom)(
         pinpoint: true,
       });
       expect(document.querySelector("[data-comment-popover]")).not.toBeNull();
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
@@ -2029,7 +2055,7 @@ describe.if(hasDom)(
           exits += 1;
         },
       });
-      await act(async () => {
+      await actAndFlush(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
@@ -2056,21 +2082,26 @@ describe.if(hasDom)(
       const armed: number[] = [];
       const { post } = await mountModeViewer({
         annotateModeActive: true,
-        onStep: (dir) => armed.push(dir),
+        onStep: (dir) => {
+          armed.push(dir);
+        },
       });
-      const iframe = document.querySelector<HTMLIFrameElement>("iframe")!;
+      const iframe = requireValue(
+        document.querySelector<HTMLIFrameElement>("iframe")
+      );
       // Not focused: a page posting every 50 ms moves nothing.
-      for (let i = 0; i < 5; i += 1) {
-        await post({ type: "plannotator-bridge-step", dir: 1 });
-        await act(async () => {
-          await new Promise((resolve) => {
-            setTimeout(resolve, 50);
+      await forEachInOrder(
+        Array.from({ length: 5 }, (_, index) => index),
+        async () => {
+          await post({ type: "plannotator-bridge-step", dir: 1 });
+          await act(async () => {
+            await delay(50);
           });
-        });
-      }
+        }
+      );
       expect(armed).toEqual([]);
       // Focused: one step, then nothing until 150 ms have passed; only 1 or -1.
-      await act(async () => {
+      await actAndFlush(() => {
         iframe.focus();
       });
       expect(document.activeElement).toBe(iframe);
@@ -2081,12 +2112,9 @@ describe.if(hasDom)(
       await post({ type: "plannotator-bridge-step", dir: -1 });
       expect(armed).toEqual([1]);
       await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(
-            resolve,
-            htmlViewerModule!.STEP_MESSAGE_MIN_INTERVAL_MS + 20
-          );
-        });
+        await delay(
+          requireValue(htmlViewerModule).STEP_MESSAGE_MIN_INTERVAL_MS + 20
+        );
       });
       await post({ type: "plannotator-bridge-step", dir: -1 });
       expect(armed).toEqual([1, -1]);
@@ -2095,11 +2123,13 @@ describe.if(hasDom)(
       const interact: number[] = [];
       const second = await mountModeViewer({
         annotateModeActive: false,
-        onStep: (dir) => interact.push(dir),
+        onStep: (dir) => {
+          interact.push(dir);
+        },
       });
       const frames = document.querySelectorAll<HTMLIFrameElement>("iframe");
-      await act(async () => {
-        frames[frames.length - 1]!.focus();
+      await actAndFlush(() => {
+        requireValue([...frames].at(-1)).focus();
       });
       await second.post({ type: "plannotator-bridge-step", dir: 1 });
       expect(interact).toEqual([]);
@@ -2107,17 +2137,17 @@ describe.if(hasDom)(
   }
 );
 
+const parseHtml = () => requireValue(hookModule).parseHtmlElementContext;
 describe.if(hasDom)("parseHtmlElementContext (validated DTO)", () => {
   // Failures to catch: a hostile page's newlines becoming markdown structure
   // in agent-read feedback, a non-allowlisted attribute (a form value, an
   // inline handler) surviving the boundary, unknown keys reaching React
   // state, an oversized context landing in drafts, and a malformed context
   // taking the whole selection message down with it.
-  const parse = () => hookModule!.parseHtmlElementContext;
 
   test("accepts a well-formed context and lowercases the tag", () => {
     expect(
-      parse()({
+      parseHtml()({
         tag: "NAV",
         id: "site-nav",
         classes: ["site-nav"],
@@ -2154,15 +2184,17 @@ describe.if(hasDom)("parseHtmlElementContext (validated DTO)", () => {
   });
 
   test("collapses newlines in every scalar, defuses fence-closing backticks in the outline", () => {
-    const context = parse()({
-      tag: "div",
-      name: "Save\n## INJECTED",
-      path: "body >\n\n# HEADING",
-      role: "x\ny",
-      attrs: [["aria-label", "a\nb"]],
-      text: "line\n\nline",
-      outline: "<div>\n```\n# escaped fence\n</div>",
-    })!;
+    const context = requireValue(
+      parseHtml()({
+        tag: "div",
+        name: "Save\n## INJECTED",
+        path: "body >\n\n# HEADING",
+        role: "x\ny",
+        attrs: [["aria-label", "a\nb"]],
+        text: "line\n\nline",
+        outline: "<div>\n```\n# escaped fence\n</div>",
+      })
+    );
     expect(context.name).toBe("Save ## INJECTED");
     expect(context.path).toBe("body > # HEADING");
     expect(context.role).toBe("x y");
@@ -2173,18 +2205,20 @@ describe.if(hasDom)("parseHtmlElementContext (validated DTO)", () => {
   });
 
   test("drops non-allowlisted attributes and unknown keys, keeps the rest", () => {
-    const context = parse()({
-      tag: "input",
-      attrs: [
-        ["value", "hunter2"],
-        ["onfocus", "steal()"],
-        ["style", "x"],
-        ["placeholder", "Password"],
-        ["data-secret", "s"],
-      ],
-      innerHTML: "<b>never</b>",
-      fiber: { props: {} },
-    })!;
+    const context = requireValue(
+      parseHtml()({
+        tag: "input",
+        attrs: [
+          ["value", "hunter2"],
+          ["onfocus", "steal()"],
+          ["style", "x"],
+          ["placeholder", "Password"],
+          ["data-secret", "s"],
+        ],
+        innerHTML: "<b>never</b>",
+        fiber: { props: {} },
+      })
+    );
     expect(context.attrs).toEqual([["placeholder", "Password"]]);
     expect("innerHTML" in context).toBe(false);
     expect("fiber" in context).toBe(false);
@@ -2192,43 +2226,47 @@ describe.if(hasDom)("parseHtmlElementContext (validated DTO)", () => {
 
   test("caps every field and sheds the expendable ones under the byte budget", () => {
     const huge = "x".repeat(5000);
-    const context = parse()({
-      tag: "div",
-      text: huge,
-      outline: huge,
-      path: huge,
-      classes: Array(30).fill("c"),
-      attrs: Array(30).fill(["title", "t"]),
-    })!;
-    expect(context.text!.length).toBeLessThanOrEqual(300);
-    expect(context.classes!.length).toBeLessThanOrEqual(9);
-    expect(context.attrs!.length).toBeLessThanOrEqual(10);
+    const context = requireValue(
+      parseHtml()({
+        tag: "div",
+        text: huge,
+        outline: huge,
+        path: huge,
+        classes: Array.from({ length: 30 }, () => "c"),
+        attrs: Array.from({ length: 30 }, () => ["title", "t"]),
+      })
+    );
+    expect(requireValue(context.text).length).toBeLessThanOrEqual(300);
+    expect(requireValue(context.classes).length).toBeLessThanOrEqual(9);
+    expect(requireValue(context.attrs).length).toBeLessThanOrEqual(10);
     expect(
       new TextEncoder().encode(JSON.stringify(context)).length
-    ).toBeLessThanOrEqual(hookModule!.MAX_ELEMENT_CONTEXT_BYTES);
+    ).toBeLessThanOrEqual(requireValue(hookModule).MAX_ELEMENT_CONTEXT_BYTES);
   });
 
   test("a tag-less or non-object context is dropped, never fatal to the selection message", () => {
-    expect(parse()(null)).toBeUndefined();
-    expect(parse()("nav")).toBeUndefined();
-    expect(parse()({ id: "x" })).toBeUndefined();
-    const message = hookModule!.parseBridgeMessage({
+    expect(parseHtml()(null)).toBeUndefined();
+    expect(parseHtml()("nav")).toBeUndefined();
+    expect(parseHtml()({ id: "x" })).toBeUndefined();
+    const message = readSelection({
       type: "plannotator-bridge-selection",
       text: "[element: Navigation]",
       rect: { top: 0, left: 0, width: 10, height: 10 },
       pinpoint: true,
       context: 42,
-    }) as { text: string; context?: unknown };
+    });
     expect(message.text).toBe("[element: Navigation]");
     expect(message.context).toBeUndefined();
   });
 
   test("a rect with a non-finite member is dropped whole; children is floored and clamped", () => {
-    const context = parse()({
-      tag: "div",
-      rect: { x: 1, y: 2, w: Number.NaN, h: 4, vw: 5, vh: 6 },
-      children: 3.7,
-    })!;
+    const context = requireValue(
+      parseHtml()({
+        tag: "div",
+        rect: { x: 1, y: 2, w: Number.NaN, h: 4, vw: 5, vh: 6 },
+        children: 3.7,
+      })
+    );
     expect(context.rect).toBeUndefined();
     expect(context.children).toBe(3);
   });

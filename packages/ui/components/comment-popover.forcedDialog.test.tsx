@@ -1,3 +1,7 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import React, { act } from "react";
 /**
  * Geometry-forced expanded composer (DOM_TESTS=1)
  *
@@ -7,13 +11,11 @@
  * and collapsing recomputes the same geometry and immediately re-expands. That
  * made Escape a no-op and left the composer with no keyboard exit.
  */
-
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { mediaQuery } from "../test-setup/media";
 import { CommentPopover } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
@@ -30,6 +32,8 @@ const CRAMPED_ANCHOR = {
   width: 60,
 };
 const ROOMY_ANCHOR = { top: 40, bottom: 60, left: 400, right: 460, width: 60 };
+const anchorRect = ({ left, top, width, bottom }: typeof CRAMPED_ANCHOR) =>
+  new DOMRect(left, top, width, bottom - top);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -39,16 +43,7 @@ let originalHeight = 0;
 
 // SAFETY: implements the MediaQueryList surface the composer consumes; nothing
 // matches, which is a fine-pointer desktop.
-const fineMatchMedia = (query: string): MediaQueryList => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  dispatchEvent: () => true,
-});
+const fineMatchMedia = (query: string) => mediaQuery(query, false);
 
 const setViewport = (width: number, height: number): void => {
   Object.defineProperty(window, "innerWidth", {
@@ -65,18 +60,16 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(ui);
   });
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await delay(0);
   });
 };
 
 const dialog = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>('[role="dialog"]');
+  document.querySelector<HTMLElement>("dialog[open]");
 
 const collapseButton = (): HTMLButtonElement | null =>
   document.querySelector<HTMLButtonElement>('button[title="Collapse"]');
@@ -86,7 +79,7 @@ const pressEscapeInComposer = async (): Promise<void> => {
   if (!textarea) {
     throw new Error("composer textarea did not render");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     textarea.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Escape",
@@ -110,7 +103,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -130,7 +123,7 @@ describe.if(hasDom)("CommentPopover forced expansion", () => {
   test("a cramped anchor opens the dialog with no Collapse control", async () => {
     await mount(
       <CommentPopover
-        anchorRect={CRAMPED_ANCHOR as DOMRect}
+        anchorRect={anchorRect(CRAMPED_ANCHOR)}
         contextText="selected text"
         isGlobal={false}
         onSubmit={() => {}}
@@ -146,7 +139,7 @@ describe.if(hasDom)("CommentPopover forced expansion", () => {
     let closes = 0;
     await mount(
       <CommentPopover
-        anchorRect={CRAMPED_ANCHOR as DOMRect}
+        anchorRect={anchorRect(CRAMPED_ANCHOR)}
         contextText="selected text"
         isGlobal={false}
         onSubmit={() => {}}
@@ -165,7 +158,7 @@ describe.if(hasDom)("CommentPopover forced expansion", () => {
     let closes = 0;
     await mount(
       <CommentPopover
-        anchorRect={ROOMY_ANCHOR as DOMRect}
+        anchorRect={anchorRect(ROOMY_ANCHOR)}
         contextText="selected text"
         isGlobal={false}
         onSubmit={() => {}}
@@ -183,7 +176,7 @@ describe.if(hasDom)("CommentPopover forced expansion", () => {
     if (!expand) {
       throw new Error("popover did not render its Expand control");
     }
-    await act(async () => {
+    await actAndFlush(() => {
       expand.click();
     });
     expect(dialog()).not.toBeNull();

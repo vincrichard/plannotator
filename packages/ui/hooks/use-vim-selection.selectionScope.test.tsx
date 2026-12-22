@@ -50,7 +50,11 @@ const Harness = ({
     onMathAction: () => {},
   });
   return (
-    <article ref={attach} tabIndex={enabled ? 0 : undefined}>
+    <article
+      role={enabled ? "application" : undefined}
+      ref={attach}
+      tabIndex={enabled ? 0 : undefined}
+    >
       <p data-block-id="intro">Inside the viewer</p>
     </article>
   );

@@ -1,3 +1,6 @@
+import { isRecord } from "@plannotator/core/project";
+
+import { hasText } from "../utils/values";
 /**
  * Tool definitions, the response envelope, the execute wrapper, and the
  * per-document registry.
@@ -6,7 +9,6 @@
  * here works against `ModelContextLike`, so a fake can be injected in tests
  * and the whole engine runs under plain `bun test`.
  */
-
 import { recordToolCall } from "./activity";
 import { TOOL_NAME_PATTERN } from "./model-context";
 import type {
@@ -78,9 +80,8 @@ export type ToolResponse<T = unknown> =
   | { ok: true; data: T; nudges: Nudge[]; cursor?: string }
   | { ok: false; error: ToolError; nudges: Nudge[] };
 
-export function ok<T>(data: T, cursor?: string): ToolResult<T> {
-  return cursor === undefined ? { ok: true, data } : { ok: true, data, cursor };
-}
+export const ok = <T>(data: T, cursor?: string): ToolResult<T> =>
+  cursor === undefined ? { ok: true, data } : { ok: true, data, cursor };
 
 export const fail = (
   code: ToolErrorCode,
@@ -88,7 +89,7 @@ export const fail = (
   extra?: { hint?: string; candidates?: string[] }
 ): ToolResult<never> => {
   const error: ToolError = { code, message };
-  if (extra?.hint) {
+  if (hasText(extra?.hint)) {
     error.hint = extra.hint;
   }
   if (extra?.candidates) {
@@ -101,17 +102,27 @@ export const fail = (
 // Tool specs
 // ---------------------------------------------------------------------------
 
+// Keep method variance so a heterogeneous registry can store tools whose inputs
+// are narrowed by their individual schemas before execution.
+declare abstract class ToolExecutor<
+  Contract extends { input: unknown; output: unknown },
+> {
+  abstract execute(
+    input: Contract["input"],
+    context: ModelContextExecuteContext
+  ): Contract["output"];
+}
 export interface ToolSpec<I = unknown, T = unknown> {
+  execute: ToolExecutor<{
+    input: I;
+    output: ToolResult<T> | Promise<ToolResult<T>>;
+  }>["execute"];
   /** Bare name; the registry applies the policy prefix. */
   name: string;
   title?: string;
   description: string;
   inputSchema?: JsonSchema;
   annotations?: ModelContextToolAnnotations;
-  execute(
-    input: I,
-    context: ModelContextExecuteContext
-  ): ToolResult<T> | Promise<ToolResult<T>>;
 }
 
 /** Spec-level limits the catalog tests pin. */
@@ -164,25 +175,22 @@ const describeError = (error: unknown): string => {
  * `UnknownError` with no message.
  */
 export const runTool = async (
-  spec: ToolSpec,
+  spec: ExecutableTool,
   hooks: ToolsetHooks,
   rawInput: unknown,
   context: ModelContextExecuteContext
 ): Promise<ToolResponse> => {
   let result: ToolResult<unknown>;
   try {
-    const input = rawInput === undefined || rawInput === null ? {} : rawInput;
+    const input = rawInput ?? {};
     const problem = validateAgainstSchema(spec.inputSchema, input);
-    if (problem) {
+    if (hasText(problem)) {
       result = fail("invalid_input", problem);
     } else {
       const returned = await spec.execute(input, context);
-      result =
-        returned &&
-        typeof returned === "object" &&
-        typeof returned.ok === "boolean"
-          ? returned
-          : fail("failed", "the tool produced no result");
+      result = isToolResult(returned)
+        ? returned
+        : fail("failed", "the tool produced no result");
     }
   } catch (error) {
     result = fail("failed", describeError(error));
@@ -198,9 +206,7 @@ export const runTool = async (
   // Equality (not truthiness) narrowing: the ui tsconfig runs without
   // strictNullChecks, where `if (result.ok)` does not narrow the union.
   let response: ToolResponse;
-  if (result.ok === false) {
-    response = { ok: false, error: result.error, nudges };
-  } else {
+  if (result.ok) {
     response = {
       ok: true,
       data: result.data === undefined ? null : result.data,
@@ -209,11 +215,22 @@ export const runTool = async (
     if (result.cursor !== undefined) {
       response.cursor = result.cursor;
     }
+  } else {
+    response = { ok: false, error: result.error, nudges };
   }
 
   try {
     // Strip `undefined` members and prove serializability in one pass.
-    response = JSON.parse(JSON.stringify(response)) as ToolResponse;
+    const json = JSON.stringify(response);
+    const copy: unknown = JSON.parse(json);
+    if (
+      !isToolResult(copy) ||
+      !("nudges" in copy) ||
+      !isNudgeList(copy.nudges)
+    ) {
+      throw new TypeError("Invalid response envelope");
+    }
+    response = { ...copy, nudges: copy.nudges };
   } catch (error) {
     response = {
       ok: false,
@@ -247,13 +264,13 @@ export interface ToolRegistry {
    * the same set with the same names and unchanged descriptors only swaps the
    * handlers in place, so a React re-render never touches `registerTool`.
    */
-  attach(
+  attach: (
     setId: string,
     tools: ToolSpec<never>[],
     hooks: ToolsetHooks
-  ): () => void;
+  ) => () => void;
   /** Prefixed names currently registered through this registry. */
-  names(): string[];
+  names: () => string[];
 }
 
 interface LiveEntry {
@@ -314,31 +331,28 @@ export const createToolRegistry = (
     const descriptor: ModelContextToolDescriptor = {
       name,
       description: spec.description,
-      ...(spec.title ? { title: spec.title } : {}),
+      ...(hasText(spec.title) ? { title: spec.title } : {}),
       ...(spec.inputSchema ? { inputSchema: spec.inputSchema } : {}),
       ...(spec.annotations ? { annotations: spec.annotations } : {}),
-      execute: (input, context) =>
-        runTool(entry.current.spec, entry.current.hooks, input, context),
+      execute: async (input, context) =>
+        await runTool(entry.current.spec, entry.current.hooks, input, context),
     };
-    let registration: Promise<unknown>;
-    try {
-      registration = Promise.resolve(
-        ctx.registerTool(descriptor, { signal: controller.signal })
-      );
-    } catch (error) {
-      registration = Promise.reject(error);
-    }
-    registration.catch((error: unknown) => {
-      // An abort rejects the registration promise by design; only a genuine
-      // registration failure is worth one line.
-      if (controller.signal.aborted) {
-        return;
+    const submitRegistration = async () => {
+      try {
+        await ctx.registerTool(descriptor, { signal: controller.signal });
+      } catch (error) {
+        // An abort rejects the registration promise by design; only a genuine
+        // registration failure is worth one line.
+        if (controller.signal.aborted) {
+          return;
+        }
+        warnOnce(
+          name,
+          `webmcp: could not register "${name}": ${describeError(error)}`
+        );
       }
-      warnOnce(
-        name,
-        `webmcp: could not register "${name}": ${describeError(error)}`
-      );
-    });
+    };
+    void submitRegistration();
   };
 
   const unregister = (name: string) => {
@@ -355,7 +369,7 @@ export const createToolRegistry = (
       const prefix = options.prefix();
       const wanted = new Set<string>();
       for (const bare of tools) {
-        const spec = bare as ToolSpec;
+        const spec: ToolSpec = bare;
         const name = `${prefix}${spec.name}`;
         if (!TOOL_NAME_PATTERN.test(name)) {
           warnOnce(name, `webmcp: skipping tool with invalid name "${name}"`);
@@ -393,7 +407,7 @@ export const createToolRegistry = (
       };
     },
     names() {
-      return [...live.keys()].sort();
+      return [...live.keys()].toSorted();
     },
   };
 };
@@ -415,3 +429,75 @@ export const getRegistryFor = (
   }
   return registry;
 };
+
+// A browser host can supply a JavaScript handler. Validate its result at
+// execution time, even though defineTool checks typed handlers at compile time.
+interface ExecutableTool extends Omit<ToolSpec, "execute"> {
+  execute: ToolExecutor<{ input: unknown; output: unknown }>["execute"];
+}
+const errorCodes = new Set<string>([
+  "invalid_input",
+  "not_found",
+  "ambiguous",
+  "forbidden",
+  "not_available",
+  "conflict",
+  "failed",
+] satisfies ToolErrorCode[]);
+const nudgeCodes = new Set<string>([
+  "annotations_new",
+  "annotations_removed",
+  "replies_new",
+  "composer_open",
+  "source_stale",
+  "document_edited",
+  "comment_only_surface",
+  "page_changed",
+  "other_document_active",
+  "pending_unsent",
+  "session_decided",
+  "truncated",
+] satisfies NudgeCode[]);
+const optionalText = (value: unknown) =>
+  value === undefined || typeof value === "string";
+const optionalIds = (value: unknown) =>
+  value === undefined ||
+  (Array.isArray(value) && value.every((id) => typeof id === "string"));
+const isToolResult = (value: unknown): value is ToolResult<unknown> => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return optionalText(value.cursor);
+  }
+  const { error } = value;
+  return (
+    value.ok === false &&
+    isRecord(error) &&
+    typeof error.code === "string" &&
+    errorCodes.has(error.code) &&
+    typeof error.message === "string" &&
+    optionalText(error.hint) &&
+    optionalIds(error.candidates)
+  );
+};
+const isNudgeList = (value: unknown): value is Nudge[] =>
+  Array.isArray(value) &&
+  value.every((item: unknown) => {
+    if (!isRecord(item)) {
+      return false;
+    }
+    const { code, message, ids, path, section, action } = item;
+    return (
+      typeof code === "string" &&
+      nudgeCodes.has(code) &&
+      typeof message === "string" &&
+      optionalIds(ids) &&
+      optionalText(path) &&
+      optionalText(section) &&
+      (action === undefined ||
+        (isRecord(action) &&
+          typeof action.tool === "string" &&
+          isRecord(action.args)))
+    );
+  });

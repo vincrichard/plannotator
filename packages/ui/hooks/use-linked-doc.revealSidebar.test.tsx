@@ -10,11 +10,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, useState, act } from "react";
+import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { ViewerHandle } from "../components/viewer";
+import { actAndFlush } from "../test-setup/act";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 import { useLinkedDoc } from "./use-linked-doc";
 import type { UseLinkedDocReturn } from "./use-linked-doc";
@@ -83,7 +84,7 @@ const mountHarness = async (
   document.body.append(host);
   root = createRoot(host);
   let latest: UseLinkedDocReturn | null = null;
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(
       <Harness
         onLatest={(v) => {
@@ -104,7 +105,7 @@ const mountHarness = async (
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -117,7 +118,7 @@ describe.if(hasDom)("useLinkedDoc sidebar reveal", () => {
   test("a markdown document opens the Contents tab, as it always has", async () => {
     const opens: SidebarOpenCall[] = [];
     const get = await mountHarness(opens);
-    await act(async () => {
+    await actAndFlush(() => {
       get().openLoaded({
         filepath: "/site/notes.md",
         markdown: "# Notes",
@@ -131,7 +132,7 @@ describe.if(hasDom)("useLinkedDoc sidebar reveal", () => {
   test("revealSidebar: false opens the document without touching the sidebar", async () => {
     const opens: SidebarOpenCall[] = [];
     const get = await mountHarness(opens);
-    await act(async () => {
+    await actAndFlush(() => {
       get().openLoaded(
         {
           filepath: "/site/01-entry-point.html",
@@ -151,7 +152,7 @@ describe.if(hasDom)("useLinkedDoc sidebar reveal", () => {
   test("back() does not reveal the sidebar either", async () => {
     const opens: SidebarOpenCall[] = [];
     const get = await mountHarness(opens);
-    await act(async () => {
+    await actAndFlush(() => {
       get().openLoaded(
         {
           filepath: "/site/01-entry-point.html",
@@ -162,7 +163,7 @@ describe.if(hasDom)("useLinkedDoc sidebar reveal", () => {
         { revealSidebar: false }
       );
     });
-    await act(async () => {
+    await actAndFlush(() => {
       get().back();
     });
     expect(opens).toEqual([]);

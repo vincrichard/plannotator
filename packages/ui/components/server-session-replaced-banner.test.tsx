@@ -13,6 +13,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import {
   __resetServerSessionForTests,
   adoptServerSession,
@@ -31,21 +32,24 @@ const mount = async (onReload: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<ServerSessionReplacedBanner onReload={onReload} />);
   });
 };
 
 const conflict = (code: string): Response =>
-  new Response(JSON.stringify({ code, error: "x" }), {
-    status: 409,
-    headers: { "Content-Type": "application/json" },
-  });
+  Response.json(
+    { code, error: "x" },
+    {
+      status: 409,
+      headers: { "Content-Type": "application/json" },
+    }
+  );
 
 describe("ServerSessionReplacedBanner", () => {
   afterEach(async () => {
     if (root) {
-      await act(async () => {
+      await actAndFlush(() => {
         root?.unmount();
       });
     }
@@ -82,7 +86,7 @@ describe("ServerSessionReplacedBanner", () => {
       const reload = [...(banner?.querySelectorAll("button") ?? [])].find(
         (b) => b.textContent?.trim() === "Reload"
       );
-      await act(async () => {
+      await actAndFlush(() => {
         reload?.click();
       });
       expect(reloads).toBe(1);

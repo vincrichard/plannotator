@@ -6,6 +6,7 @@ import {
   vimSelectionShortcuts,
 } from "../shortcuts";
 import { isMac, modKey, altKey } from "../utils/platform";
+import { hasText } from "../utils/values";
 
 /* ─── Key cap component ─── */
 
@@ -15,7 +16,7 @@ const Kbd: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({
 }) => (
   <kbd
     className={`inline-flex h-[22px] items-center justify-center ${
-      wide ? "min-w-[22px] px-1.5" : "min-w-[22px]"
+      wide === true ? "min-w-[22px] px-1.5" : "min-w-[22px]"
     } bg-muted border-border/60 text-foreground/80 rounded border border-b-[2px] font-mono text-[11px] leading-none shadow-sm`}
   >
     {children}
@@ -44,7 +45,7 @@ const ShortcutRow: React.FC<{
   <div className="flex items-center justify-between py-1">
     <span className="text-muted-foreground text-xs">
       {desc}
-      {hint && (
+      {hasText(hint) && (
         <span className="group relative ml-1 inline-flex">
           <span className="bg-muted-foreground/15 text-muted-foreground/60 inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full text-[9px] font-medium">
             ?
@@ -168,7 +169,7 @@ const sharedPlanEditorShortcuts: ShortcutSection[] = [
 
 const vimShortcuts: ShortcutSection[] = (() => {
   const sections = new Map<string, Shortcut[]>();
-  const entries = listScopeShortcuts(vimSelectionShortcuts).sort(
+  const entries = listScopeShortcuts(vimSelectionShortcuts).toSorted(
     (left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0)
   );
 
@@ -314,12 +315,16 @@ export const KeyboardShortcuts: React.FC<{
   mode: "plan" | "annotate" | "review";
   vimModeEnabled?: boolean;
 }> = ({ mode, vimModeEnabled = false }) => {
-  const baseSections =
-    mode === "review"
-      ? reviewShortcuts
-      : mode === "annotate"
-        ? annotateShortcuts
-        : planShortcuts;
+  const getBaseSections = () => {
+    if (mode === "review") {
+      return reviewShortcuts;
+    }
+    if (mode === "annotate") {
+      return annotateShortcuts;
+    }
+    return planShortcuts;
+  };
+  const baseSections = getBaseSections();
   const sections =
     vimModeEnabled && mode !== "review"
       ? [...vimShortcuts, ...baseSections]

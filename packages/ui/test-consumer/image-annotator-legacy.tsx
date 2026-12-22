@@ -17,11 +17,23 @@ export const LegacyImageAnnotatorToolbar = () => (
     color="#ffffff"
     strokeSize={6}
     canUndo={false}
-    onToolChange={() => {}}
-    onColorChange={() => {}}
-    onStrokeSizeChange={() => {}}
-    onUndo={() => {}}
-    onClear={() => {}}
-    onSave={() => {}}
+    onToolChange={() => {
+      /* No action required. */
+    }}
+    onColorChange={() => {
+      /* No action required. */
+    }}
+    onStrokeSizeChange={() => {
+      /* No action required. */
+    }}
+    onUndo={() => {
+      /* No action required. */
+    }}
+    onClear={() => {
+      /* No action required. */
+    }}
+    onSave={() => {
+      /* No action required. */
+    }}
   />
 );

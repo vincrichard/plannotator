@@ -1,6 +1,10 @@
-import React, { useState, useCallback, useEffect, useRef } from "react";
+/// <reference lib="es2024.promise" />
 
+import React, { useState, useCallback, useRef } from "react";
+
+import { useChanged } from "../../hooks/use-changed";
 import { useImageAnnotatorShortcuts } from "../../shortcuts";
+import { runWithCleanup } from "../../utils/async";
 import { Canvas } from "./canvas";
 import {
   DEFAULT_STROKE_HISTORY_STATE,
@@ -23,6 +27,9 @@ interface ImageAnnotatorProps {
   initialName?: string | undefined;
 }
 
+const keyboardTargetIsInput = (event: KeyboardEvent): boolean =>
+  event.composedPath()[0] instanceof HTMLInputElement;
+
 export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
   imageSrc,
   isOpen,
@@ -30,6 +37,8 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
   onClose,
   initialName = "",
 }) => {
+  const fieldId = React.useId();
+
   const [state, setState] = useState<StrokeHistoryState>(
     DEFAULT_STROKE_HISTORY_STATE
   );
@@ -39,12 +48,10 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Reset state when dialog opens
-  useEffect(() => {
-    if (isOpen) {
-      setState(DEFAULT_STROKE_HISTORY_STATE);
-      setName(initialName);
-    }
-  }, [isOpen, initialName]);
+  if (useChanged(isOpen, initialName) && isOpen) {
+    setState(DEFAULT_STROKE_HISTORY_STATE);
+    setName(initialName);
+  }
 
   const handleStrokeStart = useCallback((point: Point) => {
     const id = crypto.randomUUID();
@@ -106,63 +113,68 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
     }
     setSaving(true);
 
-    try {
-      const img = imageRef.current;
-      if (!img) {
-        onClose();
-        return;
-      }
+    await runWithCleanup(
+      async () => {
+        try {
+          const img = imageRef.current;
+          if (!img) {
+            onClose();
+            return;
+          }
 
-      const hasDrawings = state.strokes.length > 0;
-      const finalName = name.trim() || initialName || "image";
+          const hasDrawings = state.strokes.length > 0;
+          const finalName = name.trim() || initialName || "image";
 
-      // If no drawings, just pass through original image
-      if (!hasDrawings) {
-        const response = await fetch(imageSrc);
-        const blob = await response.blob();
-        await onAccept(blob, false, finalName);
-        onClose();
-        return;
-      }
+          // If no drawings, just pass through original image
+          if (!hasDrawings) {
+            const response = await fetch(imageSrc);
+            const blob = await response.blob();
+            await onAccept(blob, false, finalName);
+            onClose();
+            return;
+          }
 
-      // Composite image + drawings
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        throw new Error("Canvas 2D context is unavailable");
-      }
+          // Composite image + drawings
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            console.error("Canvas 2D context is unavailable");
+            onClose();
+            return;
+          }
 
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
 
-      // Draw original image
-      ctx.drawImage(img, 0, 0);
+          // Draw original image
+          ctx.drawImage(img, 0, 0);
 
-      // Scale factor from display size to natural size
-      const scale = img.naturalWidth / img.clientWidth;
+          // Scale factor from display size to natural size
+          const scale = img.naturalWidth / img.clientWidth;
 
-      // Draw all strokes at full resolution
-      state.strokes.forEach((stroke) => {
-        renderStroke(ctx, stroke, scale);
-      });
+          // Draw all strokes at full resolution
+          for (const stroke of state.strokes) {
+            renderStroke(ctx, stroke, scale);
+          }
 
-      // Convert to blob
-      canvas.toBlob(async (blob) => {
-        if (blob) {
-          await onAccept(blob, true, finalName);
+          // Convert to blob
+          const output = Promise.withResolvers<Blob | null>();
+          canvas.toBlob(output.resolve, "image/png");
+          const blob = await output.promise;
+          if (blob) {
+            await onAccept(blob, true, finalName);
+          }
+          onClose();
+        } catch (error) {
+          console.error("Failed to save annotated image:", error);
+          onClose();
         }
-        onClose();
-      }, "image/png");
-    } catch (error) {
-      console.error("Failed to save annotated image:", error);
-      onClose();
-    } finally {
-      setSaving(false);
-    }
+      },
+      () => {
+        setSaving(false);
+      }
+    );
   };
-
-  const keyboardTargetIsInput = (event: KeyboardEvent): boolean =>
-    event.composedPath()[0] instanceof HTMLInputElement;
 
   useImageAnnotatorShortcuts({
     handlers: {
@@ -211,7 +223,7 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
-      handleAccept();
+      void handleAccept();
     }
   };
 
@@ -221,12 +233,14 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
 
   return (
     <div
+      role="presentation"
       className="pn-visible-viewport-overlay bg-background/90 z-[200] flex items-center justify-center backdrop-blur-sm"
       data-popover-layer
       onClick={handleBackdropClick}
     >
       {/* Canvas with image and toolbar */}
       <div
+        role="presentation"
         data-pn-image-annotator-stage
         className="relative flex max-w-full flex-col items-center gap-3"
         onClick={(e) => {
@@ -252,7 +266,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
           onUndo={handleUndo}
           onRedo={handleRedo}
           onClear={handleClear}
-          onSave={handleAccept}
+          onSave={(...args) => {
+            void handleAccept(...args);
+          }}
         />
 
         <Canvas
@@ -270,10 +286,14 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
         {/* Image name input */}
         {initialName && (
           <div className="flex w-full max-w-xs items-center gap-2">
-            <label className="text-muted-foreground text-xs whitespace-nowrap">
+            <label
+              htmlFor={`${fieldId}-name`}
+              className="text-muted-foreground text-xs whitespace-nowrap"
+            >
               Name
             </label>
             <input
+              id={`${fieldId}-name`}
               ref={nameInputRef}
               type="text"
               value={name}
@@ -288,7 +308,7 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
                 }
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  handleAccept();
+                  void handleAccept();
                 }
               }}
               className="bg-muted/50 border-border text-foreground focus:ring-primary flex-1 rounded-md border px-2 py-1 text-xs focus:ring-1 focus:outline-none"

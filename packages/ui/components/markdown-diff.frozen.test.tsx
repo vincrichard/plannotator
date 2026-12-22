@@ -9,12 +9,15 @@
  *   DOM_TESTS=1 bun test MarkdownDiff.frozen
  */
 import { describe, test, expect } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { EditorView } from "@codemirror/view";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { must } from "../test-setup/assert";
+import { elementData } from "../utils/values";
 import { MarkdownDiff } from "./markdown-diff";
 import type { MarkdownDiffHandle, MarkdownDiffProps } from "./markdown-diff";
 import { wikiLinks } from "./markdown-editor";
@@ -72,7 +75,7 @@ const mountDiff = async (
   document.body.append(host);
   const handleRef: { current: MarkdownDiffHandle | null } = { current: null };
   const root = createRoot(host);
-  await act(async () => {
+  await actAndFlush(() => {
     root.render(
       <ThemeProvider defaultTheme={defaultTheme ?? "dark"}>
         <MarkdownDiff
@@ -88,15 +91,13 @@ const mountDiff = async (
   // Flush the engine's post-mount async work (change-count state, async
   // resolvers) inside act so assertions see the settled surface.
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await delay(0);
   });
   return {
     host,
     handleRef,
     unmount: async () => {
-      await act(async () => {
+      await actAndFlush(() => {
         root.unmount();
       });
       host.remove();
@@ -136,7 +137,7 @@ describe("MarkdownDiff shim: frozen surface", () => {
       expect(handle.getChangeCount()).toBeGreaterThan(0);
       // Navigation updates the toolbar's React state — keep it inside act.
       let moved = false;
-      await act(async () => {
+      await actAndFlush(() => {
         moved = handle.goToNextChange();
       });
       expect(moved).toBe(true);
@@ -153,11 +154,12 @@ describe("MarkdownDiff shim: extension composition", () => {
   const WIKI_NEWER = `See [[roadmap]] for the updated details.\n`;
   const WIKI_EXTENSIONS = [
     wikiLinks({
-      resolve: async (target) => ({
-        target,
-        label: "Roadmap",
-        status: "resolved",
-      }),
+      resolve: async (target) =>
+        await Promise.resolve({
+          target,
+          label: "Roadmap",
+          status: "resolved",
+        }),
     }),
     EditorView.editorAttributes.of({
       "data-extensions-probe": "reached-diff-engine",
@@ -202,7 +204,7 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
         mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
         "wrapper"
       );
-      expect(wrapper.getAttribute("data-theme")).toBe("light");
+      expect(elementData(wrapper).theme).toBe("light");
       await mounted.unmount();
     }
   );
@@ -215,7 +217,7 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
         mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
         "wrapper"
       );
-      expect(wrapper.getAttribute("data-theme")).toBe("light");
+      expect(elementData(wrapper).theme).toBe("light");
       await mounted.unmount();
     }
   );
@@ -228,7 +230,7 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
         mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
         "wrapper"
       );
-      expect(wrapper.getAttribute("data-theme")).toBeNull();
+      expect(elementData(wrapper).theme).toBeUndefined();
       await mounted.unmount();
     }
   );

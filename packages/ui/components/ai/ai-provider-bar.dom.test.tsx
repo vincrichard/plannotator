@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../../test-setup/act";
 import { must } from "../../test-setup/assert";
 import type { AIProviderOption } from "../../utils/ai-provider";
 
@@ -46,7 +47,7 @@ describe.if(hasDom)("AIProviderBar select styling", () => {
     document.body.append(el);
     const r = createRoot(el);
     root = r;
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(
         <AIProviderBar
           providers={[providerWithEffort]}
@@ -92,7 +93,7 @@ describe.if(hasDom)('AIProviderBar with "Ask this session"', () => {
         modes: { turn: true, transient: false },
       },
     };
-    await act(async () => {
+    await actAndFlush(() => {
       r.render(
         <AIProviderBar
           providers={[bridge]}
@@ -112,48 +113,48 @@ describe.if(hasDom)('AIProviderBar with "Ask this session"', () => {
   });
 });
 
+const renderProviderBar = async (
+  providers: AIProviderOption[],
+  setupHint?: string | null
+) => {
+  const { AIProviderBar } = must(barModule, "barModule");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
+  await actAndFlush(() => {
+    r.render(
+      <AIProviderBar
+        providers={providers}
+        selectedProviderId={null}
+        selectedModel={null}
+        onProviderChange={() => {}}
+        onModelChange={() => {}}
+        setupHint={setupHint}
+      />
+    );
+  });
+  return el.querySelector("[data-ai-ask-session-setup-hint]");
+};
 describe.if(hasDom)("AIProviderBar setup hint (#1814)", () => {
-  const render = async (
-    providers: AIProviderOption[],
-    setupHint?: string | null
-  ) => {
-    const { AIProviderBar } = must(barModule, "barModule");
-    const el = document.createElement("div");
-    host = el;
-    document.body.append(el);
-    const r = createRoot(el);
-    root = r;
-    await act(async () => {
-      r.render(
-        <AIProviderBar
-          providers={providers}
-          selectedProviderId={null}
-          selectedModel={null}
-          onProviderChange={() => {}}
-          onModelChange={() => {}}
-          setupHint={setupHint}
-        />
-      );
-    });
-    return el.querySelector("[data-ai-ask-session-setup-hint]");
-  };
-
   // Sentinel text: what matters is that the line appears in both states and is
   // absent without a hint, not its wording (askSessionSetupHint owns that).
   test("renders under the provider picker and under the empty state", async () => {
-    expect(
-      (await render([providerWithEffort], "HINT-SENTINEL"))?.textContent
-    ).toBe("HINT-SENTINEL");
+    const renderResult = await renderProviderBar(
+      [providerWithEffort],
+      "HINT-SENTINEL"
+    );
+    expect(renderResult?.textContent).toBe("HINT-SENTINEL");
     act(() => {
       root?.unmount();
     });
     host?.remove();
-    expect((await render([], "HINT-SENTINEL"))?.textContent).toBe(
-      "HINT-SENTINEL"
-    );
+    const renderResult2 = await renderProviderBar([], "HINT-SENTINEL");
+    expect(renderResult2?.textContent).toBe("HINT-SENTINEL");
   });
 
   test("renders nothing extra without a hint", async () => {
-    expect(await render([providerWithEffort])).toBeNull();
+    expect(await renderProviderBar([providerWithEffort])).toBeNull();
   });
 });

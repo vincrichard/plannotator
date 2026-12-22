@@ -1,7 +1,9 @@
 import { FAVICON_PNG_DATA_URL } from "@plannotator/core/favicon";
+import { requireRecord } from "@plannotator/core/project";
 import React, { useEffect, useState } from "react";
 
 import { copyTextToClipboard } from "../../utils/clipboard";
+import { hasText } from "../../utils/values";
 
 interface HooksStatus {
   pfmReminder: { enabled: boolean };
@@ -26,7 +28,9 @@ const CopyPathButton: React.FC<{ filePath: string }> = ({ filePath }) => {
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
-    void copyTextToClipboard(filePath).then((ok) => {
+    void (async () => {
+      const ok = await copyTextToClipboard(filePath);
+
       if (!ok) {
         return;
       }
@@ -34,11 +38,12 @@ const CopyPathButton: React.FC<{ filePath: string }> = ({ filePath }) => {
       setTimeout(() => {
         setCopied(false);
       }, 1500);
-    });
+    })();
   };
 
   return (
     <button
+      type="button"
       onClick={copy}
       title="Copy path"
       className="bg-muted/60 hover:bg-muted border-border/50 group mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded border px-2 py-1 transition-colors"
@@ -86,13 +91,37 @@ export const HooksTab: React.FC = () => {
   const [hookExpanded, setHookExpanded] = useState(false);
 
   useEffect(() => {
-    fetch("/api/hooks/status")
-      .then((r) => r.json())
-      .then((data: HooksStatus) => {
-        setStatus(data);
-        setPfmEnabled(data.pfmReminder.enabled);
-      })
-      .catch(() => {});
+    (async () => {
+      const response = await fetch("/api/hooks/status");
+      const raw = requireRecord(await response.json());
+      const reminder = requireRecord(raw.pfmReminder);
+      const improvement = requireRecord(raw.improvementHook);
+      const data: HooksStatus = {
+        pfmReminder: { enabled: reminder.enabled === true },
+        improvementHook: {
+          present: improvement.present === true,
+          filePath:
+            typeof improvement.filePath === "string"
+              ? improvement.filePath
+              : null,
+          fileSize:
+            typeof improvement.fileSize === "number"
+              ? improvement.fileSize
+              : null,
+          content:
+            typeof improvement.content === "string"
+              ? improvement.content
+              : null,
+        },
+        composedLength:
+          typeof raw.composedLength === "number" ? raw.composedLength : null,
+      };
+
+      setStatus(data);
+      setPfmEnabled(data.pfmReminder.enabled);
+    })().catch(() => {
+      /* No action required. */
+    });
   }, []);
 
   const togglePfm = async () => {
@@ -136,7 +165,13 @@ export const HooksTab: React.FC = () => {
                 Plannotator Flavored Markdown
               </h3>
               <button
-                onClick={togglePfm}
+                aria-label="Plannotator Flavored Markdown"
+                role="switch"
+                aria-checked={pfmEnabled}
+                type="button"
+                onClick={() => {
+                  void togglePfm();
+                }}
                 className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                   pfmEnabled ? "bg-primary" : "bg-muted"
                 }`}
@@ -208,14 +243,16 @@ export const HooksTab: React.FC = () => {
                 <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
                   Corrective planning instructions generated from your plan
                   denial history.
-                  {status.improvementHook.fileSize != null && (
-                    <span className="text-muted-foreground/70">
-                      {" "}
-                      · {(status.improvementHook.fileSize / 1024).toFixed(1)}KB
-                    </span>
-                  )}
+                  {status.improvementHook.fileSize !== null &&
+                    status.improvementHook.fileSize !== undefined && (
+                      <span className="text-muted-foreground/70">
+                        {" "}
+                        · {(status.improvementHook.fileSize / 1024).toFixed(1)}
+                        KB
+                      </span>
+                    )}
                 </p>
-                {status.improvementHook.filePath && (
+                {hasText(status.improvementHook.filePath) && (
                   <CopyPathButton filePath={status.improvementHook.filePath} />
                 )}
                 <p className="text-muted-foreground/70 mt-2 text-[11px] leading-relaxed">
@@ -226,6 +263,7 @@ export const HooksTab: React.FC = () => {
                   to regenerate from recent denial history.
                 </p>
                 <button
+                  type="button"
                   onClick={() => {
                     setHookExpanded(!hookExpanded);
                   }}
@@ -233,7 +271,7 @@ export const HooksTab: React.FC = () => {
                 >
                   {hookExpanded ? "▾ Hide content" : "▸ Show content"}
                 </button>
-                {hookExpanded && status.improvementHook.content && (
+                {hookExpanded && hasText(status.improvementHook.content) && (
                   <pre className="bg-muted/50 border-border text-foreground/80 mt-2 max-h-64 overflow-auto rounded-md border p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
                     {status.improvementHook.content}
                   </pre>
@@ -246,7 +284,7 @@ export const HooksTab: React.FC = () => {
                   planning instructions before your agent writes a plan — the
                   more you review, the better your agent plans.
                 </p>
-                {status.improvementHook.filePath && (
+                {hasText(status.improvementHook.filePath) && (
                   <CopyPathButton filePath={status.improvementHook.filePath} />
                 )}
                 <p className="text-muted-foreground/70 mt-2 text-[11px] leading-relaxed">
@@ -262,7 +300,7 @@ export const HooksTab: React.FC = () => {
                     rel="noopener noreferrer"
                     className="text-primary hover:text-primary/80 underline underline-offset-2"
                   >
-                    Learn more
+                    Learn more about custom instructions
                   </a>
                 </p>
               </>

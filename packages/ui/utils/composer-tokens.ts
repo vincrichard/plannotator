@@ -121,7 +121,7 @@ export const mergeTokenRanges = (
   groups: readonly (readonly ComposerTokenRange[])[]
 ): ComposerTokenRange[] => {
   const candidates: { range: ComposerTokenRange; priority: number }[] = [];
-  groups.forEach((group, priority) => {
+  for (const [priority, group] of groups.entries()) {
     for (const range of group) {
       if (!Number.isInteger(range.start) || !Number.isInteger(range.end)) {
         continue;
@@ -135,7 +135,7 @@ export const mergeTokenRanges = (
       }
       candidates.push({ range, priority });
     }
-  });
+  }
   candidates.sort(
     (a, b) =>
       a.range.start - b.range.start ||

@@ -4,7 +4,9 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
+import { hasFlag } from "../utils/values";
 import { DocBadges } from "./doc-badges";
 import type { DocBadgesProps } from "./doc-badges";
 
@@ -35,15 +37,17 @@ const openInButton = (): HTMLButtonElement => {
 };
 
 const appearsBefore = (first: Node, second: Node): boolean =>
-  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !==
-  0;
+  hasFlag(
+    first.compareDocumentPosition(second),
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
 
 const renderBadges = async (props: Partial<DocBadgesProps>): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
 
-  await act(async () => {
+  await actAndFlush(() => {
     root?.render(<DocBadges layout="column" {...props} />);
   });
   await act(async () => {
@@ -63,24 +67,26 @@ describe("DocBadges open-in placement", () => {
       configurable: true,
       writable: true,
       value: async () =>
-        Response.json({
-          available: true,
-          apps: [
-            {
-              id: "reveal",
-              label: "Finder",
-              kind: "file-manager",
-              icon: "finder",
-            },
-          ],
-        }),
+        await Promise.resolve(
+          Response.json({
+            available: true,
+            apps: [
+              {
+                id: "reveal",
+                label: "Finder",
+                kind: "file-manager",
+                icon: "finder",
+              },
+            ],
+          })
+        ),
     });
   });
 
   afterEach(async () => {
     if (root) {
       const r = root;
-      await act(async () => {
+      await actAndFlush(() => {
         r.unmount();
       });
     }

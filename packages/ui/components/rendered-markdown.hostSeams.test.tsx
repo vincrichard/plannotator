@@ -9,11 +9,14 @@
  * "Run UI seam-contract + DOM tests" step.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { forEachInOrder } from "../test-setup/assert";
 import {
   computeListIndices,
   groupBlocks,
@@ -23,6 +26,10 @@ import { BlockRenderer } from "./block-renderer";
 import { LocalLinkContext } from "./local-link-context";
 import { RenderedMarkdown } from "./rendered-markdown";
 
+const resolveOuterLink = () => ({
+  kind: "unavailable" as const,
+  title: "From the outer host",
+});
 const hasDom = typeof document !== "undefined";
 
 const DOC = [
@@ -90,19 +97,17 @@ describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
     hosts.push(host);
     await act(async () => {
       root.render(node);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      await delay(10);
     });
     return host;
   };
 
   afterEach(async () => {
-    for (const root of roots) {
-      await act(async () => {
+    await forEachInOrder(roots, async (root) => {
+      await actAndFlush(() => {
         root.unmount();
       });
-    }
+    });
     for (const host of hosts) {
       host.remove();
     }
@@ -146,9 +151,7 @@ describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
 
   test("an enclosing LocalLinkContext still applies when resolveLocalLink is absent", async () => {
     const el = await render(
-      <LocalLinkContext.Provider
-        value={() => ({ kind: "unavailable", title: "From the outer host" })}
-      >
+      <LocalLinkContext.Provider value={resolveOuterLink}>
         <RenderedMarkdown markdown={DOC} />
       </LocalLinkContext.Provider>
     );

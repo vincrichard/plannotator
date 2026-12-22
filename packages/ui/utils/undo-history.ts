@@ -1,3 +1,5 @@
+import { unreachable, hasText } from "./values";
+
 /** Direction in which a recorded history action is replayed. */
 export type HistoryDirection = "undo" | "redo";
 
@@ -111,6 +113,9 @@ export const applyCollectionMutation = <TItem>(
         getId(item) === getId(replacement) ? replacement : item
       );
     }
+    default: {
+      return unreachable(mutation);
+    }
   }
 };
 
@@ -121,12 +126,12 @@ export const applyCollectionMutations = <TItem>(
   direction: HistoryDirection,
   getId: (item: TItem) => string
 ): TItem[] => {
-  const ordered = direction === "undo" ? [...mutations].reverse() : mutations;
-  return ordered.reduce<TItem[]>(
-    (current, mutation) =>
-      applyCollectionMutation(current, mutation, direction, getId),
-    [...items]
-  );
+  const ordered = direction === "undo" ? mutations.toReversed() : mutations;
+  let current = [...items];
+  for (const mutation of ordered) {
+    current = applyCollectionMutation(current, mutation, direction, getId);
+  }
+  return current;
 };
 
 const NATIVE_HISTORY_SELECTOR = [
@@ -138,7 +143,7 @@ const NATIVE_HISTORY_SELECTOR = [
 ].join(",");
 
 const ACTIVE_HISTORY_OVERLAY_SELECTOR = [
-  '[role="dialog"]',
+  'dialog[open], [role="dialog"]',
   "[data-popover-layer]",
   '[data-comment-popover="true"]',
   "[data-history-owner]",
@@ -150,7 +155,7 @@ const ACTIVE_HISTORY_OVERLAY_SELECTOR = [
  * tool. `composedPath()` is required for editors mounted inside shadow DOM.
  */
 export const isNativeHistoryOwner = (event: KeyboardEvent): boolean => {
-  const first = event.composedPath()[0];
+  const [first] = event.composedPath();
   if (!(first instanceof Element)) {
     return false;
   }
@@ -167,7 +172,7 @@ export const hasActiveHistoryOverlay = (root: ParentNode): boolean =>
 /** External or agent-authored annotations never enter human undo history. */
 export const isHumanHistoryMutation = (item: {
   readonly source?: string;
-}): boolean => !item.source;
+}): boolean => !hasText(item.source);
 
 /** Minimal imperative highlight surface used by annotation-history replay. */
 export interface HistoryHighlightTarget<TItem extends { readonly id: string }> {

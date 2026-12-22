@@ -1,3 +1,7 @@
+import { isRecord } from "@plannotator/core/project";
+import React, { useState } from "react";
+
+import { useChanged } from "../hooks/use-changed";
 /**
  * Export Modal with tabs for Share, Annotations, and Notes
  *
@@ -5,14 +9,13 @@
  * Annotations tab: Shows human-readable annotations output with copy/download
  * Notes tab: Save plan to Obsidian/Bear without approving
  */
-
-import React, { useState, useEffect } from "react";
-
 import { getBearSettings } from "../utils/bear";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { getObsidianSettings, getEffectiveVaultPath } from "../utils/obsidian";
 import { getOctarineSettings } from "../utils/octarine";
 import { wrapFeedbackForAgent } from "../utils/parser";
+import type { CallbackResult } from "../utils/values";
+import { nonEmpty, hasText } from "../utils/values";
 import { OverlayScrollArea } from "./overlay-scroll-area";
 
 /** POST body shape sent to the notes endpoint (mirrors what the Notes tab builds today). */
@@ -24,7 +27,7 @@ interface SaveToNotesPayload {
 
 /** Parsed response from the notes endpoint. */
 interface SaveToNotesResult {
-  results?: Record<string, { success?: boolean; error?: string }>;
+  results?: Record<string, { success?: boolean; error?: string | undefined }>;
 }
 
 /** Default save-to-notes wire: today's literal POST to /api/save-notes. */
@@ -36,7 +39,27 @@ const defaultSaveToNotes = async (
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return await res.json();
+  const payload: unknown = await res.json();
+  if (!isRecord(payload) || !isRecord(payload.results)) {
+    return {};
+  }
+  const results = Object.fromEntries(
+    Object.entries(payload.results).flatMap(([key, value]) =>
+      isRecord(value)
+        ? [
+            [
+              key,
+              {
+                success: value.success === true,
+                error:
+                  typeof value.error === "string" ? value.error : undefined,
+              },
+            ],
+          ]
+        : []
+    )
+  );
+  return { results };
 };
 
 interface ExportModalProps {
@@ -51,7 +74,7 @@ interface ExportModalProps {
   /** Error from the last short URL generation attempt (empty string = no error) */
   shortUrlError?: string | undefined;
   /** Generate a short URL on demand (user clicks "Create short link") */
-  onGenerateShortUrl?: (() => void | Promise<unknown>) | undefined;
+  onGenerateShortUrl?: (() => CallbackResult<Promise<unknown>>) | undefined;
   annotationsOutput: string;
   annotationCount: number;
   taterSprite?: React.ReactNode | undefined;
@@ -96,7 +119,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onSaveToNotes = defaultSaveToNotes,
   wrapCopiedAnnotations = wrapFeedbackForAgent,
 }) => {
-  const defaultTab = initialTab || (sharingEnabled ? "share" : "annotations");
+  const fieldId = React.useId();
+
+  const defaultTab =
+    nonEmpty(initialTab) ?? (sharingEnabled ? "share" : "annotations");
   const [activeTab, setActiveTab] = useState<Tab>(defaultTab);
   const [copied, setCopied] = useState<
     "short" | "full" | "annotations" | false
@@ -109,25 +135,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
 
   // Reset tab when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab || (sharingEnabled ? "share" : "annotations"));
-    }
-  }, [isOpen, initialTab, sharingEnabled]);
+  if (useChanged(isOpen, initialTab, sharingEnabled) && isOpen) {
+    setActiveTab(defaultTab);
+  }
 
   // Reset save status when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      setSaveStatus({ obsidian: "idle", bear: "idle", octarine: "idle" });
-      setSaveErrors({});
-    }
-  }, [isOpen]);
+  if (useChanged(isOpen) && isOpen) {
+    setSaveStatus({ obsidian: "idle", bear: "idle", octarine: "idle" });
+    setSaveErrors({});
+  }
 
   if (!isOpen) {
     return null;
   }
 
-  const showNotesTab = isApiMode && !!markdown;
+  const showNotesTab = isApiMode && Boolean(markdown);
   const obsidianSettings = getObsidianSettings();
   const bearSettings = getBearSettings();
   const octarineSettings = getOctarineSettings();
@@ -172,14 +194,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleSaveToNotes = async (target: SaveTarget) => {
-    if (!markdown) {
+    if (!hasText(markdown)) {
       return;
     }
 
     setSaveStatus((prev) => ({ ...prev, [target]: "saving" }));
     setSaveErrors((prev) => {
       const next = { ...prev };
-      delete next[target];
+      Reflect.deleteProperty(next, target);
       return next;
     });
 
@@ -190,7 +212,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         vaultPath: effectiveVaultPath,
         folder: obsidianSettings.folder || "plannotator",
         plan: markdown,
-        ...(obsidianSettings.filenameFormat && {
+        ...(hasText(obsidianSettings.filenameFormat) && {
           filenameFormat: obsidianSettings.filenameFormat,
         }),
         ...(obsidianSettings.filenameSeparator &&
@@ -214,13 +236,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const data = await onSaveToNotes(body);
       const result = data.results?.[target];
 
-      if (result?.success) {
+      if (result?.success === true) {
         setSaveStatus((prev) => ({ ...prev, [target]: "success" }));
       } else {
         setSaveStatus((prev) => ({ ...prev, [target]: "error" }));
         setSaveErrors((prev) => ({
           ...prev,
-          [target]: result?.error || "Save failed",
+          [target]: nonEmpty(result?.error) ?? "Save failed",
         }));
       }
     } catch {
@@ -240,7 +262,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (isOctarineReady) {
       targets.push("octarine");
     }
-    await Promise.all(targets.map((t) => handleSaveToNotes(t)));
+    await Promise.all(
+      targets.map(async (t) => {
+        await handleSaveToNotes(t);
+      })
+    );
   };
 
   const readyCount = [isObsidianReady, isBearReady, isOctarineReady].filter(
@@ -250,482 +276,581 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   // Determine which tabs to show
   const showTabs = sharingEnabled || showNotesTab;
 
-  return (
-    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-      <div
-        className="bg-card border-border relative flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border shadow-2xl"
-        onClick={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        {taterSprite}
-
-        {/* Header */}
-        <div className="border-border border-b p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Export</h3>
-            <div className="flex items-center gap-3">
-              <span className="text-muted-foreground text-xs">
-                {annotationCount} annotation{annotationCount === 1 ? "" : "s"}
-              </span>
+  const renderSaveStatusContent = () => {
+    if (saveStatus.obsidian === "saving") {
+      return "Saving...";
+    }
+    if (saveStatus.obsidian === "success") {
+      return "Saved";
+    }
+    if (saveStatus.obsidian === "error") {
+      return "Failed";
+    }
+    return "Save";
+  };
+  const renderActiveTab = () => {
+    if (activeTab === "share" && sharingEnabled) {
+      const renderFullLink = () =>
+        !hashUnavailable && (
+          <div>
+            <label className="text-muted-foreground mb-2 block text-xs font-medium">
+              {shortShareUrl ? "Full URL (backup)" : "Shareable URL"}
+            </label>
+            <div className="group relative">
+              <textarea
+                readOnly
+                value={shareUrl}
+                className="bg-muted focus:ring-accent/50 h-24 w-full resize-none rounded-lg p-3 pr-20 font-mono text-xs focus:ring-2 focus:outline-none"
+                onClick={(e) => {
+                  e.currentTarget.select();
+                }}
+              />
               <button
-                onClick={onClose}
-                className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
+                type="button"
+                onClick={() => {
+                  void handleCopy(shareUrl, "full");
+                }}
+                className="bg-background/80 hover:bg-background border-border/50 absolute top-2 right-2 flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium transition-colors"
               >
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
+                {copied === "full" ? (
+                  <>
+                    <svg
+                      className="h-3 w-3"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M5 13l4 4L19 7"
+                      />
+                    </svg>
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      className="h-3 w-3"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                      />
+                    </svg>
+                    Copy
+                  </>
+                )}
+              </button>
+              <div className="text-muted-foreground bg-muted absolute right-2 bottom-2 rounded px-1.5 py-0.5 text-[10px]">
+                {shareUrlSize}
+              </div>
+            </div>
+            {!shortShareUrl && !isGeneratingShortUrl && !urlIsLarge && (
+              <p className="text-muted-foreground mt-1 text-[10px]">
+                Shared content is compressed, not encrypted, in the URL
+                fragment. The portal request does not include that fragment.
+              </p>
+            )}
+          </div>
+        );
+      const renderShortLink = () => {
+        if (shortShareUrl) {
+          return (
+            <div>
+              <label
+                htmlFor={`${fieldId}-share-link`}
+                className="text-muted-foreground mb-2 block text-xs font-medium"
+              >
+                Share Link
+              </label>
+              <div className="group relative">
+                <input
+                  id={`${fieldId}-share-link`}
+                  readOnly
+                  value={shortShareUrl}
+                  className="bg-muted focus:ring-accent/50 w-full rounded-lg p-3 pr-20 font-mono text-xs focus:ring-2 focus:outline-none"
+                  onClick={(e) => {
+                    e.currentTarget.select();
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopy(shortShareUrl, "short");
+                  }}
+                  className="bg-background/80 hover:bg-background border-border/50 absolute top-1.5 right-2 flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium transition-colors"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
+                  {copied === "short" ? (
+                    <>
+                      <svg
+                        className="h-3 w-3"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M5 13l4 4L19 7"
+                        />
+                      </svg>
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="h-3 w-3"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                        />
+                      </svg>
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-muted-foreground mt-1 text-[10px]">
+                Encrypted short link. The browser uploads AES-256-GCM
+                ciphertext; the decryption key stays in the URL fragment.
+              </p>
+            </div>
+          );
+        }
+        if (isGeneratingShortUrl) {
+          return (
+            <div className="text-muted-foreground bg-muted flex items-center gap-2 rounded-lg p-3 text-xs">
+              <svg
+                className="h-3 w-3 animate-spin"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path d="M12 2v4m0 12v4m-7.07-3.93l2.83-2.83m8.48-8.48l2.83-2.83M2 12h4m12 0h4m-3.93 7.07l-2.83-2.83M7.76 7.76L4.93 4.93" />
+              </svg>
+              Generating short link...
+            </div>
+          );
+        }
+        if (onGenerateShortUrl) {
+          return (
+            <div
+              className={`rounded-lg border p-3 ${
+                urlIsLarge
+                  ? "border-amber-500/20 bg-amber-500/10"
+                  : "bg-muted/50 border-border"
+              }`}
+            >
+              {urlIsLarge && (
+                <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">
+                  This URL may be too long for some messaging apps.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  void onGenerateShortUrl();
+                }}
+                className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
+              >
+                Create short link
+              </button>
+              {shortUrlError && (
+                <p className="mt-1 text-[10px] text-amber-500">
+                  ({shortUrlError})
+                </p>
+              )}
+            </div>
+          );
+        }
+        return null;
+      };
+      return (
+        <div className="space-y-4">
+          {/* Short URL — primary copy target when available */}
+          {renderShortLink()}
+
+          {/* Full hash URL — hidden when hash-based sharing is unavailable (HTML mode) */}
+          {renderFullLink()}
+
+          <p className="text-muted-foreground text-xs">
+            Anyone with the full link can view the shared content, including
+            services used to send the link. Hosted short-link ciphertext expires
+            after 7 days.
+          </p>
+        </div>
+      );
+    }
+    if (activeTab === "notes" && showNotesTab) {
+      const renderBearSettings = () => {
+        const getBearColor = () => {
+          if (saveStatus.bear === "success") {
+            return "bg-success/15 text-success";
+          }
+          if (saveStatus.bear === "error") {
+            return "bg-destructive/15 text-destructive";
+          }
+          if (saveStatus.bear === "saving") {
+            return "bg-muted text-muted-foreground opacity-50";
+          }
+          return "bg-primary text-primary-foreground hover:opacity-90";
+        };
+        const getBearLabel = () => {
+          if (saveStatus.bear === "saving") {
+            return "Saving...";
+          }
+          if (saveStatus.bear === "success") {
+            return "Saved";
+          }
+          if (saveStatus.bear === "error") {
+            return "Failed";
+          }
+          return "Save";
+        };
+        return (
+          <div className="border-border space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 rounded-full ${isBearReady ? "bg-success" : "bg-muted-foreground/30"}`}
+                />
+                <span className="text-sm font-medium">Bear</span>
+              </div>
+              {isBearReady ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleSaveToNotes("bear");
+                  }}
+                  disabled={saveStatus.bear === "saving"}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${getBearColor()}`}
+                >
+                  {getBearLabel()}
+                </button>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  Not configured
+                </span>
+              )}
+            </div>
+            {!isBearReady && (
+              <div className="text-muted-foreground/70 text-[10px]">
+                Enable in Settings &gt; Saving &gt; Bear
+              </div>
+            )}
+            {hasText(saveErrors.bear) && (
+              <div className="text-destructive text-[10px]">
+                {saveErrors.bear}
+              </div>
+            )}
+          </div>
+        );
+      };
+      const renderObsidianSettings = () => {
+        const getObsidianColor = () => {
+          if (saveStatus.obsidian === "success") {
+            return "bg-success/15 text-success";
+          }
+          if (saveStatus.obsidian === "error") {
+            return "bg-destructive/15 text-destructive";
+          }
+          if (saveStatus.obsidian === "saving") {
+            return "bg-muted text-muted-foreground opacity-50";
+          }
+          return "bg-primary text-primary-foreground hover:opacity-90";
+        };
+        return (
+          <div className="border-border space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 rounded-full ${isObsidianReady ? "bg-success" : "bg-muted-foreground/30"}`}
+                />
+                <span className="text-sm font-medium">Obsidian</span>
+              </div>
+              {isObsidianReady ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleSaveToNotes("obsidian");
+                  }}
+                  disabled={saveStatus.obsidian === "saving"}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${getObsidianColor()}`}
+                >
+                  {renderSaveStatusContent()}
+                </button>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  Not configured
+                </span>
+              )}
+            </div>
+            {isObsidianReady && (
+              <div className="text-muted-foreground/70 text-[10px]">
+                {effectiveVaultPath}/{obsidianSettings.folder || "plannotator"}/
+              </div>
+            )}
+            {!isObsidianReady && (
+              <div className="text-muted-foreground/70 text-[10px]">
+                Enable in Settings &gt; Saving &gt; Obsidian
+              </div>
+            )}
+            {hasText(saveErrors.obsidian) && (
+              <div className="text-destructive text-[10px]">
+                {saveErrors.obsidian}
+              </div>
+            )}
+          </div>
+        );
+      };
+      const getOctarineLabel = () => {
+        if (saveStatus.octarine === "saving") {
+          return "Saving...";
+        }
+        if (saveStatus.octarine === "success") {
+          return "Saved";
+        }
+        if (saveStatus.octarine === "error") {
+          return "Failed";
+        }
+        return "Save";
+      };
+      const getOctarineColor = () => {
+        if (saveStatus.octarine === "success") {
+          return "bg-success/15 text-success";
+        }
+        if (saveStatus.octarine === "error") {
+          return "bg-destructive/15 text-destructive";
+        }
+        if (saveStatus.octarine === "saving") {
+          return "bg-muted text-muted-foreground opacity-50";
+        }
+        return "bg-primary text-primary-foreground hover:opacity-90";
+      };
+      return (
+        <div className="space-y-4">
+          <p className="text-muted-foreground text-xs">
+            Save this plan to your notes app without approving or denying.
+          </p>
+
+          {/* Obsidian */}
+          {renderObsidianSettings()}
+
+          {/* Bear */}
+          {renderBearSettings()}
+
+          {/* Octarine */}
+          <div className="border-border space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 rounded-full ${isOctarineReady ? "bg-success" : "bg-muted-foreground/30"}`}
+                />
+                <span className="text-sm font-medium">Octarine</span>
+              </div>
+              {isOctarineReady ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleSaveToNotes("octarine");
+                  }}
+                  disabled={saveStatus.octarine === "saving"}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${getOctarineColor()}`}
+                >
+                  {getOctarineLabel()}
+                </button>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  Not configured
+                </span>
+              )}
+            </div>
+            {isOctarineReady && (
+              <div className="text-muted-foreground/70 text-[10px]">
+                {octarineSettings.workspace} /{" "}
+                {octarineSettings.folder || "plannotator"}/
+              </div>
+            )}
+            {!isOctarineReady && (
+              <div className="text-muted-foreground/70 text-[10px]">
+                Enable in Settings &gt; Saving &gt; Octarine
+              </div>
+            )}
+            {hasText(saveErrors.octarine) && (
+              <div className="text-destructive text-[10px]">
+                {saveErrors.octarine}
+              </div>
+            )}
+          </div>
+
+          {/* Save All button */}
+          {readyCount >= 2 && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  void handleSaveAll();
+                }}
+                disabled={
+                  saveStatus.obsidian === "saving" ||
+                  saveStatus.bear === "saving" ||
+                  saveStatus.octarine === "saving"
+                }
+                className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                Save All
               </button>
             </div>
+          )}
+        </div>
+      );
+    }
+    return (
+      <pre className="bg-muted overflow-x-auto rounded-lg p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+        {annotationsOutput}
+      </pre>
+    );
+  };
+  const renderModal = () => (
+    <div
+      role="presentation"
+      className="bg-card border-border relative flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border shadow-2xl"
+      onClick={(e) => {
+        e.stopPropagation();
+      }}
+    >
+      {taterSprite}
+
+      {/* Header */}
+      <div className="border-border border-b p-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Export</h3>
+          <div className="flex items-center gap-3">
+            <span className="text-muted-foreground text-xs">
+              {annotationCount} annotation{annotationCount === 1 ? "" : "s"}
+            </span>
+            <button
+              aria-label="Close export dialog"
+              type="button"
+              onClick={onClose}
+              className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
+            >
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
           </div>
         </div>
+      </div>
 
-        {/* Body */}
-        <OverlayScrollArea className="min-h-0 flex-1">
-          <div className="p-4">
-            {/* Tabs */}
-            {showTabs && (
-              <div className="bg-muted mb-4 flex gap-1 rounded-lg p-1">
-                {sharingEnabled && (
-                  <button
-                    onClick={() => {
-                      setActiveTab("share");
-                    }}
-                    className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                      activeTab === "share"
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Share
-                  </button>
-                )}
+      {/* Body */}
+      <OverlayScrollArea className="min-h-0 flex-1">
+        <div className="p-4">
+          {/* Tabs */}
+          {showTabs && (
+            <div className="bg-muted mb-4 flex gap-1 rounded-lg p-1">
+              {sharingEnabled && (
                 <button
+                  type="button"
                   onClick={() => {
-                    setActiveTab("annotations");
+                    setActiveTab("share");
                   }}
                   className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    activeTab === "annotations"
+                    activeTab === "share"
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Annotations
+                  Share
                 </button>
-                {showNotesTab && (
-                  <button
-                    onClick={() => {
-                      setActiveTab("notes");
-                    }}
-                    className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                      activeTab === "notes"
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Notes
-                  </button>
-                )}
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("annotations");
+                }}
+                className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  activeTab === "annotations"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Annotations
+              </button>
+              {showNotesTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("notes");
+                  }}
+                  className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    activeTab === "notes"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Notes
+                </button>
+              )}
+            </div>
+          )}
 
-            {/* Tab content */}
-            {activeTab === "share" && sharingEnabled ? (
-              <div className="space-y-4">
-                {/* Short URL — primary copy target when available */}
-                {shortShareUrl ? (
-                  <div>
-                    <label className="text-muted-foreground mb-2 block text-xs font-medium">
-                      Share Link
-                    </label>
-                    <div className="group relative">
-                      <input
-                        readOnly
-                        value={shortShareUrl}
-                        className="bg-muted focus:ring-accent/50 w-full rounded-lg p-3 pr-20 font-mono text-xs focus:ring-2 focus:outline-none"
-                        onClick={(e) => {
-                          (e.target as HTMLInputElement).select();
-                        }}
-                      />
-                      <button
-                        onClick={() => handleCopy(shortShareUrl, "short")}
-                        className="bg-background/80 hover:bg-background border-border/50 absolute top-1.5 right-2 flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium transition-colors"
-                      >
-                        {copied === "short" ? (
-                          <>
-                            <svg
-                              className="h-3 w-3"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth={2}
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <svg
-                              className="h-3 w-3"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth={2}
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                              />
-                            </svg>
-                            Copy
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    <p className="text-muted-foreground mt-1 text-[10px]">
-                      Encrypted short link. The browser uploads AES-256-GCM
-                      ciphertext; the decryption key stays in the URL fragment.
-                    </p>
-                  </div>
-                ) : isGeneratingShortUrl ? (
-                  <div className="text-muted-foreground bg-muted flex items-center gap-2 rounded-lg p-3 text-xs">
-                    <svg
-                      className="h-3 w-3 animate-spin"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={2}
-                    >
-                      <path d="M12 2v4m0 12v4m-7.07-3.93l2.83-2.83m8.48-8.48l2.83-2.83M2 12h4m12 0h4m-3.93 7.07l-2.83-2.83M7.76 7.76L4.93 4.93" />
-                    </svg>
-                    Generating short link...
-                  </div>
-                ) : onGenerateShortUrl ? (
-                  <div
-                    className={`rounded-lg border p-3 ${
-                      urlIsLarge
-                        ? "border-amber-500/20 bg-amber-500/10"
-                        : "bg-muted/50 border-border"
-                    }`}
-                  >
-                    {urlIsLarge && (
-                      <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">
-                        This URL may be too long for some messaging apps.
-                      </p>
-                    )}
-                    <button
-                      onClick={onGenerateShortUrl}
-                      className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
-                    >
-                      Create short link
-                    </button>
-                    {shortUrlError && (
-                      <p className="mt-1 text-[10px] text-amber-500">
-                        ({shortUrlError})
-                      </p>
-                    )}
-                  </div>
-                ) : null}
+          {/* Tab content */}
+          {renderActiveTab()}
+        </div>
+      </OverlayScrollArea>
 
-                {/* Full hash URL — hidden when hash-based sharing is unavailable (HTML mode) */}
-                {!hashUnavailable && (
-                  <div>
-                    <label className="text-muted-foreground mb-2 block text-xs font-medium">
-                      {shortShareUrl ? "Full URL (backup)" : "Shareable URL"}
-                    </label>
-                    <div className="group relative">
-                      <textarea
-                        readOnly
-                        value={shareUrl}
-                        className="bg-muted focus:ring-accent/50 h-24 w-full resize-none rounded-lg p-3 pr-20 font-mono text-xs focus:ring-2 focus:outline-none"
-                        onClick={(e) => {
-                          (e.target as HTMLTextAreaElement).select();
-                        }}
-                      />
-                      <button
-                        onClick={() => handleCopy(shareUrl, "full")}
-                        className="bg-background/80 hover:bg-background border-border/50 absolute top-2 right-2 flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium transition-colors"
-                      >
-                        {copied === "full" ? (
-                          <>
-                            <svg
-                              className="h-3 w-3"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth={2}
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <svg
-                              className="h-3 w-3"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth={2}
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                              />
-                            </svg>
-                            Copy
-                          </>
-                        )}
-                      </button>
-                      <div className="text-muted-foreground bg-muted absolute right-2 bottom-2 rounded px-1.5 py-0.5 text-[10px]">
-                        {shareUrlSize}
-                      </div>
-                    </div>
-                    {!shortShareUrl && !isGeneratingShortUrl && !urlIsLarge && (
-                      <p className="text-muted-foreground mt-1 text-[10px]">
-                        Shared content is compressed, not encrypted, in the URL
-                        fragment. The portal request does not include that
-                        fragment.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <p className="text-muted-foreground text-xs">
-                  Anyone with the full link can view the shared content,
-                  including services used to send the link. Hosted short-link
-                  ciphertext expires after 7 days.
-                </p>
-              </div>
-            ) : activeTab === "notes" && showNotesTab ? (
-              <div className="space-y-4">
-                <p className="text-muted-foreground text-xs">
-                  Save this plan to your notes app without approving or denying.
-                </p>
-
-                {/* Obsidian */}
-                <div className="border-border space-y-2 rounded-lg border p-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`h-2 w-2 rounded-full ${isObsidianReady ? "bg-success" : "bg-muted-foreground/30"}`}
-                      />
-                      <span className="text-sm font-medium">Obsidian</span>
-                    </div>
-                    {isObsidianReady ? (
-                      <button
-                        onClick={() => handleSaveToNotes("obsidian")}
-                        disabled={saveStatus.obsidian === "saving"}
-                        className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${
-                          saveStatus.obsidian === "success"
-                            ? "bg-success/15 text-success"
-                            : saveStatus.obsidian === "error"
-                              ? "bg-destructive/15 text-destructive"
-                              : saveStatus.obsidian === "saving"
-                                ? "bg-muted text-muted-foreground opacity-50"
-                                : "bg-primary text-primary-foreground hover:opacity-90"
-                        }`}
-                      >
-                        {saveStatus.obsidian === "saving"
-                          ? "Saving..."
-                          : saveStatus.obsidian === "success"
-                            ? "Saved"
-                            : saveStatus.obsidian === "error"
-                              ? "Failed"
-                              : "Save"}
-                      </button>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">
-                        Not configured
-                      </span>
-                    )}
-                  </div>
-                  {isObsidianReady && (
-                    <div className="text-muted-foreground/70 text-[10px]">
-                      {effectiveVaultPath}/
-                      {obsidianSettings.folder || "plannotator"}/
-                    </div>
-                  )}
-                  {!isObsidianReady && (
-                    <div className="text-muted-foreground/70 text-[10px]">
-                      Enable in Settings &gt; Saving &gt; Obsidian
-                    </div>
-                  )}
-                  {saveErrors.obsidian && (
-                    <div className="text-destructive text-[10px]">
-                      {saveErrors.obsidian}
-                    </div>
-                  )}
-                </div>
-
-                {/* Bear */}
-                <div className="border-border space-y-2 rounded-lg border p-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`h-2 w-2 rounded-full ${isBearReady ? "bg-success" : "bg-muted-foreground/30"}`}
-                      />
-                      <span className="text-sm font-medium">Bear</span>
-                    </div>
-                    {isBearReady ? (
-                      <button
-                        onClick={() => handleSaveToNotes("bear")}
-                        disabled={saveStatus.bear === "saving"}
-                        className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${
-                          saveStatus.bear === "success"
-                            ? "bg-success/15 text-success"
-                            : saveStatus.bear === "error"
-                              ? "bg-destructive/15 text-destructive"
-                              : saveStatus.bear === "saving"
-                                ? "bg-muted text-muted-foreground opacity-50"
-                                : "bg-primary text-primary-foreground hover:opacity-90"
-                        }`}
-                      >
-                        {saveStatus.bear === "saving"
-                          ? "Saving..."
-                          : saveStatus.bear === "success"
-                            ? "Saved"
-                            : saveStatus.bear === "error"
-                              ? "Failed"
-                              : "Save"}
-                      </button>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">
-                        Not configured
-                      </span>
-                    )}
-                  </div>
-                  {!isBearReady && (
-                    <div className="text-muted-foreground/70 text-[10px]">
-                      Enable in Settings &gt; Saving &gt; Bear
-                    </div>
-                  )}
-                  {saveErrors.bear && (
-                    <div className="text-destructive text-[10px]">
-                      {saveErrors.bear}
-                    </div>
-                  )}
-                </div>
-
-                {/* Octarine */}
-                <div className="border-border space-y-2 rounded-lg border p-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`h-2 w-2 rounded-full ${isOctarineReady ? "bg-success" : "bg-muted-foreground/30"}`}
-                      />
-                      <span className="text-sm font-medium">Octarine</span>
-                    </div>
-                    {isOctarineReady ? (
-                      <button
-                        onClick={() => handleSaveToNotes("octarine")}
-                        disabled={saveStatus.octarine === "saving"}
-                        className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${
-                          saveStatus.octarine === "success"
-                            ? "bg-success/15 text-success"
-                            : saveStatus.octarine === "error"
-                              ? "bg-destructive/15 text-destructive"
-                              : saveStatus.octarine === "saving"
-                                ? "bg-muted text-muted-foreground opacity-50"
-                                : "bg-primary text-primary-foreground hover:opacity-90"
-                        }`}
-                      >
-                        {saveStatus.octarine === "saving"
-                          ? "Saving..."
-                          : saveStatus.octarine === "success"
-                            ? "Saved"
-                            : saveStatus.octarine === "error"
-                              ? "Failed"
-                              : "Save"}
-                      </button>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">
-                        Not configured
-                      </span>
-                    )}
-                  </div>
-                  {isOctarineReady && (
-                    <div className="text-muted-foreground/70 text-[10px]">
-                      {octarineSettings.workspace} /{" "}
-                      {octarineSettings.folder || "plannotator"}/
-                    </div>
-                  )}
-                  {!isOctarineReady && (
-                    <div className="text-muted-foreground/70 text-[10px]">
-                      Enable in Settings &gt; Saving &gt; Octarine
-                    </div>
-                  )}
-                  {saveErrors.octarine && (
-                    <div className="text-destructive text-[10px]">
-                      {saveErrors.octarine}
-                    </div>
-                  )}
-                </div>
-
-                {/* Save All button */}
-                {readyCount >= 2 && (
-                  <div className="flex justify-end">
-                    <button
-                      onClick={handleSaveAll}
-                      disabled={
-                        saveStatus.obsidian === "saving" ||
-                        saveStatus.bear === "saving" ||
-                        saveStatus.octarine === "saving"
-                      }
-                      className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                    >
-                      Save All
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <pre className="bg-muted overflow-x-auto rounded-lg p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-                {annotationsOutput}
-              </pre>
-            )}
-          </div>
-        </OverlayScrollArea>
-
-        {/* Footer actions - only show for Annotations tab */}
-        {activeTab === "annotations" && (
-          <div className="border-border flex justify-end gap-2 border-t p-4">
-            <button
-              onClick={handleCopyAnnotations}
-              className="bg-muted hover:bg-muted/80 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-            >
-              {copied === "annotations" ? "Copied!" : "Copy"}
-            </button>
-            <button
-              onClick={handleDownloadAnnotations}
-              className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
-            >
-              Download Annotations
-            </button>
-          </div>
-        )}
-      </div>
+      {/* Footer actions - only show for Annotations tab */}
+      {activeTab === "annotations" && (
+        <div className="border-border flex justify-end gap-2 border-t p-4">
+          <button
+            type="button"
+            onClick={() => {
+              void handleCopyAnnotations();
+            }}
+            className="bg-muted hover:bg-muted/80 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+          >
+            {copied === "annotations" ? "Copied!" : "Copy"}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadAnnotations}
+            className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
+          >
+            Download Annotations
+          </button>
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+      {renderModal()}
     </div>
   );
 };

@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord } from "@plannotator/core/project";
 import React, { useCallback, useMemo, useState, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
+import { repeatWhile, requestUrl, stubFetch } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
+import { stringField } from "../utils/values";
 import { useSharing } from "./use-sharing";
 
 const hasDom = typeof document !== "undefined";
@@ -33,11 +38,13 @@ type SharingResult = ReturnType<typeof useSharing>;
 // unresolvable (the resolver is captured per call) and the test hangs. How
 // many turns that takes depends on what ran earlier in the same process.
 const waitForPasteRequest = async (issued: () => boolean): Promise<void> => {
-  for (let i = 0; i < 50 && !issued(); i += 1) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  }
+  await repeatWhile(
+    50,
+    () => !issued(),
+    async () => {
+      await delay(0);
+    }
+  );
   expect(issued()).toBe(true);
 };
 
@@ -87,7 +94,7 @@ const Harness = ({
     "https://share.example.test",
     "https://paste.example.test",
     rawHtml,
-    async () => shareHtml || rawHtml,
+    async () => await Promise.resolve(shareHtml || rawHtml),
     setRawHtml,
     setShareHtml,
     setRenderAs,
@@ -100,16 +107,17 @@ const Harness = ({
 describe.if(hasDom)("useSharing request invalidation", () => {
   test("discards an in-flight short link when rendered HTML refreshes without changing text", async () => {
     let resolvePaste: ((response: Response) => void) | null = null;
-    globalThis.fetch = (() =>
-      new Promise<Response>((resolve) => {
-        resolvePaste = resolve;
-      })) as unknown as typeof fetch;
+    globalThis.fetch = stubFetch(async () => {
+      const pending = Promise.withResolvers<Response>();
+      resolvePaste = pending.resolve;
+      return await pending.promise;
+    });
 
     const latest: { current: SharingResult | null } = { current: null };
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <Harness
           revision={0}
@@ -127,7 +135,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
     });
     expect(latest.current?.isGeneratingShortUrl).toBe(true);
 
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <Harness
           revision={1}
@@ -149,16 +157,17 @@ describe.if(hasDom)("useSharing request invalidation", () => {
 
   test("discards an in-flight short link when annotations change", async () => {
     let resolvePaste: ((response: Response) => void) | null = null;
-    globalThis.fetch = (() =>
-      new Promise<Response>((resolve) => {
-        resolvePaste = resolve;
-      })) as unknown as typeof fetch;
+    globalThis.fetch = stubFetch(async () => {
+      const pending = Promise.withResolvers<Response>();
+      resolvePaste = pending.resolve;
+      return await pending.promise;
+    });
 
     const latest: { current: SharingResult | null } = { current: null };
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <Harness
           revision={0}
@@ -175,7 +184,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       await waitForPasteRequest(() => resolvePaste !== null);
     });
 
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <Harness
           revision={0}
@@ -202,14 +211,14 @@ describe.if(hasDom)("useSharing request invalidation", () => {
   // and the loading flag never cleared.
   test("keeps a short link whose resolver cached portable HTML mid-request", async () => {
     let resolvePaste: ((response: Response) => void) | null = null;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      if (String(input).includes("/api/share-html")) {
+    globalThis.fetch = stubFetch(async (input: RequestInfo | URL) => {
+      if (requestUrl(input).includes("/api/share-html")) {
         return Response.json({ shareHtml: "<h1>Portable</h1>" });
       }
-      return await new Promise<Response>((resolve) => {
-        resolvePaste = resolve;
-      });
-    }) as unknown as typeof fetch;
+      const pending = Promise.withResolvers<Response>();
+      resolvePaste = pending.resolve;
+      return await pending.promise;
+    });
 
     const CachingResolverHarness = ({
       onResult,
@@ -219,7 +228,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       const [markdown, setMarkdown] = useState("");
       // Stable identity: a fresh [] per render would invalidate the request
       // context on its own and mask what this test isolates.
-      const [annotations] = useState<Annotation[]>([]);
+      const annotations = useMemo<Annotation[]>(() => [], []);
       const setAnnotations = (() => {}) as Parameters<typeof useSharing>[4];
       const [attachments, setAttachments] = useState<
         Parameters<typeof useSharing>[2]
@@ -235,9 +244,9 @@ describe.if(hasDom)("useSharing request invalidation", () => {
           return shareHtml;
         }
         const res = await fetch("/api/share-html");
-        const data = (await res.json()) as { shareHtml: string };
-        setShareHtml(data.shareHtml);
-        return data.shareHtml;
+        const html = stringField(requireRecord(await res.json()), "shareHtml");
+        setShareHtml(html);
+        return html;
       }, [shareHtml]);
       const result = useSharing(
         markdown,
@@ -264,7 +273,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await actAndFlush(() => {
       root?.render(
         <CachingResolverHarness
           onResult={(result) => {

@@ -10,11 +10,26 @@
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 export interface StorageBackend {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
 }
 
+// UI preferences require synchronous reads and writes, including across tabs.
+// Serialize only a single cookie. Never allow a key to add cookie attributes.
+const writePreference = (
+  jar: Pick<Document, "cookie">,
+  key: string,
+  value: string | null
+): void => {
+  if (!key || /[;=\r\n]/u.test(key)) {
+    throw new TypeError("Invalid preference name");
+  }
+  jar.cookie =
+    value === null
+      ? `${key}=; path=/; max-age=0`
+      : `${key}=${encodeURIComponent(value)}; path=/; max-age=${ONE_YEAR_SECONDS}; SameSite=Lax`;
+};
 /**
  * Default backend: cookies.
  * Used instead of localStorage so settings persist across the random ports each
@@ -23,7 +38,7 @@ export interface StorageBackend {
 const cookieBackend: StorageBackend = {
   getItem(key) {
     try {
-      const match = new RegExp(`(?:^|; )${escapeRegex(key)}=([^;]*)`).exec(
+      const match = new RegExp(`(?:^|; )${escapeRegex(key)}=([^;]*)`, "u").exec(
         document.cookie
       );
       return match && match[1] !== undefined
@@ -35,15 +50,14 @@ const cookieBackend: StorageBackend = {
   },
   setItem(key, value) {
     try {
-      const encoded = encodeURIComponent(value);
-      document.cookie = `${key}=${encoded}; path=/; max-age=${ONE_YEAR_SECONDS}; SameSite=Lax`;
+      writePreference(document, key, value);
     } catch {
       // Cookie not available
     }
   },
   removeItem(key) {
     try {
-      document.cookie = `${key}=; path=/; max-age=0`;
+      writePreference(document, key, null);
     } catch {
       // Cookie not available
     }
@@ -68,30 +82,27 @@ export const resetStorageBackend = (): void => {
 /**
  * Get a value from storage (default = cookies)
  */
-export function getItem(key: string): string | null {
-  return backend.getItem(key);
-}
+export const getItem = (key: string): string | null => backend.getItem(key);
 
 /**
  * Set a value in storage (default = cookies)
  */
-export function setItem(key: string, value: string): void {
+export const setItem = (key: string, value: string): void => {
   backend.setItem(key, value);
-}
+};
 
 /**
  * Remove a value from storage (default = cookies)
  */
-export function removeItem(key: string): void {
+export const removeItem = (key: string): void => {
   backend.removeItem(key);
-}
+};
 
 /**
  * Escape special regex characters in a string
  */
-function escapeRegex(str: string): string {
-  return str.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-}
+const escapeRegex = (str: string): string =>
+  str.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /**
  * Auto-close tab setting

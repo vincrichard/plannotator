@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+
+import { requireInstance, asInstance } from "../utils/values";
 
 /** How long after the initial load an announcement may still open. */
 export const FIRST_RUN_ANNOUNCEMENT_WINDOW_MS = 4000;
@@ -25,7 +27,7 @@ const isEditable = (element: Element | null): boolean => {
   if (tag !== "INPUT") {
     return false;
   }
-  const { type } = element as HTMLInputElement;
+  const { type } = requireInstance(element, HTMLInputElement);
   return ![
     "button",
     "checkbox",
@@ -77,15 +79,15 @@ export const useFirstRunAnnouncementWindow = ({
   const [phase, setPhase] = useState<Phase>("waiting");
 
   // The reader's first move closes the window.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (phase !== "waiting" || !pending) {
-      return;
+      return undefined;
     }
     const miss = () => {
       setPhase((current) => (current === "waiting" ? "missed" : current));
     };
     const onFocusIn = (event: FocusEvent) => {
-      if (isEditable(event.target as Element | null)) {
+      if (isEditable(asInstance(event.target, Element))) {
         miss();
       }
     };
@@ -102,9 +104,9 @@ export const useFirstRunAnnouncementWindow = ({
   // Work inside an iframe (raw-HTML or live-app annotate) never reaches the
   // listeners above, but moving into it blurs this window. Counted only after
   // the app's own startup, which may focus a viewer iframe by itself.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (phase !== "waiting" || !pending || !armed) {
-      return;
+      return undefined;
     }
     const miss = () => {
       setPhase((current) => (current === "waiting" ? "missed" : current));
@@ -123,9 +125,9 @@ export const useFirstRunAnnouncementWindow = ({
   }, [phase, pending, armed, blurGraceMs]);
 
   // So does time, counted from the end of the initial load.
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (phase !== "waiting" || !pending || !armed) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => {
       setPhase((current) => (current === "waiting" ? "missed" : current));
@@ -138,11 +140,14 @@ export const useFirstRunAnnouncementWindow = ({
   // Open while the window is still open. Never over a field or a framed page
   // the reader is in (a comment composer, a search box, a raw-HTML page), even
   // an autofocused one.
+  const showWhenIdle = useEffectEvent(() => {
+    setPhase(isWorkingIn(document.activeElement) ? "missed" : "shown");
+  });
   useEffect(() => {
     if (phase !== "waiting" || !pending || !eligible) {
       return;
     }
-    setPhase(isWorkingIn(document.activeElement) ? "missed" : "shown");
+    queueMicrotask(showWhenIdle);
   }, [phase, pending, eligible]);
 
   return pending && phase === "shown";

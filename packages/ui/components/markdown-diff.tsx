@@ -1,14 +1,11 @@
 import { MarkdownDiff as PackagedMarkdownDiff } from "@plannotator/markdown-editor";
-import type {
-  MarkdownDiffHandle,
-  MarkdownDiffProps as PackagedMarkdownDiffProps,
-} from "@plannotator/markdown-editor";
+import type { MarkdownDiffProps as PackagedMarkdownDiffProps } from "@plannotator/markdown-editor";
 import React from "react";
 
 import "@plannotator/markdown-editor/themes/plannotator.css";
 import { useTheme } from "./theme-provider";
 
-export type { MarkdownDiffHandle };
+export type { MarkdownDiffHandle } from "@plannotator/markdown-editor";
 
 /* @plannotator/ui is the single supported contract for hosts — do NOT import
    AtomicDiffEditor or @plannotator/atomic-editor directly (both are outside
@@ -62,7 +59,7 @@ export const MarkdownDiff: React.FC<MarkdownDiffProps> = ({
     <PackagedMarkdownDiff
       {...props}
       mode={mode ?? resolvedMode}
-      {...(gridEnabled ? { cardClassName: GRID_CARD_CLASSES } : {})}
+      {...(gridEnabled === true ? { cardClassName: GRID_CARD_CLASSES } : {})}
     />
   );
 };

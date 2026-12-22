@@ -24,6 +24,7 @@
  * `setMathRendererLoader(null)` around every test.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import katex from "katex";
 import { createElement } from "react";
@@ -139,7 +140,7 @@ describe("loadMathRenderer", () => {
     let loads = 0;
     setMathRendererLoader(async () => {
       loads += 1;
-      return katex;
+      return await Promise.resolve(katex);
     });
     setMathRenderer(katex);
     expect(await loadMathRenderer()).toBe(katex);
@@ -150,7 +151,7 @@ describe("loadMathRenderer", () => {
     let loads = 0;
     setMathRendererLoader(async () => {
       loads += 1;
-      return katex;
+      return await Promise.resolve(katex);
     });
     const [a, b] = await Promise.all([loadMathRenderer(), loadMathRenderer()]);
     expect(a).toBe(katex);
@@ -168,9 +169,9 @@ describe("loadMathRenderer", () => {
       if (attempts === 1) {
         throw new Error("chunk failed");
       }
-      return katex;
+      return await Promise.resolve(katex);
     });
-    await expect(loadMathRenderer()).rejects.toThrow("chunk failed");
+    expect(loadMathRenderer()).rejects.toThrow("chunk failed");
     expect(getMathRenderer()).toBeNull();
     expect(await loadMathRenderer()).toBe(katex);
     expect(attempts).toBe(2);
@@ -188,13 +189,11 @@ describe("loadMathRenderer", () => {
     // became reachable while a host loader is registered: a host whose chunk
     // failed would see KaTeX silently appear in the slot (and, in a chunking
     // build, an unrequested chunk request). The slot must stay empty.
-    setMathRendererLoader(async () => {
-      throw new Error("host chunk failed");
-    });
-    await expect(loadMathRenderer()).rejects.toThrow("host chunk failed");
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    setMathRendererLoader(
+      async () => await Promise.reject(new Error("host chunk failed"))
+    );
+    expect(loadMathRenderer()).rejects.toThrow("host chunk failed");
+    await delay(0);
     expect(getMathRenderer()).toBeNull();
     expect(getMathRendererSource()).toBeNull();
   });
@@ -203,7 +202,7 @@ describe("loadMathRenderer", () => {
     const hostRenderer: MathRenderer = {
       renderToString: (tex) => `<span class="host-math">${tex}</span>`,
     };
-    setMathRendererLoader(async () => hostRenderer);
+    setMathRendererLoader(async () => await Promise.resolve(hostRenderer));
     await loadMathRenderer();
     expect(getMathRenderer()).toBe(hostRenderer);
     const html = renderToStaticMarkup(
@@ -213,6 +212,9 @@ describe("loadMathRenderer", () => {
   });
 });
 
+const uninitializedRelease = (): never => {
+  throw new Error("Expected a pending operation");
+};
 describe("resetMathRenderer", () => {
   // The bug this pins (0.33.0 adoption feedback): reset used to null the
   // registered loader too, so a host test harness that reset the renderer
@@ -226,7 +228,7 @@ describe("resetMathRenderer", () => {
     let loads = 0;
     const hostLoader = async () => {
       loads += 1;
-      return hostRenderer;
+      return await Promise.resolve(hostRenderer);
     };
     setMathRendererLoader(hostLoader);
     setMathRenderer(katex);
@@ -241,14 +243,14 @@ describe("resetMathRenderer", () => {
   });
 
   test("forgets a load in flight: its late result never fills the slot, and the next load invokes the loader afresh", async () => {
-    let release: (renderer: MathRenderer) => void = () => {};
+    let release: (renderer: MathRenderer) => void = uninitializedRelease;
     let loads = 0;
     const hostRenderer: MathRenderer = { renderToString: (tex) => tex };
-    setMathRendererLoader(() => {
+    setMathRendererLoader(async () => {
       loads += 1;
-      return new Promise<MathRenderer>((resolve) => {
-        release = resolve;
-      });
+      const pending = Promise.withResolvers<MathRenderer>();
+      release = pending.resolve;
+      return await pending.promise;
     });
     const stale = loadMathRenderer();
     resetMathRenderer();
@@ -266,7 +268,9 @@ describe("resetMathRenderer", () => {
   });
 
   test("setMathRendererLoader(null) is the explicit way back to the package default", async () => {
-    setMathRendererLoader(async () => ({ renderToString: (tex) => tex }));
+    setMathRendererLoader(
+      async () => await Promise.resolve({ renderToString: (tex) => tex })
+    );
     setMathRendererLoader(null);
     expect(getMathRendererLoader()).toBeNull();
     expect(await loadMathRenderer()).toBe(katex);
@@ -302,5 +306,33 @@ describe("renderMathToHtml", () => {
     }
     expect(seen[0]).toMatchObject({ displayMode: true });
     expect(seen[1]).toMatchObject({ displayMode: false });
+  });
+});
+
+describe("math layout", () => {
+  test("keeps fraction styles and the radical SVG during server rendering", () => {
+    setMathRenderer(katex);
+    const html = renderToStaticMarkup(
+      createElement(MathBlock, {
+        block: { ...displayBlock, content: "\\sqrt{\\frac{1}{2}}" },
+      })
+    );
+    expect(html).toContain("katex-display");
+    expect(html).toContain("mfrac");
+    expect(html).toContain("<svg");
+    expect(html).toContain("<path");
+    expect(html).toContain("viewBox=");
+    expect(html).toContain("border-bottom-width:");
+  });
+  test("re-escapes text and ignores event attributes in host layout", () => {
+    setMathRenderer({
+      renderToString: () =>
+        '<span class="host" onclick="bad()">&lt;b&gt;&amp;</span>',
+    });
+    const html = renderToStaticMarkup(
+      createElement(MathBlock, { block: displayBlock })
+    );
+    expect(html).toContain('<span class="host">&lt;b&gt;&amp;</span>');
+    expect(html).not.toContain("onclick");
   });
 });

@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { asInstance } from "../utils/values";
+
 export const useDismissOnOutsideAndEscape = ({
   enabled,
   ref,
@@ -9,9 +11,9 @@ export const useDismissOnOutsideAndEscape = ({
   ref: React.RefObject<HTMLElement | null>;
   onDismiss: () => void;
 }) => {
-  useEffect(() => {
+  useEffect((): (() => void) | undefined => {
     if (!enabled) {
-      return;
+      return undefined;
     }
 
     const handleMouseDown = (event: MouseEvent) => {
@@ -29,7 +31,7 @@ export const useDismissOnOutsideAndEscape = ({
         return;
       }
 
-      const target = event.target as Node | null;
+      const target = asInstance(event.target, Node);
       if (!target) {
         return;
       }

@@ -1,7 +1,7 @@
-/// <reference path="../globals.d.ts" />
 import type React from "react";
 
 import codexPng from "../assets/icon-codex.png";
+import { hasText } from "../utils/values";
 
 /** Claude icon — extracted from apps/marketing/public/assets/icon-claude.svg */
 export const ClaudeIcon: React.FC<{ className?: string }> = ({
@@ -125,5 +125,5 @@ export const getProviderMeta = (
     label: providerName,
     icon: GenericProviderIcon,
   };
-  return label ? { ...meta, label } : meta;
+  return hasText(label) ? { ...meta, label } : meta;
 };

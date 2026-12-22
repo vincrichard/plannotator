@@ -20,25 +20,23 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { actAndFlush } from "../test-setup/act";
 import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
+import type { ViewerHandle } from "./viewer";
 
 const hasDom = typeof document !== "undefined";
 
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.consumer.test).
 const viewerMod = hasDom ? await import("./viewer") : null;
-
-interface ViewerHandle {
-  applySharedAnnotations: (annotations: Annotation[]) => void;
-}
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -53,12 +51,12 @@ const restore = async (
   host = el;
   document.body.append(el);
   const ref = React.createRef<ViewerHandle>();
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(
       <Viewer
-        ref={ref as never}
+        ref={ref}
         blocks={parseMarkdownToBlocks(markdown)}
         markdown={markdown}
         annotations={[]}
@@ -68,11 +66,13 @@ const restore = async (
         mode="comment"
         taterMode={false}
         disableCodePathValidation
-        onRestoreReport={(report) => reports.push(report)}
+        onRestoreReport={(report) => {
+          reports.push(report);
+        }}
       />
     );
   });
-  await act(async () => {
+  await actAndFlush(() => {
     must(ref.current, "viewer ref").applySharedAnnotations(annotations);
   });
   return reports;
@@ -81,7 +81,7 @@ const restore = async (
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
     root = null;
@@ -125,7 +125,7 @@ const retry = (
     text: "exponential?",
     originalText: "The retry loop",
     createdA: 1,
-    ...(options.stripMeta
+    ...(options.stripMeta === true
       ? {}
       : {
           startMeta: { parentTagName: "P", parentIndex: 0, textOffset: 0 },

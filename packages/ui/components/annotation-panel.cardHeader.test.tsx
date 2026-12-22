@@ -15,6 +15,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { at, must, mustHtml } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
@@ -57,7 +58,7 @@ const mount = async (ui: React.ReactElement) => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
-  await act(async () => {
+  await actAndFlush(() => {
     const r = createRoot(el);
     root = r;
     r.render(ui);
@@ -68,7 +69,7 @@ const mount = async (ui: React.ReactElement) => {
 afterEach(async () => {
   if (root) {
     const r = root;
-    await act(async () => {
+    await actAndFlush(() => {
       r.unmount();
     });
   }
@@ -117,7 +118,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
     const cards = [
       ...document.querySelectorAll<HTMLElement>("[data-annotation-id]"),
     ];
-    expect(cards.map((c) => c.getAttribute("data-annotation-id"))).toEqual([
+    expect(cards.map((c) => c.dataset.annotationId)).toEqual([
       "a1",
       "a2",
       "a3",
@@ -128,9 +129,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
         "card header slot"
       );
       expect(
-        slot.querySelector(
-          `[data-test-stamp="${card.getAttribute("data-annotation-id")}"]`
-        )
+        slot.querySelector(`[data-test-stamp="${card.dataset.annotationId}"]`)
       ).not.toBeNull();
       // The header row is the card's FIRST element child (type word, chips,
       // author · time). A slot rendered anywhere else would still be "in the
@@ -149,7 +148,9 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
     await mount(
       <AnnotationPanel
         {...baseProps}
-        onSelect={(id) => selected.push(id)}
+        onSelect={(id) => {
+          selected.push(id);
+        }}
         renderCardHeader={stamp}
       />
     );
@@ -157,7 +158,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
       document.querySelector<HTMLButtonElement>('[data-test-stamp="a1"]'),
       "stamp button"
     );
-    await act(async () => {
+    await actAndFlush(() => {
       button.click();
     });
     expect(selected).toEqual([]);
@@ -166,7 +167,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
       document.querySelector<HTMLElement>('[data-annotation-id="a1"]'),
       "card a1"
     );
-    await act(async () => {
+    await actAndFlush(() => {
       card.click();
     });
     expect(selected).toEqual(["a1"]);

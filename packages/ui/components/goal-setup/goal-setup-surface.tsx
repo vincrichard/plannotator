@@ -6,6 +6,7 @@ import type {
   GoalSetupQuestion,
   GoalSetupQuestionAnswer,
 } from "@plannotator/core/goal-setup";
+import { isRecord } from "@plannotator/core/project";
 import {
   Check,
   ChevronDown,
@@ -26,6 +27,12 @@ import React, {
 } from "react";
 
 import { copyTextToClipboard } from "../../utils/clipboard";
+import {
+  isPresent,
+  decimalPrefix,
+  hasText,
+  nonEmpty,
+} from "../../utils/values";
 import { CommentPopover } from "../comment-popover";
 import { ConfirmDialog } from "../confirm-dialog";
 import { Button } from "../core/button";
@@ -64,8 +71,8 @@ const submitGoalSetup = async (payload: unknown): Promise<void> => {
   if (!response.ok) {
     let message = "Submission failed";
     try {
-      const body = await response.json();
-      if (typeof body.error === "string") {
+      const body: unknown = await response.json();
+      if (isRecord(body) && typeof body.error === "string") {
         message = body.error;
       }
     } catch {
@@ -79,7 +86,7 @@ const copyGoalSetupText = async (text: string): Promise<void> => {
   let writeError: unknown;
   try {
     const clipboardWrite = navigator.clipboard?.writeText(text);
-    if (clipboardWrite) {
+    if (isPresent(clipboardWrite)) {
       await clipboardWrite;
       return;
     }
@@ -101,9 +108,9 @@ const copyGoalSetupText = async (text: string): Promise<void> => {
 const useGoalSetupCopy = (onError: (message: string) => void) => {
   const [copied, setCopied] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!copied) {
-      return;
+  useEffect((): (() => void) | undefined => {
+    if (!hasText(copied)) {
+      return undefined;
     }
     const timeout = window.setTimeout(() => {
       setCopied(null);
@@ -133,7 +140,12 @@ export const GoalSetupSurface = React.forwardRef<
   GoalSetupSurfaceHandle,
   GoalSetupSurfaceProps
 >(({ bundle, maxWidth = 880, onSubmitted, onActionStateChange }, ref) => (
-  <div className="w-full" style={maxWidth == null ? undefined : { maxWidth }}>
+  <div
+    className="w-full"
+    style={
+      maxWidth === null || maxWidth === undefined ? undefined : { maxWidth }
+    }
+  >
     {bundle.stage === "interview" ? (
       <InterviewSurface
         ref={ref}
@@ -202,7 +214,7 @@ const InterviewSurface = React.forwardRef<
         if (!row) {
           return;
         }
-        if (options?.scroll) {
+        if (options?.scroll === true) {
           row.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
         const focusTarget =
@@ -218,7 +230,7 @@ const InterviewSurface = React.forwardRef<
   );
 
   useEffect(() => {
-    if (didAutoFocus.current || !activeQuestionId) {
+    if (didAutoFocus.current || !hasText(activeQuestionId)) {
       return;
     }
     didAutoFocus.current = true;
@@ -244,14 +256,17 @@ const InterviewSurface = React.forwardRef<
   const [showIncompleteWarning, setShowIncompleteWarning] = useState(false);
 
   const copyInterviewJson = useCallback(() => {
-    copy(
+    void copy(
       "interview-json",
       JSON.stringify(buildInterviewCopyPayload(bundle, answerList), null, 2)
     );
   }, [answerList, bundle, copy]);
 
   const copyInterviewMarkdown = useCallback(() => {
-    copy("interview-markdown", formatInterviewMarkdown(bundle, answerList));
+    void copy(
+      "interview-markdown",
+      formatInterviewMarkdown(bundle, answerList)
+    );
   }, [answerList, bundle, copy]);
 
   const incompleteQuestions = useMemo(
@@ -329,11 +344,13 @@ const InterviewSurface = React.forwardRef<
       setShowIncompleteWarning(true);
       return;
     }
-    doSubmit();
+    void doSubmit();
   };
 
   const handleSubmitRef = useRef(handleSubmit);
-  handleSubmitRef.current = handleSubmit;
+  React.useLayoutEffect(() => {
+    handleSubmitRef.current = handleSubmit;
+  });
 
   React.useImperativeHandle(
     ref,
@@ -360,15 +377,19 @@ const InterviewSurface = React.forwardRef<
       if (ids.length === 0) {
         return;
       }
-      const currentIndex = activeQuestionId
+      const currentIndex = hasText(activeQuestionId)
         ? ids.indexOf(activeQuestionId)
         : -1;
-      const nextIndex =
-        currentIndex === -1
-          ? delta === 1
-            ? 0
-            : ids.length - 1
-          : Math.max(0, Math.min(ids.length - 1, currentIndex + delta));
+      const getNextIndex = () => {
+        if (currentIndex === -1) {
+          if (delta === 1) {
+            return 0;
+          }
+          return ids.length - 1;
+        }
+        return Math.max(0, Math.min(ids.length - 1, currentIndex + delta));
+      };
+      const nextIndex = getNextIndex();
       const nextId = ids[nextIndex];
       if (nextId === undefined) {
         return;
@@ -381,11 +402,7 @@ const InterviewSurface = React.forwardRef<
 
   const skipQuestion = useCallback(
     (questionId: string) => {
-      setSkippedIds((current) => {
-        const next = new Set(current);
-        next.add(questionId);
-        return next;
-      });
+      setSkippedIds((current) => new Set([...current, questionId]));
       advance(1);
     },
     [advance]
@@ -398,7 +415,7 @@ const InterviewSurface = React.forwardRef<
         event.ctrlKey &&
         !event.metaKey &&
         !event.altKey &&
-        activeQuestionId
+        hasText(activeQuestionId)
       ) {
         const key = event.key.toLowerCase();
         if (key === "u") {
@@ -433,96 +450,111 @@ const InterviewSurface = React.forwardRef<
       }
 
       // Escape — blur current input so shortcuts work again
-      if (event.key === "Escape") {
-        const el = event.target;
-        if (
-          el instanceof HTMLElement &&
-          (el.tagName === "INPUT" || el.tagName === "TEXTAREA")
-        ) {
-          event.preventDefault();
-          el.blur();
+      const handleFocusKey = () => {
+        if (event.key === "Escape") {
+          const el = event.target;
+          if (
+            el instanceof HTMLElement &&
+            (el.tagName === "INPUT" || el.tagName === "TEXTAREA")
+          ) {
+            event.preventDefault();
+            el.blur();
+          }
+          return;
         }
-        return;
-      }
 
-      // Tab / Shift+Tab — advance between questions
-      if (event.key === "Tab") {
-        const { target } = event;
-        if (!(target instanceof HTMLElement)) {
-          return;
+        // Tab / Shift+Tab — advance between questions
+        if (event.key === "Tab") {
+          const { target } = event;
+          if (!(target instanceof HTMLElement)) {
+            return;
+          }
+          if (!target.closest(".goal-row")) {
+            return;
+          }
+          event.preventDefault();
+          advance(event.shiftKey ? -1 : 1);
         }
-        if (!target.closest(".goal-row")) {
-          return;
-        }
-        event.preventDefault();
-        advance(event.shiftKey ? -1 : 1);
+      };
+      if (event.key === "Escape" || event.key === "Tab") {
+        handleFocusKey();
         return;
       }
 
       // Number keys — toggle options on the active question
-      if (!activeQuestionId) {
-        return;
-      }
-      const el = event.target;
-      if (
-        el instanceof HTMLElement &&
-        (el.tagName === "INPUT" ||
-          el.tagName === "TEXTAREA" ||
-          el.isContentEditable)
-      ) {
-        return;
-      }
+      const handleOptionKey = () => {
+        if (!hasText(activeQuestionId)) {
+          return;
+        }
+        const editing = () => {
+          const el = event.target;
+          return (
+            el instanceof HTMLElement &&
+            (el.tagName === "INPUT" ||
+              el.tagName === "TEXTAREA" ||
+              el.isContentEditable)
+          );
+        };
+        if (editing()) {
+          return;
+        }
 
-      const activeQuestion = bundle.questions.find(
-        (q) => q.id === activeQuestionId
-      );
-      if (!activeQuestion?.options?.length) {
-        return;
-      }
-      const mode = activeQuestion.answerMode || "text";
-      const isMulti = mode === "multi" || mode === "multi-custom";
+        const activeQuestion = bundle.questions.find(
+          (q) => q.id === activeQuestionId
+        );
+        if (!activeQuestion?.options || activeQuestion.options.length === 0) {
+          return;
+        }
+        const mode = nonEmpty(activeQuestion.answerMode) ?? "text";
+        const isMulti = mode === "multi" || mode === "multi-custom";
 
-      // "/" — focus the custom input for the active question
-      if (
-        event.key === "/" &&
-        (mode === "custom" ||
-          mode === "single-custom" ||
-          mode === "multi-custom")
-      ) {
+        // "/" — focus the custom input for the active question
+        const focusCustom = () =>
+          event.key === "/" &&
+          (mode === "custom" ||
+            mode === "single-custom" ||
+            mode === "multi-custom");
+        if (focusCustom()) {
+          event.preventDefault();
+          const row = questionRefs.current.get(activeQuestionId);
+          const customInput =
+            row?.querySelector<HTMLElement>(".goal-custom-input");
+          customInput?.focus();
+          return;
+        }
+
+        const digit = decimalPrefix(event.key);
+        if (
+          Number.isNaN(digit) ||
+          digit < 1 ||
+          digit > activeQuestion.options.length
+        ) {
+          return;
+        }
         event.preventDefault();
-        const row = questionRefs.current.get(activeQuestionId);
-        const customInput =
-          row?.querySelector<HTMLElement>(".goal-custom-input");
-        customInput?.focus();
-        return;
-      }
 
-      const digit = Number.parseInt(event.key, 10);
-      if (isNaN(digit) || digit < 1 || digit > activeQuestion.options.length) {
-        return;
-      }
-      event.preventDefault();
-
-      const option = activeQuestion.options[digit - 1];
-      if (!option) {
-        return;
-      }
-      const current =
-        answers[activeQuestionId] ?? emptyQuestionAnswer(activeQuestionId);
-      if (isMulti) {
-        updateAnswer(activeQuestionId, {
-          selectedOptionIds: current.selectedOptionIds.includes(option.id)
-            ? current.selectedOptionIds.filter((id) => id !== option.id)
-            : [...current.selectedOptionIds, option.id],
-        });
-      } else {
-        updateAnswer(activeQuestionId, {
-          selectedOptionIds: current.selectedOptionIds.includes(option.id)
-            ? []
-            : [option.id],
-          customAnswer: "",
-        });
-      }
+        const option = activeQuestion.options[digit - 1];
+        if (!option) {
+          return;
+        }
+        const current =
+          answers[activeQuestionId] ?? emptyQuestionAnswer(activeQuestionId);
+        if (isMulti) {
+          updateAnswer(activeQuestionId, {
+            selectedOptionIds: current.selectedOptionIds.includes(option.id)
+              ? current.selectedOptionIds.filter((id) => id !== option.id)
+              : [...current.selectedOptionIds, option.id],
+          });
+        } else {
+          updateAnswer(activeQuestionId, {
+            selectedOptionIds: current.selectedOptionIds.includes(option.id)
+              ? []
+              : [option.id],
+            customAnswer: "",
+          });
+        }
+      };
+      handleOptionKey();
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -545,7 +577,9 @@ const InterviewSurface = React.forwardRef<
         onClose={() => {
           setShowIncompleteWarning(false);
         }}
-        onConfirm={doSubmit}
+        onConfirm={(...args) => {
+          void doSubmit(...args);
+        }}
         variant="warning"
         title="Submit with incomplete answers?"
         message={
@@ -565,7 +599,7 @@ const InterviewSurface = React.forwardRef<
                 unanswered.{" "}
               </span>
             )}
-            <span>The agent will work with whatever you've provided.</span>
+            <span>The agent will work with whatever you&apos;ve provided.</span>
           </>
         }
         confirmText="Submit anyway"
@@ -583,7 +617,7 @@ const InterviewSurface = React.forwardRef<
               Goal interview
             </div>
             <h1 className="text-foreground mt-0.5 truncate text-lg leading-tight font-medium">
-              {bundle.title || "Answer the setup questions"}
+              {nonEmpty(bundle.title) ?? "Answer the setup questions"}
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -619,15 +653,21 @@ const InterviewSurface = React.forwardRef<
           const complete = hasAnswer(question, answer);
           const skipped = skippedIds.has(question.id) && !complete;
           const noteSummary = answer.note?.trim();
-          const summary = skipped
-            ? noteSummary
-              ? `Skipped · ${noteSummary}`
-              : "Skipped"
-            : complete
-              ? buildAnswerText(question, answer)
-                  .replaceAll(/\s*\n+\s*/gu, " · ")
-                  .trim()
-              : "";
+          const getSummary = () => {
+            if (skipped) {
+              if (hasText(noteSummary)) {
+                return `Skipped · ${noteSummary}`;
+              }
+              return "Skipped";
+            }
+            if (complete) {
+              return buildAnswerText(question, answer)
+                .replaceAll(/\s*\n+\s*/gu, " · ")
+                .trim();
+            }
+            return "";
+          };
+          const summary = getSummary();
 
           return (
             <div
@@ -744,8 +784,8 @@ const QuestionAnswerControls: React.FC<{
   onSkip,
   recommendationCommand,
 }) => {
-  const mode = question.answerMode || "text";
-  const options = question.options || [];
+  const mode = nonEmpty(question.answerMode) ?? "text";
+  const options = nonEmpty(question.options) ?? [];
   const supportsOptions =
     mode === "single" ||
     mode === "multi" ||
@@ -766,12 +806,16 @@ const QuestionAnswerControls: React.FC<{
     Boolean(question.recommendedOptionIds?.length);
 
   const noteOpenRef = useRef(noteOpen);
-  noteOpenRef.current = noteOpen;
+  React.useLayoutEffect(() => {
+    noteOpenRef.current = noteOpen;
+  });
   const onNoteOpenChangeRef = useRef(onNoteOpenChange);
-  onNoteOpenChangeRef.current = onNoteOpenChange;
+  React.useLayoutEffect(() => {
+    onNoteOpenChangeRef.current = onNoteOpenChange;
+  });
 
   useEffect(() => {
-    if (answer.note && !noteOpenRef.current) {
+    if (hasText(answer.note) && !noteOpenRef.current) {
       onNoteOpenChangeRef.current(true);
     }
   }, [answer.note]);
@@ -794,9 +838,11 @@ const QuestionAnswerControls: React.FC<{
   };
 
   const updateTextValue = (value: string) => {
-    supportsText
-      ? onChange({ answer: value })
-      : onChange({ customAnswer: value });
+    if (supportsText) {
+      onChange({ answer: value });
+    } else {
+      onChange({ customAnswer: value });
+    }
   };
 
   const updateCustomOption = (value: string) => {
@@ -810,12 +856,12 @@ const QuestionAnswerControls: React.FC<{
 
   const applyRecommendation = () => {
     const patch: Partial<GoalSetupQuestionAnswer> = {};
-    const hasRecommendedOptions = Boolean(
-      question.recommendedOptionIds?.length && supportsOptions
-    );
+    const hasRecommendedOptions =
+      Boolean(question.recommendedOptionIds?.length) && supportsOptions;
     const firstRecommendedOption = question.recommendedOptionIds?.[0];
     if (
-      question.recommendedOptionIds?.length &&
+      question.recommendedOptionIds &&
+      question.recommendedOptionIds.length > 0 &&
       firstRecommendedOption !== undefined &&
       supportsOptions
     ) {
@@ -826,7 +872,7 @@ const QuestionAnswerControls: React.FC<{
         patch.customAnswer = "";
       }
     }
-    if (question.recommendedAnswer) {
+    if (hasText(question.recommendedAnswer)) {
       if (supportsText) {
         patch.answer = question.recommendedAnswer;
       } else if (mode === "custom") {
@@ -850,7 +896,9 @@ const QuestionAnswerControls: React.FC<{
   };
 
   const applyRecommendationRef = useRef(applyRecommendation);
-  applyRecommendationRef.current = applyRecommendation;
+  React.useLayoutEffect(() => {
+    applyRecommendationRef.current = applyRecommendation;
+  });
   const recommendationNonce = recommendationCommand?.nonce;
 
   useEffect(() => {
@@ -860,191 +908,200 @@ const QuestionAnswerControls: React.FC<{
     applyRecommendationRef.current();
   }, [recommendationNonce]);
 
-  return (
-    <div className="px-3 pt-2.5 pb-3">
-      {question.description && (
-        <p className="text-muted-foreground mb-2.5 text-[12.5px] leading-snug">
-          {question.description}
-        </p>
-      )}
-      {(question.recommendedAnswer || question.recommendedOptionIds?.length) &&
-        !hasAnyAnswer && (
-          <div className="bg-muted/30 mb-2.5 flex items-start gap-2.5 rounded-md px-3 py-2">
-            <div className="min-w-0 flex-1">
-              <RecommendedBadge label="Recommended" />
-              <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
-                {question.recommendedAnswer ||
-                  (question.recommendedOptionIds ?? [])
-                    .map(
-                      (id) =>
-                        question.options?.find((o) => o.id === id)?.label ?? id
-                    )
-                    .join(", ")}
-              </p>
-            </div>
-            {canUseRecommendation && (
-              <button
-                type="button"
-                onClick={applyRecommendation}
-                className="bg-primary/15 text-primary hover:bg-primary/25 mt-0.5 shrink-0 rounded-md px-2.5 py-1 text-[12px] font-medium"
-              >
-                Use
-              </button>
-            )}
+  const renderNote = () => (
+    <div className="mt-3">
+      {noteOpen ? (
+        <div className="bg-muted/25 rounded-md p-2">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
+              Note
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onChange({ note: "" });
+                onNoteOpenChange(false);
+              }}
+              className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded"
+              title="Remove note"
+              aria-label="Remove note"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
-        )}
-
-      {supportsOptions && options.length > 0 && (
-        <div className="mb-2.5 space-y-0.5">
-          {options.map((option, optionIndex) => {
-            const selected = answer.selectedOptionIds.includes(option.id);
-            return (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => {
-                  toggleOption(option.id);
-                }}
-                className={cx(
-                  "goal-answer-focus flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors",
-                  selected
-                    ? "bg-primary/10 text-foreground"
-                    : "text-foreground/85 hover:bg-muted/30"
-                )}
-              >
-                <span
-                  className={cx(
-                    "flex h-3.5 w-3.5 flex-none items-center justify-center transition-colors",
-                    isMulti ? "rounded-sm" : "rounded-full",
-                    selected
-                      ? "bg-primary text-primary-foreground"
-                      : "border-[1.5px] border-muted-foreground/35"
-                  )}
-                >
-                  {selected && <Check className="h-2 w-2" strokeWidth={3} />}
-                </span>
-                <span className="min-w-0 flex-1 text-[13px] leading-snug">
-                  <span className="font-medium">{option.label}</span>
-                  {option.description && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      — {option.description}
-                    </span>
-                  )}
-                </span>
-                <kbd className="goal-shortcut-pill border-border/40 bg-muted/40 text-muted-foreground ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border font-mono text-[10px]">
-                  {optionIndex + 1}
-                </kbd>
-              </button>
-            );
-          })}
-          {showCustomOption && (
-            <label
+          <Textarea
+            value={answer.note ?? ""}
+            onChange={(event) => {
+              onChange({ note: event.target.value });
+            }}
+            placeholder="Add context, constraints, or questions for the agent"
+            className="goal-note-textarea min-h-16 border-0 bg-transparent focus:ring-0"
+          />
+          <div className="mt-2 flex justify-end">
+            <Button type="button" variant="ghost" size="sm" onClick={onSkip}>
+              {hasText(answer.note?.trim()) ? "Skip with note" : "Skip"}
+              <ChevronDown className="h-3 w-3 -rotate-90" />
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              onNoteOpenChange(true);
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add note
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onSkip}>
+            Skip
+            <ChevronDown className="h-3 w-3 -rotate-90" />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+  const renderAnswerInput = () =>
+    showTextArea && (
+      <Textarea
+        ref={textareaRef}
+        value={textValue}
+        onChange={(event) => {
+          updateTextValue(event.target.value);
+        }}
+        placeholder={nonEmpty(question.recommendedAnswer) ?? "Type your answer"}
+        className="goal-answer-focus"
+      />
+    );
+  const renderAnswerOptions = () =>
+    supportsOptions &&
+    options.length > 0 && (
+      <div className="mb-2.5 space-y-0.5">
+        {options.map((option, optionIndex) => {
+          const selected = answer.selectedOptionIds.includes(option.id);
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => {
+                toggleOption(option.id);
+              }}
               className={cx(
-                "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors",
-                answer.customAnswer.trim()
-                  ? "bg-primary/10"
-                  : "hover:bg-muted/30"
+                "goal-answer-focus flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors",
+                selected
+                  ? "bg-primary/10 text-foreground"
+                  : "text-foreground/85 hover:bg-muted/30"
               )}
             >
               <span
                 className={cx(
                   "flex h-3.5 w-3.5 flex-none items-center justify-center transition-colors",
                   isMulti ? "rounded-sm" : "rounded-full",
-                  answer.customAnswer.trim()
+                  selected
                     ? "bg-primary text-primary-foreground"
                     : "border-[1.5px] border-muted-foreground/35"
                 )}
               >
-                {answer.customAnswer.trim() ? (
-                  <Check className="h-2 w-2" strokeWidth={3} />
-                ) : (
-                  <Plus className="h-2 w-2" strokeWidth={3} />
+                {selected && <Check className="h-2 w-2" strokeWidth={3} />}
+              </span>
+              <span className="min-w-0 flex-1 text-[13px] leading-snug">
+                <span className="font-medium">{option.label}</span>
+                {hasText(option.description) && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    — {option.description}
+                  </span>
                 )}
               </span>
-              <input
-                value={answer.customAnswer}
-                onChange={(event) => {
-                  updateCustomOption(event.target.value);
-                }}
-                placeholder="Other…"
-                className="goal-answer-focus goal-custom-input text-foreground placeholder:text-muted-foreground/50 min-w-0 flex-1 bg-transparent text-[13px] leading-snug outline-none"
-              />
               <kbd className="goal-shortcut-pill border-border/40 bg-muted/40 text-muted-foreground ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border font-mono text-[10px]">
-                /
+                {optionIndex + 1}
               </kbd>
-            </label>
-          )}
-        </div>
-      )}
-
-      {showTextArea && (
-        <Textarea
-          ref={textareaRef}
-          value={textValue}
-          onChange={(event) => {
-            updateTextValue(event.target.value);
-          }}
-          placeholder={question.recommendedAnswer || "Type your answer"}
-          className="goal-answer-focus"
-        />
-      )}
-
-      <div className="mt-3">
-        {noteOpen ? (
-          <div className="bg-muted/25 rounded-md p-2">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
-                Note
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange({ note: "" });
-                  onNoteOpenChange(false);
-                }}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded"
-                title="Remove note"
-                aria-label="Remove note"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <Textarea
-              value={answer.note || ""}
-              onChange={(event) => {
-                onChange({ note: event.target.value });
-              }}
-              placeholder="Add context, constraints, or questions for the agent"
-              className="goal-note-textarea min-h-16 border-0 bg-transparent focus:ring-0"
-            />
-            <div className="mt-2 flex justify-end">
-              <Button type="button" variant="ghost" size="sm" onClick={onSkip}>
-                {answer.note?.trim() ? "Skip with note" : "Skip"}
-                <ChevronDown className="h-3 w-3 -rotate-90" />
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                onNoteOpenChange(true);
-              }}
+            </button>
+          );
+        })}
+        {showCustomOption && (
+          <label
+            className={cx(
+              "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors",
+              answer.customAnswer.trim() ? "bg-primary/10" : "hover:bg-muted/30"
+            )}
+          >
+            <span
+              className={cx(
+                "flex h-3.5 w-3.5 flex-none items-center justify-center transition-colors",
+                isMulti ? "rounded-sm" : "rounded-full",
+                answer.customAnswer.trim()
+                  ? "bg-primary text-primary-foreground"
+                  : "border-[1.5px] border-muted-foreground/35"
+              )}
             >
-              <Plus className="h-3.5 w-3.5" />
-              Add note
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onSkip}>
-              Skip
-              <ChevronDown className="h-3 w-3 -rotate-90" />
-            </Button>
-          </div>
+              {answer.customAnswer.trim() ? (
+                <Check className="h-2 w-2" strokeWidth={3} />
+              ) : (
+                <Plus className="h-2 w-2" strokeWidth={3} />
+              )}
+            </span>
+            <input
+              value={answer.customAnswer}
+              onChange={(event) => {
+                updateCustomOption(event.target.value);
+              }}
+              placeholder="Other…"
+              className="goal-answer-focus goal-custom-input text-foreground placeholder:text-muted-foreground/50 min-w-0 flex-1 bg-transparent text-[13px] leading-snug outline-none"
+            />
+            <kbd className="goal-shortcut-pill border-border/40 bg-muted/40 text-muted-foreground ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border font-mono text-[10px]">
+              /
+            </kbd>
+          </label>
         )}
       </div>
+    );
+  const renderRecommendation = () =>
+    (hasText(question.recommendedAnswer) ||
+      (question.recommendedOptionIds?.length ?? 0) > 0) &&
+    !hasAnyAnswer && (
+      <div className="bg-muted/30 mb-2.5 flex items-start gap-2.5 rounded-md px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <RecommendedBadge label="Recommended" />
+          <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
+            {nonEmpty(question.recommendedAnswer) ??
+              (question.recommendedOptionIds ?? [])
+                .map(
+                  (id) =>
+                    question.options?.find((o) => o.id === id)?.label ?? id
+                )
+                .join(", ")}
+          </p>
+        </div>
+        {canUseRecommendation && (
+          <button
+            type="button"
+            onClick={applyRecommendation}
+            className="bg-primary/15 text-primary hover:bg-primary/25 mt-0.5 shrink-0 rounded-md px-2.5 py-1 text-[12px] font-medium"
+          >
+            Use
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <div className="px-3 pt-2.5 pb-3">
+      {hasText(question.description) && (
+        <p className="text-muted-foreground mb-2.5 text-[12.5px] leading-snug">
+          {question.description}
+        </p>
+      )}
+      {renderRecommendation()}
+
+      {renderAnswerOptions()}
+
+      {renderAnswerInput()}
+
+      {renderNote()}
     </div>
   );
 };
@@ -1114,22 +1171,23 @@ const FactsSurface = React.forwardRef<
     }))
   );
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [commentingId, setCommentingId] = useState<string | null>(null);
+  const [commentTarget, setCommentTarget] = useState<{
+    id: string;
+    anchor: HTMLButtonElement;
+  } | null>(null);
+  const commentingId = commentTarget?.id ?? null;
   const [showHelp, setShowHelp] = useState(false);
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
   const [error, setError] = useState("");
   const { copied, copy } = useGoalSetupCopy(setError);
-  const commentButtons = useRef(new Map<string, HTMLButtonElement>());
   const commentDrafts = useRef(new Map<string, string>());
 
   const liveFacts = facts.filter((fact) => !fact.removed);
   const acceptedCount = liveFacts.filter((fact) => fact.accepted).length;
-  const commentingFact = commentingId
+  const commentingFact = hasText(commentingId)
     ? facts.find((fact) => fact.id === commentingId)
     : undefined;
-  const commentingAnchor = commentingId
-    ? commentButtons.current.get(commentingId)
-    : undefined;
+  const commentingAnchor = commentTarget?.anchor;
 
   const updateFact = useCallback(
     (id: string, patch: Partial<GoalSetupFactResult>) => {
@@ -1142,7 +1200,7 @@ const FactsSurface = React.forwardRef<
 
   const withOpenCommentDraft = useCallback(
     (sourceFacts: GoalSetupFactResult[]) => {
-      if (!commentingId) {
+      if (!hasText(commentingId)) {
         return sourceFacts;
       }
       const draft = commentDrafts.current.get(commentingId);
@@ -1203,7 +1261,7 @@ const FactsSurface = React.forwardRef<
   );
 
   const handleSubmit = useCallback(() => {
-    submitFacts();
+    void submitFacts();
   }, [submitFacts]);
 
   const acceptAllFacts = useCallback(() => {
@@ -1213,7 +1271,7 @@ const FactsSurface = React.forwardRef<
   }, []);
 
   const copyFactsJson = useCallback(() => {
-    copy(
+    void copy(
       "facts-json",
       JSON.stringify(
         buildFactsCopyPayload(bundle, withOpenCommentDraft(facts)),
@@ -1224,14 +1282,16 @@ const FactsSurface = React.forwardRef<
   }, [bundle, copy, facts, withOpenCommentDraft]);
 
   const copyFactsMarkdown = useCallback(() => {
-    copy(
+    void copy(
       "facts-markdown",
       formatFactsMarkdown(bundle, withOpenCommentDraft(facts))
     );
   }, [bundle, copy, facts, withOpenCommentDraft]);
 
   const handleSubmitRef = useRef(handleSubmit);
-  handleSubmitRef.current = handleSubmit;
+  React.useLayoutEffect(() => {
+    handleSubmitRef.current = handleSubmit;
+  });
 
   React.useImperativeHandle(
     ref,
@@ -1262,7 +1322,7 @@ const FactsSurface = React.forwardRef<
             </div>
             <div className="mt-0.5 flex items-baseline gap-2">
               <h1 className="text-foreground truncate text-lg leading-tight font-medium">
-                {bundle.title || "Review the facts"}
+                {nonEmpty(bundle.title) ?? "Review the facts"}
               </h1>
               <button
                 type="button"
@@ -1378,7 +1438,7 @@ const FactsSurface = React.forwardRef<
                     {fact.text}
                   </p>
                 )}
-                {fact.comment && (
+                {hasText(fact.comment) && (
                   <p className="text-muted-foreground mt-1.5 text-[12px] leading-snug">
                     {fact.comment}
                   </p>
@@ -1418,20 +1478,16 @@ const FactsSurface = React.forwardRef<
                 </button>
                 <button
                   type="button"
-                  ref={(node) => {
-                    if (node) {
-                      commentButtons.current.set(fact.id, node);
-                    } else {
-                      commentButtons.current.delete(fact.id);
-                    }
-                  }}
-                  onClick={() => {
-                    setCommentingId(fact.id);
+                  onClick={(event) => {
+                    setCommentTarget({
+                      id: fact.id,
+                      anchor: event.currentTarget,
+                    });
                   }}
                   title="Comment"
                   className={cx(
                     "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
-                    fact.comment
+                    hasText(fact.comment)
                       ? "bg-primary/10 text-primary"
                       : "hover:bg-muted hover:text-foreground"
                   )}
@@ -1487,7 +1543,7 @@ const FactsSurface = React.forwardRef<
           anchorEl={commentingAnchor}
           contextText={commentingFact.text}
           isGlobal={false}
-          initialText={commentingFact.comment || ""}
+          initialText={commentingFact.comment ?? ""}
           draftKey={goalFactCommentDraftKey(bundle, commentingFact.id)}
           allowImages={false}
           allowEmptySubmit
@@ -1497,11 +1553,11 @@ const FactsSurface = React.forwardRef<
           onSubmit={(text) => {
             commentDrafts.current.delete(commentingFact.id);
             updateFact(commentingFact.id, { comment: text.trim() ? text : "" });
-            setCommentingId(null);
+            setCommentTarget(null);
           }}
           onClose={() => {
             commentDrafts.current.delete(commentingFact.id);
-            setCommentingId(null);
+            setCommentTarget(null);
           }}
         />
       )}
@@ -1512,9 +1568,9 @@ FactsSurface.displayName = "FactsSurface";
 
 const GoalHeaderButton: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement>
-> = ({ className, type = "button", ...props }) => (
+> = ({ className, ...props }) => (
   <button
-    type={type}
+    type="button"
     className={cx(
       "inline-flex h-6 items-center rounded-md px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
       className
@@ -1550,8 +1606,7 @@ const GoalCopyButton: React.FC<
 );
 
 const GoalShortcutPill: React.FC = () => (
-  <div
-    role="status"
+  <output
     aria-label="Keyboard shortcuts"
     className="goal-shortcut-pill border-border/50 bg-popover/85 text-muted-foreground pointer-events-none fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border px-3 py-1.5 text-[10px] shadow-xl backdrop-blur-md"
   >
@@ -1581,7 +1636,7 @@ const GoalShortcutPill: React.FC = () => (
       <kbd>enter</kbd>
     </span>
     <span>submit</span>
-  </div>
+  </output>
 );
 
 const RecommendedBadge: React.FC<{ label: string }> = ({ label }) => (
@@ -1593,135 +1648,159 @@ const RecommendedBadge: React.FC<{ label: string }> = ({ label }) => (
 const StatusDot: React.FC<{ complete: boolean; skipped?: boolean }> = ({
   complete,
   skipped,
-}) => (
-  <span
-    aria-hidden="true"
-    className={cx(
-      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full transition-colors",
-      complete
-        ? "bg-success text-success-foreground"
-        : skipped
-          ? "bg-warning text-warning-foreground"
-          : "border-[1.5px] border-muted-foreground/30 bg-transparent"
-    )}
-  >
-    {(complete || skipped) && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-  </span>
-);
+}) => {
+  const stepColor = () => {
+    if (complete) {
+      return "bg-success text-success-foreground";
+    }
+    if (skipped === true) {
+      return "bg-warning text-warning-foreground";
+    }
+    return "border-[1.5px] border-muted-foreground/30 bg-transparent";
+  };
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full transition-colors",
+        stepColor()
+      )}
+    >
+      {(complete || skipped === true) && (
+        <Check className="h-2.5 w-2.5" strokeWidth={3} />
+      )}
+    </span>
+  );
+};
 
-function hasAnswer(
+const hasAnswer = (
   question: GoalSetupQuestion,
   answer: GoalSetupQuestionAnswer
-): boolean {
+): boolean => {
   const text = buildAnswerText(question, answer);
   return text.trim().length > 0;
-}
+};
 
-function buildAnswerText(
+const buildAnswerText = (
   question: GoalSetupQuestion,
   answer: GoalSetupQuestionAnswer
-): string {
+): string => {
   const selectedLabels =
-    question.options
-      ?.filter((option) => answer.selectedOptionIds.includes(option.id))
-      .map((option) => option.label) || [];
+    nonEmpty(
+      question.options
+        ?.filter((option) => answer.selectedOptionIds.includes(option.id))
+        .map((option) => option.label)
+    ) ?? [];
   const freeText =
-    (question.answerMode || "text") === "text"
+    (nonEmpty(question.answerMode) ?? "text") === "text"
       ? answer.answer.trim()
       : answer.customAnswer.trim();
   return [...selectedLabels, freeText].filter(Boolean).join("\n");
-}
+};
 
-function buildInterviewCopyPayload(
+const buildInterviewCopyPayload = (
   bundle: GoalSetupInterviewBundle,
   answers: GoalSetupQuestionAnswer[]
-) {
-  return {
-    stage: "interview",
-    title: bundle.title,
-    goalSlug: bundle.goalSlug,
-    questions: bundle.questions,
-    answers,
-  };
-}
+) => ({
+  stage: "interview",
+  title: bundle.title,
+  goalSlug: bundle.goalSlug,
+  questions: bundle.questions,
+  answers,
+});
 
-function buildFactsCopyPayload(
+const buildFactsCopyPayload = (
   bundle: GoalSetupFactsBundle,
   facts: GoalSetupFactResult[]
-) {
-  return {
-    stage: "facts",
-    title: bundle.title,
-    goalSlug: bundle.goalSlug,
-    facts,
-  };
-}
+) => ({
+  stage: "facts",
+  title: bundle.title,
+  goalSlug: bundle.goalSlug,
+  facts,
+});
 
-function formatInterviewMarkdown(
+const formatInterviewMarkdown = (
   bundle: GoalSetupInterviewBundle,
   answers: GoalSetupQuestionAnswer[]
-): string {
+): string => {
   const answerById = new Map(
     answers.map((answer) => [answer.questionId, answer])
   );
-  const lines = [`# ${bundle.title || "Goal interview"}`, "", "## Questions"];
+  const lines = [
+    `# ${nonEmpty(bundle.title) ?? "Goal interview"}`,
+    "",
+    "## Questions",
+  ];
 
-  bundle.questions.forEach((question, index) => {
+  for (const [index, question] of bundle.questions.entries()) {
     const answer = answerById.get(question.id);
-    const answerText = answer?.answer?.trim() || "";
-    const note = answer?.note?.trim() || "";
-    const status = answer?.skipped
-      ? "skipped"
-      : answer?.completed
-        ? "answered"
-        : "unanswered";
+    const answerText = answer?.answer?.trim() ?? "";
+    const note = answer?.note?.trim() ?? "";
+    const getStatus = () => {
+      if (answer?.skipped === true) {
+        return "skipped";
+      }
+      if (answer?.completed === true) {
+        return "answered";
+      }
+      return "unanswered";
+    };
+    const status = getStatus();
 
-    lines.push("", `${index + 1}. ${question.prompt}`);
-    lines.push(`   - Status: ${status}`);
+    lines.push(
+      "",
+      `${index + 1}. ${question.prompt}`,
+      `   - Status: ${status}`
+    );
 
-    if (question.description) {
+    if (hasText(question.description)) {
       lines.push(`   - Context: ${question.description}`);
     }
 
-    if (question.recommendedAnswer) {
-      lines.push("   - Recommended answer:");
-      lines.push(...indentMarkdownBlock(question.recommendedAnswer, "     "));
+    if (hasText(question.recommendedAnswer)) {
+      lines.push(
+        "   - Recommended answer:",
+        ...indentMarkdownBlock(question.recommendedAnswer, "     ")
+      );
     }
 
-    if (question.options?.length) {
-      lines.push("   - Options:");
-      for (const option of question.options) {
-        const selected = answer?.selectedOptionIds.includes(option.id) ?? false;
-        const recommended =
-          question.recommendedOptionIds?.includes(option.id) ?? false;
-        const description = option.description
-          ? ` - ${option.description}`
-          : "";
-        lines.push(
-          `     - [${selected ? "x" : " "}] ${option.label}${recommended ? " (recommended)" : ""}${description}`
-        );
+    const appendOptions = () => {
+      if (question.options && question.options.length > 0) {
+        lines.push("   - Options:");
+        for (const option of question.options) {
+          const selected =
+            answer?.selectedOptionIds.includes(option.id) ?? false;
+          const recommended =
+            question.recommendedOptionIds?.includes(option.id) ?? false;
+          const description = hasText(option.description)
+            ? ` - ${option.description}`
+            : "";
+          lines.push(
+            `     - [${selected ? "x" : " "}] ${option.label}${recommended ? " (recommended)" : ""}${description}`
+          );
+        }
       }
-    }
+    };
+    appendOptions();
 
-    lines.push("   - Answer:");
     lines.push(
+      "   - Answer:",
       ...indentMarkdownBlock(answerText || "_No answer yet_", "     ")
     );
 
     if (note) {
-      lines.push("   - Note:");
-      lines.push(...indentMarkdownBlock(note, "     "));
+      lines.push("   - Note:", ...indentMarkdownBlock(note, "     "));
     }
-  });
+  }
 
   return `${lines.join("\n").trimEnd()}\n`;
-}
+};
 
-function formatFactsMarkdown(
+const formatFactsMarkdown = (
   bundle: GoalSetupFactsBundle,
   facts: GoalSetupFactResult[]
-): string {
-  const lines = [`# ${bundle.title || "Facts"}`, "", "## Facts"];
+): string => {
+  const lines = [`# ${nonEmpty(bundle.title) ?? "Facts"}`, "", "## Facts"];
 
   if (facts.length === 0) {
     lines.push("", "No facts.");
@@ -1729,42 +1808,50 @@ function formatFactsMarkdown(
   }
 
   for (const fact of facts) {
-    const status = fact.removed
-      ? "removed"
-      : fact.accepted
-        ? "accepted"
-        : "pending";
+    const getStatus = () => {
+      if (fact.removed) {
+        return "removed";
+      }
+      if (fact.accepted) {
+        return "accepted";
+      }
+      return "pending";
+    };
+    const status = getStatus();
     const checkbox = fact.accepted && !fact.removed ? "x" : " ";
     const factText = fact.removed ? `~~${fact.text}~~` : fact.text;
     const verification = `${fact.automatedVerification ? "yes" : "no"}${
-      fact.recommendedAutomatedVerification ? " (recommended)" : ""
+      fact.recommendedAutomatedVerification === true ? " (recommended)" : ""
     }`;
 
-    lines.push("", `- [${checkbox}] ${factText}`);
-    lines.push(`  - Status: ${status}`);
-    lines.push(`  - Automated verification: ${verification}`);
+    lines.push(
+      "",
+      `- [${checkbox}] ${factText}`,
+      `  - Status: ${status}`,
+      `  - Automated verification: ${verification}`
+    );
 
-    if (fact.comment?.trim()) {
-      lines.push("  - Comment:");
-      lines.push(...indentMarkdownBlock(fact.comment, "    "));
+    if (hasText(fact.comment?.trim())) {
+      lines.push("  - Comment:", ...indentMarkdownBlock(fact.comment, "    "));
     }
   }
 
   return `${lines.join("\n").trimEnd()}\n`;
-}
+};
 
-function indentMarkdownBlock(text: string, prefix: string): string[] {
+const indentMarkdownBlock = (text: string, prefix: string): string[] => {
   const trimmed = text.trim();
   if (!trimmed) {
     return [`${prefix}_None_`];
   }
   return trimmed.split(/\r?\n/u).map((line) => `${prefix}${line}`);
-}
+};
 
-function goalFactCommentDraftKey(
+const goalFactCommentDraftKey = (
   bundle: GoalSetupFactsBundle,
   factId: string
-): string {
-  const scope = bundle.goalSlug || bundle.title || "untitled-goal";
+): string => {
+  const scope =
+    nonEmpty(bundle.goalSlug) ?? nonEmpty(bundle.title) ?? "untitled-goal";
   return `goal-fact-${scope}-${factId}`;
-}
+};

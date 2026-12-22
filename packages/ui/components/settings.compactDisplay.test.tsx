@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { actAndFlush } from "../test-setup/act";
 import { Settings } from "./settings";
 
 /**
@@ -22,7 +23,7 @@ const openDisplayTab = async (isCompactTouchLayout: boolean): Promise<void> => {
   document.body.append(host);
   const r = createRoot(host);
   root = r;
-  await act(async () => {
+  await actAndFlush(() => {
     r.render(
       <Settings
         taterMode={false}
@@ -40,7 +41,7 @@ const openDisplayTab = async (isCompactTouchLayout: boolean): Promise<void> => {
   if (!displayTab) {
     throw new Error("review display tab did not render");
   }
-  await act(async () => {
+  await actAndFlush(() => {
     displayTab.click();
   });
 };
@@ -54,7 +55,7 @@ const styleControlButtons = (): HTMLButtonElement[] =>
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
+    await actAndFlush(() => {
       root?.unmount();
     });
   }
@@ -71,10 +72,9 @@ describe.if(hasDom)("review Display tab diff style", () => {
     await openDisplayTab(false);
 
     const options = styleControlButtons();
-    expect(options.map((button) => button.textContent?.trim()).sort()).toEqual([
-      "Split",
-      "Unified",
-    ]);
+    expect(
+      options.map((button) => button.textContent?.trim()).toSorted()
+    ).toEqual(["Split", "Unified"]);
     expect(document.body.textContent).not.toContain(
       "unified diffs for the session"
     );
