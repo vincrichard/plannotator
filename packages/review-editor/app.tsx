@@ -4038,7 +4038,7 @@ const ReviewApp: React.FC = () => {
         hasText(ann?.source) &&
         externalAnnotations.some((e) => e.id === id)
       ) {
-        updateExternalAnnotation(id, updates);
+        void updateExternalAnnotation(id, updates);
         return;
       }
       const before = annotationsRef.current.find(
@@ -4085,7 +4085,7 @@ const ReviewApp: React.FC = () => {
         ? externalAnnotations.find((e) => e.id === id)
         : undefined;
       if (external) {
-        deleteExternalAnnotation(id);
+        void deleteExternalAnnotation(id);
         // The draft keeps a copy of each agent comment; drop it too, or it reappears in its place.
         const kept = annotationsRef.current.filter(
           (a) => !isDraftCopyOf(a, external)
@@ -8121,7 +8121,9 @@ const ReviewApp: React.FC = () => {
           feedbackMarkdown={feedbackMarkdown}
           width={isCompactTouchLayout ? undefined : panelResize.width}
           editorAnnotations={visibleEditorAnnotations}
-          onDeleteEditorAnnotation={deleteEditorAnnotation}
+          onDeleteEditorAnnotation={(id) => {
+            void deleteEditorAnnotation(id);
+          }}
           descriptionAnnotations={visibleDescriptionAnnotations}
           selectedDescriptionAnnotationId={selectedDescriptionAnnotationId}
           onSelectDescriptionAnnotation={handleSelectDescriptionAnnotation}

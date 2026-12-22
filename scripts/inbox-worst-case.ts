@@ -1032,10 +1032,8 @@ const main = async (): Promise<void> => {
   process.stdout.write(`${JSON.stringify(world, null, 2)}\n`);
 };
 
-if (
-  typeof Bun !== "undefined" &&
-  process.argv[1]?.endsWith("inbox-worst-case.ts") === true
-) {
+// Playwright also imports this fixture as CommonJS, so keep await inside the CLI.
+const runCli = async (): Promise<void> => {
   try {
     await main();
   } catch (error) {
@@ -1044,4 +1042,11 @@ if (
     );
     process.exit(1);
   }
+};
+
+if (
+  typeof Bun !== "undefined" &&
+  process.argv[1]?.endsWith("inbox-worst-case.ts") === true
+) {
+  void runCli();
 }

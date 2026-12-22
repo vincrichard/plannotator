@@ -3114,7 +3114,7 @@ const App: FC = () => {
           (d) => d.isVault === true && d.path === vaultPath && !hasText(d.error)
         )
       ) {
-        currentFileBrowser.addVaultDir(vaultPath);
+        void currentFileBrowser.addVaultDir(vaultPath);
       }
     }
   }, [
@@ -7701,7 +7701,7 @@ const App: FC = () => {
     // Check membership by ID — source alone is insufficient because share-imported
     // and draft-restored annotations also carry source but live in local state.
     if (hasText(ann?.source) && externalAnnotations.some((e) => e.id === id)) {
-      deleteExternalAnnotation(id);
+      void deleteExternalAnnotation(id);
       if (selectionRef.current.annotationId === id) {
         selectionRef.current = { ...selectionRef.current, annotationId: null };
         setSelectedAnnotationId(null);
@@ -7780,7 +7780,7 @@ const App: FC = () => {
       annotationHistory.clear();
     }
     if (hasText(ann?.source) && externalAnnotations.some((e) => e.id === id)) {
-      updateExternalAnnotation(id, updates);
+      void updateExternalAnnotation(id, updates);
       return;
     }
     if (!ann) {
@@ -10223,7 +10223,7 @@ const App: FC = () => {
           fileBrowser.fetchAll(fileBrowserDirs);
         }}
         onFilesRetryVaultDir={(retryPath) => {
-          fileBrowser.addVaultDir(retryPath);
+          void fileBrowser.addVaultDir(retryPath);
         }}
         pendingFileLabel={
           compact && hasText(compactPendingFilePath)
@@ -10294,7 +10294,9 @@ const App: FC = () => {
           : undefined
       }
       editorAnnotations={editorAnnotations}
-      onDeleteEditorAnnotation={deleteEditorAnnotation}
+      onDeleteEditorAnnotation={(id) => {
+        void deleteEditorAnnotation(id);
+      }}
       unanchoredIds={(() => {
         const ids = isHtmlSurface ? htmlUnanchoredIds : markdownUnanchoredIds;
         return ids.size > 0 ? ids : undefined;

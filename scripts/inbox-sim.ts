@@ -43,10 +43,11 @@ export interface SimAgentOptions {
 }
 
 type Structured = Record<string, unknown>;
-const pendingReply = (result: Structured) => {
+const pendingReply = (result: Structured, cursor: number) => {
   const status = stringValue(result.status);
   const pending = {
     ...result,
+    cursor,
     status,
     get reply(): never {
       throw new Error(`No Inbox reply (${status})`);
@@ -177,12 +178,16 @@ export class SimAgent {
       timeout_seconds: timeoutSeconds,
       ...(cursor === undefined ? {} : { cursor }),
     });
+    if (typeof result.cursor !== "number") {
+      throw new TypeError("Expected a numeric wait_for_reply cursor");
+    }
     if (result.status !== "replied") {
-      return pendingReply(result);
+      return pendingReply(result, result.cursor);
     }
     const reply = record(result.reply);
     return {
       ...result,
+      cursor: result.cursor,
       status: result.status,
       reply: { ...reply, body: stringValue(reply.body) },
       questions: records(result.questions).map((question) => ({

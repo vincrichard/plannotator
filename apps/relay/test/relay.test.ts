@@ -1974,7 +1974,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     const waitForReplyResult = await agent.waitForReply(
       stringOf(second.thread_id),
       2,
-      numberOf(got.cursor)
+      got.cursor
     );
     expect(waitForReplyResult.status).toBe("waiting");
     const readThreadResult = await agent.readThread(stringOf(second.thread_id));
