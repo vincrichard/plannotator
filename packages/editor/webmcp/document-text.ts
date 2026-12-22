@@ -5,6 +5,8 @@
  */
 import type { Annotation, Block } from "@plannotator/ui/types";
 
+import { hasText } from "../has-text";
+
 export interface OutlineEntry {
   /** Stable heading slug the tools accept as `section`. */
   id: string;
@@ -69,9 +71,9 @@ export const buildOutline = (
 ): OutlineEntry[] => {
   const seen = new Map<string, number>();
   const entries: OutlineEntry[] = [];
-  blocks.forEach((block, index) => {
+  for (const [index, block] of blocks.entries()) {
     if (block.type !== "heading") {
-      return;
+      continue;
     }
     const base = slugifyHeading(block.content);
     const count = (seen.get(base) ?? 0) + 1;
@@ -87,11 +89,11 @@ export const buildOutline = (
       title: block.content,
       line: block.startLine,
       annotations: annotations.filter(
-        (a) => a.blockId && inSection.has(a.blockId)
+        (a) => Boolean(a.blockId) && inSection.has(a.blockId)
       ).length,
       blockId: block.id,
     });
-  });
+  }
   return entries;
 };
 
@@ -115,7 +117,7 @@ export const sectionForBlock = (
   outline: readonly OutlineEntry[],
   blockId: string | undefined
 ): OutlineEntry | null => {
-  if (!blockId) {
+  if (!hasText(blockId)) {
     return null;
   }
   const index = blocks.findIndex((b) => b.id === blockId);
@@ -138,7 +140,7 @@ export const sectionForBlock = (
 export const lineStartOffsets = (text: string): number[] => {
   const offsets = [0];
   for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) {
+    if (text[i] === "\n") {
       offsets.push(i + 1);
     }
   }
@@ -280,7 +282,7 @@ const findInContent = (
   if (tokens.length === 0) {
     return null;
   }
-  const pattern = new RegExp(tokens.map(escapeRegex).join("\\s+"));
+  const pattern = new RegExp(tokens.map(escapeRegex).join("\\s+"), "u");
   const loose = pattern.exec(content);
   if (!loose) {
     return null;
@@ -321,8 +323,8 @@ export const resolveQuote = (
     const headingIndex = blocks.findIndex((b) => b.id === section.blockId);
     if (headingIndex !== -1) {
       const range = sectionRangeAt(blocks, headingIndex);
-      start = range.start;
-      end = range.end;
+      ({ start } = range);
+      ({ end } = range);
     }
   }
   const matches: QuoteMatch[] = [];
@@ -344,7 +346,7 @@ export const resolveQuote = (
       context: contextAround(block.content, hit.start, hit.end),
     });
   }
-  const onlyMatch = matches[0];
+  const [onlyMatch] = matches;
   if (!onlyMatch) {
     return { status: "not_found" };
   }

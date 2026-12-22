@@ -18,11 +18,13 @@
  * surface that just mounted has no reliable measurement yet; see the restore
  * effect in `app.tsx`.
  */
-export const scrollableEditSurface = (
-  editorScroller: HTMLElement | null,
-  documentViewport: HTMLElement | null,
+export const scrollableEditSurface = <
+  T extends Pick<HTMLElement, "clientHeight" | "scrollHeight">,
+>(
+  editorScroller: T | null,
+  documentViewport: T | null,
   isEditing: boolean
-): HTMLElement | null => {
+): T | null => {
   if (
     isEditing &&
     editorScroller &&

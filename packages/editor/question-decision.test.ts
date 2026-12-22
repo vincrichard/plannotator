@@ -25,6 +25,9 @@ import {
   questionAnswerRemapper,
 } from "./question-decision";
 
+const doc = (prompt: string) =>
+  `# Plan\n\nIntro.\n\n:::question\n${prompt}\n\n- [ ] A\n- [ ] B\n:::\n`;
+
 describe("isAnswersOnlyFeedback", () => {
   const base = {
     answerCount: 2,
@@ -90,8 +93,6 @@ describe("describeFeedbackLoss", () => {
 });
 
 describe("questionAnswerRemapper (Edit Mode)", () => {
-  const doc = (prompt: string) =>
-    `# Plan\n\nIntro.\n\n:::question\n${prompt}\n\n- [ ] A\n- [ ] B\n:::\n`;
   const blocks = parseMarkdownToBlocks(doc("Pick one?"));
   const [q] = indexQuestionBlocks(blocks);
   if (!q || !blocks[1]) {

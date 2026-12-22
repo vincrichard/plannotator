@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { resolveAnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
 import type { AnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
 
 import { getAgentTerminalLayout } from "./agent-terminal-layout";
@@ -185,7 +186,7 @@ describe("getAgentTerminalLayout — the hidden preference", () => {
       isRunning: false,
       isWideMode: false,
       isBelowBreakpoint: false,
-      side: "bottom" as AnnotateAgentTerminalSide,
+      side: resolveAnnotateAgentTerminalSide("bottom"),
       isRightPanelOpen: true,
     });
     expect(l.placement).toBe("left");

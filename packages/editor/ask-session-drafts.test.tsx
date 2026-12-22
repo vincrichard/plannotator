@@ -42,7 +42,6 @@ import {
   formatDraftAnnotationsForAsk,
   parseMarkdownToBlocks,
 } from "@plannotator/ui/utils/parser";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
@@ -53,6 +52,9 @@ import {
   buildTerminalAskPrompt,
 } from "./agent-terminal-integration";
 import { askAIAnnotationParams } from "./ask-ai-drafts";
+import { hasText } from "./has-text";
+import { act } from "./testing/async";
+import { stubFetchFn, must } from "./testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 
@@ -99,8 +101,8 @@ let container: HTMLDivElement | null = null;
 afterEach(async () => {
   resetAITransport();
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   container?.remove();
@@ -136,27 +138,31 @@ const serverWithSession = (): { received: string[] } => {
     new SessionBridgeProvider(pull.bridge, { pollIntervalMs: 5 }),
     SESSION_BRIDGE_PROVIDER_NAME
   );
-  const endpoints = createAIEndpoints({
-    registry,
-    sessionManager: new SessionManager(),
-    // happy-dom's Request drops the forbidden Host header, so check the URL's.
-    authorizeSessionBridgeRequest: (req) => new URL(req.url).host === HOST,
-    pullBridge: pull,
-  }) as Record<string, (req: Request) => Promise<Response>>;
-  const call = (path: string, init: RequestInit = {}) => {
+  const endpoints: Record<string, (req: Request) => Promise<Response>> =
+    createAIEndpoints({
+      registry,
+      sessionManager: new SessionManager(),
+      // happy-dom's Request drops the forbidden Host header, so check the URL's.
+      authorizeSessionBridgeRequest: (req) => new URL(req.url).host === HOST,
+      pullBridge: pull,
+    });
+  const call = async (path: string, init: RequestInit = {}) => {
     const handler = endpoints[path];
     if (!handler) {
       throw new Error(`Missing AI endpoint ${path}`);
     }
-    return handler(
+    return await handler(
       new Request(`http://${HOST}${path}`, {
         ...init,
-        headers: { host: HOST, ...(init.headers as Record<string, string>) },
+        headers: {
+          host: HOST,
+          ...Object.fromEntries(new Headers(init.headers)),
+        },
       })
     );
   };
-  const post = (path: string, body: unknown) =>
-    call(path, {
+  const post = async (path: string, body: unknown) =>
+    await call(path, {
       method: "POST",
       body: JSON.stringify(body),
       headers: { "Content-Type": "application/json" },
@@ -172,8 +178,13 @@ const serverWithSession = (): { received: string[] } => {
     statusIntervalMs: 10,
     deltaFlushMs: 5,
     maxFailures: 2,
-    fetch: (async (url: string | URL | Request, init?: RequestInit) =>
-      await call(new URL(String(url)).pathname, init ?? {})) as typeof fetch,
+    fetch: stubFetchFn(
+      async (url: string | URL | Request, init?: RequestInit) =>
+        await call(
+          new URL(url instanceof Request ? url.url : String(url)).pathname,
+          init ?? {}
+        )
+    ),
   });
   cleanups.push(() => {
     controller.abort();
@@ -181,9 +192,9 @@ const serverWithSession = (): { received: string[] } => {
   });
 
   setAITransport({
-    session: (body) => post("/api/ai/session", body),
-    query: (body) => post("/api/ai/query", body),
-    abort: (body) => post("/api/ai/abort", body),
+    session: async (body) => await post("/api/ai/session", body),
+    query: async (body) => await post("/api/ai/query", body),
+    abort: async (body) => await post("/api/ai/abort", body),
     permission: () => {},
   } satisfies AITransport);
   return { received };
@@ -202,8 +213,8 @@ const mountChat = async (): Promise<{ current: Chat | null }> => {
     });
     return null;
   };
-  await act(async () => {
-    root = createRoot(container!);
+  await act(() => {
+    root = createRoot(must(container));
     root.render(<Harness />);
   });
   return ref;
@@ -213,7 +224,7 @@ const mountChat = async (): Promise<{ current: Chat | null }> => {
 const askParams = (chat: Chat, drafts: Annotation[], sessionBridge: boolean) =>
   askAIAnnotationParams({
     sessionBridge,
-    hasSession: !!chat.sessionId,
+    hasSession: hasText(chat.sessionId),
     feedbackExport:
       drafts.length > 0
         ? exportAnnotations(BLOCKS, drafts, [], "Message Feedback", "message")
@@ -233,9 +244,9 @@ describe.if(hasDom)("Ask this session: unsubmitted annotations (#1748)", () => {
     const chat = await mountChat();
     const ask = async (prompt: string, drafts: Annotation[]) => {
       await act(async () => {
-        await chat.current!.ask({
+        await must(chat.current).ask({
           prompt,
-          ...askParams(chat.current!, drafts, true),
+          ...askParams(must(chat.current), drafts, true),
         });
       });
     };
@@ -273,7 +284,7 @@ describe.if(hasDom)("Ask this session: unsubmitted annotations (#1748)", () => {
     );
 
     // A draft removed: the current list replaces the earlier one.
-    const firstDraft = DRAFTS[0];
+    const [firstDraft] = DRAFTS;
     if (!firstDraft) {
       throw new Error("Expected seed draft");
     }
@@ -325,25 +336,25 @@ describe.if(hasDom)("Ask this session: unsubmitted annotations (#1748)", () => {
     const chat = await mountChat();
     const ask = async (prompt: string, drafts: Annotation[]) => {
       await act(async () => {
-        await chat.current!.ask({
+        await must(chat.current).ask({
           prompt,
-          ...askParams(chat.current!, drafts, true),
+          ...askParams(must(chat.current), drafts, true),
         });
       });
     };
     const newThread = async () => {
-      await act(async () => {
-        chat.current!.resetThread();
+      await act(() => {
+        must(chat.current).resetThread();
       });
     };
 
     await ask("first", DRAFTS);
     expect(received[0]).toContain(SESSION_ASK_DRAFTS_LABEL);
-    const firstSession = chat.current!.sessionId;
+    const firstSession = must(chat.current).sessionId;
 
     await newThread();
     await ask("second", DRAFTS);
-    expect(chat.current!.sessionId).not.toBe(firstSession);
+    expect(must(chat.current).sessionId).not.toBe(firstSession);
     expect(received[1]).toBe(
       [
         SESSION_ASK_HEADER,
@@ -373,12 +384,12 @@ describe.if(hasDom)("Ask this session: unsubmitted annotations (#1748)", () => {
     const { received } = serverWithSession();
     const chat = await mountChat();
     await act(async () => {
-      await chat.current!.ask({ prompt: "first" });
+      await must(chat.current).ask({ prompt: "first" });
     });
-    const params = askParams(chat.current!, DRAFTS, false);
+    const params = askParams(must(chat.current), DRAFTS, false);
     expect(params.contextUpdate).toContain("pieces of feedback");
     await act(async () => {
-      await chat.current!.ask({ prompt: "second", ...params });
+      await must(chat.current).ask({ prompt: "second", ...params });
     });
     expect(received[1]).toBe(
       [

@@ -18,6 +18,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { CachedDocState } from "@plannotator/ui/hooks/use-linked-doc";
+import { AnnotationType } from "@plannotator/ui/types";
 import type { Annotation } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import {
@@ -34,12 +35,17 @@ import type {
   ModelContextLike,
   ModelContextToolDescriptor,
 } from "@plannotator/ui/webmcp";
-import React, { act } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { sortedCopy } from "../sorted-copy";
+import { act } from "../testing/async";
+import { must } from "../testing/helpers";
+import { record, row, rows } from "../testing/values";
+import { useDocumentWebMcp } from "./use-document-web-mcp";
+
 const hasDom = typeof document !== "undefined";
-const hookModule = hasDom ? await import("./use-document-web-mcp") : null;
 
 interface FakeContext extends ModelContextLike {
   tools: Map<string, ModelContextToolDescriptor>;
@@ -49,18 +55,18 @@ const fakeContext = (): FakeContext => {
   const tools = new Map<string, ModelContextToolDescriptor>();
   return {
     tools,
-    registerTool(tool, options) {
+    async registerTool(tool, options) {
       tools.set(tool.name, tool);
-      return new Promise((_resolve, reject) => {
-        options?.signal?.addEventListener(
-          "abort",
-          () => {
-            tools.delete(tool.name);
-            reject(new DOMException("aborted", "AbortError"));
-          },
-          { once: true }
-        );
-      });
+      const { promise, reject } = Promise.withResolvers<never>();
+      options?.signal?.addEventListener(
+        "abort",
+        () => {
+          tools.delete(tool.name);
+          reject(new DOMException("aborted", "AbortError"));
+        },
+        { once: true }
+      );
+      return await promise;
     },
   };
 };
@@ -80,7 +86,7 @@ const SIBLING_ANN: Annotation = {
   blockId: "blk",
   startOffset: 0,
   endOffset: 4,
-  type: "COMMENT" as Annotation["type"],
+  type: AnnotationType.COMMENT,
   text: "why?",
   originalText: "Ship",
   createdA: 1,
@@ -99,13 +105,14 @@ interface HarnessProps {
  * document on a later commit, exactly as with useLinkedDoc.
  */
 const Harness = ({ folder = false, onAdd, onSelect }: HarnessProps) => {
-  const [openPath, setOpenPath] = React.useState<string | null>(null);
-  const [annotations, setAnnotations] = React.useState<Annotation[]>([]);
-  const [activeFile, setActiveFile] = React.useState<string | null>(null);
-  const [openError, setOpenError] = React.useState<string | null>(null);
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   const isSibling = openPath === SIBLING;
   const markdown = isSibling ? SIBLING_TEXT : PLAN;
-  hookModule!.useDocumentWebMcp({
+
+  useDocumentWebMcp({
     isApiMode: true,
     isSharedSession: false,
     goalSetupMode: false,
@@ -215,8 +222,8 @@ const mount = async (props: HarnessProps): Promise<FakeContext> => {
   });
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await act(() => {
+    root = createRoot(must(host));
     root.render(<Harness {...props} />);
   });
   return ctx;
@@ -230,12 +237,13 @@ const call = async (
   ctx: FakeContext,
   name: string,
   input: unknown
-): Promise<any> => {
-  const response = await ctx.tools
-    .get(`plannotator.${name}`)!
-    .execute(input, { signal: new AbortController().signal });
-  await act(async () => {});
-  return response;
+): Promise<Record<string, unknown>> => {
+  const response = await must(ctx.tools.get(`plannotator.${name}`)).execute(
+    input,
+    { signal: new AbortController().signal }
+  );
+  await act(() => {});
+  return record(response);
 };
 
 beforeEach(() => {
@@ -254,8 +262,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   host?.remove();
@@ -266,14 +274,14 @@ afterEach(async () => {
   if (originalDescriptor) {
     Object.defineProperty(document, "modelContext", originalDescriptor);
   } else {
-    delete (document as unknown as Record<string, unknown>).modelContext;
+    Reflect.deleteProperty(document, "modelContext");
   }
 });
 
 describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
   test("the opt-out unregisters and re-registers the catalog, and the default leaves no cookie", async () => {
     const ctx = await mount({});
-    expect([...ctx.tools.keys()].sort()).toEqual([
+    expect(sortedCopy([...ctx.tools.keys()])).toEqual([
       "plannotator.add_comments",
       "plannotator.nudge_user",
       "plannotator.read_document",
@@ -284,13 +292,13 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
     expect(getWebMcpActivity().calls).toBe(0);
     expect(stored.has(WEBMCP_TOOLS_COOKIE)).toBe(false);
 
-    await act(async () => {
+    await act(() => {
       setWebMcpToolsEnabled(false);
     });
     expect(ctx.tools.size).toBe(0);
     expect(stored.get(WEBMCP_TOOLS_COOKIE)).toBe("false");
 
-    await act(async () => {
+    await act(() => {
       setWebMcpToolsEnabled(true);
     });
     expect(ctx.tools.size).toBe(6);
@@ -299,7 +307,11 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
 
   test("add_comments stamps browser-agent, records activity, and its own response already reflects the new comment", async () => {
     const added: Annotation[] = [];
-    const ctx = await mount({ onAdd: (a) => added.push(a) });
+    const ctx = await mount({
+      onAdd: (a) => {
+        added.push(a);
+      },
+    });
     const response = await call(ctx, "add_comments", {
       comments: [{ quote: "Rotate the key", text: "Grace window?" }],
     });
@@ -311,8 +323,10 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
       text: "Grace window?",
     });
     expect(getWebMcpActivity()).toEqual({ calls: 1, lastTool: "add_comments" });
-    expect(typeof response.data.results[0].annotation.seq).toBe("number");
-    const codes = response.nudges.map((n: { code: string }) => n.code);
+    expect(
+      typeof record(row(record(response.data).results, 0).annotation).seq
+    ).toBe("number");
+    const codes = rows(response.nudges).map((n) => n.code);
     expect(codes).toContain("pending_unsent");
     // The agent's own write is never "new" to it.
     expect(codes).not.toContain("annotations_new");
@@ -322,7 +336,9 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
     const selected: (string | null)[] = [];
     const ctx = await mount({
       folder: true,
-      onSelect: (id) => selected.push(id),
+      onSelect: (id) => {
+        selected.push(id);
+      },
     });
     const response = await call(ctx, "reveal", {
       annotationId: SIBLING_ANN.id,
@@ -343,7 +359,9 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
       section: "rollout",
       path: "/elsewhere/ghost.md",
     });
-    expect(unknown.ok === false && unknown.error.code).toBe("not_found");
+    expect(unknown.ok === false && record(unknown.error).code).toBe(
+      "not_found"
+    );
     expect(Date.now() - startUnknown).toBeLessThan(1000);
     // In the tree, but the load fails: the linked-doc error state fails the
     // waiter instead of letting it run out the 5s timeout.
@@ -352,7 +370,7 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
       section: "rollout",
       path: BROKEN,
     });
-    expect(broken.ok === false && broken.error.code).toBe("not_found");
+    expect(broken.ok === false && record(broken.error).code).toBe("not_found");
     expect(Date.now() - startBroken).toBeLessThan(1000);
   });
 
@@ -361,14 +379,14 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
     const added = await call(ctx, "add_comments", {
       comments: [{ text: "agent note" }],
     });
-    const { id } = added.data.results[0].annotation;
+    const { id } = record(row(record(added.data).results, 0).annotation);
     const removed = await call(ctx, "remove_comments", { ids: [id] });
-    expect(removed.data.results[0].ok).toBe(true);
-    expect(removed.nudges.map((n: { code: string }) => n.code)).not.toContain(
+    expect(row(record(removed.data).results, 0).ok).toBe(true);
+    expect(rows(removed.nudges).map((n) => n.code)).not.toContain(
       "annotations_removed"
     );
     const read = await call(ctx, "read_document", { include: ["annotations"] });
-    expect(read.nudges.map((n: { code: string }) => n.code)).not.toContain(
+    expect(rows(read.nudges).map((n) => n.code)).not.toContain(
       "annotations_removed"
     );
   });
@@ -376,7 +394,7 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
   test("folder sessions list the file browser tree and report its selection as the open sibling", async () => {
     const ctx = await mount({ folder: true });
     const listed = await call(ctx, "list_documents", {});
-    expect(listed.data.documents.map((d: { path: string }) => d.path)).toEqual([
+    expect(rows(record(listed.data).documents).map((d) => d.path)).toEqual([
       "/docs/notes/broken.md",
       "/docs/notes/rollout.md",
       "/docs/plan.md",
@@ -386,8 +404,8 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
     // it left is no longer "open" and the nudges say the human moved.
     await call(ctx, "reveal", { section: "rollout", path: SIBLING });
     const read = await call(ctx, "read_document", { include: ["outline"] });
-    expect(read.data.document.path).toBe(SIBLING);
-    expect(read.data.outline.map((o: { id: string }) => o.id)).toEqual([
+    expect(record(record(read.data).document).path).toBe(SIBLING);
+    expect(rows(record(read.data).outline).map((o) => o.id)).toEqual([
       "rollout",
     ]);
   });

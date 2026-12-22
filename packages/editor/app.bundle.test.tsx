@@ -1,3 +1,10 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import { AnnotationType } from "@plannotator/ui/types";
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
 /**
  * A review of several files (annotate-bundle) in the editor: the first file
  * opens by itself, the switcher and the file list follow the given order
@@ -6,22 +13,20 @@
  *
  * Requires DOM (happy-dom) — runs under DOM_TESTS=1.
  */
-
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-
-import {
-  resetStorageBackend,
-  setStorageBackend,
-} from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { hasText } from "./has-text";
+import { sortedCopy } from "./sorted-copy";
+import { act } from "./testing/async";
+import { SilentEventSource, must, stubFetchFn } from "./testing/helpers";
+import { rows, stringValue, editorViewFor, jsonObject } from "./testing/values";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -29,8 +34,12 @@ const originalEventSource = globalThis.EventSource;
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -39,30 +48,6 @@ const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
 };
-
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
 
 const ROOT = "/tmp/bundle-review";
 // Given in this order on purpose: sorted by name, alpha would come first.
@@ -79,7 +64,7 @@ const savedComment = (path: string) => ({
   blockId: "",
   startOffset: 0,
   endOffset: 4,
-  type: "COMMENT",
+  type: AnnotationType.COMMENT,
   text: path.endsWith("beta.md")
     ? "BETA_COMMENT_SENTINEL"
     : "ALPHA_COMMENT_SENTINEL",
@@ -95,11 +80,8 @@ interface Recorded {
 }
 const requests: Recorded[] = [];
 
-const fakeFetch: typeof fetch = Object.assign(
-  async (
-    input: Parameters<typeof fetch>[0],
-    init?: Parameters<typeof fetch>[1]
-  ) => {
+const fakeFetch: typeof fetch = stubFetchFn(
+  (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
@@ -152,7 +134,7 @@ const fakeFetch: typeof fetch = Object.assign(
     }
     return Response.json({ ok: true });
   },
-  { preconnect: originalFetch.preconnect }
+  originalFetch
 );
 
 let root: Root | null = null;
@@ -160,20 +142,22 @@ let host: HTMLElement | null = null;
 
 const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await Bun.sleep(ms);
   });
 };
 
 const waitFor = async (check: () => boolean, label: string): Promise<void> => {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  const poll = async (attempt: number): Promise<void> => {
+    if (attempt === 60) {
+      throw new Error(`timed out waiting for ${label}`);
+    }
     if (check()) {
       return;
     }
     await settle(25);
-  }
-  throw new Error(`timed out waiting for ${label}`);
+    await poll(attempt + 1);
+  };
+  await poll(0);
 };
 
 const switcherText = () =>
@@ -188,7 +172,7 @@ const mount = async (): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
   await waitFor(
@@ -199,7 +183,7 @@ const mount = async (): Promise<void> => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -241,13 +225,13 @@ const startRealBundle = async (): Promise<RealBundle> => {
   const { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } =
     await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
+  const { default: path } = await import("node:path");
   const dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-bundle-edit-"))
+    mkdtempSync(path.join(tmpdir(), "plannotator-bundle-edit-"))
   );
-  mkdirSync(join(dir, "work/docs"), { recursive: true });
-  const first = join(dir, "work/docs/first.md");
-  const second = join(dir, "work/second.md");
+  mkdirSync(path.join(dir, "work/docs"), { recursive: true });
+  const first = path.join(dir, "work/docs/first.md");
+  const second = path.join(dir, "work/second.md");
   writeFileSync(first, "# First\n\nFirst body text.\n");
   writeFileSync(second, "# Second\n\nSecond body text.\n");
   const env: Record<string, string> = {};
@@ -260,15 +244,15 @@ const startRealBundle = async (): Promise<RealBundle> => {
       env[key] = value;
     }
   }
-  env.PLANNOTATOR_DATA_DIR = join(dir, "data");
+  env.PLANNOTATOR_DATA_DIR = path.join(dir, "data");
   env.PLANNOTATOR_REMOTE = "0";
   env.PLANNOTATOR_AI = "disabled";
   env.PLANNOTATOR_FEEDBACK_HISTORY = "0";
   const child = Bun.spawn(
     [
       process.execPath,
-      join(import.meta.dir, "testing/annotate-bundle-server.ts"),
-      join(dir, "work"),
+      path.join(import.meta.dir, "testing/annotate-bundle-server.ts"),
+      path.join(dir, "work"),
       first,
       second,
     ],
@@ -276,49 +260,56 @@ const startRealBundle = async (): Promise<RealBundle> => {
   );
   const reader = child.stdout.getReader();
   let buffered = "";
-  while (!buffered.includes("\n")) {
+  const readLine = async (): Promise<void> => {
+    if (buffered.includes("\n")) {
+      return;
+    }
     const { value, done } = await reader.read();
     if (done) {
       throw new Error("the annotate server exited before it was ready");
     }
     buffered += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  const server = JSON.parse(buffered.slice(0, buffered.indexOf("\n"))) as {
-    url: string;
+    await readLine();
   };
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://")) {
-      return new Response(null, { status: 404 });
-    }
-    const url = new URL(rawUrl, "http://localhost");
-    const method = (init?.method ?? "GET").toUpperCase();
-    const body = typeof init?.body === "string" ? init.body : undefined;
-    requests.push({
-      method,
-      path: url.pathname,
-      search: url.searchParams,
-      body,
-    });
-    // Bun's own fetch: happy-dom replaces the global one.
-    const answer = await Bun.fetch(
-      `${server.url}${url.pathname}${url.search}`,
-      {
-        method,
-        ...(body
-          ? { headers: { "Content-Type": "application/json" }, body }
-          : {}),
+  await readLine();
+  reader.releaseLock();
+  const server = {
+    url: stringValue(jsonObject(buffered.slice(0, buffered.indexOf("\n"))).url),
+  };
+  globalThis.fetch = stubFetchFn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      if (rawUrl.startsWith("https://")) {
+        return new Response(null, { status: 404 });
       }
-    );
-    return new Response(await answer.text(), {
-      status: answer.status,
-      headers: {
-        "Content-Type":
-          answer.headers.get("Content-Type") ?? "application/json",
-      },
-    });
-  }) as typeof fetch;
+      const url = new URL(rawUrl, "http://localhost");
+      const method = (init?.method ?? "GET").toUpperCase();
+      const body = typeof init?.body === "string" ? init.body : undefined;
+      requests.push({
+        method,
+        path: url.pathname,
+        search: url.searchParams,
+        body,
+      });
+      // Bun's own fetch: happy-dom replaces the global one.
+      const answer = await Bun.fetch(
+        `${server.url}${url.pathname}${url.search}`,
+        {
+          method,
+          ...(hasText(body)
+            ? { headers: { "Content-Type": "application/json" }, body }
+            : {}),
+        }
+      );
+      return new Response(await answer.text(), {
+        status: answer.status,
+        headers: {
+          "Content-Type":
+            answer.headers.get("Content-Type") ?? "application/json",
+        },
+      });
+    }
+  );
   return {
     dir,
     first,
@@ -339,7 +330,7 @@ const mountAgainstRealServer = async (): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
   await waitFor(
@@ -361,21 +352,14 @@ const saveButton = (): HTMLButtonElement | undefined =>
 
 /** The mounted CodeMirror view, from its DOM back-reference (see app.editModeShortcut.test.tsx). */
 const editorView = (): {
-  state: { doc: { toString(): string } };
-  dispatch(spec: unknown): void;
+  state: { doc: { toString: () => string } };
+  dispatch: (spec: unknown) => void;
 } => {
   const content = document.querySelector<HTMLElement>(".cm-editor .cm-content");
   if (!content) {
     throw new Error("CodeMirror content DOM did not render");
   }
-  const backRef = content as unknown as {
-    cmTile?: { view?: ReturnType<typeof editorView> };
-    cmView?: { view?: ReturnType<typeof editorView> };
-  };
-  const view = backRef.cmTile?.view ?? backRef.cmView?.view;
-  if (!view) {
-    throw new Error("EditorView not found from CodeMirror DOM back-reference");
-  }
+  const view = editorViewFor(content);
   return view;
 };
 
@@ -384,7 +368,7 @@ describe.if(hasDom)("annotate bundle Edit Mode", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root?.unmount());
+      await act(() => root?.unmount());
     }
     root = null;
     await bundle?.stop();
@@ -400,13 +384,13 @@ describe.if(hasDom)("annotate bundle Edit Mode", () => {
       () => !!findButton("Edit"),
       "Edit Mode to be offered on the first file"
     );
-    await act(async () => {
-      findButton("Edit")!.click();
+    await act(() => {
+      must(findButton("Edit")).click();
     });
     await waitFor(() => !!document.querySelector(".cm-editor"), "the editor");
 
     const view = editorView();
-    await act(async () => {
+    await act(() => {
       view.dispatch({
         changes: {
           from: view.state.doc.toString().trimEnd().length,
@@ -416,15 +400,15 @@ describe.if(hasDom)("annotate bundle Edit Mode", () => {
     });
     await waitFor(
       () =>
-        !!saveButton()?.textContent?.includes("Save") &&
-        !saveButton()?.disabled,
+        saveButton()?.textContent?.includes("Save") === true &&
+        !(saveButton()?.disabled === true),
       "the Save control"
     );
-    await act(async () => {
-      saveButton()!.click();
+    await act(() => {
+      must(saveButton()).click();
     });
     await waitFor(
-      () => readFileSync(bundle!.first, "utf-8").includes("Edited."),
+      () => readFileSync(must(bundle).first, "utf-8").includes("Edited."),
       "the save to reach the file"
     );
     expect(readFileSync(bundle.first, "utf-8")).toBe(
@@ -434,16 +418,16 @@ describe.if(hasDom)("annotate bundle Edit Mode", () => {
       "# Second\n\nSecond body text.\n"
     );
     const saveRequest = requests.find((r) => r.path === "/api/source/save");
-    expect(JSON.parse(saveRequest?.body ?? "{}").path).toBe(bundle.first);
+    expect(jsonObject(saveRequest?.body ?? "{}").path).toBe(bundle.first);
   });
 
   test("its switcher sibling is editable too", async () => {
     bundle = await startRealBundle();
     await mountAgainstRealServer();
-    await act(async () => {
-      document
-        .querySelector<HTMLButtonElement>('[aria-label="Next file"]')!
-        .click();
+    await act(() => {
+      must(
+        document.querySelector<HTMLButtonElement>('[aria-label="Next file"]')
+      ).click();
     });
     await waitFor(() => switcherText().includes("2 of 2"), "the second file");
     await waitFor(
@@ -484,10 +468,10 @@ describe.if(hasDom)("annotate bundle", () => {
 
   test("Next opens the following file, and one Send Feedback has one section per file in bundle order", async () => {
     await mount();
-    await act(async () => {
-      document
-        .querySelector<HTMLButtonElement>('[aria-label="Next file"]')!
-        .click();
+    await act(() => {
+      must(
+        document.querySelector<HTMLButtonElement>('[aria-label="Next file"]')
+      ).click();
     });
     await waitFor(() => switcherText().includes("2 of 2"), "the second file");
     expect(switcherText()).toContain("alpha.md");
@@ -495,26 +479,27 @@ describe.if(hasDom)("annotate bundle", () => {
     // Both files' saved comments are in the session now.
     await waitFor(
       () =>
-        !!document
+        document
           .querySelector("[data-decision-primary]")
-          ?.textContent?.includes("Send Feedback"),
+          ?.textContent?.includes("Send Feedback") === true,
       "Send Feedback"
     );
 
-    await act(async () => {
-      document
-        .querySelector<HTMLButtonElement>("[data-decision-primary]")!
-        .click();
+    await act(() => {
+      must(
+        document.querySelector<HTMLButtonElement>("[data-decision-primary]")
+      ).click();
     });
     await waitFor(
       () => requests.some((r) => r.path === "/api/feedback"),
       "the decision"
     );
-    const body = JSON.parse(
-      requests.find((r) => r.path === "/api/feedback")!.body ?? "{}"
-    ) as {
-      feedback: string;
-      annotations: { id: string; documentPath?: string }[];
+    const parsed = jsonObject(
+      must(requests.find((r) => r.path === "/api/feedback")).body ?? "{}"
+    );
+    const body = {
+      feedback: stringValue(parsed.feedback),
+      annotations: rows(parsed.annotations),
     };
 
     // One section per file, in the order given (beta, then alpha), each comment once.
@@ -524,7 +509,12 @@ describe.if(hasDom)("annotate bundle", () => {
     expect(alphaAt).toBeGreaterThan(betaAt);
     expect(body.feedback.split("BETA_COMMENT_SENTINEL")).toHaveLength(2);
     expect(body.feedback.split("ALPHA_COMMENT_SENTINEL")).toHaveLength(2);
-    expect(body.annotations.map((a) => [a.id, a.documentPath]).sort()).toEqual([
+    expect(
+      sortedCopy(
+        body.annotations.map((a) => [a.id, a.documentPath]),
+        (a, b) => stringValue(a[0]).localeCompare(stringValue(b[0]))
+      )
+    ).toEqual([
       ["saved-alpha", ALPHA],
       ["saved-beta", BETA],
     ]);

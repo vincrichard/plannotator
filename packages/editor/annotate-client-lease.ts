@@ -12,7 +12,7 @@
 
 import { ANNOTATE_CLIENT_LEASE_STREAM_PATH } from "@plannotator/shared/annotate-client-lease";
 
-export { ANNOTATE_CLIENT_LEASE_STREAM_PATH };
+export { ANNOTATE_CLIENT_LEASE_STREAM_PATH } from "@plannotator/shared/annotate-client-lease";
 
 export interface AnnotateClientLeaseConfig {
   enabled: boolean;
@@ -37,8 +37,8 @@ export const shouldConnectAnnotateClientLease = (
 ): boolean =>
   input.annotateMode &&
   !input.isSharedSession &&
-  input.submitted == null &&
-  !!input.clientLease?.enabled;
+  (input.submitted === null || input.submitted === undefined) &&
+  input.clientLease?.enabled === true;
 
 export interface AnnotateClientLeaseStream {
   /** Idempotent — safe to call more than once (e.g. cleanup + explicit completion both fire it). */
@@ -51,7 +51,7 @@ export interface AnnotateClientLeaseStream {
  * the server's ready/heartbeat comments only keep the stream alive.
  */
 export const openAnnotateClientLeaseStream = (
-  EventSourceCtor: typeof EventSource
+  EventSourceCtor: new (url: string) => AnnotateClientLeaseStream
 ): AnnotateClientLeaseStream => {
   const source = new EventSourceCtor(ANNOTATE_CLIENT_LEASE_STREAM_PATH);
   let closed = false;

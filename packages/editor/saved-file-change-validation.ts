@@ -1,4 +1,5 @@
 import type { SavedFileChangeDraftData } from "./editable-documents";
+import { forEachSerial } from "./for-each-serial";
 import type { SourceSaveProbeResult } from "./source-document-client";
 
 export interface SavedFileChangeValidationResult {
@@ -20,25 +21,25 @@ export const validateSavedFileChanges = async (
   const dropped: SavedFileChangeValidationResult["dropped"] = [];
   const unverified: SavedFileChangeDraftData[] = [];
 
-  for (const change of changes) {
+  await forEachSerial(changes, async (change) => {
     if (change.beforeText === change.afterText) {
       dropped.push({ change, reason: "noop" });
-      continue;
+      return;
     }
 
     const expectedHash = change.afterHash ?? change.sourceSave.hash;
     const probe = await resolveSourceSave(change);
     if (probe.status === "unavailable") {
       unverified.push(change);
-      continue;
+      return;
     }
     if (probe.status === "missing") {
       dropped.push({ change, reason: "missing" });
-      continue;
+      return;
     }
     if (probe.sourceSave.hash !== expectedHash) {
       dropped.push({ change, reason: "changed" });
-      continue;
+      return;
     }
 
     valid.push({
@@ -46,7 +47,6 @@ export const validateSavedFileChanges = async (
       sourceSave: probe.sourceSave,
       afterHash: probe.sourceSave.hash,
     });
-  }
-
+  });
   return { valid, dropped, unverified };
 };

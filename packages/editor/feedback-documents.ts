@@ -29,6 +29,9 @@ import type {
   MessageAnnotationEntry,
 } from "@plannotator/ui/utils/parser";
 
+import { hasText } from "./has-text";
+import { sortedCopy } from "./sorted-copy";
+
 /**
  * Blocks for a document identified by path: a diagram source (.mmd/.dot) is
  * ONE diagram block over its raw text, everything else is the markdown parse
@@ -56,7 +59,7 @@ export const mergeExternalAnnotations = (
     return local;
   }
   const kept = local.filter((a) => {
-    if (!a.source) {
+    if (!hasText(a.source)) {
       return true;
     }
     return !external.some(
@@ -119,7 +122,7 @@ export const resolveFeedbackSections = (
       root.annotations,
       input.externalAnnotations
     );
-    globalAttachments = root.globalAttachments;
+    ({ globalAttachments } = root);
     const markdown = root.markdown ?? "";
     blocks = isDiagramRenderKind(root.renderAs)
       ? diagramDocumentBlocks(markdown, root.renderAs)
@@ -138,7 +141,7 @@ export const resolveFeedbackSections = (
   };
   // Stable sort: unlisted documents keep their opening order after the files.
   const entries = order
-    ? [...documents].sort(([a], [b]) => rank(a) - rank(b))
+    ? sortedCopy([...documents], ([a], [b]) => rank(a) - rank(b))
     : [...documents];
   const linkedDocuments = new Map<string, LinkedDocAnnotationEntry>();
   for (const [filepath, entry] of entries) {
@@ -149,7 +152,7 @@ export const resolveFeedbackSections = (
       ...(entry.isConverted === undefined
         ? {}
         : { isConverted: entry.isConverted }),
-      ...(entry.markdown
+      ...(hasText(entry.markdown)
         ? { blocks: blocksForDocument(filepath, entry.markdown) }
         : {}),
     });
@@ -161,11 +164,15 @@ export const resolveFeedbackSections = (
     blocks,
     sourceConverted: input.sourceConverted,
     linkedDocuments,
-    linkedDocumentsHeading: order
-      ? BUNDLE_DOC_EXPORT_HEADING
-      : input.annotateSource === "folder"
-        ? FOLDER_DOC_EXPORT_HEADING
-        : LINKED_DOC_EXPORT_HEADING,
+    linkedDocumentsHeading: (() => {
+      if (order) {
+        return BUNDLE_DOC_EXPORT_HEADING;
+      }
+      if (input.annotateSource === "folder") {
+        return FOLDER_DOC_EXPORT_HEADING;
+      }
+      return LINKED_DOC_EXPORT_HEADING;
+    })(),
   };
 };
 

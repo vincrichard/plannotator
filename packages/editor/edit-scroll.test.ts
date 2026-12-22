@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { scrollableEditSurface } from "./edit-scroll";
 
-const scrollElement = (
-  scrollHeight: number,
-  clientHeight: number
-): HTMLElement => ({ scrollHeight, clientHeight }) as unknown as HTMLElement;
+const scrollElement = (scrollHeight: number, clientHeight: number) => ({
+  scrollHeight,
+  clientHeight,
+});
 
 describe("scrollableEditSurface", () => {
   // The desktop layout: CodeMirror grows to full content height inside the

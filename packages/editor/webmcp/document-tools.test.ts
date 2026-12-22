@@ -30,6 +30,17 @@ import {
 } from "@plannotator/ui/webmcp";
 import type { ToolResponse, ToolSpec } from "@plannotator/ui/webmcp";
 
+import { sortedCopy } from "../sorted-copy";
+import { repeat } from "../testing/async";
+import { must } from "../testing/helpers";
+import {
+  record,
+  row,
+  rows,
+  isObject,
+  stringValue,
+  numberValue,
+} from "../testing/values";
 import { buildOutline, resolveQuote, windowText } from "./document-text";
 import {
   MAX_REMEMBERED_REQUESTS,
@@ -43,6 +54,9 @@ import type {
   DocumentToolAdapter,
   SiblingDocument,
 } from "./document-tools";
+
+const expectedString: unknown = expect.any(String);
+const names = (set: ToolSpec<never>[]) => sortedCopy(set.map((t) => t.name));
 
 const PLAN = `# Add rate limiting
 
@@ -64,6 +78,7 @@ Ship behind a flag. The rotation runs at boot.
 const toolName = (bare: string) => `plannotator.${bare}`;
 
 interface Fake {
+  docs: Map<string, DocumentSnapshot>;
   adapter: DocumentToolAdapter;
   annotations: Annotation[];
   siblings: SiblingDocument[];
@@ -72,9 +87,9 @@ interface Fake {
   session: DocumentSessionView;
   text: string;
   blocks: Block[];
-  call(name: string, input?: unknown): Promise<ToolResponse>;
+  call: (name: string, input?: unknown) => Promise<ToolResponse>;
   tools: ToolSpec<never>[];
-  rebuild(options?: { writable?: boolean; folder?: boolean }): void;
+  rebuild: (options?: { writable?: boolean; folder?: boolean }) => void;
 }
 
 const fake = (
@@ -102,7 +117,11 @@ const fake = (
   };
   const blocks = parseMarkdownToBlocks(text);
   let clock = 1_700_000_000_000;
-  const state = createDocumentToolState(() => clock++);
+  const state = createDocumentToolState(() => {
+    const now = clock;
+    clock += 1;
+    return now;
+  });
   const docs = new Map<string, DocumentSnapshot>();
   const adapter: DocumentToolAdapter = {
     getSession: () => session,
@@ -116,7 +135,7 @@ const fake = (
           ? `<html><body><p>${text}</p></body></html>`
           : null,
     }),
-    readDocument: async (path) => docs.get(path) ?? null,
+    readDocument: async (path) => await Promise.resolve(docs.get(path) ?? null),
     getSiblingDocuments: () => siblings,
     listDocuments: () => [...docs.keys()].map((path) => ({ path })),
     getComposer: () => ({ open: false }),
@@ -172,6 +191,7 @@ const fake = (
     toolName,
   });
   const self: Fake = {
+    docs,
     adapter,
     annotations,
     siblings,
@@ -200,7 +220,6 @@ const fake = (
       });
     },
   };
-  (self as Fake & { docs: Map<string, DocumentSnapshot> }).docs = docs;
   return self;
 };
 
@@ -230,12 +249,12 @@ const humanComment = (
   return ann;
 };
 
-const dataOf = (r: ToolResponse): any =>
-  r.ok
-    ? r.data
-    : (() => {
-        throw new Error(`expected ok, got ${JSON.stringify(r)}`);
-      })();
+const dataOf = (response: ToolResponse) => {
+  if (!response.ok) {
+    throw new Error(`expected ok, got ${JSON.stringify(response)}`);
+  }
+  return record(response.data);
+};
 
 describe("catalog shape", () => {
   test("no built set exposes a decision, submission, staging or viewed verb", () => {
@@ -255,7 +274,6 @@ describe("catalog shape", () => {
   });
 
   test("write tools are absent once the session is read-only or decided; list_documents only in folders", () => {
-    const names = (set: ToolSpec<never>[]) => set.map((t) => t.name).sort();
     expect(names(fake().tools)).toEqual([
       "add_comments",
       "nudge_user",
@@ -299,17 +317,17 @@ describe("catalog shape", () => {
   });
 
   test("descriptions fit the LLM-reader budgets and say when not to use the tool", () => {
-    const walk = (schema: any, out: string[]) => {
-      if (!schema || typeof schema !== "object") {
+    const walk = (schema: unknown, out: string[]) => {
+      if (!isObject(schema)) {
         return;
       }
       if (typeof schema.description === "string") {
         out.push(schema.description);
       }
-      for (const child of Object.values(schema.properties ?? {})) {
+      for (const child of Object.values(record(schema.properties ?? {}))) {
         walk(child, out);
       }
-      if (schema.items) {
+      if (schema.items !== undefined) {
         walk(schema.items, out);
       }
     };
@@ -343,20 +361,20 @@ describe("read_document", () => {
     );
     const res = await fx.call("read_document");
     const data = dataOf(res);
-    expect(data.session.mode).toBe("plan");
-    expect(data.session.humanComments).toBe(1);
+    expect(record(data.session).mode).toBe("plan");
+    expect(record(data.session).humanComments).toBe(1);
     expect(data.text).toBe(PLAN);
-    expect(data.textRange.truncated).toBe(false);
-    expect(data.outline.map((o: any) => o.id)).toEqual([
+    expect(record(data.textRange).truncated).toBe(false);
+    expect(rows(data.outline).map((o) => o.id)).toEqual([
       "add-rate-limiting",
       "goal",
       "auth-changes",
       "rollout",
     ]);
     expect(
-      data.outline.find((o: any) => o.id === "auth-changes").annotations
+      rows(data.outline).find((o) => o.id === "auth-changes")?.annotations
     ).toBe(1);
-    expect(data.annotations[0]).toMatchObject({
+    expect(row(data.annotations, 0)).toMatchObject({
       id: "h-1",
       kind: "comment",
       author: "ramos",
@@ -367,7 +385,9 @@ describe("read_document", () => {
       inReplyTo: null,
       replies: [],
     });
-    expect(data.annotations[0].context).toContain("rotate the signing key");
+    expect(row(data.annotations, 0).context).toContain(
+      "rotate the signing key"
+    );
     expect(data.otherDocuments).toEqual([]);
     expect(res.ok && res.cursor).toMatch(/^w:\d+$/u);
     expect(res.nudges.map((n) => n.code)).toEqual([
@@ -380,12 +400,12 @@ describe("read_document", () => {
     const fx = fake();
     humanComment(fx, "Ship behind a flag", "why?");
     const first = await fx.call("read_document");
-    expect(dataOf(first).annotations[0].isNew).toBe(true);
+    expect(row(dataOf(first).annotations, 0).isNew).toBe(true);
     const second = await fx.call("read_document");
-    expect(dataOf(second).annotations[0].isNew).toBe(false);
+    expect(row(dataOf(second).annotations, 0).isNew).toBe(false);
     expect(second.nudges.map((n) => n.code)).toEqual(["pending_unsent"]);
     const replay = await fx.call("read_document", { since: "w:0" });
-    expect(dataOf(replay).annotations[0].isNew).toBe(true);
+    expect(row(dataOf(replay).annotations, 0).isNew).toBe(true);
     expect(replay.nudges.map((n) => n.code)).toContain("annotations_new");
   });
 
@@ -396,7 +416,7 @@ describe("read_document", () => {
       include: ["text"],
     });
     const data = dataOf(res);
-    expect(data.text.startsWith("## Auth changes")).toBe(true);
+    expect(stringValue(data.text).startsWith("## Auth changes")).toBe(true);
     expect(data.text).not.toContain("## Rollout");
     expect(data.outline).toBeUndefined();
     expect(data.annotations).toBeUndefined();
@@ -412,23 +432,24 @@ describe("read_document", () => {
     const fx = fake({}, `# Long\n\n${paragraphs}\n`);
     const res = await fx.call("read_document");
     const data = dataOf(res);
-    expect(data.textRange.truncated).toBe(true);
-    expect(data.text.length).toBeLessThanOrEqual(16_000);
-    expect(data.text.endsWith("\n")).toBe(true);
+    expect(record(data.textRange).truncated).toBe(true);
+    expect(stringValue(data.text).length).toBeLessThanOrEqual(16_000);
+    expect(stringValue(data.text).endsWith("\n")).toBe(true);
     const nudge = res.nudges.find((n) => n.code === "truncated");
     expect(nudge?.action).toEqual({
       tool: "plannotator.read_document",
-      args: { offset: data.textRange.nextOffset },
+      args: { offset: numberValue(record(data.textRange).nextOffset) },
     });
     const next = await fx.call("read_document", {
-      offset: data.textRange.nextOffset,
+      offset: numberValue(record(data.textRange).nextOffset),
     });
-    expect(dataOf(next).text.startsWith("Paragraph")).toBe(true);
-    expect(data.text + dataOf(next).text).toBe(
-      data.text +
+    expect(stringValue(dataOf(next).text).startsWith("Paragraph")).toBe(true);
+    expect(stringValue(data.text) + stringValue(dataOf(next).text)).toBe(
+      stringValue(data.text) +
         fx.text.slice(
-          data.textRange.nextOffset,
-          data.textRange.nextOffset + dataOf(next).textRange.length
+          numberValue(record(data.textRange).nextOffset),
+          numberValue(record(data.textRange).nextOffset) +
+            numberValue(record(dataOf(next).textRange).length)
         )
     );
   });
@@ -442,13 +463,13 @@ describe("read_document", () => {
     });
     const data = dataOf(await fx.call("read_document"));
     expect(data.text).toBeNull();
-    expect(data.document.textAvailable).toBe(false);
+    expect(record(data.document).textAvailable).toBe(false);
     expect(data.outline).toEqual([]);
   });
 
   test("a sibling read never touches the open document and marks that path as read", async () => {
     const fx = fake({}, PLAN, { folder: true });
-    (fx as any).docs.set("/notes/rollout.md", {
+    fx.docs.set("/notes/rollout.md", {
       path: "/notes/rollout.md",
       text: "# Rollout\n\nNotes.\n",
       blocks: parseMarkdownToBlocks("# Rollout\n\nNotes.\n"),
@@ -468,11 +489,11 @@ describe("read_document", () => {
     fx.siblings.push({
       path: "/notes/rollout.md",
       open: false,
-      annotations: (fx as any).docs.get("/notes/rollout.md").annotations,
+      annotations: must(fx.docs.get("/notes/rollout.md")).annotations,
       composerOpen: false,
     });
     const first = await fx.call("read_document");
-    expect(dataOf(first).otherDocuments[0]).toMatchObject({
+    expect(row(dataOf(first).otherDocuments, 0)).toMatchObject({
       path: "/notes/rollout.md",
       annotations: 1,
       newSinceLastRead: 1,
@@ -487,10 +508,10 @@ describe("read_document", () => {
       path: "/notes/rollout.md",
     });
     expect(dataOf(sibling).text).toBe("# Rollout\n\nNotes.\n");
-    expect(dataOf(sibling).annotations[0].isNew).toBe(true);
+    expect(row(dataOf(sibling).annotations, 0).isNew).toBe(true);
     expect(fx.revealed).toEqual([]);
     const again = await fx.call("read_document");
-    expect(dataOf(again).otherDocuments[0].newSinceLastRead).toBe(0);
+    expect(row(dataOf(again).otherDocuments, 0).newSinceLastRead).toBe(0);
     expect(again.nudges.some((n) => n.code === "other_document_active")).toBe(
       false
     );
@@ -511,12 +532,12 @@ describe("add_comments anchoring cascade", () => {
     };
     const first = dataOf(await fx.call("add_comments", input));
     expect(first.created).toBe(1);
-    expect(first.results[0]).toMatchObject({
+    expect(row(first.results, 0)).toMatchObject({
       ok: true,
       index: 0,
       anchoredBy: "quote",
     });
-    expect(first.results[0].annotation.context).toContain(
+    expect(record(row(first.results, 0).annotation).context).toContain(
       "rotate the signing key"
     );
     expect(fx.annotations.length).toBe(1);
@@ -528,7 +549,7 @@ describe("add_comments anchoring cascade", () => {
     });
     const again = dataOf(await fx.call("add_comments", input));
     expect(again.created).toBe(0);
-    expect(again.results[0]).toMatchObject({
+    expect(row(again.results, 0)).toMatchObject({
       ok: true,
       deduplicated: true,
       annotation: { id: fx.annotations[0]?.id },
@@ -543,8 +564,8 @@ describe("add_comments anchoring cascade", () => {
     });
     expect(res.nudges.map((n) => n.code)).toEqual(["pending_unsent"]);
     const read = dataOf(await fx.call("read_document"));
-    expect(read.annotations[0].isNew).toBe(false);
-    expect(read.session.agentComments).toBe(1);
+    expect(row(read.annotations, 0).isNew).toBe(false);
+    expect(record(read.session).agentComments).toBe(1);
   });
 
   test("an ambiguous quote fails with both contexts as candidates and section disambiguates", async () => {
@@ -554,11 +575,11 @@ describe("add_comments anchoring cascade", () => {
         comments: [{ quote: "The rotation runs at boot", text: "x" }],
       })
     );
-    expect(amb.results[0]).toMatchObject({
+    expect(row(amb.results, 0)).toMatchObject({
       ok: false,
       error: { code: "ambiguous" },
     });
-    expect(amb.results[0].error.candidates.length).toBe(2);
+    expect(record(row(amb.results, 0).error).candidates).toHaveLength(2);
     expect(fx.annotations.length).toBe(0);
     const good = dataOf(
       await fx.call("add_comments", {
@@ -567,8 +588,10 @@ describe("add_comments anchoring cascade", () => {
         ],
       })
     );
-    expect(good.results[0].ok).toBe(true);
-    expect(good.results[0].annotation.section.id).toBe("rollout");
+    expect(row(good.results, 0).ok).toBe(true);
+    expect(record(record(row(good.results, 0).annotation).section).id).toBe(
+      "rollout"
+    );
   });
 
   test("section alone anchors on the heading; a missing quote is not_found; no anchor is a document-level note", async () => {
@@ -582,12 +605,16 @@ describe("add_comments anchoring cascade", () => {
         ],
       })
     );
-    expect(data.results.map((r: any) => r.ok)).toEqual([true, false, true]);
-    expect(data.results[0].anchoredBy).toBe("section");
+    expect(rows(data.results).map((r) => r.ok === true)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(row(data.results, 0).anchoredBy).toBe("section");
     expect(fx.annotations[0]?.originalText).toBe("Goal");
-    expect(data.results[1].error.code).toBe("not_found");
-    expect(data.results[2].anchoredBy).toBe("document");
-    expect(data.results[2].annotation.kind).toBe("note");
+    expect(record(row(data.results, 1).error).code).toBe("not_found");
+    expect(row(data.results, 2).anchoredBy).toBe("document");
+    expect(record(row(data.results, 2).annotation).kind).toBe("note");
     expect(fx.annotations[1]?.type).toBe(AnnotationType.GLOBAL_COMMENT);
   });
 
@@ -626,8 +653,8 @@ describe("add_comments anchoring cascade", () => {
         comments: [{ inReplyTo: parent.id, text: "The upload_limits flag." }],
       })
     );
-    expect(data.results[0].anchoredBy).toBe("reply");
-    const reply = fx.annotations[1];
+    expect(row(data.results, 0).anchoredBy).toBe("reply");
+    const [, reply] = fx.annotations;
     if (!reply) {
       throw new Error("Expected reply annotation");
     }
@@ -641,14 +668,14 @@ describe("add_comments anchoring cascade", () => {
     });
     const read = dataOf(await fx.call("read_document"));
     expect(
-      read.annotations.find((a: any) => a.id === parent.id).replies
+      rows(read.annotations).find((a) => a.id === parent.id)?.replies
     ).toEqual([reply.id]);
     const unknown = dataOf(
       await fx.call("add_comments", {
         comments: [{ inReplyTo: "nope", text: "x" }],
       })
     );
-    expect(unknown.results[0].error.code).toBe("not_found");
+    expect(record(row(unknown.results, 0).error).code).toBe("not_found");
   });
 
   test("a comment-only surface never yields a DELETION and verifies the quote against the page text", async () => {
@@ -662,7 +689,7 @@ describe("add_comments anchoring cascade", () => {
         ],
       })
     );
-    expect(data.results.map((r: any) => r.ok)).toEqual([true, false, true]);
+    expect(rows(data.results).map((r) => r.ok)).toEqual([true, false, true]);
     expect(
       fx.annotations.every((a) => a.type !== AnnotationType.DELETION)
     ).toBe(true);
@@ -681,7 +708,7 @@ describe("add_comments anchoring cascade", () => {
         comments: [{ quote: "Save changes", text: "Label is vague." }],
       })
     );
-    expect(data.results[0]).toMatchObject({
+    expect(row(data.results, 0)).toMatchObject({
       ok: true,
       anchoredBy: "quote",
       verified: false,
@@ -690,7 +717,7 @@ describe("add_comments anchoring cascade", () => {
 
   test("a sibling document that is not open answers not_available with the reveal hint", async () => {
     const fx = fake({}, PLAN, { folder: true });
-    (fx as any).docs.set("/other.md", {
+    fx.docs.set("/other.md", {
       path: "/other.md",
       text: "# Other\n\nBody.\n",
       blocks: parseMarkdownToBlocks("# Other\n\nBody.\n"),
@@ -701,11 +728,11 @@ describe("add_comments anchoring cascade", () => {
         comments: [{ path: "/other.md", quote: "Body", text: "x" }],
       })
     );
-    expect(data.results[0]).toMatchObject({
+    expect(row(data.results, 0)).toMatchObject({
       ok: false,
       error: { code: "not_available" },
     });
-    expect(data.results[0].error.hint).toContain("reveal");
+    expect(record(row(data.results, 0).error).hint).toContain("reveal");
   });
 
   test("after the human decides, add_comments is refused even if still reachable", async () => {
@@ -731,9 +758,14 @@ describe("ownership", () => {
   test("update_comment and remove_comments refuse human-authored comments and succeed on agent-authored ones", async () => {
     const fx = fake();
     const human = humanComment(fx, "Ship behind a flag", "human note");
-    const mine = dataOf(
-      await fx.call("add_comments", { comments: [{ text: "agent note" }] })
-    ).results[0].annotation;
+    const mine = record(
+      row(
+        dataOf(
+          await fx.call("add_comments", { comments: [{ text: "agent note" }] })
+        ).results,
+        0
+      ).annotation
+    );
 
     const forbidden = await fx.call("update_comment", {
       id: human.id,
@@ -747,14 +779,14 @@ describe("ownership", () => {
     const updated = dataOf(
       await fx.call("update_comment", { id: mine.id, text: "agent note v2" })
     );
-    expect(updated.annotation.text).toBe("agent note v2");
+    expect(record(updated.annotation).text).toBe("agent note v2");
     expect(fx.annotations.find((a) => a.id === mine.id)?.text).toBe(
       "agent note v2"
     );
     expect(
-      dataOf(await fx.call("read_document")).annotations.find(
-        (a: any) => a.id === mine.id
-      ).isNew
+      rows(dataOf(await fx.call("read_document")).annotations).find(
+        (a) => a.id === mine.id
+      )?.isNew
     ).toBe(false);
 
     const removed = dataOf(
@@ -766,15 +798,18 @@ describe("ownership", () => {
         ok: false,
         error: {
           code: "forbidden",
-          message: expect.any(String),
-          hint: expect.any(String),
+          message: expectedString,
+          hint: expectedString,
         },
       },
       { id: mine.id, ok: true },
       {
         id: "ghost",
         ok: false,
-        error: { code: "not_found", message: expect.any(String) },
+        error: {
+          code: "not_found",
+          message: expectedString,
+        },
       },
     ]);
     expect(removed.removed).toBe(1);
@@ -783,9 +818,14 @@ describe("ownership", () => {
 
   test("the agent removing its own comment is never reported back to it as a human removal", async () => {
     const fx = fake();
-    const mine = dataOf(
-      await fx.call("add_comments", { comments: [{ text: "agent note" }] })
-    ).results[0].annotation;
+    const mine = record(
+      row(
+        dataOf(
+          await fx.call("add_comments", { comments: [{ text: "agent note" }] })
+        ).results,
+        0
+      ).annotation
+    );
     const removed = await fx.call("remove_comments", { ids: [mine.id] });
     expect(removed.ok && dataOf(removed).removed).toBe(1);
     expect(removed.nudges.map((n) => n.code)).not.toContain(
@@ -797,16 +837,21 @@ describe("ownership", () => {
 
   test("the human removing an agent comment surfaces as annotations_removed on the next call", async () => {
     const fx = fake();
-    const mine = dataOf(
-      await fx.call("add_comments", { comments: [{ text: "agent note" }] })
-    ).results[0].annotation;
+    const mine = record(
+      row(
+        dataOf(
+          await fx.call("add_comments", { comments: [{ text: "agent note" }] })
+        ).results,
+        0
+      ).annotation
+    );
     fx.annotations.splice(
       fx.annotations.findIndex((a) => a.id === mine.id),
       1
     );
     const res = await fx.call("read_document");
     const nudge = res.nudges.find((n) => n.code === "annotations_removed");
-    expect(nudge?.ids).toEqual([mine.id]);
+    expect(nudge?.ids).toEqual([stringValue(mine.id)]);
     // Deliberate pin: the "your comments" wording is the resolution signal
     // (see nudges.test.ts); the catalog must route an agent-owned removal to it.
     expect(nudge?.message).toContain("your comments");
@@ -831,9 +876,9 @@ describe("ownership", () => {
       id: "ext-1",
       text: "rewritten",
     });
-    expect(upd.ok === false && upd.error.code).toBe("forbidden");
+    expect(!upd.ok && upd.error.code).toBe("forbidden");
     const rm = dataOf(await fx.call("remove_comments", { ids: ["ext-1"] }));
-    expect(rm.results[0]).toMatchObject({
+    expect(row(rm.results, 0)).toMatchObject({
       ok: false,
       error: { code: "forbidden" },
     });
@@ -851,12 +896,14 @@ describe("requestId memory is bounded", () => {
         comments: [{ text: "first", requestId: "r-0" }],
       })
     );
-    const firstId = first.results[0].annotation.id;
-    for (let i = 1; i <= MAX_REMEMBERED_REQUESTS; i += 1) {
+    const firstId = record(row(first.results, 0).annotation).id;
+    let i = 0;
+    await repeat(MAX_REMEMBERED_REQUESTS, async () => {
+      i += 1;
       await fx.call("add_comments", {
         comments: [{ text: `note ${i}`, requestId: `r-${i}` }],
       });
-    }
+    });
     // The newest replay is still deduplicated...
     const recent = dataOf(
       await fx.call("add_comments", {
@@ -873,7 +920,7 @@ describe("requestId memory is bounded", () => {
       })
     );
     expect(replay.created).toBe(1);
-    expect(replay.results[0].annotation.id).not.toBe(firstId);
+    expect(record(row(replay.results, 0).annotation).id).not.toBe(firstId);
   });
 });
 
@@ -885,7 +932,7 @@ describe("requestId replay after the human removed the comment", () => {
         comments: [{ text: "agent note", requestId: "r-1" }],
       })
     );
-    const { id } = first.results[0].annotation;
+    const { id } = record(row(first.results, 0).annotation);
     fx.annotations.splice(
       fx.annotations.findIndex((a) => a.id === id),
       1
@@ -896,7 +943,7 @@ describe("requestId replay after the human removed the comment", () => {
       })
     );
     expect(replay.created).toBe(0);
-    expect(replay.results[0]).toMatchObject({
+    expect(row(replay.results, 0)).toMatchObject({
       ok: false,
       index: 0,
       error: { code: "conflict" },
@@ -918,7 +965,7 @@ describe("reveal, nudge_user, list_documents", () => {
     });
     expect(fx.revealed).toEqual([
       human.id,
-      buildOutline(fx.blocks, []).find((o) => o.id === "rollout")!.blockId,
+      must(buildOutline(fx.blocks, []).find((o) => o.id === "rollout")).blockId,
     ]);
     const none = await fx.call("reveal", {});
     expect(!none.ok && none.error.code).toBe("invalid_input");
@@ -941,13 +988,13 @@ describe("reveal, nudge_user, list_documents", () => {
 
   test("list_documents lists the tree with counts and filters by substring", async () => {
     const fx = fake({}, PLAN, { folder: true });
-    (fx as any).docs.set("/notes/rollout.md", {
+    fx.docs.set("/notes/rollout.md", {
       path: "/notes/rollout.md",
       text: "# R\n",
       blocks: [],
       annotations: [],
     });
-    (fx as any).docs.set("/notes/auth.md", {
+    fx.docs.set("/notes/auth.md", {
       path: "/notes/auth.md",
       text: "# A\n",
       blocks: [],
@@ -955,18 +1002,18 @@ describe("reveal, nudge_user, list_documents", () => {
     });
     humanComment(fx, "Ship behind a flag", "x");
     const all = dataOf(await fx.call("list_documents"));
-    expect(all.documents.map((d: any) => d.path)).toEqual([
+    expect(rows(all.documents).map((d) => d.path)).toEqual([
       "/notes/auth.md",
       "/notes/rollout.md",
       "/plan.md",
     ]);
-    expect(all.documents.find((d: any) => d.path === "/plan.md")).toMatchObject(
-      { open: true, annotations: 1 }
-    );
+    expect(
+      rows(all.documents).find((d) => d.path === "/plan.md")
+    ).toMatchObject({ open: true, annotations: 1 });
     const filtered = dataOf(
       await fx.call("list_documents", { filter: "AUTH" })
     );
-    expect(filtered.documents.map((d: any) => d.path)).toEqual([
+    expect(rows(filtered.documents).map((d) => d.path)).toEqual([
       "/notes/auth.md",
     ]);
   });
@@ -979,7 +1026,7 @@ describe("documentText helpers", () => {
     const w = windowText(text, blocks, 0, 13);
     expect(w.text).toBe("aaaa\n\nbbbb\n\n");
     expect(w.nextOffset).toBe(12);
-    const rest = windowText(text, blocks, w.nextOffset!, 100);
+    const rest = windowText(text, blocks, must(w.nextOffset), 100);
     expect(w.text + rest.text).toBe(text);
     expect(rest.truncated).toBe(false);
   });

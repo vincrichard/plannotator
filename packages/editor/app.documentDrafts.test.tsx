@@ -1,25 +1,28 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import { AnnotationType } from "@plannotator/ui/types";
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
 /**
  * A linked document's saved comments come back when it is opened
  * (per-document draft copies, hooks/use-document-drafts.ts).
  *
  * Requires DOM (happy-dom) — runs under DOM_TESTS=1.
  */
-
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-
-import {
-  resetStorageBackend,
-  setStorageBackend,
-} from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, act } from "./testing/async";
+import { stubFetchFn, SilentEventSource } from "./testing/helpers";
+import { rows, stringValue, jsonObject } from "./testing/values";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -27,8 +30,12 @@ const originalEventSource = globalThis.EventSource;
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -38,30 +45,6 @@ const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-plan-ai-announcement-seen", "1");
 };
 
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
-
 const ROOT_PATH = "/tmp/docdrafts/index.md";
 const LINKED_PATH = "/tmp/docdrafts/other.md";
 
@@ -70,7 +53,7 @@ const SAVED_COMMENT = {
   blockId: "",
   startOffset: 0,
   endOffset: 10,
-  type: "COMMENT",
+  type: AnnotationType.COMMENT,
   text: "SAVED_COMMENT_SENTINEL",
   originalText: "Other body",
   createdA: 1,
@@ -82,7 +65,7 @@ const ROOT_COMMENT = {
   blockId: "",
   startOffset: 0,
   endOffset: 3,
-  type: "COMMENT",
+  type: AnnotationType.COMMENT,
   text: "ROOT_COMMENT_SENTINEL",
   originalText: "See",
   createdA: 1,
@@ -102,11 +85,8 @@ let documentCopy: { status: number; body: unknown } = {
   body: { found: true, annotations: [SAVED_COMMENT], globalAttachments: [] },
 };
 
-const fakeFetch: typeof fetch = Object.assign(
-  async (
-    input: Parameters<typeof fetch>[0],
-    init?: Parameters<typeof fetch>[1]
-  ) => {
+const fakeFetch: typeof fetch = stubFetchFn(
+  (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
@@ -156,7 +136,7 @@ const fakeFetch: typeof fetch = Object.assign(
     }
     return Response.json({ ok: true });
   },
-  { preconnect: originalFetch.preconnect }
+  originalFetch
 );
 
 let root: Root | null = null;
@@ -164,9 +144,7 @@ let host: HTMLElement | null = null;
 
 const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await Bun.sleep(ms);
   });
 };
 
@@ -179,17 +157,17 @@ const mount = async (): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+  await repeat(20, async () => {
     await settle();
-  }
+  });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -220,12 +198,12 @@ const restoreRootThenOpenLinked = async (): Promise<number> => {
   if (!restore) {
     throw new Error("Draft recovery dialog did not offer Restore");
   }
-  await act(async () => {
+  await act(() => {
     restore.click();
   });
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  await repeat(6, async () => {
     await settle(60);
-  }
+  });
   const link = [...document.querySelectorAll("a")].find((a) =>
     a.textContent?.includes("the other doc")
   );
@@ -233,13 +211,13 @@ const restoreRootThenOpenLinked = async (): Promise<number> => {
     throw new Error("linked document link not rendered");
   }
   const before = requests.length;
-  await act(async () => {
+  await act(() => {
     link.click();
   });
   // Past the 500ms debounce of both draft writers.
-  for (let attempt = 0; attempt < 14; attempt += 1) {
+  await repeat(14, async () => {
     await settle(60);
-  }
+  });
   return before;
 };
 
@@ -247,12 +225,14 @@ const documentWrites = (since = 0) =>
   requests
     .slice(since)
     .filter((r) => r.path === "/api/draft/document" && r.method === "POST")
-    .map(
-      (r) =>
-        JSON.parse(r.body ?? "{}") as {
-          documents: { path: string; annotations: { id: string }[] }[];
-        }
-    );
+    .map((r) => ({
+      documents: rows(jsonObject(r.body ?? "{}").documents).map((doc) => ({
+        path: stringValue(doc.path),
+        annotations: rows(doc.annotations).map((a) => ({
+          id: stringValue(a.id),
+        })),
+      })),
+    }));
 
 describe.if(hasDom)("per-document draft copies", () => {
   test("opening a linked document merges its saved comments in, and the session draft stays the root's", async () => {
@@ -311,12 +291,12 @@ describe.if(hasDom)("per-document draft copies", () => {
     if (!remove) {
       throw new Error("merged comment has no Delete control");
     }
-    await act(async () => {
+    await act(() => {
       remove.click();
     });
-    for (let attempt = 0; attempt < 12; attempt += 1) {
+    await repeat(12, async () => {
       await settle(60);
-    }
+    });
 
     const writes = documentWrites(before)
       .flatMap((w) => w.documents)
@@ -335,23 +315,23 @@ describe.if(hasDom)("per-document draft copies", () => {
     if (!link) {
       throw new Error("linked document link not rendered");
     }
-    await act(async () => {
+    await act(() => {
       link.click();
     });
-    for (let attempt = 0; attempt < 6; attempt += 1) {
+    await repeat(6, async () => {
       await settle(60);
-    }
+    });
     // Restoring while the linked document is open puts the comment on it.
     const restore = findButton("Restore");
     if (!restore) {
       throw new Error("Draft recovery dialog did not offer Restore");
     }
-    await act(async () => {
+    await act(() => {
       restore.click();
     });
-    for (let attempt = 0; attempt < 14; attempt += 1) {
+    await repeat(14, async () => {
       await settle(60);
-    }
+    });
 
     const sessionSaves = requests.filter(
       (r) => r.path === "/api/draft" && r.method === "POST"

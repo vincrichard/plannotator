@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { AnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/async";
 import {
   AgentTerminalDisplayPopover,
   DEFAULT_DISPLAY_SETTINGS,
@@ -29,7 +29,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -54,13 +54,17 @@ const mountPopover = async (options: {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(
       <AgentTerminalDisplayPopover
         settings={NON_DEFAULT_SETTINGS}
         side={options.side}
-        onChange={options.onChange}
-        onSideChange={options.onSideChange}
+        onChange={(...args) => {
+          options.onChange(...args);
+        }}
+        onSideChange={(...args) => {
+          options.onSideChange(...args);
+        }}
         defaultOpen
       />
     );
@@ -83,11 +87,15 @@ describe.if(hasDom)("agent terminal Display popover reset", () => {
     const sideChanges: AnnotateAgentTerminalSide[] = [];
     await mountPopover({
       side: "right",
-      onChange: (updates) => changes.push(updates),
-      onSideChange: (side) => sideChanges.push(side),
+      onChange: (updates) => {
+        changes.push(updates);
+      },
+      onSideChange: (side) => {
+        sideChanges.push(side);
+      },
     });
 
-    await act(async () => {
+    await act(() => {
       resetButton().click();
     });
 
@@ -104,7 +112,9 @@ describe.if(hasDom)("agent terminal Display popover reset", () => {
     await mountPopover({
       side: "left",
       onChange: () => {},
-      onSideChange: (side) => sideChanges.push(side),
+      onSideChange: (side) => {
+        sideChanges.push(side);
+      },
     });
 
     const rightOption = [...document.querySelectorAll("button")].find(
@@ -113,7 +123,7 @@ describe.if(hasDom)("agent terminal Display popover reset", () => {
     if (!rightOption) {
       throw new Error('Position "Right" option missing');
     }
-    await act(async () => {
+    await act(() => {
       rightOption.click();
     });
 

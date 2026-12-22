@@ -5,19 +5,17 @@ import {
   fetchSourceDocumentSnapshot,
   probeSourceSave,
 } from "./source-document-client";
+import { stubFetchFn } from "./testing/helpers";
 
 const originalFetch = globalThis.fetch;
 
 const mockFetch = (response: Response | Error) => {
-  globalThis.fetch = Object.assign(
-    async () => {
-      if (response instanceof Error) {
-        throw response;
-      }
-      return response;
-    },
-    { preconnect: originalFetch.preconnect }
-  );
+  globalThis.fetch = stubFetchFn(() => {
+    if (response instanceof Error) {
+      throw response;
+    }
+    return response;
+  }, originalFetch);
 };
 
 afterEach(() => {

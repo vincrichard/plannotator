@@ -20,6 +20,7 @@ import type {
 import { AnnotationType } from "@plannotator/ui/types";
 import type { Annotation, ImageAttachment } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
+import type { MessageAnnotationEntry } from "@plannotator/ui/utils/parser";
 
 import { buildCompleteAnnotateFeedback } from "./annotate-submission";
 import {
@@ -27,6 +28,56 @@ import {
   mergeExternalsIntoMessageEntries,
   resolveFeedbackSections,
 } from "./feedback-documents";
+import { must } from "./testing/helpers";
+
+const exportMessages = (entries: MessageAnnotationEntry[]): string =>
+  buildCompleteAnnotateFeedback({
+    blocks: [],
+    annotations: [],
+    globalAttachments: [],
+    linkedDocuments: new Map(),
+    editorAnnotations: [],
+    codeAnnotations: [],
+    title: "Message Feedback",
+    subject: "message",
+    sourceConverted: false,
+    directEditsSection: "",
+    savedFileChangesSection: "",
+    messageEntries: entries,
+  });
+
+const at = (
+  id: string,
+  blockId: string,
+  text: string,
+  extra: Partial<Annotation> = {}
+): Annotation => ({
+  id,
+  blockId,
+  startOffset: 0,
+  endOffset: 9,
+  type: AnnotationType.COMMENT,
+  text,
+  originalText: "Paragraph",
+  createdA: 1,
+  ...extra,
+});
+
+const entry = (
+  messageId: string,
+  text: string,
+  annotations: Annotation[]
+): MessageAnnotationEntry => ({
+  messageId,
+  text,
+  annotations,
+  globalAttachments: [],
+});
+
+const externalComment = (id: string, text: string): Annotation => ({
+  ...global(id, text),
+  source: "browser-agent",
+});
 
 const A_PATH = "/repo/docs/a.md";
 const B_PATH = "/repo/docs/b.md";
@@ -40,9 +91,9 @@ const inline = (
   quote: string,
   text: string
 ): Annotation => {
-  const block = parseMarkdownToBlocks(markdown).find(
-    (b) => b.type === "paragraph"
-  )!;
+  const block = must(
+    parseMarkdownToBlocks(markdown).find((b) => b.type === "paragraph")
+  );
   const start = block.content.indexOf(quote);
   return {
     id,
@@ -107,12 +158,15 @@ const submit = (args: {
     linkedDocumentsHeading: sections.linkedDocumentsHeading,
     editorAnnotations: [],
     codeAnnotations: [],
-    title:
-      args.annotateSource === "folder"
-        ? "Folder Feedback"
-        : args.annotateSource === "file"
-          ? "File Feedback"
-          : "Plan Feedback",
+    title: (() => {
+      if (args.annotateSource === "folder") {
+        return "Folder Feedback";
+      }
+      if (args.annotateSource === "file") {
+        return "File Feedback";
+      }
+      return "Plan Feedback";
+    })(),
     subject: args.annotateSource ?? "plan",
     sourceConverted: sections.sourceConverted,
     directEditsSection: "",
@@ -164,22 +218,7 @@ describe("folder session feedback export", () => {
       { length: 12 },
       (_, i) => `Paragraph number ${i + 1} text.`
     ).join("\n\n");
-    const at = (
-      id: string,
-      blockId: string,
-      text: string,
-      extra: Partial<Annotation> = {}
-    ): Annotation => ({
-      id,
-      blockId,
-      startOffset: 0,
-      endOffset: 9,
-      type: AnnotationType.COMMENT,
-      text,
-      originalText: "Paragraph",
-      createdA: 1,
-      ...extra,
-    });
+
     const anns: Annotation[] = [
       at("c10", "block-10", "ON-BLOCK-TEN"),
       at("c2", "block-2", "ON-BLOCK-TWO"),
@@ -468,11 +507,7 @@ describe("collectSubmittedAnnotations", () => {
   test("multi-message annotate-last submits every message's comments", () => {
     const m1 = inline("m1", A_TEXT, "Alpha paragraph", "ON-MSG-1");
     const m2 = inline("m2", B_TEXT, "Bravo paragraph", "ON-MSG-2");
-    const entry = (
-      messageId: string,
-      text: string,
-      annotations: Annotation[]
-    ) => ({ messageId, text, annotations, globalAttachments: [] });
+
     const submitted = collectSubmittedAnnotations(
       { annotations: [], linkedDocuments: new Map() },
       [entry("x", A_TEXT, [m1]), entry("y", B_TEXT, [m2])]
@@ -486,41 +521,10 @@ describe("collectSubmittedAnnotations", () => {
 // feedback nor the submit body, and a session holding only such a comment
 // posted the "no feedback" sentence marked nothing-to-send.
 describe("mergeExternalsIntoMessageEntries", () => {
-  const entry = (
-    messageId: string,
-    text: string,
-    annotations: Annotation[]
-  ) => ({
-    messageId,
-    text,
-    annotations,
-    globalAttachments: [] as ImageAttachment[],
-  });
-  const external = (id: string, text: string): Annotation => ({
-    ...global(id, text),
-    source: "browser-agent",
-  });
-
-  const exportMessages = (entries: ReturnType<typeof entry>[]): string =>
-    buildCompleteAnnotateFeedback({
-      blocks: [],
-      annotations: [],
-      globalAttachments: [],
-      linkedDocuments: new Map(),
-      editorAnnotations: [],
-      codeAnnotations: [],
-      title: "Message Feedback",
-      subject: "message",
-      sourceConverted: false,
-      directEditsSection: "",
-      savedFileChangesSection: "",
-      messageEntries: entries,
-    });
-
   test("an external comment rides the current message into the export and the submit body", () => {
     const entries = [entry("latest", A_TEXT, []), entry("older", B_TEXT, [])];
     const merged = mergeExternalsIntoMessageEntries(entries, "older", [
-      external("x1", "AGENT-NOTE"),
+      externalComment("x1", "AGENT-NOTE"),
     ]);
 
     const out = exportMessages(merged);
@@ -537,11 +541,11 @@ describe("mergeExternalsIntoMessageEntries", () => {
   });
 
   test("a draft-restored copy of the same external is not exported twice", () => {
-    const restored = { ...external("old-id", "AGENT-NOTE") };
+    const restored = { ...externalComment("old-id", "AGENT-NOTE") };
     const merged = mergeExternalsIntoMessageEntries(
       [entry("latest", A_TEXT, [restored])],
       "latest",
-      [external("x1", "AGENT-NOTE")]
+      [externalComment("x1", "AGENT-NOTE")]
     );
     expect(merged[0]?.annotations.map((a) => a.id)).toEqual(["x1"]);
   });
@@ -550,7 +554,7 @@ describe("mergeExternalsIntoMessageEntries", () => {
     const entries = [entry("latest", A_TEXT, []), entry("older", B_TEXT, [])];
     expect(
       mergeExternalsIntoMessageEntries(entries, null, [
-        external("x1", "N"),
+        externalComment("x1", "N"),
       ])[0]?.annotations.map((a) => a.id)
     ).toEqual(["x1"]);
     expect(mergeExternalsIntoMessageEntries(entries, "older", [])).toBe(

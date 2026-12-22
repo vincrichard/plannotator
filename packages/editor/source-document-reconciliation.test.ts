@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type {
-  EditableDocumentRecord,
-  EnabledSourceSaveCapability,
-} from "./editable-documents";
+import type { EnabledSourceSaveCapability } from "./editable-documents";
 import type { SourceDocumentSnapshotResult } from "./source-document-client";
 import { reconcileSourceDocuments } from "./source-document-reconciliation";
 import type { OpenSourceDocumentRecord } from "./source-document-reconciliation";
@@ -42,21 +39,10 @@ const record = (
   lastKnownMtimeMs: source.mtimeMs,
 });
 
-const deferred = <T>(): {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-} => {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
-
 describe("reconcileSourceDocuments", () => {
   test("ignores an older disk read after a newer reconcile starts", async () => {
-    let current: EditableDocumentRecord = record();
-    const oldFetch = deferred<SourceDocumentSnapshotResult>();
+    let current: OpenSourceDocumentRecord = record();
+    const oldFetch = Promise.withResolvers<SourceDocumentSnapshotResult>();
     const newSource = sourceSave("sha256:new", "new\n");
     const fetches = [
       oldFetch.promise,
@@ -68,11 +54,12 @@ describe("reconcileSourceDocuments", () => {
     const applied: string[] = [];
     const sequenceByKey = new Map<string, number>();
     const options = {
-      documents: [current as OpenSourceDocumentRecord],
+      documents: [current],
       sequenceByKey,
       getDocument: () => current,
-      fetchSnapshot: () =>
-        fetches.shift() ?? Promise.reject(new Error("unexpected fetch")),
+      fetchSnapshot: async () =>
+        await (fetches.shift() ??
+          Promise.reject(new Error("unexpected fetch"))),
       markFileMissing: () => null,
       reconcileDiskSnapshot: () => {
         applied.push(newSource.hash);
@@ -89,7 +76,7 @@ describe("reconcileSourceDocuments", () => {
     const first = reconcileSourceDocuments(options);
     const second = reconcileSourceDocuments(options);
 
-    await expect(second).resolves.toBe(true);
+    expect(await second).toBe(true);
     oldFetch.resolve({
       status: "ok",
       snapshot: {
@@ -97,7 +84,7 @@ describe("reconcileSourceDocuments", () => {
         sourceSave: sourceSave("sha256:old", "old\n"),
       },
     });
-    await expect(first).resolves.toBe(false);
+    expect(await first).toBe(false);
 
     expect(applied).toEqual(["sha256:new"]);
     expect(current.sourceSave?.enabled ? current.sourceSave.hash : null).toBe(
@@ -106,14 +93,14 @@ describe("reconcileSourceDocuments", () => {
   });
 
   test("ignores a disk read when the document changed while fetch was pending", async () => {
-    let current: EditableDocumentRecord = record();
-    const staleFetch = deferred<SourceDocumentSnapshotResult>();
+    let current: OpenSourceDocumentRecord = record();
+    const staleFetch = Promise.withResolvers<SourceDocumentSnapshotResult>();
     let applied = false;
     const reconcile = reconcileSourceDocuments({
-      documents: [current as OpenSourceDocumentRecord],
+      documents: [current],
       sequenceByKey: new Map(),
       getDocument: () => current,
-      fetchSnapshot: () => staleFetch.promise,
+      fetchSnapshot: async () => await staleFetch.promise,
       markFileMissing: () => null,
       reconcileDiskSnapshot: () => {
         applied = true;
@@ -135,7 +122,7 @@ describe("reconcileSourceDocuments", () => {
       },
     });
 
-    await expect(reconcile).resolves.toBe(false);
+    expect(await reconcile).toBe(false);
     expect(applied).toBe(false);
     expect(current.sourceSave?.enabled ? current.sourceSave.hash : null).toBe(
       "sha256:newer"

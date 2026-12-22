@@ -1,3 +1,4 @@
+import type { ViewerHandle } from "@plannotator/ui/components/viewer";
 /**
  * Per-document draft copies for local-file and folder annotate sessions
  * (server: packages/shared/annotate-draft.ts, `/api/draft/document`).
@@ -13,19 +14,26 @@
  *
  * Inert unless the server advertised `documentDrafts` on /api/plan.
  */
-
-import type { ViewerHandle } from "@plannotator/ui/components/viewer";
 import type { FeedbackDocuments } from "@plannotator/ui/hooks/use-linked-doc";
 import type { Annotation, ImageAttachment } from "@plannotator/ui/types";
 import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotation-owns-highlight";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { RefObject } from "react";
 
+import { readObject } from "../api-responses";
 import {
   documentDraftAdditions,
   planDocumentDraftWrites,
 } from "../document-drafts";
 import type { DocumentDraftState } from "../document-drafts";
+import { hasText } from "../has-text";
+import { useOnPairChange } from "./lifecycle";
 
 const DEBOUNCE_MS = 500;
 const HIGHLIGHT_REAPPLY_DELAY = 100;
@@ -73,7 +81,9 @@ export const useDocumentDrafts = (
   const { enabled, submitted, activePath, rootPath, getFeedbackDocuments } =
     options;
   const latest = useRef(options);
-  latest.current = options;
+  useLayoutEffect(() => {
+    latest.current = options;
+  });
 
   /** Documents whose saved copy was read (found or not). */
   const loadedRef = useRef(new Set<string>());
@@ -92,7 +102,9 @@ export const useDocumentDrafts = (
 
   const canWrite = enabled && !submitted;
   const canWriteRef = useRef(canWrite);
-  canWriteRef.current = canWrite;
+  useLayoutEffect(() => {
+    canWriteRef.current = canWrite;
+  });
 
   const mergeSaved = useCallback(
     (
@@ -152,10 +164,10 @@ export const useDocumentDrafts = (
 
   // Read a document's saved copy the first time it is opened.
   useEffect(() => {
-    if (!enabled || !activePath) {
+    if (!enabled || !hasText(activePath)) {
       return;
     }
-    if (rootPath && activePath === rootPath) {
+    if (hasText(rootPath) && activePath === rootPath) {
       return;
     }
     if (
@@ -166,30 +178,25 @@ export const useDocumentDrafts = (
     }
     const path = activePath;
     inFlightRef.current.add(path);
-    fetch(`/api/draft/document?path=${encodeURIComponent(path)}`)
+    void fetch(`/api/draft/document?path=${encodeURIComponent(path)}`)
       .then(async (res) => {
         if (res.status === 404) {
           loadedRef.current.add(path);
-          return;
+          return res;
         }
         if (res.status === 400 || res.status === 403) {
           // Never loaded, so never written here: the session draft carries it.
           setUnbackedPaths((prev) =>
             prev.has(path) ? prev : new Set([...prev, path])
           );
-          return;
+          return res;
         }
         if (!res.ok) {
-          return;
-          // retried the next time the document opens
+          // Retry the next time the document opens.
+          return res;
         }
-        const body = (await res.json().catch(() => null)) as {
-          annotations?: unknown;
-          globalAttachments?: unknown;
-        } | null;
-        if (!body) {
-          return;
-        }
+        const body = await readObject(res);
+
         loadedRef.current.add(path);
         // The copy is what the server holds now: sending it back unchanged is
         // pointless, and anything the merge adds still differs from it.
@@ -204,14 +211,17 @@ export const useDocumentDrafts = (
           annotations: body.annotations,
           globalAttachments: body.globalAttachments,
         });
+        return res;
       })
-      .catch(() => {})
+      .catch(() => {
+        /* Retry on the next edit or load. */
+      })
       .finally(() => {
         inFlightRef.current.delete(path);
       });
   }, [enabled, activePath, rootPath, mergeSaved]);
 
-  const writeNow = useCallback((keepalive: boolean) => {
+  const writeNow = useCallback(function writeDrafts(keepalive: boolean) {
     if (!canWriteRef.current || closedRef.current) {
       return;
     }
@@ -238,7 +248,7 @@ export const useDocumentDrafts = (
       return;
     }
     writingRef.current = true;
-    fetch("/api/draft/document", {
+    void fetch("/api/draft/document", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ documents: writes }),
@@ -250,19 +260,22 @@ export const useDocumentDrafts = (
         } else if (res.status === 409) {
           closedRef.current = true;
         }
+        return res;
       })
-      .catch(() => {})
+      .catch(() => {
+        /* Retry on the next edit or load. */
+      })
       .finally(() => {
         writingRef.current = false;
         if (rerunRef.current) {
           rerunRef.current = false;
-          writeNow(false);
+          writeDrafts(false);
         }
       });
   }, []);
 
   // Debounced write whenever any document's comments change.
-  useEffect(() => {
+  useOnPairChange(canWrite, getFeedbackDocuments, () => {
     if (!canWrite) {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
@@ -277,7 +290,7 @@ export const useDocumentDrafts = (
       timerRef.current = null;
       writeNow(false);
     }, DEBOUNCE_MS);
-  }, [canWrite, getFeedbackDocuments, writeNow]);
+  });
 
   // Flush a pending write when the page is hidden or closed.
   useEffect(() => {

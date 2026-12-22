@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { AnnotationType } from "@plannotator/ui/types";
 import type { Annotation } from "@plannotator/ui/types";
 
 import {
@@ -9,7 +10,17 @@ import {
 } from "./document-drafts";
 import type { DocumentDraftState } from "./document-drafts";
 
-const ann = (id: string) => ({ id, text: id }) as unknown as Annotation;
+const ann = (id: string) =>
+  ({
+    id,
+    text: id,
+    originalText: "",
+    type: AnnotationType.COMMENT,
+    blockId: "block",
+    startOffset: 0,
+    endOffset: 0,
+    createdA: 1,
+  }) satisfies Annotation;
 const state = (...ids: string[]): DocumentDraftState => ({
   annotations: ids.map(ann),
   globalAttachments: [],

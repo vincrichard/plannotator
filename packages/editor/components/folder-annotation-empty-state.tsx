@@ -1,5 +1,4 @@
 import { Button } from "@plannotator/ui/components/ui/button";
-import React from "react";
 
 export const FolderAnnotationEmptyState = ({
   compactTouchLayout,

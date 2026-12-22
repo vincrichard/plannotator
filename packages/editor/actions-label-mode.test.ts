@@ -1,39 +1,9 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import {
   actionsLabelModeForWidth,
-  observeActionsLabelMode,
+  watchActionWidth,
 } from "./actions-label-mode";
-
-const originalResizeObserver = globalThis.ResizeObserver;
-
-class ControllableResizeObserver implements ResizeObserver {
-  static latest: ControllableResizeObserver | null = null;
-
-  readonly callback: ResizeObserverCallback;
-  observedTarget: Element | null = null;
-  observedOptions: ResizeObserverOptions | undefined;
-  disconnected = false;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    ControllableResizeObserver.latest = this;
-  }
-
-  disconnect(): void {
-    this.disconnected = true;
-  }
-  observe(target: Element, options?: ResizeObserverOptions): void {
-    this.observedTarget = target;
-    this.observedOptions = options;
-  }
-  unobserve(): void {}
-}
-
-afterEach(() => {
-  globalThis.ResizeObserver = originalResizeObserver;
-  ControllableResizeObserver.latest = null;
-});
 
 describe("action-label responsive measurement", () => {
   test("maps exact thresholds without overlap", () => {
@@ -44,53 +14,40 @@ describe("action-label responsive measurement", () => {
   });
 
   test("uses the border box for both initial and observer-triggered measurements", () => {
-    globalThis.ResizeObserver = ControllableResizeObserver;
-    let borderBoxWidth = 800;
-    const element = {
-      getBoundingClientRect: () => ({ width: borderBoxWidth }),
-    };
+    let width = 800;
+    const element = { getBoundingClientRect: () => ({ width }) };
     const modes: string[] = [];
-
-    // SAFETY: observeActionsLabelMode only reads getBoundingClientRect and passes
-    // the same object to this test's no-op ResizeObserver implementation.
-    const disconnect = observeActionsLabelMode(element as HTMLElement, (mode) =>
-      modes.push(mode)
-    );
-    expect(modes).toEqual(["full"]);
-
-    const observer = ControllableResizeObserver.latest;
-    if (!observer) {
-      throw new Error("ResizeObserver was not installed");
-    }
-    expect(observer.observedTarget).toBe(element as HTMLElement);
-    expect(observer.observedOptions).toEqual({ box: "border-box" });
-
-    const contentBoxEntry: ResizeObserverEntry = {
-      target: element as HTMLElement,
-      contentRect: {
-        width: 900,
-        height: 0,
-        x: 0,
-        y: 0,
-        top: 0,
-        right: 900,
-        bottom: 0,
-        left: 0,
-        toJSON: () => ({}),
+    let disconnected = false;
+    let notified = false;
+    const disconnect = watchActionWidth(
+      element,
+      (mode) => {
+        modes.push(mode);
       },
-      borderBoxSize: [{ inlineSize: 679, blockSize: 0 }],
-      contentBoxSize: [],
-      devicePixelContentBoxSize: [],
-    };
-    observer.callback([contentBoxEntry], observer);
-
-    expect(modes).toEqual(["full", "icon"]);
-
-    borderBoxWidth = 700;
-    observer.callback([{ ...contentBoxEntry, borderBoxSize: [] }], observer);
-    expect(modes).toEqual(["full", "icon", "short"]);
-
+      (onResize) => ({
+        observe(target, options) {
+          notified = true;
+          expect(target).toBe(element);
+          expect(options).toEqual({ box: "border-box" });
+          expect(modes).toEqual(["full"]);
+          const entry = {
+            target,
+            contentRect: { width: 900 },
+            borderBoxSize: [{ inlineSize: 679, blockSize: 0 }],
+          };
+          onResize([entry]);
+          expect(modes).toEqual(["full", "icon"]);
+          width = 700;
+          onResize([{ ...entry, borderBoxSize: [] }]);
+          expect(modes).toEqual(["full", "icon", "short"]);
+        },
+        disconnect() {
+          disconnected = true;
+        },
+      })
+    );
+    expect(notified).toBe(true);
     disconnect();
-    expect(observer.disconnected).toBe(true);
+    expect(disconnected).toBe(true);
   });
 });

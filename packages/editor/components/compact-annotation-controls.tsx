@@ -1,5 +1,6 @@
 import type { InputMethod } from "@plannotator/ui/types";
-import React, { useState } from "react";
+import type { FC, ReactNode } from "react";
+import { useState } from "react";
 
 interface CompactAnnotationControlsProps {
   inputMethod: InputMethod;
@@ -12,9 +13,10 @@ interface CompactAnnotationControlsProps {
  * acquired. Compact method changes remain session-only, so the persisted
  * desktop action and input-method preferences stay untouched.
  */
-export const CompactAnnotationControls: React.FC<
-  CompactAnnotationControlsProps
-> = ({ inputMethod, onInputMethodChange }) => {
+export const CompactAnnotationControls: FC<CompactAnnotationControlsProps> = ({
+  inputMethod,
+  onInputMethodChange,
+}) => {
   const [expanded, setExpanded] = useState(false);
 
   if (!expanded) {
@@ -46,10 +48,9 @@ export const CompactAnnotationControls: React.FC<
   };
 
   return (
-    <div
+    <fieldset
       data-pn-compact-annotate-choices="true"
       className="border-border/50 bg-muted/45 grid w-full grid-cols-2 gap-1 rounded-xl border p-1"
-      role="group"
       aria-label="Choose how to annotate"
     >
       <MethodButton
@@ -70,7 +71,7 @@ export const CompactAnnotationControls: React.FC<
           choose("pinpoint");
         }}
       />
-    </div>
+    </fieldset>
   );
 };
 
@@ -84,7 +85,7 @@ const MethodButton = ({
   selected: boolean;
   label: string;
   description: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   onClick: () => void;
 }) => (
   <button

@@ -1,6 +1,8 @@
 import type { CommentAskAIContext } from "@plannotator/ui/components/comment-popover";
 import type { AIQuestion } from "@plannotator/ui/types";
 
+import { hasText } from "./has-text";
+
 /**
  * The Ask AI question scope for a composer's context. One mapping for both
  * Ask AI paths (the agent terminal, and the side chat / Ask this session).
@@ -12,21 +14,19 @@ import type { AIQuestion } from "@plannotator/ui/types";
 export const askScopeFromContext = (
   context: CommentAskAIContext | undefined,
   options: { documentPath: string; sourceConverted: boolean }
-): AIQuestion["scope"] => {
-  if (!context) {
-    return undefined;
-  }
-  return {
+): AIQuestion["scope"] =>
+  context && {
     kind: context.kind,
     ...(context.label === undefined ? {} : { label: context.label }),
     ...(context.text === undefined ? {} : { text: context.text }),
     sourcePath: context.sourcePath ?? options.documentPath,
-    ...(context.detail ? { detail: context.detail } : {}),
-    ...(context.lineStart != null && !options.sourceConverted
+    ...(hasText(context.detail) ? { detail: context.detail } : {}),
+    ...(context.lineStart !== null &&
+    context.lineStart !== undefined &&
+    !options.sourceConverted
       ? {
           lineStart: context.lineStart,
           lineEnd: context.lineEnd ?? context.lineStart,
         }
       : {}),
   };
-};

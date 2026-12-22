@@ -1,3 +1,6 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { usePlanDiff } from "@plannotator/ui/hooks/use-plan-diff";
 /**
  * usePlanDiffViewAutoExit + usePlanDiff integration (DOM_TESTS=1)
  *
@@ -9,12 +12,8 @@
  * to a baseline-carrying document does NOT exit, and that the HTML-surface
  * gate (active passed as false) suppresses the auto-exit entirely.
  */
-
-import { afterEach, describe, expect, test } from "bun:test";
-
-import { usePlanDiff } from "@plannotator/ui/hooks/use-plan-diff";
 import type { VersionInfo } from "@plannotator/ui/hooks/use-plan-diff";
-import React, { act, useCallback, useState } from "react";
+import { useLayoutEffect, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
@@ -22,6 +21,7 @@ import {
   usePlanDiffNavigationAutoExit,
   usePlanDiffViewAutoExit,
 } from "./hooks/use-plan-diff-view-auto-exit";
+import { forEachSerial, act } from "./testing/async";
 
 const hasDom = typeof document !== "undefined";
 
@@ -95,14 +95,16 @@ const Harness = ({
     }
   );
 
-  apiRef.current = {
-    isPlanDiffActive,
-    hasPreviousVersion: planDiff.hasPreviousVersion,
-    activate: () => {
-      setIsPlanDiffActive(true);
-    },
-    switchDoc: setDoc,
-  };
+  useLayoutEffect(() => {
+    apiRef.current = {
+      isPlanDiffActive,
+      hasPreviousVersion: planDiff.hasPreviousVersion,
+      activate: () => {
+        setIsPlanDiffActive(true);
+      },
+      switchDoc: setDoc,
+    };
+  }, [apiRef, isPlanDiffActive, planDiff.hasPreviousVersion]);
   return null;
 };
 
@@ -119,13 +121,15 @@ const NavigationHarness = ({
 
   usePlanDiffNavigationAutoExit(contentsVisible, exitPlanDiff);
 
-  apiRef.current = {
-    isPlanDiffActive,
-    activate: () => {
-      setIsPlanDiffActive(true);
-    },
-    setContentsVisible,
-  };
+  useLayoutEffect(() => {
+    apiRef.current = {
+      isPlanDiffActive,
+      activate: () => {
+        setIsPlanDiffActive(true);
+      },
+      setContentsVisible,
+    };
+  }, [apiRef, isPlanDiffActive]);
   return null;
 };
 
@@ -138,7 +142,7 @@ const mountHarness = async (
   const root = createRoot(container);
   roots.push(root);
   const apiRef: { current: HarnessApi | null } = { current: null };
-  await act(async () => {
+  await act(() => {
     root.render(<Harness apiRef={apiRef} htmlSurface={htmlSurface} />);
   });
   return {
@@ -160,7 +164,7 @@ const mountNavigationHarness = async (): Promise<{
   const root = createRoot(container);
   roots.push(root);
   const apiRef: { current: NavigationHarnessApi | null } = { current: null };
-  await act(async () => {
+  await act(() => {
     root.render(<NavigationHarness apiRef={apiRef} />);
   });
   return {
@@ -174,11 +178,11 @@ const mountNavigationHarness = async (): Promise<{
 };
 
 afterEach(async () => {
-  for (const root of roots) {
-    await act(async () => {
+  await forEachSerial(roots, async (root) => {
+    await act(() => {
       root.unmount();
     });
-  }
+  });
   roots = [];
   for (const container of containers) {
     container.remove();
@@ -192,15 +196,15 @@ describe("usePlanDiffViewAutoExit", () => {
     async () => {
       const harness = await mountNavigationHarness();
 
-      await act(async () => {
+      await act(() => {
         harness.current().activate();
       });
       expect(harness.current().isPlanDiffActive).toBe(true);
 
-      await act(async () => {
+      await act(() => {
         harness.current().setContentsVisible(false);
       });
-      await act(async () => {
+      await act(() => {
         harness.current().setContentsVisible(true);
       });
       expect(harness.current().isPlanDiffActive).toBe(false);
@@ -212,13 +216,13 @@ describe("usePlanDiffViewAutoExit", () => {
     async () => {
       const harness = await mountHarness();
 
-      await act(async () => {
+      await act(() => {
         harness.current().activate();
       });
       expect(harness.current().isPlanDiffActive).toBe(true);
       expect(harness.current().hasPreviousVersion).toBe(true);
 
-      await act(async () => {
+      await act(() => {
         harness.current().switchDoc(DOC_WITHOUT_BASELINE);
       });
       expect(harness.current().hasPreviousVersion).toBe(false);
@@ -231,10 +235,10 @@ describe("usePlanDiffViewAutoExit", () => {
     async () => {
       const harness = await mountHarness();
 
-      await act(async () => {
+      await act(() => {
         harness.current().activate();
       });
-      await act(async () => {
+      await act(() => {
         harness.current().switchDoc(SECOND_DOC_WITH_BASELINE);
       });
 
@@ -248,7 +252,7 @@ describe("usePlanDiffViewAutoExit", () => {
     async () => {
       const harness = await mountHarness(true);
 
-      await act(async () => {
+      await act(() => {
         harness.current().activate();
       });
       // hasPreviousVersion is always false here (nulls in), but the caller
@@ -263,14 +267,14 @@ describe("usePlanDiffViewAutoExit", () => {
     async () => {
       const harness = await mountHarness();
 
-      await act(async () => {
+      await act(() => {
         harness.current().switchDoc(DOC_WITHOUT_BASELINE);
       });
       expect(harness.current().isPlanDiffActive).toBe(false);
 
       // Activating with no baseline immediately snaps back off — the stuck
       // state can never establish itself.
-      await act(async () => {
+      await act(() => {
         harness.current().activate();
       });
       expect(harness.current().isPlanDiffActive).toBe(false);

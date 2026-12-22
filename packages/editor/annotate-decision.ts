@@ -63,6 +63,9 @@ export const resolveAnnotateDecisionAction = (
         ? { kind: "discard", route: "approve" }
         : { kind: "discard", route: "feedback" };
     }
+    default: {
+      return id satisfies never;
+    }
   }
 };
 
@@ -92,6 +95,9 @@ export const compactRowIdForDecisionItem = (
     }
     case "discard-and-finish": {
       return "discard-finish";
+    }
+    default: {
+      return id satisfies never;
     }
   }
 };

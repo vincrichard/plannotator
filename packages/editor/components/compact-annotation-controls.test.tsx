@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import { act } from "../testing/async";
+import { must } from "../testing/helpers";
 
 const hasDom = typeof document !== "undefined" && typeof window !== "undefined";
 const domClient = hasDom ? await import("react-dom/client") : null;
-const act = hasDom ? (await import("react")).act : null;
+
 const component = await import("./compact-annotation-controls");
 const { CompactAnnotationControls } = component;
 
@@ -39,38 +41,44 @@ describe("CompactAnnotationControls", () => {
       const choices: string[] = [];
       const host = document.createElement("div");
       document.body.append(host);
-      const root = domClient!.createRoot(host);
+      const root = must(domClient).createRoot(host);
 
-      await act!(async () => {
+      await act(() => {
         root.render(
           <CompactAnnotationControls
             inputMethod="pinpoint"
-            onInputMethodChange={(method) => choices.push(method)}
+            onInputMethodChange={(method) => {
+              choices.push(method);
+            }}
           />
         );
       });
-      await act!(async () => {
-        host
-          .querySelector<HTMLButtonElement>("[data-pn-compact-annotate-entry]")!
-          .click();
+      await act(() => {
+        must(
+          host.querySelector<HTMLButtonElement>(
+            "[data-pn-compact-annotate-entry]"
+          )
+        ).click();
       });
 
       expect(
         host.querySelector("[data-pn-compact-annotate-choices]")
       ).not.toBeNull();
-      const selectText = [
-        ...host.querySelectorAll<HTMLButtonElement>("button"),
-      ].find((button) => button.textContent?.includes("Select text"))!;
-      expect(selectText.getAttribute("data-pn-touch-target")).not.toBeNull();
+      const selectText = must(
+        [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+          button.textContent?.includes("Select text")
+        )
+      );
+      expect(selectText.dataset.pnTouchTarget).not.toBeNull();
 
-      await act!(async () => {
+      await act(() => {
         selectText.click();
       });
       expect(choices).toEqual(["drag"]);
       expect(
         host.querySelector("[data-pn-compact-annotate-choices]")
       ).toBeNull();
-      await act!(async () => {
+      await act(() => {
         root.unmount();
       });
     }

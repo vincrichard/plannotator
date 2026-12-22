@@ -1,5 +1,8 @@
 import type { CompactPlanAction } from "@plannotator/ui/components/plan-header-menu";
-import React from "react";
+import type { FC } from "react";
+
+import { hasText } from "../has-text";
+import { sortedCopy } from "../sorted-copy";
 
 type CompactPlanDecisionActionId = Extract<
   CompactPlanAction["id"],
@@ -18,7 +21,7 @@ interface CompactPlanCompletionProps {
 }
 
 /** End-of-document handoff into the compact review decision surface. */
-export const CompactPlanCompletion: React.FC<CompactPlanCompletionProps> = ({
+export const CompactPlanCompletion: FC<CompactPlanCompletionProps> = ({
   feedbackSummary,
   onOpenReview,
   maxWidth,
@@ -73,14 +76,14 @@ interface CompactPlanReviewProps {
 }
 
 /** Compact review summary and the incumbent session decision actions. */
-export const CompactPlanReview: React.FC<CompactPlanReviewProps> = ({
+export const CompactPlanReview: FC<CompactPlanReviewProps> = ({
   feedbackSummary,
   actions,
   primaryActionId,
   onOpenAnnotations,
   onOpenAI,
 }) => {
-  const orderedActions = [...actions].sort((left, right) => {
+  const orderedActions = sortedCopy(actions, (left, right) => {
     if (left.id === primaryActionId) {
       return -1;
     }
@@ -150,21 +153,25 @@ export const CompactPlanReview: React.FC<CompactPlanReviewProps> = ({
                   type="button"
                   data-pn-touch-target="true"
                   data-pn-compact-review-action={action.id}
-                  onClick={action.onSelect}
+                  onClick={() => {
+                    action.onSelect();
+                  }}
                   disabled={action.disabled}
-                  className={`focus-visible:ring-ring/60 flex min-h-11 w-full items-center justify-between gap-4 rounded-xl px-4 py-3 text-left transition-opacity outline-none focus-visible:ring-2 active:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 ${
-                    primary
-                      ? "bg-primary text-primary-foreground"
-                      : quiet
-                        ? "text-muted-foreground border border-transparent"
-                        : "border-border bg-background/40 text-foreground border"
-                  }`}
+                  className={`focus-visible:ring-ring/60 flex min-h-11 w-full items-center justify-between gap-4 rounded-xl px-4 py-3 text-left transition-opacity outline-none focus-visible:ring-2 active:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 ${(() => {
+                    if (primary) {
+                      return "bg-primary text-primary-foreground";
+                    }
+                    if (quiet) {
+                      return "text-muted-foreground border border-transparent";
+                    }
+                    return "border-border bg-background/40 text-foreground border";
+                  })()}`}
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">
                       {action.label}
                     </span>
-                    {action.subtitle && (
+                    {hasText(action.subtitle) && (
                       <span
                         className={`mt-0.5 block text-xs leading-snug ${primary ? "text-primary-foreground/75" : "text-muted-foreground"}`}
                       >

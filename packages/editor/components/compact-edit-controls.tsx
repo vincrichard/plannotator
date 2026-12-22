@@ -1,4 +1,4 @@
-import React from "react";
+import type { FC } from "react";
 
 import type { EditableDocumentSaveStatus } from "../editable-documents";
 
@@ -14,7 +14,7 @@ interface CompactEditControlsProps {
 
 /** Normal-flow mobile editing chrome. It deliberately avoids sticky/fixed
  * placement so the Plan keeps the page-scrolling Safari behavior. */
-export const CompactEditControls: React.FC<CompactEditControlsProps> = ({
+export const CompactEditControls: FC<CompactEditControlsProps> = ({
   documentTitle,
   sourceBacked,
   saveStatus,
@@ -27,20 +27,32 @@ export const CompactEditControls: React.FC<CompactEditControlsProps> = ({
   const saveFailed = saveStatus === "conflict" || saveStatus === "error";
   const canSave =
     sourceBacked && saveStatus !== "clean" && saveStatus !== "saved";
-  const saveLabel = saving
-    ? "Saving…"
-    : saveFailed
-      ? "Retry save"
-      : saveStatus === "missing"
-        ? "Recreate file"
-        : canSave
-          ? "Save"
-          : "Saved";
-  const exitLabel = cancelMode
-    ? confirmDiscard
-      ? "Discard changes"
-      : "Cancel"
-    : "Done";
+  const getSaveLabel = () => {
+    if (saving) {
+      return "Saving…";
+    }
+    if (saveFailed) {
+      return "Retry save";
+    }
+    if (saveStatus === "missing") {
+      return "Recreate file";
+    }
+    if (canSave) {
+      return "Save";
+    }
+    return "Saved";
+  };
+  const saveLabel = getSaveLabel();
+  const getExitLabel = () => {
+    if (cancelMode) {
+      if (confirmDiscard) {
+        return "Discard changes";
+      }
+      return "Cancel";
+    }
+    return "Done";
+  };
+  const exitLabel = getExitLabel();
 
   return (
     <div
@@ -63,13 +75,15 @@ export const CompactEditControls: React.FC<CompactEditControlsProps> = ({
           data-pn-touch-target
           onClick={onSave}
           disabled={saving || !canSave}
-          className={`focus-visible:ring-ring/60 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
-            saveFailed
-              ? "bg-destructive/10 text-destructive"
-              : canSave
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground"
-          }`}
+          className={`focus-visible:ring-ring/60 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${(() => {
+            if (saveFailed) {
+              return "bg-destructive/10 text-destructive";
+            }
+            if (canSave) {
+              return "bg-primary text-primary-foreground";
+            }
+            return "bg-muted text-muted-foreground";
+          })()}`}
         >
           {saveLabel}
         </button>
@@ -78,13 +92,15 @@ export const CompactEditControls: React.FC<CompactEditControlsProps> = ({
         type="button"
         data-pn-touch-target
         onClick={onExit}
-        className={`focus-visible:ring-ring/60 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 ${
-          confirmDiscard
-            ? "bg-destructive text-destructive-foreground"
-            : cancelMode
-              ? "bg-muted text-foreground"
-              : "bg-success text-success-foreground"
-        }`}
+        className={`focus-visible:ring-ring/60 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 ${(() => {
+          if (confirmDiscard) {
+            return "bg-destructive text-destructive-foreground";
+          }
+          if (cancelMode) {
+            return "bg-muted text-foreground";
+          }
+          return "bg-success text-success-foreground";
+        })()}`}
       >
         {exitLabel}
       </button>

@@ -11,10 +11,13 @@
  */
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import type { FC } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/async";
+import { must } from "../testing/helpers";
 import { useAnnotationJump } from "./use-annotation-jump";
 
 const hasDom = typeof document !== "undefined";
@@ -31,7 +34,7 @@ let api: Api | null = null;
 let navigate = mock((_path: string) => {});
 let select = mock((_id: string) => {});
 
-const Harness: React.FC<{ commitTimeoutMs?: number | undefined }> = ({
+const Harness: FC<{ commitTimeoutMs?: number | undefined }> = ({
   commitTimeoutMs,
 }) => {
   const [currentPath, setCurrentPath] = useState<string | null>(OPEN);
@@ -46,7 +49,9 @@ const Harness: React.FC<{ commitTimeoutMs?: number | undefined }> = ({
     selectAfterCommitMs: 0,
     ...(commitTimeoutMs === undefined ? {} : { commitTimeoutMs }),
   });
-  api = { jump, setCurrentPath };
+  useLayoutEffect(() => {
+    api = { jump, setCurrentPath };
+  }, [jump]);
   return null;
 };
 
@@ -56,24 +61,22 @@ let host: HTMLElement | null = null;
 const mount = async (commitTimeoutMs?: number): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await act(() => {
+    root = createRoot(must(host));
     root.render(<Harness commitTimeoutMs={commitTimeoutMs} />);
   });
 };
 
 const tick = async (ms = 5): Promise<void> => {
   await act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, ms);
-    });
+    await Bun.sleep(ms);
   });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
     root = null;
   }
@@ -90,8 +93,8 @@ afterEach(async () => {
 describe.if(hasDom)("useAnnotationJump", () => {
   test("selects in place when the annotation is in the open document", async () => {
     await mount();
-    await act(async () => {
-      api!.jump(OPEN, "ann-1");
+    await act(() => {
+      must(api).jump(OPEN, "ann-1");
     });
 
     expect(select.mock.calls).toEqual([["ann-1"]]);
@@ -100,8 +103,8 @@ describe.if(hasDom)("useAnnotationJump", () => {
 
   test("navigates first, then selects once the destination commits", async () => {
     await mount();
-    await act(async () => {
-      api!.jump(TARGET, "ann-2");
+    await act(() => {
+      must(api).jump(TARGET, "ann-2");
     });
 
     expect(navigate.mock.calls).toEqual([[TARGET]]);
@@ -109,8 +112,8 @@ describe.if(hasDom)("useAnnotationJump", () => {
     await tick();
     expect(select).not.toHaveBeenCalled();
 
-    await act(async () => {
-      api!.setCurrentPath(TARGET);
+    await act(() => {
+      must(api).setCurrentPath(TARGET);
     });
     await tick();
     expect(select.mock.calls).toEqual([["ann-2"]]);
@@ -118,17 +121,17 @@ describe.if(hasDom)("useAnnotationJump", () => {
 
   test("a commit for a different document does not settle the request", async () => {
     await mount();
-    await act(async () => {
-      api!.jump(TARGET, "ann-3");
+    await act(() => {
+      must(api).jump(TARGET, "ann-3");
     });
-    await act(async () => {
-      api!.setCurrentPath("/repo/elsewhere.md");
+    await act(() => {
+      must(api).setCurrentPath("/repo/elsewhere.md");
     });
     await tick();
     expect(select).not.toHaveBeenCalled();
 
-    await act(async () => {
-      api!.setCurrentPath(TARGET);
+    await act(() => {
+      must(api).setCurrentPath(TARGET);
     });
     await tick();
     expect(select.mock.calls).toEqual([["ann-3"]]);
@@ -142,11 +145,11 @@ describe.if(hasDom)("useAnnotationJump", () => {
     // the destination never matched the pending request: the click did
     // nothing at all.
     await mount();
-    await act(async () => {
-      api!.setCurrentPath("C:\\repo\\open.md");
+    await act(() => {
+      must(api).setCurrentPath("C:\\repo\\open.md");
     });
-    await act(async () => {
-      api!.jump("C:/repo/open.md", "ann-win");
+    await act(() => {
+      must(api).jump("C:/repo/open.md", "ann-win");
     });
 
     expect(select.mock.calls).toEqual([["ann-win"]]);
@@ -155,13 +158,13 @@ describe.if(hasDom)("useAnnotationJump", () => {
 
   test("a normalized destination is settled by its raw-spelling commit", async () => {
     await mount();
-    await act(async () => {
-      api!.jump("C:/repo/target.md", "ann-win-2");
+    await act(() => {
+      must(api).jump("C:/repo/target.md", "ann-win-2");
     });
     expect(navigate.mock.calls).toEqual([["C:/repo/target.md"]]);
 
-    await act(async () => {
-      api!.setCurrentPath("C:\\repo\\target.md");
+    await act(() => {
+      must(api).setCurrentPath("C:\\repo\\target.md");
     });
     await tick();
     expect(select.mock.calls).toEqual([["ann-win-2"]]);
@@ -169,14 +172,14 @@ describe.if(hasDom)("useAnnotationJump", () => {
 
   test("a navigation that never commits leaves no selection armed", async () => {
     await mount(10);
-    await act(async () => {
-      api!.jump(TARGET, "ann-4");
+    await act(() => {
+      must(api).jump(TARGET, "ann-4");
     });
     await tick(30);
 
     // The destination arrives only after the request expired.
-    await act(async () => {
-      api!.setCurrentPath(TARGET);
+    await act(() => {
+      must(api).setCurrentPath(TARGET);
     });
     await tick();
     expect(select).not.toHaveBeenCalled();

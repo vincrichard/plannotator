@@ -63,7 +63,12 @@ export const normalizeEditedMarkdown = (
   base: string | null,
   current: string | null | undefined
 ): string | null => {
-  if (base === null || current == null || current === base) {
+  if (
+    base === null ||
+    current === null ||
+    current === undefined ||
+    current === base
+  ) {
     return null;
   }
   return current;

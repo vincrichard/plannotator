@@ -20,7 +20,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { createAnnotateDraftSession } from "@plannotator/shared/annotate-draft";
 import type { AnnotateDraftSession } from "@plannotator/shared/annotate-draft";
@@ -28,9 +28,14 @@ import { contentHash } from "@plannotator/shared/draft";
 import { useAnnotationDraft } from "@plannotator/ui/hooks/use-annotation-draft";
 import { AnnotationType } from "@plannotator/ui/types";
 import type { Annotation } from "@plannotator/ui/types";
-import React, { act } from "react";
+import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { hasText } from "./has-text";
+import { act } from "./testing/async";
+import { stubFetchFn } from "./testing/helpers";
+import { rows, numberValue, jsonObject } from "./testing/values";
 
 const hasDom = typeof document !== "undefined";
 const originalFetch = globalThis.fetch;
@@ -40,7 +45,7 @@ let root: Root | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   globalThis.fetch = originalFetch;
@@ -49,7 +54,7 @@ afterEach(async () => {
   } else {
     process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
   }
-  if (tempDir) {
+  if (hasText(tempDir)) {
     rmSync(tempDir, { recursive: true, force: true });
   }
   tempDir = null;
@@ -72,29 +77,31 @@ const comment = (id: string): Annotation => ({
 let flushPendingSave: () => void = () => {};
 
 const Harness = ({ annotations }: { annotations: Annotation[] }) => {
-  ({ flushPendingSave } = useAnnotationDraft({
+  const draft = useAnnotationDraft({
     annotations,
     globalAttachments: [],
     isApiMode: true,
     isSharedSession: false,
     submitted: false,
-  }));
+  });
+  useLayoutEffect(() => {
+    ({ flushPendingSave } = draft);
+  });
   return null;
 };
 
-const tick = (ms: number) =>
-  act(async () => {
-    await new Promise<void>((r) => {
-      setTimeout(r, ms);
-    });
+const tick = async (ms: number) => {
+  await act(async () => {
+    await Bun.sleep(ms);
   });
+};
 
 const sandboxFile = (): string => {
   tempDir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-stale-retry-"))
+    mkdtempSync(path.join(tmpdir(), "plannotator-stale-retry-"))
   );
-  process.env.PLANNOTATOR_DATA_DIR = join(tempDir, "data");
-  const filePath = join(tempDir, "notes.md");
+  process.env.PLANNOTATOR_DATA_DIR = path.join(tempDir, "data");
+  const filePath = path.join(tempDir, "notes.md");
   writeFileSync(filePath, "v2");
   return filePath;
 };
@@ -102,26 +109,31 @@ const sandboxFile = (): string => {
 /** Route /api/draft to `session`; returns the generations POSTed. */
 const serve = (session: AnnotateDraftSession): number[] => {
   const posted: number[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), "http://localhost");
-    const method = (init?.method ?? "GET").toUpperCase();
-    if (url.pathname !== "/api/draft") {
-      return Response.json({});
+  globalThis.fetch = stubFetchFn(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(
+        input instanceof Request ? input.url : String(input),
+        "http://localhost"
+      );
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.pathname !== "/api/draft") {
+        return Response.json({});
+      }
+      if (method === "POST") {
+        const body = jsonObject(init?.body);
+        posted.push(numberValue(body.draftGeneration));
+        const result = session.saveRequest(body);
+        return Response.json(result.body, { status: result.status });
+      }
+      const loaded = session.load();
+      return loaded.found
+        ? Response.json(loaded.draft)
+        : Response.json(
+            { found: false, draftGeneration: loaded.draftGeneration },
+            { status: 404 }
+          );
     }
-    if (method === "POST") {
-      const body = JSON.parse(String(init?.body));
-      posted.push(body.draftGeneration);
-      const result = session.saveRequest(body);
-      return Response.json(result.body, { status: result.status });
-    }
-    const loaded = session.load();
-    return loaded.found
-      ? Response.json(loaded.draft)
-      : Response.json(
-          { found: false, draftGeneration: loaded.draftGeneration },
-          { status: 404 }
-        );
-  }) as typeof fetch;
+  );
   return posted;
 };
 
@@ -129,7 +141,7 @@ const mountHarness = async (): Promise<void> => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<Harness annotations={[]} />);
   });
   await tick(50);
@@ -160,7 +172,7 @@ describe.if(hasDom)("session draft saves the server refuses", () => {
     sessionA.settle(25);
 
     // B's reviewer adds a comment: the save at 21 is refused, then retried above 25.
-    await act(async () => {
+    await act(() => {
       root?.render(<Harness annotations={[comment("from-b")]} />);
     });
     await tick(700);
@@ -170,9 +182,9 @@ describe.if(hasDom)("session draft saves the server refuses", () => {
     const recovered = sessionB.load();
     expect(recovered.found).toBe(true);
     if (recovered.found) {
-      expect(
-        (recovered.draft.annotations as Annotation[]).map((a) => a.id)
-      ).toEqual(["from-b"]);
+      expect(rows(recovered.draft.annotations).map((a) => a.id)).toEqual([
+        "from-b",
+      ]);
     }
   });
 
@@ -188,7 +200,7 @@ describe.if(hasDom)("session draft saves the server refuses", () => {
     // Another tab of this review sent the decision.
     session.settle(6);
 
-    await act(async () => {
+    await act(() => {
       root?.render(<Harness annotations={[comment("already-sent")]} />);
     });
     await tick(700);
@@ -212,11 +224,11 @@ describe.if(hasDom)("session draft saves the server refuses", () => {
 
     // The reviewer types; the debounced save has not fired yet when the
     // agent closes the session (App flushes on the session-closed event).
-    await act(async () => {
+    await act(() => {
       root?.render(<Harness annotations={[comment("typed-at-close")]} />);
     });
     session.closeKeepingDraft();
-    await act(async () => {
+    await act(() => {
       flushPendingSave();
     });
     await tick(50);
@@ -228,9 +240,9 @@ describe.if(hasDom)("session draft saves the server refuses", () => {
     }).load();
     expect(kept.found).toBe(true);
     if (kept.found) {
-      expect((kept.draft.annotations as Annotation[]).map((a) => a.id)).toEqual(
-        ["typed-at-close"]
-      );
+      expect(rows(kept.draft.annotations).map((a) => a.id)).toEqual([
+        "typed-at-close",
+      ]);
     }
   });
 });

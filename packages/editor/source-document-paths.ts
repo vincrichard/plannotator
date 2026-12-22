@@ -3,6 +3,8 @@ import {
   normalizeBrowserPath,
 } from "@plannotator/shared/browser-paths";
 
+import { sortedCopy } from "./sorted-copy";
+
 export {
   dirnameBrowserPath,
   normalizeBrowserPath,
@@ -18,9 +20,9 @@ export interface SourceWatchSubscription {
 export const buildSourceWatchSubscription = (
   paths: string[]
 ): SourceWatchSubscription => {
-  const normalizedPaths = [
+  const normalizedPaths = sortedCopy([
     ...new Set(paths.map(normalizeBrowserPath).filter(Boolean)),
-  ].sort();
+  ]);
   const params = new URLSearchParams();
   for (const path of normalizedPaths) {
     params.append("filePath", path);
@@ -28,7 +30,7 @@ export const buildSourceWatchSubscription = (
 
   return {
     query: params.toString(),
-    dirs: [...new Set(normalizedPaths.map(dirnameBrowserPath))].sort(),
+    dirs: sortedCopy([...new Set(normalizedPaths.map(dirnameBrowserPath))]),
     key: normalizedPaths.join("\n"),
   };
 };

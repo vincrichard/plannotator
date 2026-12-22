@@ -1,3 +1,4 @@
+import type { Annotation, Block } from "@plannotator/ui/types";
 /**
  * Checkbox Overrides Hook
  *
@@ -5,11 +6,10 @@
  * a COMMENT annotation capturing the action and section context; toggling back
  * to the original state removes the override and deletes the annotation.
  */
-
-import type { Annotation, Block } from "@plannotator/ui/types";
 import { AnnotationType } from "@plannotator/ui/types";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useLayoutEffect, useState, useCallback, useRef } from "react";
 
+import { useOnChange } from "./lifecycle";
 /** Serializable checkbox override entries used by history replay. */
 export type CheckboxOverrideSnapshot = readonly (readonly [string, boolean])[];
 
@@ -58,16 +58,24 @@ export const useCheckboxOverrides = ({
 
   // Refs so callbacks don't need annotations/blocks in their dep arrays
   const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
+  useLayoutEffect(() => {
+    blocksRef.current = blocks;
+  });
   const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
+  useLayoutEffect(() => {
+    annotationsRef.current = annotations;
+  });
   const overridesRef = useRef(overrides);
-  overridesRef.current = overrides;
+  useLayoutEffect(() => {
+    overridesRef.current = overrides;
+  });
   const onToggleMutationRef = useRef(onToggleMutation);
-  onToggleMutationRef.current = onToggleMutation;
+  useLayoutEffect(() => {
+    onToggleMutationRef.current = onToggleMutation;
+  });
 
   // Clean up stale overrides when blocks change (e.g. markdown reloaded)
-  useEffect(() => {
+  useOnChange(blocks, () => {
     if (overrides.size === 0) {
       return;
     }
@@ -76,41 +84,44 @@ export const useCheckboxOverrides = ({
     if (stale.length > 0) {
       setOverrides((prev) => {
         const next = new Map(prev);
-        stale.forEach((id) => next.delete(id));
+        for (const id of stale) {
+          next.delete(id);
+        }
         return next;
       });
     }
-  }, [blocks]);
+  });
 
   const toggle = useCallback(
     (blockId: string, checked: boolean) => {
-      const blocks = blocksRef.current;
-      const annotations = annotationsRef.current;
-      const block = blocks.find((b) => b.id === blockId);
+      const currentBlocks = blocksRef.current;
+      const currentAnnotations = annotationsRef.current;
+      const block = currentBlocks.find((b) => b.id === blockId);
       const isRevertingToOriginal = block && checked === block.checked;
-      const beforeOverrides = [
+      const beforeOverrides: CheckboxOverrideSnapshot = [
         ...overridesRef.current.entries(),
-      ] as CheckboxOverrideSnapshot;
-      const beforeAnnotations = annotations.flatMap((annotation, index) =>
-        annotation.blockId === blockId &&
-        annotation.id.startsWith("ann-checkbox-")
-          ? [{ annotation, index }]
-          : []
+      ];
+      const beforeAnnotations = currentAnnotations.flatMap(
+        (annotation, index) =>
+          annotation.blockId === blockId &&
+          annotation.id.startsWith("ann-checkbox-")
+            ? [{ annotation, index }]
+            : []
       );
 
-      if (isRevertingToOriginal) {
+      if (isRevertingToOriginal === true) {
         // Undo: remove the override and delete ALL checkbox annotations for this block
         setOverrides((prev) => {
           const next = new Map(prev);
           next.delete(blockId);
           return next;
         });
-        const toDelete = annotations.filter(
+        const toDelete = currentAnnotations.filter(
           (a) => a.blockId === blockId && a.id.startsWith("ann-checkbox-")
         );
-        toDelete.forEach((a) => {
+        for (const a of toDelete) {
           removeAnnotation(a.id);
-        });
+        }
         onToggleMutationRef.current?.({
           blockId,
           beforeOverrides,
@@ -120,25 +131,21 @@ export const useCheckboxOverrides = ({
         });
       } else {
         // Toggle: remove any existing checkbox annotations for this block first (prevents duplicates from rapid clicks)
-        const existing = annotations.filter(
+        const existing = currentAnnotations.filter(
           (a) => a.blockId === blockId && a.id.startsWith("ann-checkbox-")
         );
-        existing.forEach((a) => {
+        for (const a of existing) {
           removeAnnotation(a.id);
-        });
+        }
 
-        setOverrides((prev) => {
-          const next = new Map(prev);
-          next.set(blockId, checked);
-          return next;
-        });
+        setOverrides((prev) => new Map([...prev, [blockId, checked]]));
         let afterAnnotations: IndexedCheckboxAnnotation[] = [];
         if (block) {
           // Find the nearest heading above this block for section context
-          const blockIdx = blocks.indexOf(block);
+          const blockIdx = currentBlocks.indexOf(block);
           let sectionHeading = "";
           for (let i = blockIdx - 1; i >= 0; i -= 1) {
-            const candidate = blocks[i];
+            const candidate = currentBlocks[i];
             if (candidate && candidate.type === "heading") {
               sectionHeading = candidate.content;
               break;

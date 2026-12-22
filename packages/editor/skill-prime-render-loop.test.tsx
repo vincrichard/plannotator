@@ -9,11 +9,13 @@ import {
   setSkillContentTransport,
 } from "@plannotator/ui/utils/skill-catalog";
 import type { SkillCatalogEntry } from "@plannotator/ui/utils/skill-references";
-import React, { act } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { useEditableDocuments } from "./editable-documents";
+import { noCleanup } from "./hooks/lifecycle";
+import { forEachSerial, repeat, act } from "./testing/async";
 
 const hasDom = typeof document !== "undefined";
 
@@ -36,31 +38,34 @@ beforeEach(() => {
   resetSkillCatalogCache();
   setSkillCatalogTransport(
     async () =>
-      [
+      await Promise.resolve([
         {
           name: "plannotator-review",
           root: "claude",
           humanOnly: true,
           dir: "/skills/plannotator-review",
         },
-      ] as SkillCatalogEntry[]
+      ] satisfies SkillCatalogEntry[])
   );
-  setSkillContentTransport(async (name) => ({
-    name,
-    dir: `/skills/${name}`,
-    path: `/skills/${name}/SKILL.md`,
-    content: `# Instructions for ${name}`,
-    truncated: false,
-    humanOnly: true,
-  }));
+  setSkillContentTransport(
+    async (name) =>
+      await Promise.resolve({
+        name,
+        dir: `/skills/${name}`,
+        path: `/skills/${name}/SKILL.md`,
+        content: `# Instructions for ${name}`,
+        truncated: false,
+        humanOnly: true,
+      })
+  );
 });
 
 afterEach(async () => {
-  for (const root of roots.splice(0)) {
-    await act(async () => {
+  await forEachSerial(roots.splice(0), async (root) => {
+    await act(() => {
       root.unmount();
     });
-  }
+  });
   for (const container of containers.splice(0)) {
     container.remove();
   }
@@ -87,22 +92,23 @@ describe("skill-content priming effect", () => {
         // Mirrors app.tsx's getLinkedDocumentMarkdown → getDocAnnotations
         // chain: a callback keyed on the hook's returned object ends up in the
         // priming effect's dep array.
-        const getDocAnnotations = React.useCallback(
-          () => new Map<string, never>(),
+        const getDocAnnotations = useCallback(
+          () => editableDocuments.getActiveDocument(),
           [editableDocuments]
         );
-        const [, setSkillContentGeneration] = React.useState(0);
-        React.useEffect(() => {
+        const [, setSkillContentGeneration] = useState(0);
+        useEffect(() => {
           if (renderCount.current > RENDER_CAP) {
-            return;
+            return noCleanup;
           }
           let cancelled = false;
           void getDocAnnotations();
-          primeSkillContentsForExport(["See $plannotator-review"]).then(
+          void primeSkillContentsForExport(["See $plannotator-review"]).then(
             (changed) => {
               if (changed && !cancelled) {
                 setSkillContentGeneration((g) => g + 1);
               }
+              return changed;
             }
           );
           return () => {
@@ -112,16 +118,16 @@ describe("skill-content priming effect", () => {
         return null;
       };
 
-      await act(async () => {
+      await act(() => {
         root.render(<Harness />);
       });
       // Let several idle microtask/effect cycles pass; a looping app keeps
       // committing here, a fixed one is already settled.
-      for (let i = 0; i < 5; i += 1) {
+      await repeat(5, async () => {
         await act(async () => {
           await Promise.resolve();
         });
-      }
+      });
 
       // Expected: initial render + the single generation bump when the skill
       // content first lands. Anything near RENDER_CAP is the loop.

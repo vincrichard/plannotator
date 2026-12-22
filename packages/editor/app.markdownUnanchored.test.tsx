@@ -1,3 +1,10 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import { AnnotationType } from "@plannotator/ui/types";
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
 /**
  * A markdown restore that fails closed has to say so on screen.
  *
@@ -10,22 +17,17 @@
  *
  * Requires DOM (happy-dom) — runs under DOM_TESTS=1.
  */
-
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-
-import {
-  resetStorageBackend,
-  setStorageBackend,
-} from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, act } from "./testing/async";
+import { stubFetchFn, SilentEventSource } from "./testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -33,8 +35,12 @@ const originalEventSource = globalThis.EventSource;
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -43,33 +49,6 @@ const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
 };
-
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
 
 const PLAN = [
   "# Unanchored target",
@@ -91,7 +70,7 @@ const DRAFT = {
       blockId: "",
       startOffset: 0,
       endOffset: 34,
-      type: "COMMENT",
+      type: AnnotationType.COMMENT,
       text: "this line no longer exists",
       originalText: "A sentence removed in an earlier revision.",
       createdA: 1,
@@ -103,7 +82,7 @@ const DRAFT = {
       blockId: "",
       startOffset: 0,
       endOffset: 8,
-      type: "COMMENT",
+      type: AnnotationType.COMMENT,
       text: "still fine",
       originalText: "ALPHAEND",
       createdA: 2,
@@ -114,8 +93,8 @@ const DRAFT = {
 };
 
 const fetchForPlan = (plan: Record<string, unknown>): typeof fetch =>
-  Object.assign(
-    async (
+  stubFetchFn(
+    (
       input: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1]
     ) => {
@@ -144,7 +123,7 @@ const fetchForPlan = (plan: Record<string, unknown>): typeof fetch =>
       }
       return Response.json({});
     },
-    { preconnect: originalFetch.preconnect }
+    originalFetch
   );
 
 let root: Root | null = null;
@@ -152,17 +131,15 @@ let host: HTMLElement | null = null;
 
 const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await Bun.sleep(ms);
   });
 };
 
 /** Highlight repaints are deferred behind a `setTimeout(…, 100)`. */
 const settleRepaint = async (): Promise<void> => {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  await repeat(6, async () => {
     await settle(60);
-  }
+  });
 };
 
 const mount = async (): Promise<void> => {
@@ -181,12 +158,12 @@ const mount = async (): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+  await repeat(20, async () => {
     await settle();
-  }
+  });
 };
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
@@ -199,7 +176,7 @@ const chipCount = (): number =>
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -226,7 +203,7 @@ describe.if(hasDom)("markdown unanchored chip", () => {
     if (!restore) {
       throw new Error("Draft recovery dialog did not offer Restore");
     }
-    await act(async () => {
+    await act(() => {
       restore.click();
     });
     await settleRepaint();

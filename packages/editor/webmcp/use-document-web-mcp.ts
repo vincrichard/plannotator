@@ -15,6 +15,13 @@ import {
   useWebMcpToolsEnabled,
 } from "@plannotator/ui/webmcp";
 import type { DocumentSurface } from "@plannotator/ui/webmcp";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 /**
  * App-side wiring: builds the `DocumentToolAdapter` over App state (read
  * through one ref updated every render, the `headerHandlersRef` pattern) and
@@ -26,9 +33,10 @@ import type { DocumentSurface } from "@plannotator/ui/webmcp";
  * opt-out preference is read lazily (no settings-registry entry, so no
  * cookie is ever seeded for a user who never opts out).
  */
-import { useEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
 
+import { hasText } from "../has-text";
+import { useOnPairChange } from "../hooks/lifecycle";
 import {
   buildDocumentHooks,
   buildDocumentTools,
@@ -126,7 +134,7 @@ export const flattenFileBrowserDirs = (
     }
   };
   for (const dir of dirs) {
-    if (dir.isVault) {
+    if (dir.isVault === true) {
       continue;
     }
     walk(dir.path, dir.tree);
@@ -147,7 +155,7 @@ interface OptimisticOverlay {
 }
 
 export const applyOverlay = (
-  base: readonly Annotation[],
+  base: Annotation[],
   overlay: OptimisticOverlay
 ): Annotation[] => {
   const ids = new Set(base.map((a) => a.id));
@@ -166,9 +174,7 @@ export const applyOverlay = (
     const live = base.find((a) => a.id === id);
     if (
       !live ||
-      Object.entries(patch).every(
-        ([k, v]) => (live as unknown as Record<string, unknown>)[k] === v
-      )
+      Object.entries(patch).every(([k, v]) => Reflect.get(live, k) === v)
     ) {
       overlay.patched.delete(id);
     }
@@ -178,7 +184,7 @@ export const applyOverlay = (
     overlay.removed.size === 0 &&
     overlay.patched.size === 0
   ) {
-    return base as Annotation[];
+    return base;
   }
   const merged = base
     .filter((a) => !overlay.removed.has(a.id))
@@ -191,6 +197,20 @@ export const applyOverlay = (
   return merged;
 };
 
+const useDocumentHooks = (
+  adapter: DocumentToolAdapter,
+  state: ReturnType<typeof createDocumentToolState>
+) =>
+  useMemo(
+    () =>
+      buildDocumentHooks(
+        adapter,
+        state,
+        (bare) => `${getWebMcpPolicy().namePrefix}${bare}`
+      ),
+    [adapter, state]
+  );
+
 export const useDocumentWebMcp = (
   inputs: DocumentWebMcpInputs
 ): {
@@ -198,7 +218,9 @@ export const useDocumentWebMcp = (
   registered: boolean;
 } => {
   const inputsRef = useRef(inputs);
-  inputsRef.current = inputs;
+  useLayoutEffect(() => {
+    inputsRef.current = inputs;
+  });
   const state = useMemo(() => createDocumentToolState(), []);
   const toolsEnabled = useWebMcpToolsEnabled();
   const overlayRef = useRef<OptimisticOverlay>({
@@ -216,7 +238,7 @@ export const useDocumentWebMcp = (
     }[]
   >([]);
   /** Resolve every waiter for `path` (or all when null) and clear their timers. */
-  const settleWaiter = (path: string | null, ok: boolean) => {
+  const settleWaiter = useCallback((path: string | null, ok: boolean) => {
     const remaining: typeof navigationWaitersRef.current = [];
     for (const waiter of navigationWaitersRef.current) {
       if (path === null || waiter.path === path) {
@@ -227,13 +249,18 @@ export const useDocumentWebMcp = (
       }
     }
     navigationWaitersRef.current = remaining;
-  };
+  }, []);
 
-  const surface: DocumentSurface = inputs.liveApp
-    ? "live-app"
-    : inputs.renderAs === "html"
-      ? "html"
-      : "markdown";
+  const getSurface = (): DocumentSurface => {
+    if (inputs.liveApp) {
+      return "live-app";
+    }
+    if (inputs.renderAs === "html") {
+      return "html";
+    }
+    return "markdown";
+  };
+  const surface: DocumentSurface = getSurface();
   const writable = !inputs.archiveMode && inputs.submitted === null;
   const folder = inputs.annotateSource === "folder";
   const active =
@@ -276,7 +303,7 @@ export const useDocumentWebMcp = (
     /** The file browser directory that contains `path` (folder sessions). */
     const dirFor = (path: string): string | null =>
       current().fileBrowserDirs.find(
-        (d) => !d.isVault && path.startsWith(`${d.path}/`)
+        (d) => d.isVault !== true && path.startsWith(`${d.path}/`)
       )?.path ?? null;
     /** Navigate to a sibling and resolve once React has committed it as the open document. */
     /** Whether the session knows `path` at all (folder tree or linked-doc cache). */
@@ -292,64 +319,88 @@ export const useDocumentWebMcp = (
       }
       return false;
     };
-    const navigateTo = (path: string): Promise<boolean> => {
+    const navigateTo = async (path: string): Promise<boolean> => {
       const i = current();
       // A path the session cannot know never opens; answer at once instead
       // of waiting out the commit timeout (linkedDoc.open swallows fetch
       // failures into its error state).
       if (!knowsPath(path)) {
-        return Promise.resolve(false);
+        return await Promise.resolve(false);
       }
       // Folder sessions open through the file browser's own selection path so
       // the browser's active file, the doc URL (base + doc=1) and the linked
       // document stay in step, exactly like a click in the sidebar.
       const dir = i.annotateSource === "folder" ? dirFor(path) : null;
+      const { openFolderFile } = i;
       const open =
-        dir && i.openFolderFile
-          ? () => i.openFolderFile!(path, dir)
-          : () => i.linkedDoc.open(path);
-      const commit = new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => {
-          settleWaiter(path, false);
-        }, NAVIGATION_COMMIT_TIMEOUT_MS);
-        navigationWaitersRef.current.push({ path, resolve, timer });
-      });
+        hasText(dir) && openFolderFile
+          ? async () => {
+              await openFolderFile(path, dir);
+            }
+          : async () => {
+              await i.linkedDoc.open(path);
+            };
+      const { promise: commit, resolve } = Promise.withResolvers<boolean>();
+      const timer = setTimeout(() => {
+        settleWaiter(path, false);
+      }, NAVIGATION_COMMIT_TIMEOUT_MS);
+      navigationWaitersRef.current.push({ path, resolve, timer });
       void open().catch(() => {
         settleWaiter(path, false);
       });
-      return commit;
+      return await commit;
     };
     return {
       getSession(): DocumentSessionView {
         const i = current();
-        const mode: SessionMode = i.archiveMode
-          ? "archive"
-          : i.isSharedSession && !i.isApiMode
-            ? "shared"
-            : i.annotateMode
-              ? i.liveApp
-                ? "annotate-app"
-                : i.annotateSource === "folder"
-                  ? "annotate-folder"
-                  : i.annotateSource === "message"
-                    ? "annotate-last"
-                    : "annotate"
-              : "plan";
-        const decision: SessionDecision =
-          i.submitted === "approved"
-            ? "approved"
-            : i.submitted === "denied"
-              ? "feedback-sent"
-              : i.submitted === "done"
-                ? "done"
-                : i.submitted === "exited"
-                  ? "exited"
-                  : "pending";
-        const currentSurface: DocumentSurface = i.liveApp
-          ? "live-app"
-          : i.renderAs === "html"
-            ? "html"
-            : "markdown";
+        const getMode = (): SessionMode => {
+          if (i.archiveMode) {
+            return "archive";
+          }
+          if (i.isSharedSession && !i.isApiMode) {
+            return "shared";
+          }
+          if (i.annotateMode) {
+            if (i.liveApp) {
+              return "annotate-app";
+            }
+            if (i.annotateSource === "folder") {
+              return "annotate-folder";
+            }
+            if (i.annotateSource === "message") {
+              return "annotate-last";
+            }
+            return "annotate";
+          }
+          return "plan";
+        };
+        const mode: SessionMode = getMode();
+        const getDecision = (): SessionDecision => {
+          if (i.submitted === "approved") {
+            return "approved";
+          }
+          if (i.submitted === "denied") {
+            return "feedback-sent";
+          }
+          if (i.submitted === "done") {
+            return "done";
+          }
+          if (i.submitted === "exited") {
+            return "exited";
+          }
+          return "pending";
+        };
+        const decision: SessionDecision = getDecision();
+        const getCurrentSurface = (): DocumentSurface => {
+          if (i.liveApp) {
+            return "live-app";
+          }
+          if (i.renderAs === "html") {
+            return "html";
+          }
+          return "markdown";
+        };
+        const currentSurface: DocumentSurface = getCurrentSurface();
         return {
           mode,
           surface: currentSurface,
@@ -398,12 +449,16 @@ export const useDocumentWebMcp = (
             path,
             dirFor(path) ?? undefined
           );
-          const text =
-            typeof result?.markdown === "string"
-              ? result.markdown
-              : typeof result?.contents === "string"
-                ? result.contents
-                : null;
+          const getText = () => {
+            if (typeof result?.markdown === "string") {
+              return result.markdown;
+            }
+            if (typeof result?.contents === "string") {
+              return result.contents;
+            }
+            return null;
+          };
+          const text = getText();
           if (text === null) {
             return null;
           }
@@ -438,7 +493,7 @@ export const useDocumentWebMcp = (
         // the linked-doc cache has not seen the document yet.
         if (
           i.annotateSource === "folder" &&
-          i.fileBrowserActiveFile &&
+          hasText(i.fileBrowserActiveFile) &&
           i.fileBrowserActiveFile !== open &&
           !seen.has(i.fileBrowserActiveFile)
         ) {
@@ -531,7 +586,7 @@ export const useDocumentWebMcp = (
         current().showBanner(message);
       },
     };
-  }, []);
+  }, [settleWaiter]);
 
   const result = useToolset({
     id: "document",
@@ -543,27 +598,19 @@ export const useDocumentWebMcp = (
         toolName: (bare) => `${getWebMcpPolicy().namePrefix}${bare}`,
       }),
     deps: [surface, writable, folder],
-    hooks: useMemo(
-      () =>
-        buildDocumentHooks(
-          adapter,
-          state,
-          (bare) => `${getWebMcpPolicy().namePrefix}${bare}`
-        ),
-      [adapter, state]
-    ),
+    hooks: useDocumentHooks(adapter, state),
   });
 
   // Observe annotation changes as they happen so tombstones and activity
   // times are real-time rather than call-time. Gated on the provider: a
   // browser without WebMCP never runs the body.
   const annotations = inputs.allAnnotations;
-  useEffect(() => {
+  useOnPairChange(annotations, result.registered, () => {
     if (!result.registered) {
       return;
     }
     syncTrackers(adapter, state);
-  }, [adapter, state, annotations, result.registered]);
+  });
 
   // Resolve `reveal { path }` waiters on the commit that makes their
   // document the open one (the DOM for it is mounted by then).
@@ -572,15 +619,15 @@ export const useDocumentWebMcp = (
     if (openFilepath !== null) {
       settleWaiter(openFilepath, true);
     }
-  }, [openFilepath]);
+  }, [openFilepath, settleWaiter]);
   // A failed load never becomes the open document: linkedDoc.open swallows
   // the fetch failure into its error state, so that state fails the waiters.
   const openError = inputs.linkedDoc.error;
   useEffect(() => {
-    if (openError) {
+    if (hasText(openError)) {
       settleWaiter(null, false);
     }
-  }, [openError]);
+  }, [openError, settleWaiter]);
   // Unmount: no commit can ever settle a waiter again, so fail them now and
   // clear their timers instead of leaving timeouts firing into a dead hook.
   useEffect(

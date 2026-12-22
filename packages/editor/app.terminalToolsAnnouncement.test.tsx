@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, act } from "./testing/async";
+import {
+  stubFetchFn,
+  SilentEventSource,
+  inertMediaListeners,
+} from "./testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 
@@ -10,7 +16,7 @@ const storageModule = hasDom
   ? await import("@plannotator/ui/utils/storage")
   : null;
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -23,33 +29,13 @@ const DIALOG = "[data-terminal-tools-announcement-dialog]";
 const memory = new Map<string, string>();
 const memoryBackend = {
   getItem: (key: string) => memory.get(key) ?? null,
-  setItem: (key: string, value: string) => void memory.set(key, value),
-  removeItem: (key: string) => void memory.delete(key),
+  setItem: (key: string, value: string) => {
+    memory.set(key, value);
+  },
+  removeItem: (key: string) => {
+    memory.delete(key);
+  },
 };
-
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
 
 interface PlanResponse {
   readonly plan: string;
@@ -70,10 +56,10 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 const stubFetch = (planResponse: PlanResponse): typeof fetch =>
-  Object.assign(
-    async (
+  stubFetchFn(
+    (
       input: Parameters<typeof fetch>[0],
-      init?: Parameters<typeof fetch>[1]
+      _init?: Parameters<typeof fetch>[1]
     ) => {
       const rawUrl = input instanceof Request ? input.url : String(input);
       if (rawUrl.startsWith("https://api.github.com/")) {
@@ -100,7 +86,7 @@ const stubFetch = (planResponse: PlanResponse): typeof fetch =>
       }
       return Response.json({});
     },
-    { preconnect: originalFetch.preconnect }
+    originalFetch
   );
 
 const useCompactTouchMedia = (): void => {
@@ -108,8 +94,7 @@ const useCompactTouchMedia = (): void => {
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
     onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
+    ...inertMediaListeners,
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
@@ -123,25 +108,23 @@ const mountApp = async (planResponse: PlanResponse): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (
-    let attempt = 0;
-    attempt < 20 && !document.body.textContent?.includes("Session document");
-    attempt += 1
-  ) {
-    await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
+  await repeat(
+    20,
+    async () => {
+      await act(async () => {
+        await Bun.sleep(0);
       });
-    });
-  }
+    },
+    () => !document.body.textContent?.includes("Session document")
+  );
 };
 
 const unmountApp = async (): Promise<void> => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -189,7 +172,7 @@ describe.if(hasDom)("terminal tools announcement in the plan editor", () => {
     if (!gotIt) {
       throw new Error("Dismiss action did not render");
     }
-    await act(async () => {
+    await act(() => {
       gotIt.click();
     });
 

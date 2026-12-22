@@ -9,6 +9,8 @@ import type {
   EditableDocumentRecord,
   EnabledSourceSaveCapability,
 } from "./editable-documents";
+import { forEachSerial } from "./for-each-serial";
+import { hasText } from "./has-text";
 import type { SourceDocumentSnapshotResult } from "./source-document-client";
 
 export type OpenSourceDocumentRecord = EditableDocumentRecord & {
@@ -67,43 +69,44 @@ export const reconcileSourceDocuments = async ({
   onEvent,
 }: ReconcileSourceDocumentsOptions): Promise<boolean> => {
   const docs = documents.filter(
-    (doc) => !changedDir || pathIsInsideDir(doc.sourceSave.path, changedDir)
+    (doc) =>
+      !hasText(changedDir) || pathIsInsideDir(doc.sourceSave.path, changedDir)
   );
   let changed = false;
 
-  for (const doc of docs) {
+  await forEachSerial(docs, async (doc) => {
     const startRecord = getDocument(doc.key);
     if (startRecord?.saveStatus === "saving") {
-      continue;
+      return;
     }
     const expectedDiskHash = getEditableDocumentKnownDiskHash(startRecord);
     const seq = (sequenceByKey.get(doc.key) ?? 0) + 1;
     sequenceByKey.set(doc.key, seq);
     const snapshotResult = await fetchSnapshot(doc.sourceSave.path);
     if (sequenceByKey.get(doc.key) !== seq) {
-      continue;
+      return;
     }
     const currentRecord = getDocument(doc.key);
     if (
       !canApplyEditableDocumentDiskSnapshot(currentRecord, expectedDiskHash)
     ) {
-      continue;
+      return;
     }
 
     if (snapshotResult.status === "missing") {
       const result = markFileMissing(doc.key);
       if (!result) {
-        continue;
+        return;
       }
       if (!result.alreadyMissing || result.clearedSavedChange) {
         changed = true;
       }
       onEvent({ type: "file-missing", result });
-      continue;
+      return;
     }
 
     if (snapshotResult.status === "unavailable") {
-      continue;
+      return;
     }
 
     const { snapshot } = snapshotResult;
@@ -123,7 +126,6 @@ export const reconcileSourceDocuments = async ({
       changed = true;
       onEvent({ type: "conflict", result });
     }
-  }
-
+  });
   return changed;
 };

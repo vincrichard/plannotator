@@ -1,3 +1,5 @@
+import { hasText } from "./has-text";
+
 export interface AnnotateFeedbackTarget {
   /** "Files" names every file of a review of several files. */
   fileHeader: "File" | "Folder" | "Files";
@@ -28,12 +30,13 @@ export interface TerminalAskPromptParams {
 }
 
 export const textKey = (value: string): string => {
-  let hash = 0x81_1c_9d_c5;
+  const hash = new Uint32Array([0x81_1c_9d_c5]);
   for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 0x01_00_01_93);
+    // FNV-1a is defined here over UTF-16 units, including each half of a pair.
+    Atomics.xor(hash, 0, value.slice(i, i + 1).codePointAt(0) ?? 0);
+    hash[0] = Math.imul(hash[0] ?? 0, 0x01_00_01_93);
   }
-  return `${value.length}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+  return `${value.length}:${(hash[0] ?? 0).toString(16).padStart(8, "0")}`;
 };
 
 export const buildAgentTerminalDeliveryRecord = (options: {
@@ -91,7 +94,7 @@ const terminalDraftBlock = (draftAnnotations: string | undefined): string => {
 export const buildTerminalAskPrompt = (
   params: TerminalAskPromptParams
 ): string => {
-  const hasReadableFile = !!params.readableFilePath;
+  const hasReadableFile = hasText(params.readableFilePath);
   const parts = [
     "# Plannotator Ask",
     hasReadableFile
@@ -99,7 +102,7 @@ export const buildTerminalAskPrompt = (
       : "No reliable workspace file is available for this question. Use the inline document/context below.",
     `Current document: ${params.documentPath}`,
     terminalDraftBlock(params.draftAnnotations),
-    !hasReadableFile && params.inlineDocument?.content
+    !hasReadableFile && hasText(params.inlineDocument?.content)
       ? `${params.inlineDocument.label}:\n\`\`\`\n${params.inlineDocument.content}\n\`\`\``
       : "",
     `Question:\n${params.scopedQuestion}`,

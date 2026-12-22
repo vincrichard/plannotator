@@ -31,6 +31,7 @@ export interface AgentTerminalLayout {
   /** The panel actually occupies its dock slot. */
   isVisible: boolean;
   isLeftVisible: boolean;
+  isRightVisible: boolean;
   showOnLeft: boolean;
   showOnRight: boolean;
   /** The right-hand annotations/AI panel is not being displaced by the terminal. */
@@ -84,6 +85,7 @@ export const getAgentTerminalLayout = ({
     shouldRender,
     isVisible,
     isLeftVisible,
+    isRightVisible,
     showOnLeft: shouldRender && isLeft,
     showOnRight: shouldRender && !isLeft,
     isRightPanelVisible: isRightPanelOpen && !isRightVisible,

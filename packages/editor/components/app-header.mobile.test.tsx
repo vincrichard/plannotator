@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
 import { ThemeProvider } from "@plannotator/ui/components/theme-provider";
-import React from "react";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { act } from "../testing/async";
+import { must } from "../testing/helpers";
 import { AppHeader, CompactPlanNavigatorTrigger } from "./app-header";
 
 const hasDom = typeof document !== "undefined" && typeof window !== "undefined";
 const domClient = hasDom ? await import("react-dom/client") : null;
-const act = hasDom ? (await import("react")).act : null;
 
 const noop = () => {};
-const headerProps: React.ComponentProps<typeof AppHeader> = {
+const headerProps: ComponentProps<typeof AppHeader> = {
   isApiMode: true,
   annotateMode: false,
   archiveMode: false,
@@ -104,8 +105,8 @@ describe("compact Plan navigator trigger", () => {
     async () => {
       const host = document.createElement("div");
       document.body.append(host);
-      const root = domClient!.createRoot(host);
-      await act!(async () => {
+      const root = must(domClient).createRoot(host);
+      await act(() => {
         root.render(
           <ThemeProvider defaultTheme="dark">
             <AppHeader
@@ -125,9 +126,9 @@ describe("compact Plan navigator trigger", () => {
         );
       });
 
-      const header = host.querySelector<HTMLElement>(
-        '[data-app-header="true"]'
-      )!;
+      const header = must(
+        host.querySelector<HTMLElement>('[data-app-header="true"]')
+      );
       expect(header.className).toContain("grid-cols-[44px_minmax(0,1fr)_44px]");
       expect(
         host.querySelector("[data-pn-compact-document-title]")?.textContent
@@ -136,7 +137,7 @@ describe("compact Plan navigator trigger", () => {
       expect(host.textContent).not.toContain("Send Feedback");
       expect(host.textContent).not.toContain("Approve");
       expect(host.textContent).not.toContain("Plannotator");
-      await act!(async () => {
+      await act(() => {
         root.unmount();
       });
       host.remove();

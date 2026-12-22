@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import React from "react";
 
 /**
  * The file switcher of a review of several files (annotate bundles):

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/async";
 import { CompactPlanStage } from "./compact-plan-stage";
 
 const hasDom = typeof document !== "undefined";
@@ -12,7 +12,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -28,7 +28,7 @@ describe.if(hasDom)("CompactPlanStage", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await act(() => {
       root?.render(
         <CompactPlanStage
           id="test-stage"
@@ -60,24 +60,25 @@ describe.if(hasDom)("CompactPlanStage", () => {
     expect(stage.className).toContain("pn-visible-viewport-stage");
     // A transient task surface must not print over the document (print.css
     // hides [data-print-hide]).
-    expect(stage.hasAttribute("data-print-hide")).toBe(true);
-    expect(stage.getAttribute("role")).toBe("dialog");
+    expect(Object.hasOwn(stage.dataset, "printHide")).toBe(true);
+    // A native dialog has the dialog role without a redundant ARIA attribute.
+    expect(stage.tagName).toBe("DIALOG");
     expect(stage.getAttribute("aria-modal")).toBe("true");
     expect(document.activeElement).toBe(close);
 
-    const last = buttons[buttons.length - 1];
+    const last = buttons.at(-1);
     if (!last) {
       throw new Error("Compact stage did not render its last action");
     }
     last.focus();
-    await act(async () => {
+    await act(() => {
       last.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Tab", bubbles: true })
       );
     });
     expect(document.activeElement).toBe(close);
 
-    await act(async () => {
+    await act(() => {
       stage.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
       );
@@ -90,7 +91,7 @@ describe.if(hasDom)("CompactPlanStage", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await act(() => {
       root?.render(
         <CompactPlanStage
           id="editing-stage"
@@ -115,7 +116,7 @@ describe.if(hasDom)("CompactPlanStage", () => {
     if (!textarea) {
       throw new Error("Editing control did not render");
     }
-    await act(async () => {
+    await act(() => {
       textarea.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
       );

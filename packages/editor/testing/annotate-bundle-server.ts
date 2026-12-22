@@ -10,9 +10,10 @@
  * environment and stops it with SIGTERM.
  */
 import { startAnnotateServer } from "../../server/annotate";
+import { hasText } from "../has-text";
 
 const [root, ...files] = process.argv.slice(2);
-if (!root || files.length < 2) {
+if (!hasText(root) || files.length < 2) {
   console.error("usage: annotate-bundle-server.ts <root> <file> <file>...");
   process.exit(2);
 }

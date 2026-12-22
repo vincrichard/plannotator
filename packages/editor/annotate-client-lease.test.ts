@@ -119,12 +119,10 @@ describe("shouldConnectAnnotateClientLease", () => {
 describe("openAnnotateClientLeaseStream", () => {
   test("opens exactly one EventSource against the shared client-lease path", () => {
     FakeEventSource.instances = [];
-    const stream = openAnnotateClientLeaseStream(
-      FakeEventSource as unknown as typeof EventSource
-    );
+    const stream = openAnnotateClientLeaseStream(FakeEventSource);
 
     expect(FakeEventSource.instances).toHaveLength(1);
-    const first = FakeEventSource.instances[0];
+    const [first] = FakeEventSource.instances;
     if (!first) {
       throw new Error("Expected EventSource instance");
     }
@@ -135,10 +133,8 @@ describe("openAnnotateClientLeaseStream", () => {
 
   test("close() is idempotent and actually closes the underlying EventSource", () => {
     FakeEventSource.instances = [];
-    const stream = openAnnotateClientLeaseStream(
-      FakeEventSource as unknown as typeof EventSource
-    );
-    const instance = FakeEventSource.instances[0];
+    const stream = openAnnotateClientLeaseStream(FakeEventSource);
+    const [instance] = FakeEventSource.instances;
     if (!instance) {
       throw new Error("Expected EventSource instance");
     }

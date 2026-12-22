@@ -1,5 +1,7 @@
 import type { SourceSaveCapability } from "@plannotator/shared/source-save";
 
+import { readObject, isSourceSave, isVersionInfo } from "./api-responses";
+
 type EnabledSourceSaveCapability = Extract<
   SourceSaveCapability,
   { enabled: true }
@@ -25,6 +27,18 @@ interface SourceDocumentResponse extends HtmlVersionDiffFields {
   renderAs?: "markdown" | "html";
 }
 
+const isSourceDocument = (
+  data: Record<string, unknown>
+): data is Record<string, unknown> & SourceDocumentResponse =>
+  ["markdown", "rawHtml", "filepath", "diffHtml", "previousPlan"].every(
+    (key) =>
+      data[key] === undefined ||
+      data[key] === null ||
+      typeof data[key] === "string"
+  ) &&
+  (data.sourceSave === undefined || isSourceSave(data.sourceSave)) &&
+  (data.versionInfo === undefined || isVersionInfo(data.versionInfo)) &&
+  (data.renderAs === undefined || typeof data.renderAs === "string");
 type SourceDocumentFetchResult =
   | { status: "ok"; data: SourceDocumentResponse }
   | { status: "missing" }
@@ -66,7 +80,11 @@ const fetchSourceDocument = async (
     if (!res.ok) {
       return { status: "unavailable" };
     }
-    return { status: "ok", data: (await res.json()) as SourceDocumentResponse };
+    const data = await readObject(res);
+    if (!isSourceDocument(data)) {
+      return { status: "unavailable" };
+    }
+    return { status: "ok", data };
   } catch {
     return { status: "unavailable" };
   }
@@ -81,7 +99,7 @@ export const probeSourceSave = async (
   }
 
   const { sourceSave } = result.data;
-  if (sourceSave?.enabled) {
+  if (sourceSave?.enabled === true) {
     return { status: "ok", sourceSave };
   }
   if (sourceSave?.enabled === false && sourceSave.reason === "missing-file") {
@@ -105,7 +123,7 @@ export const fetchSourceDocumentSnapshot = async (
   if (
     renderAs === "html" ||
     typeof markdown !== "string" ||
-    !sourceSave?.enabled
+    sourceSave?.enabled !== true
   ) {
     return { status: "unavailable" };
   }

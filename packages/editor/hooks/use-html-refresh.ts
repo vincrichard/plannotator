@@ -3,6 +3,7 @@ import type { HtmlRefreshSnapshot } from "@plannotator/ui/hooks/use-html-refresh
 import { useCallback } from "react";
 import { toast } from "sonner";
 
+import { hasText } from "../has-text";
 import { fetchHtmlDocumentSnapshot } from "../source-document-client";
 import type { HtmlVersionDiffFields } from "../source-document-client";
 
@@ -34,14 +35,14 @@ interface UseHtmlRefreshResult {
  * session's root document, also carries the recomputed version diff), URL
  * sessions (http(s) paths) cannot refresh, and every outcome toasts.
  */
-export function useHtmlRefresh({
+export const useHtmlRefresh = ({
   enabled,
   activePath,
   onSnapshot,
   onUnanchored,
-}: UseHtmlRefreshOptions): UseHtmlRefreshResult {
+}: UseHtmlRefreshOptions): UseHtmlRefreshResult => {
   const canRefresh =
-    enabled && !!activePath && !/^https?:\/\//iu.test(activePath);
+    enabled && hasText(activePath) && !/^https?:\/\//iu.test(activePath);
 
   const fetchSnapshot = useCallback(
     async (
@@ -125,4 +126,4 @@ export function useHtmlRefresh({
     onUnanchored: handleUnanchored,
     onResult: handleResult,
   });
-}
+};

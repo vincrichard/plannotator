@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { askScopeFromContext } from "./ask-scope";
+import { must } from "./testing/helpers";
 
 const selection = {
   kind: "selection" as const,
@@ -45,7 +46,7 @@ describe("askScopeFromContext", () => {
 
   test("a context without lines gets no line keys; a missing path falls back to the document", () => {
     const { sourcePath: _omit, ...noPath } = selection;
-    const scope = askScopeFromContext(noPath, plain)!;
+    const scope = must(askScopeFromContext(noPath, plain));
     expect("lineStart" in scope).toBe(false);
     expect("lineEnd" in scope).toBe(false);
     expect(scope.sourcePath).toBe("/docs/plan.md");

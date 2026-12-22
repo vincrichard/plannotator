@@ -23,29 +23,75 @@ import {
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, act } from "./testing/async";
+import {
+  markAnnouncementsSeen,
+  SilentEventSource,
+  must,
+  stubFetchFn,
+  setNativeValue,
+} from "./testing/helpers";
+import { jsonObject } from "./testing/values";
+
+const impl = (input: RequestInfo | URL, init?: RequestInit) => {
+  const rawUrl = input instanceof Request ? input.url : String(input);
+  if (rawUrl.startsWith("https://api.github.com/")) {
+    return new Response(null, { status: 404 });
+  }
+  const url = new URL(rawUrl, "http://localhost");
+  if (url.pathname === "/api/plan") {
+    return Response.json(planPayload());
+  }
+  if (url.pathname === "/api/plan/revision") {
+    server.revisionPolls += 1;
+    return Response.json({ revision: server.revision, decided: false });
+  }
+  if (url.pathname === "/api/ai/capabilities") {
+    return Response.json({ available: false, providers: [] });
+  }
+  if (url.pathname === "/api/draft") {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+  if (url.pathname === "/api/approve" || url.pathname === "/api/deny") {
+    const body = jsonObject(init?.body ?? "{}");
+    server.decisions.push({ endpoint: url.pathname, body });
+    if (
+      typeof body.planRevision === "number" &&
+      body.planRevision !== server.revision
+    ) {
+      return Response.json(
+        { code: "plan_revised", planRevision: server.revision },
+        { status: 409 }
+      );
+    }
+    return Response.json({ ok: true });
+  }
+  return Response.json({});
+};
 
 const hasDom = typeof document !== "undefined";
 
 if (hasDom) {
-  document.cookie = "plannotator-look-feel-announcement-seen=2; path=/";
-  document.cookie = "plannotator-announce-tui-herdr-seen=1; path=/";
-  document.cookie = "plannotator-vim-mode-announcement-seen=2; path=/";
-  document.cookie = "plannotator-plan-ai-announcement-seen=1; path=/";
+  markAnnouncementsSeen();
 }
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -55,28 +101,19 @@ const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-plan-ai-announcement-seen", "1");
 };
 
-class StubEventSource {
-  readonly readyState = 1;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  constructor(readonly url: string | URL) {}
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
-
 const V1 = "# Rollout plan\n\nFirst draft sentinel alpha.\n";
 const V2 = "# Rollout plan\n\nRevised sentinel bravo.\n";
 
 /** What the fake server holds: the live revision and the plan it shows. */
-const server = {
-  revision: 0 as number | undefined,
+const server: {
+  revision: number | undefined;
+  plan: string;
+  decisions: { endpoint: string; body: Record<string, unknown> }[];
+  revisionPolls: number;
+} = {
+  revision: 0,
   plan: V1,
-  decisions: [] as { endpoint: string; body: Record<string, unknown> }[],
+  decisions: [],
   revisionPolls: 0,
 };
 
@@ -94,56 +131,14 @@ const planPayload = () => ({
   serverConfig: {},
 });
 
-const makeFetch = (): typeof fetch => {
-  const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) {
-      return new Response(null, { status: 404 });
-    }
-    const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") {
-      return Response.json(planPayload());
-    }
-    if (url.pathname === "/api/plan/revision") {
-      server.revisionPolls += 1;
-      return Response.json({ revision: server.revision, decided: false });
-    }
-    if (url.pathname === "/api/ai/capabilities") {
-      return Response.json({ available: false, providers: [] });
-    }
-    if (url.pathname === "/api/draft") {
-      return Response.json({ error: "Not found" }, { status: 404 });
-    }
-    if (url.pathname === "/api/approve" || url.pathname === "/api/deny") {
-      const body = JSON.parse(String(init?.body ?? "{}")) as Record<
-        string,
-        unknown
-      >;
-      server.decisions.push({ endpoint: url.pathname, body });
-      if (
-        typeof body.planRevision === "number" &&
-        body.planRevision !== server.revision
-      ) {
-        return Response.json(
-          { code: "plan_revised", planRevision: server.revision },
-          { status: 409 }
-        );
-      }
-      return Response.json({ ok: true });
-    }
-    return Response.json({});
-  };
-  return impl as unknown as typeof fetch;
-};
+const makeFetch = (): typeof fetch => stubFetchFn(impl);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
@@ -151,9 +146,13 @@ const waitUntil = async (
   check: () => boolean,
   attempts = 40
 ): Promise<void> => {
-  for (let i = 0; i < attempts && !check(); i += 1) {
-    await settle();
-  }
+  await repeat(
+    attempts,
+    async () => {
+      await settle();
+    },
+    () => !check()
+  );
   if (!check()) {
     throw new Error("condition not reached");
   }
@@ -165,16 +164,19 @@ const waitFor = async (
   timeoutMs: number
 ): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
-  while (!check()) {
+  const poll = async (): Promise<void> => {
+    if (check()) {
+      return;
+    }
     if (Date.now() > deadline) {
       throw new Error("condition not reached");
     }
     await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 50);
-      });
+      await Bun.sleep(50);
     });
-  }
+    await poll();
+  };
+  await poll();
 };
 
 const approveButton = (): HTMLButtonElement | undefined =>
@@ -188,11 +190,11 @@ const mountPlan = async (): Promise<void> => {
   seedAnnouncementsSeen();
   globalThis.fetch = makeFetch();
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
   await waitUntil(
@@ -203,7 +205,7 @@ const mountPlan = async (): Promise<void> => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -233,8 +235,8 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     server.revision = 1;
     server.plan = V2;
 
-    await act(async () => {
-      approveButton()!.click();
+    await act(() => {
+      must(approveButton()).click();
     });
     await waitUntil(() => document.body.textContent.includes("sentinel bravo"));
 
@@ -246,8 +248,8 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     const retry = approveButton();
     expect(retry).toBeDefined();
 
-    await act(async () => {
-      retry!.click();
+    await act(() => {
+      must(retry).click();
     });
     await waitUntil(() => server.decisions.length === 2);
     expect(server.decisions[1]).toMatchObject({
@@ -262,21 +264,23 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
       'button[title="Add global comment"]'
     );
     expect(globalButton).not.toBeNull();
-    await act(async () => {
-      globalButton!.click();
+    await act(() => {
+      must(globalButton).click();
     });
     await waitUntil(
       () => !!document.querySelector('[data-comment-popover="true"] textarea')
     );
-    const textarea = document.querySelector<HTMLTextAreaElement>(
-      '[data-comment-popover="true"] textarea'
-    )!;
-    await act(async () => {
-      const setValue = Object.getOwnPropertyDescriptor(
+    const textarea = must(
+      document.querySelector<HTMLTextAreaElement>(
+        '[data-comment-popover="true"] textarea'
+      )
+    );
+    await act(() => {
+      setNativeValue(
         HTMLTextAreaElement.prototype,
-        "value"
-      )!.set!;
-      setValue.call(textarea, "Half-written sentinel charlie");
+        textarea,
+        "Half-written sentinel charlie"
+      );
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
@@ -303,8 +307,8 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
       ),
     ].find((button) => button.textContent?.trim() === "Add");
     expect(add).toBeDefined();
-    await act(async () => {
-      add!.click();
+    await act(() => {
+      must(add).click();
     });
     await waitFor(
       () => document.body.textContent.includes("sentinel bravo"),
@@ -321,12 +325,12 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     server.revision = undefined;
     await mountPlan();
 
-    await act(async () => {
-      approveButton()!.click();
+    await act(() => {
+      must(approveButton()).click();
     });
     await waitUntil(() => server.decisions.length === 1);
 
-    const firstDecision = server.decisions[0];
+    const [firstDecision] = server.decisions;
     if (!firstDecision) {
       throw new Error("Expected a recorded decision");
     }

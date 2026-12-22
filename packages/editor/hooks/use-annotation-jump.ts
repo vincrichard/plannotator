@@ -1,3 +1,4 @@
+import { useLayoutEffect, useCallback, useEffect, useRef } from "react";
 /**
  * Jump to an annotation that lives in another document.
  *
@@ -9,8 +10,6 @@
  * the open document — the same waiter shape `reveal { path }` uses in
  * packages/editor/webmcp — and only then selects.
  */
-
-import { useCallback, useEffect, useRef } from "react";
 
 import { normalizeBrowserPath } from "../source-document-paths";
 
@@ -25,7 +24,7 @@ const samePath = (
   a: string | null | undefined,
   b: string | null | undefined
 ): boolean => {
-  if (a == null || b == null) {
+  if (a === null || a === undefined || b === null || b === undefined) {
     return false;
   }
   return normalizeBrowserPath(a) === normalizeBrowserPath(b);
@@ -50,44 +49,49 @@ export const useAnnotationJump = (
   options: AnnotationJumpOptions
 ): ((path: string, id: string) => void) => {
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
 
   const pendingRef = useRef<{ path: string; id: string } | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) {
       clearTimeout(timer);
     }
     timersRef.current = [];
-  };
+  }, []);
 
-  const jump = useCallback((path: string, id: string) => {
-    const { currentPath, navigate, select } = optionsRef.current;
-    // The panel addresses documents by their normalized path while the host
-    // carries the raw server spelling; on Windows those differ, and comparing
-    // them raw made every same-document jump navigate instead of selecting.
-    if (samePath(path, currentPath)) {
-      select(id);
-      return;
-    }
-    clearTimers();
-    pendingRef.current = { path, id };
-    timersRef.current.push(
-      setTimeout(() => {
-        // Never committed — drop the request rather than selecting an id that
-        // does not exist in whatever document is open now.
+  const jump = useCallback(
+    (path: string, id: string) => {
+      const { currentPath, navigate, select } = optionsRef.current;
+      // The panel addresses documents by their normalized path while the host
+      // carries the raw server spelling; on Windows those differ, and comparing
+      // them raw made every same-document jump navigate instead of selecting.
+      if (samePath(path, currentPath)) {
+        select(id);
+        return;
+      }
+      clearTimers();
+      pendingRef.current = { path, id };
+      timersRef.current.push(
+        setTimeout(() => {
+          // Never committed — drop the request rather than selecting an id that
+          // does not exist in whatever document is open now.
+          if (samePath(pendingRef.current?.path, path)) {
+            pendingRef.current = null;
+          }
+        }, optionsRef.current.commitTimeoutMs ?? COMMIT_TIMEOUT_MS)
+      );
+      void Promise.resolve(navigate(path)).catch(() => {
         if (samePath(pendingRef.current?.path, path)) {
           pendingRef.current = null;
         }
-      }, optionsRef.current.commitTimeoutMs ?? COMMIT_TIMEOUT_MS)
-    );
-    void Promise.resolve(navigate(path)).catch(() => {
-      if (samePath(pendingRef.current?.path, path)) {
-        pendingRef.current = null;
-      }
-    });
-  }, []);
+      });
+    },
+    [clearTimers]
+  );
 
   // The commit that makes the requested document the open one.
   const { currentPath } = options;
@@ -104,7 +108,7 @@ export const useAnnotationJump = (
       optionsRef.current.select(pending.id);
     }, delay);
     timersRef.current.push(timer);
-  }, [currentPath]);
+  }, [currentPath, clearTimers]);
 
   useEffect(
     () => () => {

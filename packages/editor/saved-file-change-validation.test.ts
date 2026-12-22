@@ -39,10 +39,11 @@ describe("validateSavedFileChanges", () => {
     const freshSource = sourceSave("sha256:after");
     const result = await validateSavedFileChanges(
       [change({ afterHash: undefined })],
-      async () => ({
-        status: "ok",
-        sourceSave: freshSource,
-      })
+      async () =>
+        await Promise.resolve({
+          status: "ok",
+          sourceSave: freshSource,
+        })
     );
 
     expect(result.dropped).toEqual([]);
@@ -72,7 +73,9 @@ describe("validateSavedFileChanges", () => {
       [stale, missing, noop, unavailable],
       async (entry) => {
         probed.push(entry.key);
-        return probes.get(entry.key) ?? { status: "unavailable" };
+        return await Promise.resolve(
+          probes.get(entry.key) ?? { status: "unavailable" }
+        );
       }
     );
 

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { act } from "../testing/async";
 import { FolderAnnotationEmptyState } from "./folder-annotation-empty-state";
 
 const hasDom = typeof document !== "undefined";
@@ -13,7 +13,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -45,7 +45,7 @@ describe("folder annotation empty state", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <FolderAnnotationEmptyState
             compactTouchLayout
@@ -57,8 +57,8 @@ describe("folder annotation empty state", () => {
       const choose = [
         ...document.querySelectorAll<HTMLButtonElement>("button"),
       ].find((button) => button.textContent?.trim() === "Choose a file");
-      expect(choose?.getAttribute("data-pn-touch-target")).toBe("true");
-      await act(async () => choose?.click());
+      expect(choose?.dataset.pnTouchTarget).toBe("true");
+      await act(() => choose?.click());
       expect(onChooseFile).toHaveBeenCalledTimes(1);
     }
   );

@@ -17,8 +17,10 @@ import type { Annotation } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { questionAnswerToAnnotation } from "@plannotator/ui/utils/question-answers";
 import { runTool } from "@plannotator/ui/webmcp";
-import type { ToolResponse, ToolSpec } from "@plannotator/ui/webmcp";
+import type { ToolResponse } from "@plannotator/ui/webmcp";
 
+import { must } from "../testing/helpers";
+import { record, row, rows } from "../testing/values";
 import {
   buildDocumentHooks,
   buildDocumentTools,
@@ -29,6 +31,9 @@ import type {
   DocumentSessionView,
   DocumentToolAdapter,
 } from "./document-tools";
+
+const expectedString: unknown = expect.any(String);
+const toolName = (bare: string) => `plannotator.${bare}`;
 
 const PLAN = `# Offline sync
 
@@ -78,7 +83,7 @@ const setup = (text = PLAN) => {
   const adapter: DocumentToolAdapter = {
     getSession: () => session,
     getDocument: () => ({ path: "/plan.md", text, blocks, annotations }),
-    readDocument: async () => null,
+    readDocument: async () => await Promise.resolve(null),
     getSiblingDocuments: () => [],
     getComposer: () => ({ open: false }),
     addAnnotation: (a) => {
@@ -107,23 +112,26 @@ const setup = (text = PLAN) => {
     showBanner: () => {},
   };
   const state = createDocumentToolState();
-  const toolName = (bare: string) => `plannotator.${bare}`;
+
   const hooks = buildDocumentHooks(adapter, state, toolName);
   const tools = buildDocumentTools(adapter, state, {
     writable: true,
     folder: false,
     toolName,
   });
-  const call = (name: string, input: unknown = {}): Promise<ToolResponse> => {
-    const spec = tools.find((t) => t.name === name)!;
-    return runTool(spec, hooks, input, {
+  const call = async (
+    name: string,
+    input: unknown = {}
+  ): Promise<ToolResponse> => {
+    const spec = must(tools.find((t) => t.name === name));
+    return await runTool(spec, hooks, input, {
       signal: new AbortController().signal,
     });
   };
   const answer = (number: number, fields: Partial<QuestionAnswer>) => {
-    const indexed = indexQuestionBlocks(blocks).find(
-      (q) => q.number === number
-    )!;
+    const indexed = must(
+      indexQuestionBlocks(blocks).find((q) => q.number === number)
+    );
     const value: QuestionAnswer = {
       v: 1,
       key: indexed.question.key,
@@ -140,11 +148,11 @@ const setup = (text = PLAN) => {
   return { annotations, call, answer, tools };
 };
 
-const dataOf = (r: ToolResponse): any => {
-  if (!r.ok) {
-    throw new Error(`expected ok, got ${JSON.stringify(r)}`);
+const dataOf = (response: ToolResponse) => {
+  if (!response.ok) {
+    throw new Error(`expected ok, got ${JSON.stringify(response)}`);
   }
-  return r.data;
+  return record(response.data);
 };
 
 describe("read_document questions", () => {
@@ -157,12 +165,14 @@ describe("read_document questions", () => {
     fx.answer(3, { skipped: true });
     const data = dataOf(await fx.call("read_document"));
 
-    expect(data.questions.map((q: any) => [q.q, q.kind, q.status])).toEqual([
+    expect(rows(data.questions).map((q) => [q.q, q.kind, q.status])).toEqual([
       [1, "single", "answered"],
       [2, "single", "settled"],
       [3, "text", "skipped"],
     ]);
-    const [first, second, third] = data.questions;
+    const first = row(data.questions);
+    const second = row(data.questions, 1);
+    const third = row(data.questions, 2);
     expect(first.prompt).toBe("Where should losing conflict versions be kept?");
     expect(first.context).toContain("Last-write-wins");
     expect(first.section).toEqual({ id: "conflicts", title: "Conflicts" });
@@ -181,23 +191,25 @@ describe("read_document questions", () => {
       selected: ["Local only"],
       note: "keep the log",
     });
-    expect(second.options.find((o: any) => o.settled)?.label).toBe("REST");
+    expect(rows(second.options).find((o) => o.settled === true)?.label).toBe(
+      "REST"
+    );
     expect(second.answer).toBeUndefined();
     expect(third.answer).toEqual({
-      annotationId: expect.any(String),
+      annotationId: expectedString,
       selected: [],
       skipped: true,
     });
 
     // The answer is also a listed annotation, tied back to its question.
-    const listed = data.annotations.find((a: any) => a.id === ann.id);
-    expect(listed.answersQuestion).toBe(first.key);
+    const listed = rows(data.annotations).find((a) => a.id === ann.id);
+    expect(listed?.answersQuestion).toBe(first.key);
   });
 
   test("an answer whose question left the document is listed as orphaned", async () => {
     const fx = setup();
     fx.answer(1, { selected: ["Local only"] });
-    const firstAnn = fx.annotations[0];
+    const [firstAnn] = fx.annotations;
     if (!firstAnn || !firstAnn.questionAnswer) {
       throw new Error("Expected seed question answer annotation");
     }
@@ -212,7 +224,7 @@ describe("read_document questions", () => {
     };
     fx.annotations.push(orphan);
     const data = dataOf(await fx.call("read_document"));
-    const listed = data.questions.find((q: any) => q.key === "q-deadbeef");
+    const listed = rows(data.questions).find((q) => q.key === "q-deadbeef");
     expect(listed).toMatchObject({
       q: null,
       orphaned: true,
@@ -254,7 +266,7 @@ describe("answers are read-only to agents", () => {
         ],
       })
     );
-    expect(res.results.every((r: any) => r.ok)).toBe(true);
+    expect(rows(res.results).every((r) => r.ok === true)).toBe(true);
     const created = fx.annotations.filter((a) => a.id !== ann.id);
     expect(created.length).toBe(2);
     for (const a of created) {
@@ -276,7 +288,7 @@ describe("answers are read-only to agents", () => {
     });
     expect(update.ok).toBe(false);
     const removal = dataOf(await fx.call("remove_comments", { ids: [ann.id] }));
-    expect(removal.results[0].ok).toBe(false);
+    expect(row(removal.results, 0).ok).toBe(false);
     expect(
       fx.annotations.find((a) => a.id === ann.id)?.questionAnswer?.selected
     ).toEqual(["Local only"]);

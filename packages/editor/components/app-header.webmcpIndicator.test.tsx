@@ -7,16 +7,19 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import type { ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { act } from "../testing/async";
+import { stubFetchFn, must } from "../testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 const headerModule = hasDom ? await import("./app-header") : null;
 
 const noop = () => {};
 
-const baseProps = (): React.ComponentProps<
+const baseProps = (): ComponentProps<
   typeof headerModule extends null
     ? never
     : NonNullable<typeof headerModule>["AppHeader"]
@@ -84,28 +87,28 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const originalFetch = globalThis.fetch;
 
-async function render(extra: {
+const render = async (extra: {
   webmcpAvailable?: boolean;
   agentConnected?: boolean;
-}) {
-  globalThis.fetch = Object.assign(
-    async () => new Response("{}", { status: 200 }),
-    { preconnect: originalFetch.preconnect }
+}) => {
+  globalThis.fetch = stubFetchFn(
+    () => new Response("{}", { status: 200 }),
+    originalFetch
   );
   host = document.createElement("div");
   document.body.append(host);
-  const { AppHeader } = headerModule!;
-  await act(async () => {
-    root = createRoot(host!);
+  const { AppHeader } = must(headerModule);
+  await act(() => {
+    root = createRoot(must(host));
     root.render(<AppHeader {...baseProps()} {...extra} />);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   host?.remove();

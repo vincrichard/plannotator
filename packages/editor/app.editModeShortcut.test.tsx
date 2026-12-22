@@ -1,3 +1,9 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
 /**
  * Mod+E toggles the markdown edit session from the keyboard, in place (#1479).
  *
@@ -8,22 +14,18 @@
  * gates (`canEditMarkdown`, the `Done`/`Cancel` exit semantics) and the
  * Viewer ↔ editor scroll carry are the shipped ones.
  */
-
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-
-import {
-  resetStorageBackend,
-  setStorageBackend,
-} from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, act } from "./testing/async";
+import { stubFetchFn, SilentEventSource } from "./testing/helpers";
+import { editorViewFor } from "./testing/values";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -31,8 +33,12 @@ const originalEventSource = globalThis.EventSource;
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -42,66 +48,34 @@ const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-plan-ai-announcement-seen", "1");
 };
 
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
-
 const fetchForPlan = (plan: Record<string, unknown>): typeof fetch =>
-  Object.assign(
-    async (input: Parameters<typeof fetch>[0]) => {
-      const rawUrl = input instanceof Request ? input.url : String(input);
-      if (rawUrl.startsWith("https://api.github.com/")) {
-        return new Response(null, { status: 404 });
-      }
-      const url = new URL(rawUrl, "http://localhost");
-      if (url.pathname === "/api/plan") {
-        return Response.json(plan);
-      }
-      if (url.pathname === "/api/archive/plans") {
-        return Response.json({ plans: [] });
-      }
-      if (url.pathname === "/api/ai/capabilities") {
-        return Response.json({ available: false, providers: [] });
-      }
-      if (url.pathname === "/api/draft") {
-        return Response.json({ error: "Not found" }, { status: 404 });
-      }
-      return Response.json({});
-    },
-    { preconnect: originalFetch.preconnect }
-  );
+  stubFetchFn((input: Parameters<typeof fetch>[0]) => {
+    const rawUrl = input instanceof Request ? input.url : String(input);
+    if (rawUrl.startsWith("https://api.github.com/")) {
+      return new Response(null, { status: 404 });
+    }
+    const url = new URL(rawUrl, "http://localhost");
+    if (url.pathname === "/api/plan") {
+      return Response.json(plan);
+    }
+    if (url.pathname === "/api/archive/plans") {
+      return Response.json({ plans: [] });
+    }
+    if (url.pathname === "/api/ai/capabilities") {
+      return Response.json({ available: false, providers: [] });
+    }
+    if (url.pathname === "/api/draft") {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
+    return Response.json({});
+  }, originalFetch);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
@@ -114,12 +88,12 @@ const mount = async (plan: Record<string, unknown>): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  await repeat(10, async () => {
     await settle();
-  }
+  });
 };
 
 const ANNOTATE_PLAN = {
@@ -148,10 +122,7 @@ const saveLabel = (): string | undefined => {
   const button = [...document.querySelectorAll("button")].find((candidate) =>
     candidate.textContent?.startsWith("Saving")
   );
-  if (!button) {
-    return undefined;
-  }
-  return [...button.querySelectorAll("span")]
+  return [...(button?.querySelectorAll("span") ?? [])]
     .map((span) => span.textContent ?? "")
     .find((text) => text === "Saved" || text === "Save");
 };
@@ -169,7 +140,7 @@ const pressModE = (target: EventTarget): void => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -192,7 +163,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     await mount(ANNOTATE_PLAN);
     expect(document.querySelector(".cm-editor")).toBeNull();
 
-    await act(async () => {
+    await act(() => {
       pressModE(document.body);
     });
     const scroller = editorScroller();
@@ -206,7 +177,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     if (!content) {
       throw new Error("CodeMirror content DOM did not render");
     }
-    await act(async () => {
+    await act(() => {
       pressModE(content);
     });
     expect(document.querySelector(".cm-editor")).toBeNull();
@@ -239,7 +210,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
 
     viewport.scrollTop = 480;
     written.length = 0;
-    await act(async () => {
+    await act(() => {
       pressModE(document.body);
     });
     expect(document.querySelector(".cm-editor")).not.toBeNull();
@@ -254,7 +225,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     if (!content) {
       throw new Error("CodeMirror content DOM did not render");
     }
-    await act(async () => {
+    await act(() => {
       pressModE(content);
     });
     expect(document.querySelector(".cm-editor")).toBeNull();
@@ -271,7 +242,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
       serverConfig: {},
     });
 
-    await act(async () => {
+    await act(() => {
       pressModE(document.body);
     });
     expect(document.querySelector(".cm-editor")).toBeNull();
@@ -280,7 +251,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
   test("leaves the chord to a foreign text field, but still exits from CodeMirror", async () => {
     await mount(ANNOTATE_PLAN);
 
-    await act(async () => {
+    await act(() => {
       pressModE(document.body);
     });
     const content = document.querySelector<HTMLElement>(
@@ -296,7 +267,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     const foreign = document.createElement("textarea");
     document.body.append(foreign);
     try {
-      await act(async () => {
+      await act(() => {
         pressModE(foreign);
       });
       expect(document.querySelector(".cm-editor")).not.toBeNull();
@@ -305,7 +276,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     }
 
     // From inside CodeMirror's contenteditable the exit still fires.
-    await act(async () => {
+    await act(() => {
       pressModE(content);
     });
     expect(document.querySelector(".cm-editor")).toBeNull();
@@ -333,7 +304,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
       serverConfig: {},
     });
 
-    await act(async () => {
+    await act(() => {
       pressModE(document.body);
     });
     const content = document.querySelector<HTMLElement>(
@@ -354,27 +325,8 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     // the same property EditorView.findFromDOM reads; @codemirror/view is not
     // a dependency of this package, and both of the property's historical
     // names are tried so a rename fails loudly here rather than silently.
-    const backRef = content as unknown as {
-      cmTile?: {
-        view?: {
-          state: { doc: { toString(): string } };
-          dispatch(spec: unknown): void;
-        };
-      };
-      cmView?: {
-        view?: {
-          state: { doc: { toString(): string } };
-          dispatch(spec: unknown): void;
-        };
-      };
-    };
-    const view = backRef.cmTile?.view ?? backRef.cmView?.view;
-    if (!view) {
-      throw new Error(
-        "EditorView not found from CodeMirror DOM back-reference"
-      );
-    }
-    await act(async () => {
+    const view = editorViewFor(content);
+    await act(() => {
       view.dispatch({
         changes: {
           from: view.state.doc.toString().trimEnd().length,
@@ -384,19 +336,19 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     });
     // The dirty flip lands through React state — poll (bounded) rather than
     // racing a single macrotask, same settle pattern as mount().
-    for (
-      let attempt = 0;
-      attempt < 40 && saveLabel() !== "Save";
-      attempt += 1
-    ) {
-      await settle();
-    }
+    await repeat(
+      40,
+      async () => {
+        await settle();
+      },
+      () => saveLabel() !== "Save"
+    );
     expect(saveLabel()).toBe("Save");
     expect(findButton("Cancel")).not.toBeUndefined();
 
     // The two-step `Cancel → Discard?` refusal is deliberate: the chord refuses
     // rather than committing, and never drops the buffer silently.
-    await act(async () => {
+    await act(() => {
       pressModE(content);
     });
     expect(document.querySelector(".cm-editor")).not.toBeNull();

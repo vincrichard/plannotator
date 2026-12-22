@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, forEachSerial, act } from "./testing/async";
+import { SilentEventSource, inertMediaListeners } from "./testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 
@@ -10,7 +12,7 @@ const storageModule = hasDom
   ? await import("@plannotator/ui/utils/storage")
   : null;
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -26,33 +28,13 @@ const TERMINAL_TOOLS_DIALOG = "[data-terminal-tools-announcement-dialog]";
 const memory = new Map<string, string>();
 const memoryBackend = {
   getItem: (key: string) => memory.get(key) ?? null,
-  setItem: (key: string, value: string) => void memory.set(key, value),
-  removeItem: (key: string) => void memory.delete(key),
+  setItem: (key: string, value: string) => {
+    memory.set(key, value);
+  },
+  removeItem: (key: string) => {
+    memory.delete(key);
+  },
 };
-
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
 
 interface Session {
   readonly origin: string;
@@ -61,16 +43,14 @@ interface Session {
   readonly ai: "bridge" | "gone" | "providers" | "off";
 }
 
-function sessionBridge(host: string, status: "ready" | "gone") {
-  return {
-    id: "session-bridge",
-    name: "session-bridge",
-    label: "Ask this session",
-    capabilities: {},
-    models: [],
-    sessionBridge: { host, status, modes: { turn: true, transient: false } },
-  };
-}
+const sessionBridge = (host: string, status: "ready" | "gone") => ({
+  id: "session-bridge",
+  name: "session-bridge",
+  label: "Ask this session",
+  capabilities: {},
+  models: [],
+  sessionBridge: { host, status, modes: { turn: true, transient: false } },
+});
 const SDK_PROVIDER = {
   id: "claude-agent-sdk",
   name: "claude-agent-sdk",
@@ -123,12 +103,16 @@ const stubFetch = (session: Session): typeof fetch =>
         if (session.ai === "off") {
           return Response.json({ available: false, providers: [] });
         }
-        const providers =
-          session.ai === "bridge"
-            ? [sessionBridge(session.origin, "ready")]
-            : session.ai === "gone"
-              ? [sessionBridge(session.origin, "gone")]
-              : [SDK_PROVIDER];
+        const getProviders = () => {
+          if (session.ai === "bridge") {
+            return [sessionBridge(session.origin, "ready")];
+          }
+          if (session.ai === "gone") {
+            return [sessionBridge(session.origin, "gone")];
+          }
+          return [SDK_PROVIDER];
+        };
+        const providers = getProviders();
         return Response.json({
           available: true,
           providers,
@@ -152,8 +136,7 @@ const useCompactTouchMedia = (): void => {
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
     onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
+    ...inertMediaListeners,
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
@@ -162,9 +145,7 @@ const useCompactTouchMedia = (): void => {
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
@@ -175,25 +156,25 @@ const mountApp = async (session: Session): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (
-    let attempt = 0;
-    attempt < 20 && !document.body.textContent?.includes("Session document");
-    attempt += 1
-  ) {
-    await settle();
-  }
+  await repeat(
+    20,
+    async () => {
+      await settle();
+    },
+    () => !document.body.textContent?.includes("Session document")
+  );
   // Capabilities land after the plan; give them a few ticks.
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  await repeat(10, async () => {
     await settle();
-  }
+  });
 };
 
 const unmountApp = async (): Promise<void> => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -244,29 +225,29 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     await mountApp({ origin: "claude-code", ai: "bridge" });
 
     expect(
-      document.querySelector(DIALOG)?.getAttribute("data-ask-session-agent")
+      document.querySelector<HTMLElement>(DIALOG)?.dataset.askSessionAgent
     ).toBe("claude-code");
     expect(
       document.querySelector(`${DIALOG} [data-ask-session-status="connected"]`)
     ).not.toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
 
-    await act(async () => {
+    await act(() => {
       gotIt(DIALOG).click();
     });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.get(ASK_KEY)).toBe("1");
 
     await unmountApp();
     await mountApp({ origin: "claude-code", ai: "bridge" });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
   });
 
   test("names the connected host", async () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "pi", ai: "bridge" });
     expect(
-      document.querySelector(DIALOG)?.getAttribute("data-ask-session-agent")
+      document.querySelector<HTMLElement>(DIALOG)?.dataset.askSessionAgent
     ).toBe("pi");
   });
 
@@ -278,38 +259,37 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
       { origin: "pi", ai: "gone" },
       { origin: "codex", ai: "providers" },
     ];
-    for (const session of sessions) {
+    await forEachSerial(sessions, async (session) => {
       seedEarlierChainSeen();
       await mountApp(session);
-      expect(document.querySelector(DIALOG)).toBeNull();
+      expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
       expect(memory.has(ASK_KEY)).toBe(false);
       await unmountApp();
-    }
+    });
   });
 
   test("a reader who starts working before the session answers is not interrupted", async () => {
     seedEarlierChainSeen();
-    let answerCapabilities: () => void = () => {};
-    capabilitiesGate = new Promise<void>((resolve) => {
-      answerCapabilities = resolve;
-    });
+    const { promise, resolve: answerCapabilities } =
+      Promise.withResolvers<undefined>();
+    capabilitiesGate = promise;
     await mountApp({ origin: "claude-code", ai: "bridge" });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
 
     // The reader's first click, and only then the capabilities answer.
-    await act(async () => {
+    await act(() => {
       document.body.dispatchEvent(
         new MouseEvent("pointerdown", { bubbles: true })
       );
     });
-    await act(async () => {
-      answerCapabilities();
+    await act(() => {
+      answerCapabilities(undefined);
     });
-    for (let attempt = 0; attempt < 10; attempt += 1) {
+    await repeat(10, async () => {
       await settle();
-    }
+    });
 
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     // Deferred, not spent: a later load may show it.
     expect(memory.has(ASK_KEY)).toBe(false);
   });
@@ -318,7 +298,7 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "claude-code", ai: "off" });
 
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
   });
 
@@ -329,20 +309,20 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
 
     // The terminal-tools announcement owns this load.
     expect(document.querySelector(TERMINAL_TOOLS_DIALOG)).not.toBeNull();
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
 
-    await act(async () => {
+    await act(() => {
       gotIt(TERMINAL_TOOLS_DIALOG).click();
     });
     await settle();
     // Not back to back on the same load.
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
 
     await unmountApp();
     await mountApp({ origin: "claude-code", ai: "bridge" });
     expect(document.querySelector(TERMINAL_TOOLS_DIALOG)).toBeNull();
-    expect(document.querySelector(DIALOG)).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).not.toBeNull();
   });
 
   test("defers behind the look-and-feel chooser without spending the announcement", async () => {
@@ -353,7 +333,7 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     expect(
       document.querySelector('[aria-labelledby="plan-look-choice-title"]')
     ).not.toBeNull();
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
   });
 
@@ -366,28 +346,28 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     expect(document.body.textContent).toContain(
       "New: Permission Mode Preservation"
     );
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
   });
 
   test("stays out of archive browsing and the compact touch shell", async () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "claude-code", ai: "bridge", mode: "archive" });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     await unmountApp();
 
     useCompactTouchMedia();
     await mountApp({ origin: "claude-code", ai: "bridge" });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
   });
 
   test("Mod+Enter over the announcement does not decide the plan behind it", async () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "claude-code", ai: "bridge" });
-    expect(document.querySelector(DIALOG)).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).not.toBeNull();
 
-    await act(async () => {
+    await act(() => {
       gotIt(DIALOG).dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Enter",
@@ -406,6 +386,6 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     await settle();
 
     expect(decisions).toEqual([]);
-    expect(document.querySelector(DIALOG)).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).not.toBeNull();
   });
 });

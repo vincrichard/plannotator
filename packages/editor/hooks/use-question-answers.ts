@@ -5,8 +5,10 @@ import type { Annotation } from "@plannotator/ui/types";
 import { getIdentity } from "@plannotator/ui/utils/identity";
 import { upsertQuestionAnswerAnnotation } from "@plannotator/ui/utils/question-answers";
 import type { CollectionMutation } from "@plannotator/ui/utils/undo-history";
-import { useCallback, useRef } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { useLayoutEffect, useCallback, useRef } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
+
+import { hasText } from "../has-text";
 
 /**
  * Typing in a question's free text, "Other…" or note field folds into ONE
@@ -43,20 +45,19 @@ export const isQuestionTypingChange = (
   before: QuestionAnswer | undefined,
   after: QuestionAnswer | undefined
 ): boolean => {
-  const textual =
-    (before?.text ?? "") !== (after?.text ?? "") ||
-    (before?.other ?? "") !== (after?.other ?? "") ||
-    (before?.note ?? "") !== (after?.note ?? "");
+  const textual = (["text", "other", "note"] as const).some(
+    (field) => (before?.[field] ?? "") !== (after?.[field] ?? "")
+  );
   if (!textual) {
     return false;
   }
-  if (!!before?.skipped !== !!after?.skipped) {
+  if (Boolean(before?.skipped) !== Boolean(after?.skipped)) {
     return false;
   }
   if (sameList(before?.selected, after?.selected)) {
     return true;
   }
-  return (after?.selected.length ?? 0) === 0 && !!after?.other?.trim();
+  return (after?.selected.length ?? 0) === 0 && hasText(after?.other?.trim());
 };
 
 /** The one collection mutation that turns `from` into `to` for the answer's
@@ -65,11 +66,11 @@ export const questionAnswerMutation = (
   from: Located,
   to: Located
 ): CollectionMutation<Annotation> | null => {
-  if (!from.annotation && !to.annotation) {
-    return null;
-  }
   if (!to.annotation) {
-    return { kind: "delete", item: from.annotation!, index: from.index };
+    if (!from.annotation) {
+      return null;
+    }
+    return { kind: "delete", item: from.annotation, index: from.index };
   }
   if (!from.annotation) {
     return { kind: "add", item: to.annotation, index: to.index };
@@ -90,7 +91,7 @@ interface Burst<TAction> {
 
 interface Options<TAction> {
   setAnnotations: Dispatch<SetStateAction<Annotation[]>>;
-  annotationsRef: MutableRefObject<Annotation[]>;
+  annotationsRef: RefObject<Annotation[]>;
   history: Pick<UndoHistoryApi<TAction>, "record" | "replaceLast">;
   /** Wrap an answer's mutation as the host's history action. */
   toAction: (mutation: CollectionMutation<Annotation>) => TAction;
@@ -116,7 +117,9 @@ export const useQuestionAnswers = <TAction>({
 }: Options<TAction>) => {
   const burstRef = useRef<Burst<TAction> | null>(null);
   const optionsRef = useRef({ history, toAction, readOnly, now });
-  optionsRef.current = { history, toAction, readOnly, now };
+  useLayoutEffect(() => {
+    optionsRef.current = { history, toAction, readOnly, now };
+  });
 
   return useCallback(
     (blockId: string, answer: QuestionAnswer | null, key: string) => {
@@ -126,11 +129,15 @@ export const useQuestionAnswers = <TAction>({
       }
       const { current } = annotationsRef;
       const id = questionAnswerAnnotationId(key);
-      const beforeIndex = current.findIndex((a) => a.id === id);
-      const before: Located = {
-        annotation: beforeIndex === -1 ? undefined : current[beforeIndex],
-        index: beforeIndex === -1 ? current.length : beforeIndex,
+      const locateBefore = () => {
+        const beforeIndex = current.findIndex((a) => a.id === id);
+        const before: Located = {
+          annotation: beforeIndex === -1 ? undefined : current[beforeIndex],
+          index: beforeIndex === -1 ? current.length : beforeIndex,
+        };
+        return before;
       };
+      const before = locateBefore();
 
       let next = upsertQuestionAnswerAnnotation(current, blockId, answer, key);
       if (next === current) {
@@ -138,7 +145,7 @@ export const useQuestionAnswers = <TAction>({
       }
       const afterIndex = next.findIndex((a) => a.id === id);
       const afterEntry = afterIndex === -1 ? undefined : next[afterIndex];
-      if (afterEntry && !afterEntry.author) {
+      if (afterEntry && !hasText(afterEntry.author)) {
         next = [...next];
         next[afterIndex] = { ...afterEntry, author: getIdentity() };
       }
@@ -169,7 +176,8 @@ export const useQuestionAnswers = <TAction>({
           const mutation = questionAnswerMutation(burst.origin, after);
           const action = mutation ? opts.toAction(mutation) : null;
           if (opts.history.replaceLast(burst.action, action)) {
-            burstRef.current = action ? { ...burst, action, at } : null;
+            burstRef.current =
+              action === null ? null : { ...burst, action, at };
             return;
           }
         }

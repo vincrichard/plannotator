@@ -41,7 +41,6 @@ import {
 } from "@plannotator/ui/webmcp";
 import type {
   DocumentSurface,
-  Nudge,
   NudgeSnapshot,
   OtherDocumentActivity,
   ToolError,
@@ -49,6 +48,9 @@ import type {
   ToolsetHooks,
 } from "@plannotator/ui/webmcp";
 
+import { forEachSerial } from "../for-each-serial";
+import { hasText } from "../has-text";
+import { sortedCopy } from "../sorted-copy";
 import {
   ANNOTATION_TEXT_MAX,
   DEFAULT_MAX_CHARS,
@@ -121,32 +123,35 @@ export interface SiblingDocument {
 }
 
 export interface DocumentToolAdapter {
-  getSession(): DocumentSessionView;
+  getSession: () => DocumentSessionView;
   /** The document the human has open (root plan, or the active linked doc). */
-  getDocument(): DocumentSnapshot;
+  getDocument: () => DocumentSnapshot;
   /** Folder / linked-doc sessions: a sibling by path, fetching when not cached. Null when unknown or not a folder session. */
-  readDocument(path: string): Promise<DocumentSnapshot | null>;
+  readDocument: (path: string) => Promise<DocumentSnapshot | null>;
   /** Documents other than the open one that the session knows (cache, file browser). */
-  getSiblingDocuments(): SiblingDocument[];
+  getSiblingDocuments: () => SiblingDocument[];
   /** Folder sessions: every document in the tree (paths the file browser shows). */
-  listDocuments?(): { path: string; title?: string }[];
-  getComposer(): { open: boolean; section?: string };
+  listDocuments?: () => { path: string; title?: string }[];
+  getComposer: () => { open: boolean; section?: string };
   /** Mutations resolve false when the document is not the open one and the host cannot write to it. */
-  addAnnotation(annotation: Annotation, path: string | null): boolean;
-  updateAnnotation(
+  addAnnotation: (annotation: Annotation, path: string | null) => boolean;
+  updateAnnotation: (
     id: string,
     patch: Partial<Annotation>,
     path: string | null
-  ): boolean;
-  removeAnnotation(id: string, path: string | null): boolean;
+  ) => boolean;
+  removeAnnotation: (id: string, path: string | null) => boolean;
   /** Select + scroll to the annotation; navigates when `path` is another document. Resolves false when nothing could be revealed. */
-  revealAnnotation(id: string, path: string | null): Promise<boolean> | boolean;
-  revealSection(
+  revealAnnotation: (
+    id: string,
+    path: string | null
+  ) => Promise<boolean> | boolean;
+  revealSection: (
     blockId: string,
     path: string | null
-  ): Promise<boolean> | boolean;
+  ) => Promise<boolean> | boolean;
   /** One transient banner, replaced by the next call. */
-  showBanner(message: string): void;
+  showBanner: (message: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -303,7 +308,9 @@ export class DocumentToolState {
     truncated?: { nextOffset: number; args: Record<string, unknown> };
   } = {};
 
-  constructor(readonly now: () => number = () => Date.now()) {
+  readonly now: () => number;
+  constructor(now: () => number = () => Date.now()) {
+    this.now = now;
     this.main = new AnnotationChangeTracker(now);
     this.siblings = new ChangeTrackerSet(now);
   }
@@ -337,7 +344,7 @@ const sortByDocumentOrder = (
   annotations: readonly Annotation[]
 ): Annotation[] => {
   const order = new Map(blocks.map((b, i) => [b.id, i] as const));
-  return [...annotations].sort((a, b) => {
+  return sortedCopy(annotations, (a, b) => {
     const ia = a.blockId
       ? (order.get(a.blockId) ?? Number.MAX_SAFE_INTEGER)
       : -1;
@@ -394,12 +401,15 @@ const viewOf = (
   if (capped.truncated) {
     view.truncated = true;
   }
-  if (annotation.pageUrl) {
+  if (hasText(annotation.pageUrl)) {
     view.pageUrl = annotation.pageUrl;
   }
-  if (annotation.questionAnswer != null) {
+  if (
+    annotation.questionAnswer !== null &&
+    annotation.questionAnswer !== undefined
+  ) {
     const answerKey = collectQuestionAnswers([annotation]).keys().next().value;
-    if (answerKey) {
+    if (hasText(answerKey)) {
       view.answersQuestion = answerKey;
     }
   }
@@ -421,7 +431,7 @@ export const questionViews = (
   const answerView = (key: string): QuestionView["answer"] | undefined => {
     const stored = answers.get(key);
     if (!stored) {
-      return undefined;
+      return stored;
     }
     // An answer quoting an older label of a choice reads as that choice.
     const question = questionsByKey.get(key);
@@ -429,10 +439,10 @@ export const questionViews = (
     return {
       annotationId: questionAnswerAnnotationId(key),
       selected: [...a.selected],
-      ...(a.other ? { other: a.other } : {}),
-      ...(a.text ? { text: a.text } : {}),
-      ...(a.note ? { note: a.note } : {}),
-      ...(a.skipped ? { skipped: true } : {}),
+      ...(hasText(a.other) ? { other: a.other } : {}),
+      ...(hasText(a.text) ? { text: a.text } : {}),
+      ...(hasText(a.note) ? { note: a.note } : {}),
+      ...(a.skipped === true ? { skipped: true } : {}),
     };
   };
   const out: QuestionView[] = indexed.map(({ blockId, number, question }) => {
@@ -448,14 +458,16 @@ export const questionViews = (
       section: section ? { id: section.id, title: section.title } : null,
       options: question.choices.map((c) => ({
         label: c.label,
-        ...(c.description ? { description: c.description } : {}),
+        ...(hasText(c.description) ? { description: c.description } : {}),
         recommended: c.recommended,
         settled: c.settled,
       })),
       recommended: question.choices
         .filter((c) => c.recommended)
         .map((c) => c.label),
-      ...(question.suggestedText ? { suggested: question.suggestedText } : {}),
+      ...(hasText(question.suggestedText)
+        ? { suggested: question.suggestedText }
+        : {}),
       status: questionStatus(question, answers.get(question.key)),
       ...(answer ? { answer } : {}),
     };
@@ -484,17 +496,6 @@ export const questionViews = (
 const surfaceOf = (session: DocumentSessionView): DocumentSurface =>
   session.surface;
 
-const trackerFor = (
-  state: DocumentToolState,
-  path: string | null,
-  openPath: string | null
-): AnnotationChangeTracker => {
-  if (path === null || path === openPath) {
-    return state.main;
-  }
-  return state.siblings.forPath(path);
-};
-
 /** Observe every document the adapter can see (idempotent, O(n)). */
 export const syncTrackers = (
   adapter: DocumentToolAdapter,
@@ -511,24 +512,26 @@ const otherDocumentActivity = (
   state: DocumentToolState
 ): OtherDocumentActivity[] => {
   const open = adapter.getDocument().path;
-  return adapter
-    .getSiblingDocuments()
-    .filter((sibling) => sibling.path !== open)
-    .map((sibling) => {
-      const tracker = state.siblings.forPath(sibling.path);
-      const since = state.siblingRead.get(sibling.path) ?? 0;
-      return {
-        path: sibling.path,
-        open: sibling.open,
-        annotations: sibling.annotations.length,
-        newSinceLastRead: tracker.newSince(since).length,
-        composerOpen: sibling.composerOpen,
-        openedSinceLastRead:
-          sibling.open && state.lastOpenPath !== sibling.path,
-        lastActivity: tracker.lastActivity,
-      };
-    })
-    .sort((a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0));
+  return sortedCopy(
+    adapter
+      .getSiblingDocuments()
+      .filter((sibling) => sibling.path !== open)
+      .map((sibling) => {
+        const tracker = state.siblings.forPath(sibling.path);
+        const since = state.siblingRead.get(sibling.path) ?? 0;
+        return {
+          path: sibling.path,
+          open: sibling.open,
+          annotations: sibling.annotations.length,
+          newSinceLastRead: tracker.newSince(since).length,
+          composerOpen: sibling.composerOpen,
+          openedSinceLastRead:
+            sibling.open && state.lastOpenPath !== sibling.path,
+          lastActivity: tracker.lastActivity,
+        };
+      }),
+    (a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0)
+  );
 };
 
 export interface DocumentToolsetOptions {
@@ -608,7 +611,6 @@ export const buildDocumentTools = (
   state: DocumentToolState,
   options: DocumentToolsetOptions
 ): ToolSpec<never>[] => {
-  const { toolName } = options;
   const { now } = state;
 
   interface Target {
@@ -625,7 +627,7 @@ export const buildDocumentTools = (
     path: string | undefined
   ): Promise<Target | Missing> => {
     const open = adapter.getDocument();
-    if (!path || path === open.path) {
+    if (!hasText(path) || path === open.path) {
       return {
         snapshot: open,
         path: open.path,
@@ -711,11 +713,12 @@ export const buildDocumentTools = (
           : ["text", "annotations", "outline", "questions"]
       );
       const explicitSince = AnnotationChangeTracker.parseSince(input.since);
-      const since =
+      const getSince = () =>
         explicitSince ??
         (isOpen
           ? state.main.watermark
           : (state.siblingRead.get(target.path ?? "") ?? 0));
+      const since = getSince();
       if (isOpen && explicitSince !== null) {
         state.current.since = explicitSince;
       }
@@ -732,7 +735,7 @@ export const buildDocumentTools = (
       if (include.has("text") && snapshot.text !== null) {
         let source = snapshot.text;
         const sectionArgs: Record<string, unknown> = {};
-        if (input.section) {
+        if (hasText(input.section)) {
           const section = findSection(outline, input.section);
           if (!section) {
             return fail("not_found", "no section with that id", {
@@ -742,40 +745,52 @@ export const buildDocumentTools = (
           source = sectionSlice(snapshot.text, snapshot.blocks, section).text;
           sectionArgs.section = section.id;
         }
-        if (input.path && !isOpen) {
+        if (hasText(input.path) && !isOpen) {
           sectionArgs.path = input.path;
         }
-        const window = windowText(
-          source,
-          input.section ? [] : snapshot.blocks,
-          input.offset ?? 0,
-          input.maxChars ?? DEFAULT_MAX_CHARS
-        );
-        text = window.text;
+        const readWindow = () =>
+          windowText(
+            source,
+            hasText(input.section) ? [] : snapshot.blocks,
+            input.offset ?? 0,
+            input.maxChars ?? DEFAULT_MAX_CHARS
+          );
+        const window = readWindow();
+        ({ text } = window);
         textRange = {
           offset: window.offset,
           length: window.length,
           total: window.total,
           truncated: window.truncated,
         };
+        const limitArgs = () =>
+          input.maxChars !== undefined && input.maxChars !== 0
+            ? { maxChars: input.maxChars }
+            : {};
         if (window.truncated && window.nextOffset !== undefined) {
           textRange.nextOffset = window.nextOffset;
           state.current.truncated = {
             nextOffset: window.nextOffset,
             args: {
               ...sectionArgs,
-              ...(input.maxChars ? { maxChars: input.maxChars } : {}),
+              ...limitArgs(),
             },
           };
         }
       }
 
       const pageFilter = session.surface === "live-app" && session.pageUrl;
-      const listed = sortByDocumentOrder(snapshot.blocks, snapshot.annotations)
-        .filter(
-          (a) => !pageFilter || !a.pageUrl || a.pageUrl === session.pageUrl
-        )
-        .slice(0, MAX_ANNOTATIONS_IN_RESPONSE);
+      const listAnnotations = () =>
+        sortByDocumentOrder(snapshot.blocks, snapshot.annotations)
+          .filter(
+            (a) =>
+              pageFilter === false ||
+              !hasText(pageFilter) ||
+              !hasText(a.pageUrl) ||
+              a.pageUrl === session.pageUrl
+          )
+          .slice(0, MAX_ANNOTATIONS_IN_RESPONSE);
+      const listed = listAnnotations();
       const annotations = include.has("annotations")
         ? listed.map((a) =>
             viewOf(
@@ -812,40 +827,48 @@ export const buildDocumentTools = (
           composerOpen: doc.composerOpen,
         }));
 
-      if (!isOpen && target.path) {
+      if (!isOpen && hasText(target.path)) {
         state.siblingRead.set(target.path, tracker.seq);
       }
 
-      const data = {
-        session: {
-          mode: session.mode,
-          surface: session.surface,
-          source: session.source,
-          gate: session.gate,
-          readOnly: session.readOnly,
-          decision: session.decision,
-          commentOnly: session.commentOnly,
-          sourceStale: session.sourceStale,
-          editing: session.editing,
-          versions: session.versions,
-          ...(session.pageUrl ? { pageUrl: session.pageUrl } : {}),
-          agentComments,
-          humanComments: snapshot.annotations.length - agentComments,
-          pendingUnsent:
-            session.decision === "pending" ? snapshot.annotations.length : 0,
-        },
-        document: {
-          path: snapshot.path,
-          textAvailable: snapshot.text !== null,
-        },
-        ...(include.has("text") ? { text, textRange } : {}),
-        ...(include.has("outline")
-          ? { outline: outline.map(({ blockId: _blockId, ...entry }) => entry) }
-          : {}),
-        ...(annotations ? { annotations } : {}),
-        ...(questions && questions.length > 0 ? { questions } : {}),
-        otherDocuments: others,
+      const buildData = () => {
+        const data = {
+          session: {
+            mode: session.mode,
+            surface: session.surface,
+            source: session.source,
+            gate: session.gate,
+            readOnly: session.readOnly,
+            decision: session.decision,
+            commentOnly: session.commentOnly,
+            sourceStale: session.sourceStale,
+            editing: session.editing,
+            versions: session.versions,
+            ...(hasText(session.pageUrl) ? { pageUrl: session.pageUrl } : {}),
+            agentComments,
+            humanComments: snapshot.annotations.length - agentComments,
+            pendingUnsent:
+              session.decision === "pending" ? snapshot.annotations.length : 0,
+          },
+          document: {
+            path: snapshot.path,
+            textAvailable: snapshot.text !== null,
+          },
+          ...(include.has("text") ? { text, textRange } : {}),
+          ...(include.has("outline")
+            ? {
+                outline: outline.map(
+                  ({ blockId: _blockId, ...entry }) => entry
+                ),
+              }
+            : {}),
+          ...(annotations ? { annotations } : {}),
+          ...(questions && questions.length > 0 ? { questions } : {}),
+          otherDocuments: others,
+        };
+        return data;
       };
+      const data = buildData();
       return ok(data, state.main.cursor());
     },
   });
@@ -917,14 +940,10 @@ export const buildDocumentTools = (
       }
       const results: AddCommentResult[] = [];
       let created = 0;
-      for (let index = 0; index < input.comments.length; index += 1) {
-        const item = input.comments[index];
-        if (!item) {
-          continue;
-        }
+      await forEachSerial(input.comments, async (item, index) => {
         const rid = item.requestId;
-        if (rid && state.requests.has(rid)) {
-          const seen = state.requests.get(rid)!;
+        const seen = hasText(rid) ? state.requests.get(rid) : undefined;
+        if (seen) {
           const targetForSeen = await resolveTarget(seen.path ?? undefined);
           if (!("ok" in targetForSeen)) {
             const existing = targetForSeen.snapshot.annotations.find(
@@ -950,7 +969,7 @@ export const buildDocumentTools = (
                 anchoredBy: seen.anchoredBy,
                 deduplicated: true,
               });
-              continue;
+              return;
             }
           }
           // The comment this requestId created is gone: the human removed it
@@ -966,7 +985,7 @@ export const buildDocumentTools = (
               hint: "Treat the removal as resolved, or add a new comment with a new requestId.",
             },
           });
-          continue;
+          return;
         }
         const target = await resolveTarget(item.path);
         if ("ok" in target) {
@@ -975,7 +994,7 @@ export const buildDocumentTools = (
             index,
             error: { code: "not_found", message: target.error.message },
           });
-          continue;
+          return;
         }
         const { snapshot, path, tracker } = target;
         const outline = buildOutline(snapshot.blocks, snapshot.annotations);
@@ -997,7 +1016,7 @@ export const buildDocumentTools = (
         let annotation: Annotation;
         let anchoredBy: AnchoredBy;
         let verified = true;
-        if (item.inReplyTo) {
+        if (hasText(item.inReplyTo)) {
           const parent = snapshot.annotations.find(
             (a) => a.id === item.inReplyTo
           );
@@ -1010,9 +1029,9 @@ export const buildDocumentTools = (
                 message: "inReplyTo does not name a comment in this document",
               },
             });
-            continue;
+            return;
           }
-          annotation = {
+          const createReply = (): Annotation => ({
             ...base,
             type:
               parent.type === AnnotationType.DELETION
@@ -1032,92 +1051,102 @@ export const buildDocumentTools = (
             ...(parent.diagramAnchor
               ? { diagramAnchor: parent.diagramAnchor }
               : {}),
-            ...(parent.pageUrl ? { pageUrl: parent.pageUrl } : {}),
+            ...(hasText(parent.pageUrl) ? { pageUrl: parent.pageUrl } : {}),
             ...(parent.diffContext ? { diffContext: parent.diffContext } : {}),
-          };
+          });
+          annotation = createReply();
           anchoredBy = "reply";
-        } else if (item.quote) {
-          const section = item.section
-            ? findSection(outline, item.section)
-            : null;
-          if (item.section && !section) {
-            results.push({
-              ok: false,
-              index,
-              error: { code: "not_found", message: "no section with that id" },
-            });
-            continue;
-          }
-          if (snapshot.blocks.length === 0 && snapshot.text === null) {
-            // Live app: the parent cannot see the page text; the bridge
-            // resolves the quote lazily and keeps the record until it does.
-            annotation = {
-              ...base,
-              type: AnnotationType.COMMENT,
-              originalText: item.quote.trim(),
-            };
-            verified = false;
-          } else if (session.surface === "html" && snapshot.html) {
-            const plain = htmlToPlainText(snapshot.html);
-            const needle = item.quote.trim().replaceAll(/\s+/gu, " ");
-            if (!plain.includes(needle)) {
+        } else if (hasText(item.quote)) {
+          const resolveQuotedComment = (quote: string) => {
+            let quotedAnnotation: Annotation;
+            let quoteVerified = true;
+            const section = hasText(item.section)
+              ? findSection(outline, item.section)
+              : null;
+            if (hasText(item.section) && !section) {
               results.push({
                 ok: false,
                 index,
                 error: {
                   code: "not_found",
-                  message: "quote not found in the page text",
+                  message: "no section with that id",
                 },
               });
-              continue;
+              return null;
             }
-            annotation = {
-              ...base,
-              type: AnnotationType.COMMENT,
-              originalText: item.quote.trim(),
-            };
-          } else {
-            const resolution = resolveQuote(
-              snapshot.blocks,
-              item.quote,
-              section
-            );
-            if (resolution.status === "not_found") {
-              results.push({
-                ok: false,
-                index,
-                error: {
-                  code: "not_found",
-                  message: "quote not found in the document text",
-                },
-              });
-              continue;
+            if (snapshot.blocks.length === 0 && snapshot.text === null) {
+              // Live app: the parent cannot see the page text; the bridge
+              // resolves the quote lazily and keeps the record until it does.
+              quotedAnnotation = {
+                ...base,
+                type: AnnotationType.COMMENT,
+                originalText: quote.trim(),
+              };
+              quoteVerified = false;
+            } else if (session.surface === "html" && hasText(snapshot.html)) {
+              const plain = htmlToPlainText(snapshot.html);
+              const needle = quote.trim().replaceAll(/\s+/gu, " ");
+              if (!plain.includes(needle)) {
+                results.push({
+                  ok: false,
+                  index,
+                  error: {
+                    code: "not_found",
+                    message: "quote not found in the page text",
+                  },
+                });
+                return null;
+              }
+              quotedAnnotation = {
+                ...base,
+                type: AnnotationType.COMMENT,
+                originalText: quote.trim(),
+              };
+            } else {
+              const resolution = resolveQuote(snapshot.blocks, quote, section);
+              if (resolution.status === "not_found") {
+                results.push({
+                  ok: false,
+                  index,
+                  error: {
+                    code: "not_found",
+                    message: "quote not found in the document text",
+                  },
+                });
+                return null;
+              }
+              if (resolution.status === "ambiguous") {
+                results.push({
+                  ok: false,
+                  index,
+                  error: {
+                    code: "ambiguous",
+                    message:
+                      "quote matches more than one place; add section to disambiguate",
+                    candidates: resolution.candidates.map((c) => c.context),
+                  },
+                });
+                return null;
+              }
+              const { match } = resolution;
+              quotedAnnotation = {
+                ...base,
+                type: AnnotationType.COMMENT,
+                blockId: match.blockId,
+                startOffset: match.startOffset,
+                endOffset: match.endOffset,
+                originalText: match.originalText,
+              };
             }
-            if (resolution.status === "ambiguous") {
-              results.push({
-                ok: false,
-                index,
-                error: {
-                  code: "ambiguous",
-                  message:
-                    "quote matches more than one place; add section to disambiguate",
-                  candidates: resolution.candidates.map((c) => c.context),
-                },
-              });
-              continue;
-            }
-            const { match } = resolution;
-            annotation = {
-              ...base,
-              type: AnnotationType.COMMENT,
-              blockId: match.blockId,
-              startOffset: match.startOffset,
-              endOffset: match.endOffset,
-              originalText: match.originalText,
-            };
+            return { annotation: quotedAnnotation, verified: quoteVerified };
+          };
+          const match = resolveQuotedComment(item.quote);
+          if (!match) {
+            return;
           }
+          ({ annotation, verified } = match);
           anchoredBy = "quote";
-        } else if (item.section) {
+        } else if (hasText(item.section)) {
           const section = findSection(outline, item.section);
           if (!section) {
             results.push({
@@ -1125,7 +1154,7 @@ export const buildDocumentTools = (
               index,
               error: { code: "not_found", message: "no section with that id" },
             });
-            continue;
+            return;
           }
           annotation = {
             ...base,
@@ -1150,14 +1179,14 @@ export const buildDocumentTools = (
               hint: OPEN_FIRST_HINT,
             },
           });
-          continue;
+          return;
         }
         tracker.claimOwn(annotation);
         // Observe the write now (the adapter overlays it on the committed
         // list) so the returned view carries the new seq and the response's
         // nudges reflect the mutation.
         syncTrackers(adapter, state);
-        if (rid) {
+        if (hasText(rid)) {
           state.rememberRequest(rid, { id: annotation.id, path, anchoredBy });
         }
         created += 1;
@@ -1180,7 +1209,7 @@ export const buildDocumentTools = (
           result.verified = false;
         }
         results.push(result);
-      }
+      });
       return ok({ results, created });
     },
   });
@@ -1354,16 +1383,16 @@ export const buildDocumentTools = (
       },
     },
     execute: async (input) => {
-      if (!input.annotationId && !input.section) {
+      if (!hasText(input.annotationId) && !hasText(input.section)) {
         return fail("invalid_input", "pass annotationId or section");
       }
       syncTrackers(adapter, state);
       const open = adapter.getDocument();
-      const navigated = !!input.path && input.path !== open.path;
-      if (input.annotationId) {
+      const navigated = hasText(input.path) && input.path !== open.path;
+      if (hasText(input.annotationId)) {
         const revealed = await adapter.revealAnnotation(
           input.annotationId,
-          navigated ? input.path! : null
+          navigated ? (input.path ?? null) : null
         );
         if (!revealed) {
           return fail("not_found", "no comment with that id");
@@ -1382,13 +1411,13 @@ export const buildDocumentTools = (
         target.snapshot.blocks,
         target.snapshot.annotations
       );
-      const section = findSection(outline, input.section!);
+      const section = findSection(outline, input.section ?? "");
       if (!section) {
         return fail("not_found", "no section with that id");
       }
       const revealed = await adapter.revealSection(
         section.blockId,
-        navigated ? input.path! : null
+        navigated ? (input.path ?? null) : null
       );
       if (!revealed) {
         return fail("not_found", "the section is not on screen");
@@ -1460,42 +1489,44 @@ export const buildDocumentTools = (
           });
         }
       }
-      if (open.path && !known.has(open.path)) {
+      if (hasText(open.path) && !known.has(open.path)) {
         known.set(open.path, { path: open.path });
       }
       const filter = input.filter?.trim().toLowerCase();
-      const documents = [...known.values()]
-        .filter(
-          (doc) =>
-            !filter ||
-            doc.path.toLowerCase().includes(filter) ||
-            (doc.title ?? "").toLowerCase().includes(filter)
-        )
-        .map((doc) => {
-          const isOpen = doc.path === open.path;
-          const sibling = siblings.get(doc.path);
-          const tracker = isOpen
-            ? state.main
-            : state.siblings.forPath(doc.path);
-          const since = isOpen
-            ? state.main.watermark
-            : (state.siblingRead.get(doc.path) ?? 0);
-          const count = isOpen
-            ? open.annotations.length
-            : (sibling?.annotations.length ?? 0);
-          return {
-            path: doc.path,
-            ...(doc.title ? { title: doc.title } : {}),
-            open: isOpen || !!sibling?.open,
-            annotations: count,
-            newSinceLastRead: tracker.newSince(since).length,
-            lastActivity:
-              tracker.lastActivity === null
-                ? null
-                : new Date(tracker.lastActivity).toISOString(),
-          };
-        })
-        .sort((a, b) => a.path.localeCompare(b.path));
+      const documents = sortedCopy(
+        [...known.values()]
+          .filter(
+            (doc) =>
+              !hasText(filter) ||
+              doc.path.toLowerCase().includes(filter) ||
+              (doc.title ?? "").toLowerCase().includes(filter)
+          )
+          .map((doc) => {
+            const isOpen = doc.path === open.path;
+            const sibling = siblings.get(doc.path);
+            const tracker = isOpen
+              ? state.main
+              : state.siblings.forPath(doc.path);
+            const since = isOpen
+              ? state.main.watermark
+              : (state.siblingRead.get(doc.path) ?? 0);
+            const count = isOpen
+              ? open.annotations.length
+              : (sibling?.annotations.length ?? 0);
+            return {
+              path: doc.path,
+              ...(hasText(doc.title) ? { title: doc.title } : {}),
+              open: isOpen || sibling?.open === true,
+              annotations: count,
+              newSinceLastRead: tracker.newSince(since).length,
+              lastActivity:
+                tracker.lastActivity === null
+                  ? null
+                  : new Date(tracker.lastActivity).toISOString(),
+            };
+          }),
+        (a, b) => a.path.localeCompare(b.path)
+      );
       return ok({ documents });
     },
   });
@@ -1511,4 +1542,4 @@ export const buildDocumentTools = (
   return tools;
 };
 
-export type { Nudge };
+export type { Nudge } from "@plannotator/ui/webmcp";

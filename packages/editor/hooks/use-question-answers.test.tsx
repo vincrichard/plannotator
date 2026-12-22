@@ -21,14 +21,24 @@ import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { collectQuestionAnswers } from "@plannotator/ui/utils/question-answers";
 import { applyCollectionMutation } from "@plannotator/ui/utils/undo-history";
 import type { CollectionMutation } from "@plannotator/ui/utils/undo-history";
-import React, { useRef, useState, act } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/async";
+import { must, setNativeValue } from "../testing/helpers";
 import {
   QUESTION_TYPING_BURST_MS,
   useQuestionAnswers,
 } from "./use-question-answers";
+
+const box = () => {
+  const el = cardAt(1).querySelector("textarea");
+  if (!el) {
+    throw new Error("missing textarea");
+  }
+  return el;
+};
 
 const hasDom = typeof document !== "undefined";
 
@@ -55,7 +65,9 @@ const Harness = () => {
   const index = indexQuestionBlocks(blocks);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const annotationsRef = useRef<Annotation[]>([]);
-  latest = annotations;
+  useLayoutEffect(() => {
+    latest = annotations;
+  });
   const undo = useUndoHistory<CollectionMutation<Annotation>>({
     context: "doc",
     apply: (mutation, direction) => {
@@ -69,7 +81,9 @@ const Harness = () => {
       setAnnotations(next);
     },
   });
-  history = undo;
+  useLayoutEffect(() => {
+    history = undo;
+  });
   const onAnswer = useQuestionAnswers<CollectionMutation<Annotation>>({
     setAnnotations,
     annotationsRef,
@@ -106,16 +120,16 @@ const mount = async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(<Harness />);
+  await act(() => {
+    must(root).render(<Harness />);
   });
   return host;
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   host?.remove();
@@ -127,7 +141,9 @@ afterEach(async () => {
 });
 
 const cards = () => [
-  ...host!.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
+  ...must(host).querySelectorAll<HTMLFieldSetElement>(
+    "fieldset[data-question-key]"
+  ),
 ];
 const cardAt = (n: number): HTMLFieldSetElement => {
   const card = cards()[n];
@@ -137,9 +153,13 @@ const cardAt = (n: number): HTMLFieldSetElement => {
   return card;
 };
 const rowText = (card: HTMLElement, label: string) =>
-  [...card.querySelectorAll("label")]
-    .find((l) => l.textContent?.includes(label))!
-    .querySelector("span")!;
+  must(
+    must(
+      [...card.querySelectorAll("label")].find((l) =>
+        l.textContent?.includes(label)
+      )
+    ).querySelector("span")
+  );
 const answerAt = (n: number) =>
   latest.find((a) => a.questionAnswer?.key === cardAt(n).dataset.questionKey)
     ?.questionAnswer;
@@ -154,15 +174,15 @@ const type = async (
     el instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+  await act(() => {
+    setNativeValue(proto, el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
 
 const clickRow = async (text: HTMLElement, at: number, detail = 1) => {
   clock = at;
-  await act(async () => {
+  await act(() => {
     text.dispatchEvent(
       new PointerEvent("pointerdown", {
         bubbles: true,
@@ -183,34 +203,30 @@ const clickRow = async (text: HTMLElement, at: number, detail = 1) => {
   });
 };
 
-const undo = async () =>
-  act(async () => {
-    history!.undo();
+const undo = async () => {
+  await act(() => {
+    must(history).undo();
   });
-const redo = async () =>
-  act(async () => {
-    history!.redo();
+};
+const redo = async () => {
+  await act(() => {
+    must(history).redo();
   });
+};
 
 describe("useQuestionAnswers: undo history", () => {
   test.skipIf(!hasDom)(
     "a typing burst is one entry: undo clears it, redo brings it back",
     async () => {
       await mount();
-      const box = () => {
-        const el = cardAt(1).querySelector("textarea");
-        if (!el) {
-          throw new Error("missing textarea");
-        }
-        return el;
-      };
+
       await type(box(), "T", 0);
       await type(box(), "Tw", 200);
       await type(box(), "Two phones", 400);
       expect(answerAt(1)?.text).toBe("Two phones");
       await undo();
       expect(answerAt(1)).toBeUndefined();
-      expect(history!.canUndo).toBe(false);
+      expect(must(history).canUndo).toBe(false);
       await redo();
       expect(answerAt(1)?.text).toBe("Two phones");
     }
@@ -218,13 +234,7 @@ describe("useQuestionAnswers: undo history", () => {
 
   test.skipIf(!hasDom)("a pause starts a new entry", async () => {
     await mount();
-    const box = () => {
-      const el = cardAt(1).querySelector("textarea");
-      if (!el) {
-        throw new Error("missing textarea");
-      }
-      return el;
-    };
+
     await type(box(), "Two phones", 0);
     await type(
       box(),
@@ -243,10 +253,12 @@ describe("useQuestionAnswers: undo history", () => {
       await mount();
       await clickRow(rowText(cardAt(0), "Local only"), 0);
       await clickRow(rowText(cardAt(0), "Server-side"), 100);
-      await act(async () => {
-        [...cardAt(0).querySelectorAll("button")]
-          .find((b) => b.textContent === "Add note")!
-          .click();
+      await act(() => {
+        must(
+          [...cardAt(0).querySelectorAll("button")].find(
+            (b) => b.textContent === "Add note"
+          )
+        ).click();
       });
       const noteBox = cardAt(0).querySelector("textarea");
       if (!noteBox) {
@@ -276,7 +288,7 @@ describe("useQuestionAnswers: undo history", () => {
       await clickRow(text, 50, 2);
       expect(answerAt(0)).toBeUndefined();
       expect(cardAt(0).querySelectorAll("input:checked")).toHaveLength(0);
-      expect(history!.canUndo).toBe(false);
+      expect(must(history).canUndo).toBe(false);
     }
   );
 

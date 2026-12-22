@@ -18,7 +18,8 @@ export const isQuestionAnswerRow = (annotation: {
   id: string;
   questionAnswer?: unknown;
 }): boolean =>
-  annotation.questionAnswer != null ||
+  (annotation.questionAnswer !== null &&
+    annotation.questionAnswer !== undefined) ||
   annotation.id.startsWith(QUESTION_ANSWER_ANNOTATION_PREFIX);
 
 /**
@@ -41,8 +42,11 @@ export const questionAnswerRemapper = (
     if (!isQuestionAnswerRow(annotation)) {
       return annotation;
     }
-    const key = (annotation.questionAnswer as { key?: unknown } | undefined)
-      ?.key;
+    const answer = annotation.questionAnswer;
+    const key =
+      answer !== null && typeof answer === "object" && "key" in answer
+        ? answer.key
+        : undefined;
     const blockId = typeof key === "string" ? (blockByKey.get(key) ?? "") : "";
     return blockId === annotation.blockId
       ? annotation
@@ -57,7 +61,7 @@ export const countQuestionAnswers = (
   let count = 0;
   for (const list of lists) {
     for (const a of list) {
-      if (a.questionAnswer != null) {
+      if (a.questionAnswer !== null && a.questionAnswer !== undefined) {
         count += 1;
       }
     }
@@ -125,9 +129,9 @@ export const describeFeedbackLoss = (
   if (parts.length === 0) {
     return "feedback";
   }
-  const firstPart = parts[0];
+  const [firstPart] = parts;
   if (parts.length === 1 && firstPart !== undefined) {
     return firstPart;
   }
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 };

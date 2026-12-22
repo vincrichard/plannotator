@@ -1,4 +1,7 @@
-import React, { useEffect, useRef } from "react";
+import type { ReactNode, FC, KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef } from "react";
+
+import { hasText } from "../has-text";
 
 interface CompactPlanStageProps {
   id: string;
@@ -6,7 +9,7 @@ interface CompactPlanStageProps {
   subtitle?: string;
   count?: number;
   onClose: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 /**
@@ -16,7 +19,7 @@ interface CompactPlanStageProps {
  * review surfaces, and immediate replacement makes the foreground-state
  * change easier to understand on a small screen.
  */
-export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
+export const CompactPlanStage: FC<CompactPlanStageProps> = ({
   id,
   title,
   subtitle,
@@ -30,7 +33,7 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
     closeButtonRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented) {
       return;
     }
@@ -49,8 +52,8 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
         'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
       ),
     ];
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
+    const [first] = focusable;
+    const last = focusable.at(-1);
     if (!first || !last) {
       return;
     }
@@ -65,7 +68,8 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
   };
 
   return (
-    <section
+    <dialog
+      open
       id={id}
       data-pn-compact-plan-stage="true"
       // A transient task surface is never part of the printed document. Without
@@ -73,7 +77,12 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
       // puts the full-viewport overlay over the plan (print.css hides
       // [data-print-hide]).
       data-print-hide
-      role="dialog"
+      style={{
+        margin: 0,
+        border: 0,
+        maxWidth: "none",
+        maxHeight: "none",
+      }}
       aria-modal="true"
       aria-label={title}
       onKeyDown={handleKeyDown}
@@ -91,7 +100,7 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
               </span>
             )}
           </div>
-          {subtitle && (
+          {hasText(subtitle) && (
             <p className="text-muted-foreground truncate text-[11px]">
               {subtitle}
             </p>
@@ -126,6 +135,6 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {children}
       </div>
-    </section>
+    </dialog>
   );
 };

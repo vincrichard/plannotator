@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { useEditableDocuments } from "./editable-documents";
 import type { EnabledSourceSaveCapability } from "./editable-documents";
+import { forEachSerial, act } from "./testing/async";
 
 const hasDom = typeof document !== "undefined";
 
@@ -22,7 +23,15 @@ const sourceSave = (
   basename: "a.md",
   language: "markdown",
   hash,
-  mtimeMs: hash === "sha256:a" ? 1000 : hash === "sha256:b" ? 2000 : 3000,
+  mtimeMs: (() => {
+    if (hash === "sha256:a") {
+      return 1000;
+    }
+    if (hash === "sha256:b") {
+      return 2000;
+    }
+    return 3000;
+  })(),
   size: text.length,
   eol: "lf",
 });
@@ -52,7 +61,7 @@ const mountEditableDocuments = async (): Promise<{
     return null;
   };
 
-  await act(async () => {
+  await act(() => {
     root.render(<Harness />);
   });
 
@@ -64,7 +73,7 @@ const mountEditableDocuments = async (): Promise<{
       return latest;
     },
     unmount: async () => {
-      await act(async () => {
+      await act(() => {
         root.unmount();
       });
       container.remove();
@@ -75,11 +84,11 @@ const mountEditableDocuments = async (): Promise<{
 };
 
 afterEach(async () => {
-  for (const root of roots.splice(0)) {
-    await act(async () => {
+  await forEachSerial(roots.splice(0), async (root) => {
+    await act(() => {
       root.unmount();
     });
-  }
+  });
   for (const container of containers.splice(0)) {
     container.remove();
   }
@@ -91,7 +100,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "b\n", sourceSave: SOURCE_B });
@@ -108,7 +117,7 @@ describe("useEditableDocuments conflict actions", () => {
         session.current().getDocument(KEY)?.diskConflict?.sourceSave.hash
       ).toBe("sha256:external");
 
-      await act(async () => {
+      await act(() => {
         session.current().markSaved({
           key: KEY,
           text: "local\n",
@@ -140,7 +149,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "b\n", sourceSave: SOURCE_B });
@@ -153,7 +162,7 @@ describe("useEditableDocuments conflict actions", () => {
         });
       });
 
-      await act(async () => {
+      await act(() => {
         session.current().reloadDiskConflict(KEY);
       });
 
@@ -175,7 +184,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "a\n", sourceSave: SOURCE_A });
@@ -217,7 +226,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "b\n", sourceSave: SOURCE_B });
@@ -250,7 +259,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "a\n", sourceSave: SOURCE_A });
@@ -260,7 +269,7 @@ describe("useEditableDocuments conflict actions", () => {
           .markSaved({ key: KEY, text: "b\n", sourceSave: SOURCE_B });
       });
 
-      await act(async () => {
+      await act(() => {
         session.current().markFileMissing(KEY);
       });
 
@@ -281,7 +290,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "a\n", sourceSave: SOURCE_A });
@@ -305,7 +314,7 @@ describe("useEditableDocuments conflict actions", () => {
     async () => {
       const session = await mountEditableDocuments();
 
-      await act(async () => {
+      await act(() => {
         session
           .current()
           .openDocument({ key: KEY, text: "a\n", sourceSave: SOURCE_A });
@@ -336,32 +345,35 @@ describe("useEditableDocuments return identity", () => {
       containers.push(container);
 
       const seen: EditableDocumentsApi[] = [];
-      let forceRender: () => void = () => {};
-      function Harness() {
-        const [, setTick] = React.useState(0);
+      let forceRender: (() => void) | undefined;
+      const Harness = () => {
+        const [, setTick] = useState(0);
         forceRender = () => {
           setTick((t) => t + 1);
         };
         seen.push(useEditableDocuments());
         return null;
-      }
+      };
 
-      await act(async () => {
+      await act(() => {
         root.render(<Harness />);
       });
-      await act(async () => {
+      await act(() => {
+        if (!forceRender) {
+          throw new Error("Harness did not mount");
+        }
         forceRender();
       });
       expect(seen.length).toBeGreaterThanOrEqual(2);
-      const first = seen[0];
-      const before = seen[seen.length - 1];
+      const [first] = seen;
+      const before = seen.at(-1);
       if (!first || !before) {
         throw new Error("Expected at least two renders");
       }
       // A re-render with no document state change keeps the same identity.
       expect(before).toBe(first);
 
-      await act(async () => {
+      await act(() => {
         before.openDocument({
           key: KEY,
           text: "a\n",
@@ -369,7 +381,7 @@ describe("useEditableDocuments return identity", () => {
         });
       });
       // A real state change still produces a new object so consumers react.
-      const after = seen[seen.length - 1];
+      const after = seen.at(-1);
       if (!after) {
         throw new Error("Expected render after openDocument");
       }

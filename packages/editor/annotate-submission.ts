@@ -21,6 +21,7 @@ import type {
 } from "@plannotator/ui/utils/parser";
 
 import { composeFeedbackWithEditSections } from "./direct-edits";
+import { hasText } from "./has-text";
 
 export interface AnnotateApprovalBodyInput {
   supported: boolean;
@@ -62,7 +63,7 @@ export const buildAnnotateApprovalBody = (
     annotations: input.annotations,
     codeAnnotations: input.codeAnnotations,
     // Notes must anchor to the same message Send Feedback would target.
-    ...(input.selectedMessageId
+    ...(hasText(input.selectedMessageId)
       ? { selectedMessageId: input.selectedMessageId }
       : {}),
     ...(input.feedbackScope ? { feedbackScope: input.feedbackScope } : {}),
@@ -148,7 +149,7 @@ export const buildCompleteAnnotateFeedback = (
           // is also diagram-aware) are kept as they are.
           enriched.set(
             filepath,
-            entry.markdown && !entry.blocks
+            hasText(entry.markdown) && !entry.blocks
               ? {
                   ...entry,
                   blocks: parseMarkdownToBlocks(entry.markdown, {
@@ -176,7 +177,7 @@ export const buildCompleteAnnotateFeedback = (
   }
 
   if (
-    input.approvalFraming &&
+    input.approvalFraming === true &&
     annotationsText !== ANNOTATE_NO_FEEDBACK_SENTENCE
   ) {
     annotationsText = `${ANNOTATE_NO_FEEDBACK_SENTENCE}\n\n${annotationsText}`;

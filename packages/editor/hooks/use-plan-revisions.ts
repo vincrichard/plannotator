@@ -1,3 +1,4 @@
+import type { VersionInfo } from "@plannotator/ui/hooks/use-plan-diff";
 /**
  * Revised plans pushed into an open plan review.
  *
@@ -16,9 +17,10 @@
  * document under it and would drop the half-written comment or selection).
  * It loads as soon as that clears.
  */
+import { useLayoutEffect, useCallback, useEffect, useRef } from "react";
 
-import type { VersionInfo } from "@plannotator/ui/hooks/use-plan-diff";
-import { useCallback, useEffect, useRef } from "react";
+import { readObject, isVersionInfo } from "../api-responses";
+import { noCleanup } from "../hooks/lifecycle";
 
 export interface PlanRevisionSnapshot {
   plan: string;
@@ -105,21 +107,29 @@ export const usePlanRevisions = (
   const blockedNoticeRef = useRef<number | null>(null);
   const loadingRef = useRef(false);
   const blockerRef = useRef(blocker);
-  blockerRef.current = blocker;
+  useLayoutEffect(() => {
+    blockerRef.current = blocker;
+  });
   const onApplyRef = useRef(options.onApply);
-  onApplyRef.current = options.onApply;
+  useLayoutEffect(() => {
+    onApplyRef.current = options.onApply;
+  });
   const onBlockedRef = useRef(options.onBlocked);
-  onBlockedRef.current = options.onBlocked;
+  useLayoutEffect(() => {
+    onBlockedRef.current = options.onBlocked;
+  });
   const isComposerOpenRef = useRef(
     options.isComposerOpen ?? isPlanRevisionComposerOpen
   );
-  isComposerOpenRef.current =
-    options.isComposerOpen ?? isPlanRevisionComposerOpen;
+  useLayoutEffect(() => {
+    isComposerOpenRef.current =
+      options.isComposerOpen ?? isPlanRevisionComposerOpen;
+  });
   const activeRef = useRef(active);
-  activeRef.current = active;
+  useLayoutEffect(() => {
+    activeRef.current = active;
+  });
   const composerRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const currentBlocker = (): PlanRevisionBlocker =>
-    blockerRef.current ?? (isComposerOpenRef.current() ? "composer" : null);
 
   // The initial payload arrives after mount.
   useEffect(() => {
@@ -134,7 +144,9 @@ export const usePlanRevisions = (
     }
   }, [initialRevision]);
 
-  const tryApply = useCallback(async () => {
+  const tryApply = useCallback(async function applyRevision() {
+    const currentBlocker = (): PlanRevisionBlocker =>
+      blockerRef.current ?? (isComposerOpenRef.current() ? "composer" : null);
     const applied = appliedRef.current;
     const latest = latestRef.current;
     if (
@@ -157,61 +169,71 @@ export const usePlanRevisions = (
         composerRetryRef.current = setTimeout(() => {
           composerRetryRef.current = null;
           if (activeRef.current) {
-            void tryApplyRef.current();
+            void applyRevision();
           }
         }, PLAN_REVISION_COMPOSER_RETRY_MS);
       }
       return;
     }
-    loadingRef.current = true;
-    try {
-      const res = await fetch("/api/plan");
-      if (!res.ok) {
-        return;
-      }
-      const data = (await res.json()) as Partial<PlanRevisionSnapshot>;
-      if (
-        typeof data.plan !== "string" ||
-        typeof data.planRevision !== "number"
-      ) {
-        return;
-      }
-      // Re-check: the reviewer may have started editing or commenting while
-      // this loaded. The next check retries.
-      if (currentBlocker()) {
-        if (isComposerOpenRef.current() && composerRetryRef.current === null) {
-          composerRetryRef.current = setTimeout(() => {
-            composerRetryRef.current = null;
-            if (activeRef.current) {
-              void tryApplyRef.current();
-            }
-          }, PLAN_REVISION_COMPOSER_RETRY_MS);
+    const load = async () => {
+      try {
+        const res = await fetch("/api/plan");
+        if (!res.ok) {
+          return;
         }
-        return;
+        const data = await readObject(res);
+        if (
+          typeof data.plan !== "string" ||
+          typeof data.planRevision !== "number"
+        ) {
+          return;
+        }
+        // Re-check: the reviewer may have started editing or commenting while
+        // this loaded. The next check retries.
+        if (currentBlocker()) {
+          if (
+            isComposerOpenRef.current() &&
+            composerRetryRef.current === null
+          ) {
+            composerRetryRef.current = setTimeout(() => {
+              composerRetryRef.current = null;
+              if (activeRef.current) {
+                void applyRevision();
+              }
+            }, PLAN_REVISION_COMPOSER_RETRY_MS);
+          }
+          return;
+        }
+        const { current } = appliedRef;
+        if (current !== null && data.planRevision <= current) {
+          return;
+        }
+        appliedRef.current = data.planRevision;
+        if (
+          latestRef.current === null ||
+          data.planRevision > latestRef.current
+        ) {
+          latestRef.current = data.planRevision;
+        }
+        onApplyRef.current({
+          plan: data.plan,
+          previousPlan:
+            typeof data.previousPlan === "string" ? data.previousPlan : null,
+          versionInfo: isVersionInfo(data.versionInfo)
+            ? data.versionInfo
+            : null,
+          planRevision: data.planRevision,
+        });
+      } catch {
+        // The next poll retries.
       }
-      const { current } = appliedRef;
-      if (current !== null && data.planRevision <= current) {
-        return;
-      }
-      appliedRef.current = data.planRevision;
-      if (latestRef.current === null || data.planRevision > latestRef.current) {
-        latestRef.current = data.planRevision;
-      }
-      onApplyRef.current({
-        plan: data.plan,
-        previousPlan: data.previousPlan ?? null,
-        versionInfo: data.versionInfo ?? null,
-        planRevision: data.planRevision,
-      });
-    } catch {
-      // The next poll retries.
-    } finally {
+    };
+    loadingRef.current = true;
+    await load().finally(() => {
       loadingRef.current = false;
-    }
+    });
   }, []);
 
-  const tryApplyRef = useRef(tryApply);
-  tryApplyRef.current = tryApply;
   useEffect(
     () => () => {
       if (composerRetryRef.current !== null) {
@@ -230,7 +252,7 @@ export const usePlanRevisions = (
       if (!res.ok) {
         return;
       }
-      const data = (await res.json()) as { revision?: unknown };
+      const data = await readObject(res);
       if (
         typeof data.revision === "number" &&
         (latestRef.current === null || data.revision > latestRef.current)
@@ -245,7 +267,7 @@ export const usePlanRevisions = (
 
   useEffect(() => {
     if (initialRevision === null || !active) {
-      return;
+      return noCleanup;
     }
     const timer = setInterval(() => {
       void check();

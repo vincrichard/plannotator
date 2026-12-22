@@ -1,3 +1,4 @@
+import type { FeedbackDocuments } from "@plannotator/ui/hooks/use-linked-doc";
 /**
  * Per-document draft copies (annotate-draft.ts on the server): the pure half.
  *
@@ -7,11 +8,10 @@
  * time the document is opened. These helpers decide what to send and what to
  * merge; useDocumentDrafts does the I/O.
  */
-
-import type { FeedbackDocuments } from "@plannotator/ui/hooks/use-linked-doc";
 import type { Annotation, ImageAttachment } from "@plannotator/ui/types";
 
 import { mergeExternalAnnotations } from "./feedback-documents";
+import { hasText } from "./has-text";
 
 export interface DocumentDraftState {
   annotations: Annotation[];
@@ -52,7 +52,7 @@ export const planDocumentDraftWrites = (input: {
   const sent = new Map(input.lastSent);
   const seen = new Set<string>();
   for (const [path, state] of input.documents) {
-    if (input.rootPath && path === input.rootPath) {
+    if (hasText(input.rootPath) && path === input.rootPath) {
       continue;
     }
     if (!input.loaded.has(path)) {
@@ -98,20 +98,22 @@ export const documentDraftAdditions = (
   const annotations = (
     Array.isArray(saved.annotations) ? saved.annotations : []
   ).filter(
-    (a): a is Annotation =>
-      !!a &&
+    (a: unknown): a is Annotation =>
+      a !== null &&
       typeof a === "object" &&
-      typeof (a as Annotation).id === "string" &&
-      !heldIds.has((a as Annotation).id)
+      "id" in a &&
+      typeof a.id === "string" &&
+      !heldIds.has(a.id)
   );
   const globalAttachments = (
     Array.isArray(saved.globalAttachments) ? saved.globalAttachments : []
   ).filter(
-    (g): g is ImageAttachment =>
-      !!g &&
+    (g: unknown): g is ImageAttachment =>
+      g !== null &&
       typeof g === "object" &&
-      typeof (g as ImageAttachment).path === "string" &&
-      !heldPaths.has((g as ImageAttachment).path)
+      "path" in g &&
+      typeof g.path === "string" &&
+      !heldPaths.has(g.path)
   );
   return { annotations, globalAttachments };
 };

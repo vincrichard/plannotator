@@ -1,3 +1,9 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import {
+  resetStorageBackend,
+  setStorageBackend,
+} from "@plannotator/ui/utils/storage";
 /**
  * Compact navigator "jump to heading" (DOM_TESTS=1)
  *
@@ -8,22 +14,24 @@
  * app in the compact touch shell and pins that a TOC activation still scrolls
  * the viewport.
  */
-
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-
-import {
-  resetStorageBackend,
-  setStorageBackend,
-} from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, act } from "./testing/async";
+import {
+  stubFetchFn,
+  SilentEventSource,
+  inertMediaListeners,
+} from "./testing/helpers";
+
+const findTrigger = () =>
+  document.querySelector<HTMLElement>("#pn-compact-plan-navigator-trigger");
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -36,8 +44,12 @@ const PLAN =
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -53,42 +65,14 @@ const coarseMatchMedia = (query: string): MediaQueryList => ({
   matches: query.includes("pointer: coarse"),
   media: query,
   onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
+  ...inertMediaListeners,
   addEventListener: () => {},
   removeEventListener: () => {},
   dispatchEvent: () => true,
 });
 
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
-
-const planFetch: typeof fetch = Object.assign(
-  async (input: Parameters<typeof fetch>[0]) => {
+const planFetch: typeof fetch = stubFetchFn(
+  (input: Parameters<typeof fetch>[0]) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
@@ -110,7 +94,7 @@ const planFetch: typeof fetch = Object.assign(
     }
     return Response.json({});
   },
-  { preconnect: originalFetch.preconnect }
+  originalFetch
 );
 
 let root: Root | null = null;
@@ -118,15 +102,13 @@ let host: HTMLElement | null = null;
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -162,20 +144,23 @@ describe.if(hasDom)("compact navigator table of contents", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await act(() => {
       root?.render(<App />);
     });
 
-    let trigger: HTMLElement | null = null;
-    for (let attempt = 0; attempt < 20 && !trigger; attempt += 1) {
-      await settle();
-      trigger = document.querySelector("#pn-compact-plan-navigator-trigger");
-    }
+    await repeat(
+      20,
+      async () => {
+        await settle();
+      },
+      () => !findTrigger()
+    );
+    const trigger = findTrigger();
     if (!trigger) {
       throw new Error("compact navigator trigger never rendered");
     }
 
-    await act(async () => {
+    await act(() => {
       trigger?.click();
     });
     await settle();
@@ -198,7 +183,7 @@ describe.if(hasDom)("compact navigator table of contents", () => {
       scrollCalls.push(args);
     };
 
-    await act(async () => {
+    await act(() => {
       tocButton.click();
     });
 

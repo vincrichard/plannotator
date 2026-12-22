@@ -18,9 +18,69 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { repeat, forEachSerial, act } from "./testing/async";
+import { SilentEventSource, stubFetchFn } from "./testing/helpers";
+import { jsonObject } from "./testing/values";
+
+const registerModeTests = (mode: "annotate" | undefined) => {
+  const surface = mode ?? "plan";
+  test(`${surface}: the switch reads and writes the next session's value`, async () => {
+    await mountApp({
+      origin: "claude-code",
+      ...(mode === undefined ? {} : { mode }),
+      agentTool: {
+        agentTool: true,
+        agentToolConfigured: false,
+        agentToolHost: "claude-code",
+        agentToolEnabled: true,
+      },
+    });
+    await openSettings();
+    const toggle = settingSwitch();
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    expect(toggle?.disabled).toBe(false);
+
+    await act(() => toggle?.click());
+    await settle();
+    expect(configPosts).toEqual([{ agentTool: false }]);
+    expect(settingSwitch()?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  test(`${surface}: locked under PLANNOTATOR_AGENT_TOOL`, async () => {
+    await mountApp({
+      origin: "pi",
+      ...(mode === undefined ? {} : { mode }),
+      agentTool: {
+        ...offByDefault("pi"),
+        agentToolEnv: true,
+        agentToolEnabled: true,
+      },
+    });
+    await openSettings();
+    const toggle = settingSwitch();
+    expect(toggle?.disabled).toBe(true);
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector(SETTING_ROW)?.textContent).toContain(
+      "PLANNOTATOR_AGENT_TOOL"
+    );
+  });
+
+  test(`${surface}: absent where the server reports no tool host`, async () => {
+    await mountApp({
+      origin: "opencode",
+      ...(mode === undefined ? {} : { mode }),
+    });
+    await openSettings();
+    // Settings itself is open (its tab list rendered), only this row is missing.
+    expect(
+      document.querySelectorAll("nav.hidden button").length
+    ).toBeGreaterThan(0);
+    expect(document.querySelector(SETTING_ROW)).toBeNull();
+  });
+};
 
 const hasDom = typeof document !== "undefined";
 
@@ -28,7 +88,7 @@ const storageModule = hasDom
   ? await import("@plannotator/ui/utils/storage")
   : null;
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -42,33 +102,13 @@ const SETTING_ROW = "[data-agent-tool-setting]";
 const memory = new Map<string, string>();
 const memoryBackend = {
   getItem: (key: string) => memory.get(key) ?? null,
-  setItem: (key: string, value: string) => void memory.set(key, value),
-  removeItem: (key: string) => void memory.delete(key),
+  setItem: (key: string, value: string) => {
+    memory.set(key, value);
+  },
+  removeItem: (key: string) => {
+    memory.delete(key);
+  },
 };
-
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
 
 interface Session {
   readonly origin: string;
@@ -94,7 +134,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 const stubFetch = (session: Session): typeof fetch =>
-  (async (input: RequestInfo | URL, init?: RequestInit) => {
+  stubFetchFn((input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
@@ -112,7 +152,7 @@ const stubFetch = (session: Session): typeof fetch =>
       });
     }
     if (url.pathname === "/api/config" && init?.method === "POST") {
-      configPosts.push(JSON.parse(String(init.body)));
+      configPosts.push(jsonObject(init.body));
       const status = session.configStatus ?? 200;
       return status === 200
         ? Response.json({ ok: true })
@@ -122,29 +162,30 @@ const stubFetch = (session: Session): typeof fetch =>
           );
     }
     if (url.pathname === "/api/ai/capabilities") {
-      const providers = session.bridge
-        ? [
-            {
-              id: "session-bridge",
-              name: "session-bridge",
-              label: "Ask this session",
-              capabilities: {},
-              models: [],
-              sessionBridge: {
-                host: session.origin,
-                status: "ready",
-                modes: { turn: true, transient: false },
+      const providers =
+        session.bridge === true
+          ? [
+              {
+                id: "session-bridge",
+                name: "session-bridge",
+                label: "Ask this session",
+                capabilities: {},
+                models: [],
+                sessionBridge: {
+                  host: session.origin,
+                  status: "ready",
+                  modes: { turn: true, transient: false },
+                },
               },
-            },
-          ]
-        : [
-            {
-              id: "claude-agent-sdk",
-              name: "claude-agent-sdk",
-              capabilities: {},
-              models: [],
-            },
-          ];
+            ]
+          : [
+              {
+                id: "claude-agent-sdk",
+                name: "claude-agent-sdk",
+                capabilities: {},
+                models: [],
+              },
+            ];
       return Response.json({
         available: true,
         providers,
@@ -155,13 +196,11 @@ const stubFetch = (session: Session): typeof fetch =>
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     return Response.json({});
-  }) as typeof fetch;
+  });
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
@@ -172,24 +211,24 @@ const mountApp = async (session: Session): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (
-    let attempt = 0;
-    attempt < 20 && !document.body.textContent?.includes("Session document");
-    attempt += 1
-  ) {
+  await repeat(
+    20,
+    async () => {
+      await settle();
+    },
+    () => !document.body.textContent?.includes("Session document")
+  );
+  await repeat(10, async () => {
     await settle();
-  }
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    await settle();
-  }
+  });
 };
 
 const unmountApp = async (): Promise<void> => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -226,7 +265,7 @@ const openSettings = async (): Promise<void> => {
   if (!options) {
     throw new Error("Options menu did not render");
   }
-  await act(async () => {
+  await act(() => {
     options.click();
   });
   const item = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -235,7 +274,7 @@ const openSettings = async (): Promise<void> => {
   if (!item) {
     throw new Error("Settings item did not render");
   }
-  await act(async () => {
+  await act(() => {
     item.click();
   });
   await settle();
@@ -266,11 +305,11 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     await mountApp({ origin: "pi", agentTool: offByDefault("pi") });
 
     expect(
-      document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")
+      document.querySelector<HTMLElement>(DIALOG)?.dataset.agentToolHost
     ).toBe("pi");
     expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
 
-    await act(async () => {
+    await act(() => {
       buttonIn(DIALOG, "Yes, turn it on").click();
     });
     await settle();
@@ -281,10 +320,10 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     ).not.toBeNull();
     expect(memory.get(AGENT_TOOL_KEY)).toBe("1");
 
-    await act(async () => {
+    await act(() => {
       buttonIn(DIALOG, "Done").click();
     });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
 
     // The Settings row already reads the new value.
     await openSettings();
@@ -295,19 +334,19 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     seedEarlierChainSeen();
     await mountApp({ origin: "opencode", agentTool: offByDefault("opencode") });
     expect(
-      document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")
+      document.querySelector<HTMLElement>(DIALOG)?.dataset.agentToolHost
     ).toBe("opencode");
 
-    await act(async () => {
+    await act(() => {
       buttonIn(DIALOG, "No, I’ll just use slash commands").click();
     });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.get(AGENT_TOOL_KEY)).toBe("1");
     expect(configPosts).toEqual([]);
 
     await unmountApp();
     await mountApp({ origin: "opencode", agentTool: offByDefault("opencode") });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
   });
 
   test("a failed save shows the reason and leaves the offer pending", async () => {
@@ -318,7 +357,7 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       configStatus: 500,
     });
 
-    await act(async () => {
+    await act(() => {
       buttonIn(DIALOG, "Yes, turn it on").click();
     });
     await settle();
@@ -381,13 +420,13 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
         },
       },
     ];
-    for (const session of sessions) {
+    await forEachSerial(sessions, async (session) => {
       seedEarlierChainSeen();
       await mountApp(session);
-      expect(document.querySelector(DIALOG)).toBeNull();
+      expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
       expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
       await unmountApp();
-    }
+    });
   });
 
   test("a connected session gets Ask this session first and the offer on a later load", async () => {
@@ -398,13 +437,13 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       bridge: true,
     });
     expect(document.querySelector(ASK_DIALOG)).not.toBeNull();
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
 
-    await act(async () => {
+    await act(() => {
       buttonIn(ASK_DIALOG, "Got it").click();
     });
     await settle();
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
 
     await unmountApp();
@@ -413,7 +452,7 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       agentTool: offByDefault("pi"),
       bridge: true,
     });
-    expect(document.querySelector(DIALOG)).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).not.toBeNull();
   });
 
   test("a session that is never connected still gets the offer", async () => {
@@ -424,7 +463,7 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       bridge: false,
     });
     expect(document.querySelector(ASK_DIALOG)).toBeNull();
-    expect(document.querySelector(DIALOG)).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).not.toBeNull();
   });
 
   test("Mod+Enter over the offer does not reach the plan behind it", async () => {
@@ -439,7 +478,7 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     };
     window.addEventListener("keydown", listener);
     try {
-      await act(async () => {
+      await act(() => {
         notNow.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Enter",
@@ -452,7 +491,7 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       window.removeEventListener("keydown", listener);
     }
     expect(reached).toEqual([]);
-    expect(document.querySelector(DIALOG)).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).not.toBeNull();
   });
 });
 
@@ -474,60 +513,6 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     memory.clear();
   });
 
-  for (const mode of [undefined, "annotate"] as const) {
-    const surface = mode ?? "plan";
-    test(`${surface}: the switch reads and writes the next session's value`, async () => {
-      await mountApp({
-        origin: "claude-code",
-        ...(mode === undefined ? {} : { mode }),
-        agentTool: {
-          agentTool: true,
-          agentToolConfigured: false,
-          agentToolHost: "claude-code",
-          agentToolEnabled: true,
-        },
-      });
-      await openSettings();
-      const toggle = settingSwitch();
-      expect(toggle?.getAttribute("aria-checked")).toBe("true");
-      expect(toggle?.disabled).toBe(false);
-
-      await act(async () => toggle?.click());
-      await settle();
-      expect(configPosts).toEqual([{ agentTool: false }]);
-      expect(settingSwitch()?.getAttribute("aria-checked")).toBe("false");
-    });
-
-    test(`${surface}: locked under PLANNOTATOR_AGENT_TOOL`, async () => {
-      await mountApp({
-        origin: "pi",
-        ...(mode === undefined ? {} : { mode }),
-        agentTool: {
-          ...offByDefault("pi"),
-          agentToolEnv: true,
-          agentToolEnabled: true,
-        },
-      });
-      await openSettings();
-      const toggle = settingSwitch();
-      expect(toggle?.disabled).toBe(true);
-      expect(toggle?.getAttribute("aria-checked")).toBe("true");
-      expect(document.querySelector(SETTING_ROW)?.textContent).toContain(
-        "PLANNOTATOR_AGENT_TOOL"
-      );
-    });
-
-    test(`${surface}: absent where the server reports no tool host`, async () => {
-      await mountApp({
-        origin: "opencode",
-        ...(mode === undefined ? {} : { mode }),
-      });
-      await openSettings();
-      // Settings itself is open (its tab list rendered), only this row is missing.
-      expect(
-        document.querySelectorAll("nav.hidden button").length
-      ).toBeGreaterThan(0);
-      expect(document.querySelector(SETTING_ROW)).toBeNull();
-    });
-  }
+  registerModeTests(undefined);
+  registerModeTests("annotate");
 });

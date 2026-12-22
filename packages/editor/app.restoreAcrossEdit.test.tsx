@@ -1,3 +1,7 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 /**
  * A draft restored after the file was edited must export TRUE line numbers.
  *
@@ -17,10 +21,6 @@
  *
  * Requires DOM (happy-dom) — runs under DOM_TESTS=1.
  */
-
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-
-import type { Annotation } from "@plannotator/ui/types";
 import {
   exportAnnotations,
   parseMarkdownToBlocks,
@@ -30,14 +30,18 @@ import {
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { hasText } from "./has-text";
+import { repeat, act } from "./testing/async";
+import { SilentEventSource, stubFetchFn } from "./testing/helpers";
+import { jsonObject } from "./testing/values";
 
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? (() => null);
 
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
@@ -45,8 +49,12 @@ const originalEventSource = globalThis.EventSource;
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    memory.set(key, value);
+  },
+  removeItem: (key) => {
+    memory.delete(key);
+  },
 };
 
 const seedAnnouncementsSeen = (): void => {
@@ -55,33 +63,6 @@ const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
 };
-
-class SilentEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readonly readyState = SilentEventSource.OPEN;
-  readonly url: string;
-  readonly withCredentials = false;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-
-  constructor(url: string | URL) {
-    this.url = String(url);
-  }
-
-  addEventListener(): void {}
-  close(): void {}
-  dispatchEvent(): boolean {
-    return true;
-  }
-  removeEventListener(): void {}
-}
 
 /** The file when the reviewer commented on it. */
 const ORIGINAL = [
@@ -121,7 +102,7 @@ const DRAFT_ANNOTATIONS: Annotation[] = [
     blockId: "block-1",
     startOffset: 0,
     endOffset: 14,
-    type: "COMMENT" as Annotation["type"],
+    type: AnnotationType.COMMENT,
     text: "make it exponential",
     originalText: "The retry loop",
     createdA: 1,
@@ -133,7 +114,7 @@ const DRAFT_ANNOTATIONS: Annotation[] = [
     blockId: "block-2",
     startOffset: 11,
     endOffset: 29,
-    type: "COMMENT" as Annotation["type"],
+    type: AnnotationType.COMMENT,
     text: "normalize separators",
     originalText: "collide on Windows",
     createdA: 2,
@@ -148,7 +129,7 @@ const DRAFT_ANNOTATIONS: Annotation[] = [
     blockId: "block-2",
     startOffset: 22,
     endOffset: 35,
-    type: "COMMENT" as Annotation["type"],
+    type: AnnotationType.COMMENT,
     text: "what about UNC paths",
     originalText: "Windows paths",
     createdA: 3,
@@ -164,7 +145,7 @@ let submissions: FeedbackBody[] = [];
 let draftAnnotations: Annotation[] = DRAFT_ANNOTATIONS;
 
 const fetchFor = (document: string): typeof fetch => {
-  const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const impl = (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
@@ -197,13 +178,13 @@ const fetchFor = (document: string): typeof fetch => {
       return Response.json({ ok: true });
     }
     if (url.pathname === "/api/feedback") {
-      submissions.push(JSON.parse(String(init?.body ?? "{}")) as FeedbackBody);
+      submissions.push(jsonObject(init?.body ?? "{}"));
       return Response.json({ ok: true });
     }
     return Response.json({});
   };
   // SAFETY: the app only ever calls fetch(input, init).
-  return impl as unknown as typeof fetch;
+  return stubFetchFn(impl);
 };
 
 let root: Root | null = null;
@@ -211,17 +192,15 @@ let host: HTMLElement | null = null;
 
 const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
+    await Bun.sleep(ms);
   });
 };
 
 /** Highlight repaints are deferred behind a `setTimeout(…, 100)`. */
 const settleRepaint = async (): Promise<void> => {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  await repeat(6, async () => {
     await settle(60);
-  }
+  });
 };
 
 const mountAndRestore = async (document_: string): Promise<void> => {
@@ -233,12 +212,12 @@ const mountAndRestore = async (document_: string): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+  await repeat(20, async () => {
     await settle();
-  }
+  });
 
   const restore = [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === "Restore"
@@ -246,7 +225,7 @@ const mountAndRestore = async (document_: string): Promise<void> => {
   if (!restore) {
     throw new Error("Draft recovery dialog did not offer Restore");
   }
-  await act(async () => {
+  await act(() => {
     restore.click();
   });
   await settleRepaint();
@@ -259,17 +238,17 @@ const sendFeedback = async (): Promise<FeedbackBody> => {
   if (!primary) {
     throw new Error("decision control did not render");
   }
-  await act(async () => {
+  await act(() => {
     primary.click();
   });
-  for (
-    let attempt = 0;
-    attempt < 10 && submissions.length === 0;
-    attempt += 1
-  ) {
-    await settle(10);
-  }
-  const submission = submissions[0];
+  await repeat(
+    10,
+    async () => {
+      await settle(10);
+    },
+    () => submissions.length === 0
+  );
+  const [submission] = submissions;
   if (!submission) {
     throw new Error(`expected one feedback post, saw ${submissions.length}`);
   }
@@ -281,7 +260,7 @@ const entryHeading = (feedback: string, quote: string): string => {
   const line = feedback
     .split("\n")
     .find((l) => /^#+ \d+\. /u.test(l) && l.includes(quote));
-  if (!line) {
+  if (!hasText(line)) {
     throw new Error(`no entry quoting "${quote}" in:\n${feedback}`);
   }
   return line;
@@ -289,7 +268,7 @@ const entryHeading = (feedback: string, quote: string): string => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -400,7 +379,7 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
       throw new Error("task block did not parse");
     }
     const checkboxId = `ann-checkbox-${task.id}-1`;
-    const firstDraft = DRAFT_ANNOTATIONS[0];
+    const [firstDraft] = DRAFT_ANNOTATIONS;
     if (!firstDraft) {
       throw new Error("expected seed draft annotation");
     }
@@ -411,7 +390,7 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
         blockId: task.id,
         startOffset: 0,
         endOffset: task.content.length,
-        type: "COMMENT" as Annotation["type"],
+        type: AnnotationType.COMMENT,
         text: `Mark as completed: ${task.content}`,
         originalText: task.content,
         createdA: 4,
@@ -421,7 +400,7 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
         blockId: "diff-block-0",
         startOffset: 0,
         endOffset: 12,
-        type: "COMMENT" as Annotation["type"],
+        type: AnnotationType.COMMENT,
         text: "why was this dropped?",
         originalText: "Removed line",
         createdA: 5,

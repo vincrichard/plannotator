@@ -1,4 +1,4 @@
-import React from "react";
+import type { FC } from "react";
 
 /**
  * The one transient banner a browser agent can show through `nudge_user`.
@@ -14,14 +14,13 @@ export interface AgentNudgeBannerProps {
   onShowComments?: (() => void) | undefined;
 }
 
-export const AgentNudgeBanner: React.FC<AgentNudgeBannerProps> = ({
+export const AgentNudgeBanner: FC<AgentNudgeBannerProps> = ({
   message,
   onDismiss,
   onShowComments,
 }) => (
-  <div
+  <output
     data-agent-nudge="true"
-    role="status"
     aria-live="polite"
     className="border-border bg-card text-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 pointer-events-auto fixed top-16 left-1/2 z-[70] flex max-w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-3 rounded-lg border px-3 py-2 text-sm shadow-lg"
   >
@@ -64,5 +63,5 @@ export const AgentNudgeBanner: React.FC<AgentNudgeBannerProps> = ({
         />
       </svg>
     </button>
-  </div>
+  </output>
 );
