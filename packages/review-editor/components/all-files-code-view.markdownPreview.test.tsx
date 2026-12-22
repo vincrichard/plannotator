@@ -14,13 +14,16 @@
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useCallback, useImperativeHandle, useRef } from "react";
+import React, { useImperativeHandle, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
+import { useStableCallback } from "../testing/use-stable-callback";
 import type { DiffFile } from "../types";
+import { requireInstance } from "../utils/values";
 
-let lastCodeViewProps: Record<string, unknown> | null = null;
+let lastCodeViewProps: CapturedProps | null = null;
 // What the stand-in CodeView reports as on screen, and the edit session's file.
 let renderedItems: { id: string; element: HTMLElement }[] = [];
 let viewport: HTMLElement | undefined;
@@ -33,27 +36,26 @@ const updatedItems: {
 
 const realPierreDiffs = { ...(await import("@pierre/diffs")) };
 const realPierreDiffsReact = { ...(await import("@pierre/diffs/react")) };
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("@pierre/diffs", () => ({
+void mock.module("@pierre/diffs", () => ({
   DEFAULT_CODE_VIEW_FILE_METRICS:
     realPierreDiffs.DEFAULT_CODE_VIEW_FILE_METRICS,
   // One stand-in hunk per patch that has one, so "hunkless" is observable.
   getSingularPatch: (patch: string) => ({
-    name: /diff --git a\/(\S+)/u.exec(patch)?.[1] ?? "file.ts",
+    name: /diff --git a\/(?<path>\S+)/u.exec(patch)?.[1] ?? "file.ts",
     type: "change",
     hunks: patch.includes("@@") ? [{ stand: "in" }] : [],
     splitLineCount: 1,
@@ -65,20 +67,13 @@ mock.module("@pierre/diffs", () => ({
   processFile: () => null,
 }));
 
-mock.module("@pierre/diffs/react", () => ({
+void mock.module("@pierre/diffs/react", () => ({
   CodeView: React.forwardRef(
-    (
-      props: {
-        initialItems?: { id: string }[];
-        className?: string;
-        containerRef?: React.Ref<HTMLDivElement>;
-      },
-      ref: React.ForwardedRef<unknown>
-    ) => {
+    (props: CapturedProps, ref: React.ForwardedRef<unknown>) => {
       const itemsRef = useRef(
         new Map((props.initialItems ?? []).map((item) => [item.id, item]))
       );
-      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      lastCodeViewProps = props;
       useImperativeHandle(ref, () => ({
         addItems: () => {},
         getItem: (id: string) => itemsRef.current.get(id),
@@ -110,22 +105,12 @@ mock.module("@pierre/diffs/react", () => ({
       return <div ref={props.containerRef} className={props.className} />;
     }
   ),
-  EditProvider: ({ children }: { children?: React.ReactNode }) => (
-    <>{children}</>
-  ),
-  useStableCallback: <T extends (...args: never[]) => unknown>(
-    callback: T
-  ): T => {
-    const callbackRef = useRef(callback);
-    callbackRef.current = callback;
-    return useCallback(
-      ((...args: Parameters<T>) => callbackRef.current(...args)) as T,
-      []
-    );
-  },
+  EditProvider: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
+  useStableCallback,
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
@@ -138,7 +123,7 @@ mock.module("./toolbar-host", () => ({
 }));
 
 // An edit session stand-in: only which item it holds matters here.
-mock.module("../edit/use-edit-session", () => ({
+void mock.module("../edit/use-edit-session", () => ({
   useEditSession: () =>
     new Proxy(
       {
@@ -149,8 +134,11 @@ mock.module("../edit/use-edit-session", () => ({
         createEditor: undefined,
       },
       {
-        get: (target, key) =>
-          key in target ? Reflect.get(target, key) : () => {},
+        get: (target, key) => {
+          const value: unknown =
+            key in target ? Reflect.get(target, key) : () => {};
+          return value;
+        },
       }
     ),
 }));
@@ -177,6 +165,12 @@ const codeFile: DiffFile = {
 };
 
 type Props = Partial<React.ComponentProps<typeof AllFilesCodeView>>;
+interface CapturedProps {
+  className?: string;
+  containerRef?: React.Ref<HTMLDivElement>;
+  initialItems?: SeededItem[];
+  renderCustomHeader: (item: SeededItem) => React.ReactNode;
+}
 interface SeededItem {
   id: string;
   collapsed?: boolean;
@@ -206,44 +200,36 @@ const viewProps = (
   ...overrides,
 });
 
-async function render(overrides: Props = {}) {
+const render = async (overrides: Props = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<AllFilesCodeView {...viewProps(overrides)} />);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 25);
-    });
+    must(root).render(<AllFilesCodeView {...viewProps(overrides)} />);
+    await Bun.sleep(25);
   });
-}
+};
 
 const rerender = async (overrides: Props) => {
   await act(async () => {
-    root!.render(<AllFilesCodeView {...viewProps(overrides)} />);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 25);
-    });
+    must(root).render(<AllFilesCodeView {...viewProps(overrides)} />);
+    await Bun.sleep(25);
   });
 };
 
 const seededItem = (id: string) =>
-  ((lastCodeViewProps?.initialItems ?? []) as SeededItem[]).find(
-    (item) => item.id === id
-  )!;
+  must((lastCodeViewProps?.initialItems ?? []).find((item) => item.id === id));
 
 /** Mount one item's custom header the way CodeView's header slot would. */
 const mountHeader = async (id: string) => {
-  const renderCustomHeader = lastCodeViewProps?.renderCustomHeader as (
-    item: SeededItem
-  ) => React.ReactNode;
+  const { renderCustomHeader } = must(lastCodeViewProps);
   if (!headerHost) {
     headerHost = document.createElement("div");
     document.body.append(headerHost);
     headerRoot = createRoot(headerHost);
   }
-  await act(async () => {
-    headerRoot!.render(<>{renderCustomHeader(seededItem(id))}</>);
+  await act(() => {
+    must(headerRoot).render(<>{renderCustomHeader(seededItem(id))}</>);
   });
   return headerHost;
 };
@@ -271,15 +257,17 @@ const preview = (paths: string[], calls: [string, string][]) => ({
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   if (headerRoot) {
-    await act(async () => headerRoot?.unmount());
+    await act(() => headerRoot?.unmount());
   }
   host?.remove();
   headerHost?.remove();
-  root = headerRoot = null;
-  host = headerHost = null;
+  headerRoot = null;
+  root = headerRoot;
+  headerHost = null;
+  host = headerHost;
   lastCodeViewProps = null;
   updatedItems.length = 0;
   renderedItems = [];
@@ -289,9 +277,44 @@ afterEach(async () => {
 });
 
 afterAll(() => {
-  mock.module("@pierre/diffs", () => realPierreDiffs);
-  mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
+  void mock.module("@pierre/diffs", () => realPierreDiffs);
+  void mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
 });
+
+const previewBox = (top: number, bottom: number) => {
+  const el = document.createElement("div");
+  el.getBoundingClientRect = () => ({
+    top,
+    bottom,
+    left: 0,
+    right: 800,
+    width: 800,
+    height: bottom - top,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  });
+  document.body.append(el);
+  return el;
+};
+
+const box = (top: number, bottom: number) => {
+  const el = document.createElement("div");
+  el.tabIndex = 0;
+  el.getBoundingClientRect = () => ({
+    top,
+    bottom,
+    left: 0,
+    right: 800,
+    width: 800,
+    height: bottom - top,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  });
+  document.body.append(el);
+  return el;
+};
 
 describe.if(hasDom)("Markdown previews in the all-files view", () => {
   test("a previewed Markdown file shows its card instead of diff rows; code files are untouched", async () => {
@@ -307,9 +330,9 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
       header.querySelector(`[data-test-md-preview="${mdFile.path}"]`)
     ).not.toBeNull();
     expect(
-      header
-        .querySelector(`[data-test-md-view-control="${mdFile.path}"]`)
-        ?.getAttribute("data-touch")
+      header.querySelector<HTMLElement>(
+        `[data-test-md-view-control="${mdFile.path}"]`
+      )?.dataset.touch
     ).toBe("false");
 
     const codeHeader = await mountHeader(codeFile.path);
@@ -322,11 +345,11 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
     expect(seededItem(mdFile.path).fileDiff.hunks.length).toBe(1);
 
     await rerender({ markdownPreview: preview([mdFile.path], calls) });
-    const on = updatedItems.filter((u) => u.id === mdFile.path).at(-1)!;
+    const on = must(updatedItems.findLast((u) => u.id === mdFile.path));
     expect(on.fileDiff.hunks).toEqual([]);
 
     await rerender({ markdownPreview: preview([], calls) });
-    const off = updatedItems.filter((u) => u.id === mdFile.path).at(-1)!;
+    const off = must(updatedItems.findLast((u) => u.id === mdFile.path));
     expect(off.fileDiff.hunks.length).toBe(1);
     expect(updatedItems.some((u) => u.id === codeFile.path)).toBe(false);
   });
@@ -336,16 +359,17 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
     const match = {
       id: "m1",
       filePath: mdFile.path,
-      side: "addition",
+      side: "addition" as const,
       lineNumber: 1,
       text: "# New",
+      snippet: "# New",
       matchStart: 2,
       matchEnd: 5,
     };
     await render({ markdownPreview: preview([mdFile.path], calls) });
     await rerender({
       markdownPreview: preview([mdFile.path], calls),
-      activeSearchMatch: match as never,
+      activeSearchMatch: match,
       activeSearchMatchId: "m1",
     });
     expect(calls).toContainEqual([mdFile.path, "source"]);
@@ -399,22 +423,21 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
     const match = {
       id: "m1",
       filePath: mdFile.path,
-      side: "addition",
+      side: "addition" as const,
       lineNumber: 1,
       text: "# New",
+      snippet: "# New",
       matchStart: 2,
       matchEnd: 5,
     };
     await rerender({
       markdownPreview: held,
       ...editProps,
-      activeSearchMatch: match as never,
+      activeSearchMatch: match,
       activeSearchMatchId: "m1",
     });
     await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 40);
-      });
+      await Bun.sleep(40);
     });
     expect(calls).not.toContainEqual([mdFile.path, "source"]);
     expect(scrolls).toContain(mdFile.path);
@@ -424,11 +447,11 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
     await rerender({
       markdownPreview: held,
       ...editProps,
-      activeSearchMatch: match as never,
+      activeSearchMatch: match,
       activeSearchMatchId: "m1",
     });
     expect(
-      updatedItems.filter((u) => u.id === mdFile.path).at(-1)?.fileDiff.hunks
+      updatedItems.findLast((u) => u.id === mdFile.path)?.fileDiff.hunks
     ).toEqual([]);
   });
 
@@ -439,23 +462,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
       path: "docs/notes.md",
       patch: mdFile.patch.replaceAll("docs/guide.md", "docs/notes.md"),
     };
-    const box = (top: number, bottom: number) => {
-      const el = document.createElement("div");
-      el.tabIndex = 0;
-      el.getBoundingClientRect = () => ({
-        top,
-        bottom,
-        left: 0,
-        right: 800,
-        width: 800,
-        height: bottom - top,
-        x: 0,
-        y: top,
-        toJSON: () => ({}),
-      });
-      document.body.append(el);
-      return el;
-    };
+
     viewport = box(0, 600);
     // rendered as overscan below the viewport
     const offscreen = box(700, 900);
@@ -474,7 +481,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
     });
     offscreen.focus();
     expect(document.activeElement).toBe(offscreen);
-    expect(resolve!()).toBe(mdFile.path);
+    expect(must<() => string | null>(resolve)()).toBe(mdFile.path);
   });
 
   test("P acts on the Markdown file under the pointer, else the top-most Markdown file in view (never just the last)", async () => {
@@ -484,28 +491,13 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
       path: "docs/notes.md",
       patch: mdFile.patch.replaceAll("docs/guide.md", "docs/notes.md"),
     };
-    const box = (top: number, bottom: number) => {
-      const el = document.createElement("div");
-      el.getBoundingClientRect = () => ({
-        top,
-        bottom,
-        left: 0,
-        right: 800,
-        width: 800,
-        height: bottom - top,
-        x: 0,
-        y: top,
-        toJSON: () => ({}),
-      });
-      document.body.append(el);
-      return el;
-    };
-    viewport = box(0, 600);
+
+    viewport = previewBox(0, 600);
     // Everything fits: code at the top, two Markdown files below it.
     renderedItems = [
-      { id: codeFile.path, element: box(0, 100) },
-      { id: mdFile.path, element: box(100, 300) },
-      { id: secondMd.path, element: box(300, 500) },
+      { id: codeFile.path, element: previewBox(0, 100) },
+      { id: mdFile.path, element: previewBox(100, 300) },
+      { id: secondMd.path, element: previewBox(300, 500) },
     ];
     await render({
       files: [codeFile, mdFile, secondMd],
@@ -518,11 +510,11 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
     });
     expect(resolve).not.toBeNull();
     // No pointer, no focus: the top-most Markdown file in view.
-    expect(resolve!()).toBe(mdFile.path);
+    expect(must<() => string | null>(resolve)()).toBe(mdFile.path);
 
     // The pointer over the second Markdown file.
-    const surface = host!.firstElementChild as HTMLElement;
-    await act(async () => {
+    const surface = requireInstance(must(host).firstElementChild, HTMLElement);
+    await act(() => {
       surface.dispatchEvent(
         new MouseEvent("pointermove", {
           bubbles: true,
@@ -531,9 +523,9 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
         })
       );
     });
-    expect(resolve!()).toBe(secondMd.path);
+    expect(must<() => string | null>(resolve)()).toBe(secondMd.path);
     // Over the code file: nothing to switch.
-    await act(async () => {
+    await act(() => {
       surface.dispatchEvent(
         new MouseEvent("pointermove", {
           bubbles: true,
@@ -542,10 +534,10 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
         })
       );
     });
-    expect(resolve!()).toBeNull();
+    expect(must<() => string | null>(resolve)()).toBeNull();
     // The pointer leaves (React derives pointerleave from pointerout): back
     // to the top-most Markdown file in view.
-    await act(async () => {
+    await act(() => {
       surface.dispatchEvent(
         new MouseEvent("pointerout", {
           bubbles: true,
@@ -553,7 +545,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
         })
       );
     });
-    expect(resolve!()).toBe(mdFile.path);
+    expect(must<() => string | null>(resolve)()).toBe(mdFile.path);
   });
 
   test("without the host seam (guide chain, guides.show) nothing is previewed", async () => {

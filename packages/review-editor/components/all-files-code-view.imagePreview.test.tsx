@@ -17,37 +17,38 @@
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useCallback, useImperativeHandle, useRef } from "react";
+import React, { useImperativeHandle, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act, actSync } from "../testing/helpers";
+import { useStableCallback } from "../testing/use-stable-callback";
 import type { DiffFile } from "../types";
 
-let lastCodeViewProps: Record<string, unknown> | null = null;
+let lastCodeViewProps: CapturedProps | null = null;
 const updatedItemIds: string[] = [];
 
 const realPierreDiffs = { ...(await import("@pierre/diffs")) };
 const realPierreDiffsReact = { ...(await import("@pierre/diffs/react")) };
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("@pierre/diffs", () => ({
+void mock.module("@pierre/diffs", () => ({
   DEFAULT_CODE_VIEW_FILE_METRICS:
     realPierreDiffs.DEFAULT_CODE_VIEW_FILE_METRICS,
   getSingularPatch: (patch: string) => ({
-    name: /diff --git a\/(\S+)/u.exec(patch)?.[1] ?? "file.ts",
+    name: /diff --git a\/(?<path>\S+)/u.exec(patch)?.[1] ?? "file.ts",
     type: "change",
     hunks: [],
     splitLineCount: 1,
@@ -59,20 +60,13 @@ mock.module("@pierre/diffs", () => ({
   processFile: () => null,
 }));
 
-mock.module("@pierre/diffs/react", () => ({
+void mock.module("@pierre/diffs/react", () => ({
   CodeView: React.forwardRef(
-    (
-      props: {
-        initialItems?: { id: string }[];
-        className?: string;
-        containerRef?: React.Ref<HTMLDivElement>;
-      },
-      ref: React.ForwardedRef<unknown>
-    ) => {
+    (props: CapturedProps, ref: React.ForwardedRef<unknown>) => {
       const itemsRef = useRef(
         new Map((props.initialItems ?? []).map((item) => [item.id, item]))
       );
-      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      lastCodeViewProps = props;
       useImperativeHandle(ref, () => ({
         addItems: () => {},
         getItem: (id: string) => itemsRef.current.get(id),
@@ -98,22 +92,12 @@ mock.module("@pierre/diffs/react", () => ({
       return <div ref={props.containerRef} className={props.className} />;
     }
   ),
-  EditProvider: ({ children }: { children?: React.ReactNode }) => (
-    <>{children}</>
-  ),
-  useStableCallback: <T extends (...args: never[]) => unknown>(
-    callback: T
-  ): T => {
-    const callbackRef = useRef(callback);
-    callbackRef.current = callback;
-    return useCallback(
-      ((...args: Parameters<T>) => callbackRef.current(...args)) as T,
-      []
-    );
-  },
+  EditProvider: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
+  useStableCallback,
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
@@ -139,7 +123,9 @@ const HEADER_HEIGHT = 33;
 const observers = new Set<FakeResizeObserver>();
 class FakeResizeObserver {
   private readonly targets = new Set<Element>();
-  constructor(private readonly callback: ResizeObserverCallback) {
+  private readonly callback: ResizeObserverCallback;
+  constructor(notify: ResizeObserverCallback) {
+    this.callback = notify;
     observers.add(this);
   }
   observe(el: Element) {
@@ -159,43 +145,46 @@ class FakeResizeObserver {
     const entries = [...this.targets].map((target) => ({
       target,
       contentRect: target.getBoundingClientRect(),
+      borderBoxSize: [],
+      contentBoxSize: [],
+      devicePixelContentBoxSize: [],
     }));
-    this.callback(entries as unknown as ResizeObserverEntry[], this);
+    this.callback(entries, this);
   }
 }
 const resizeAll = () => {
-  for (const observer of [...observers]) {
+  for (const observer of observers) {
     observer.fire();
   }
 };
 
-const originalResizeObserver = (globalThis as { ResizeObserver?: unknown })
-  .ResizeObserver;
+const originalResizeObserver = globalThis.ResizeObserver;
 const originalRect = hasDom
-  ? HTMLElement.prototype.getBoundingClientRect
+  ? Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "getBoundingClientRect"
+    )
   : undefined;
 
-const installLayout = () => {
-  (globalThis as { ResizeObserver?: unknown }).ResizeObserver =
-    FakeResizeObserver;
-  HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect(
-    this: HTMLElement
-  ) {
-    const height = this.querySelector("[data-test-preview]")
-      ? previewHeaderHeight
-      : HEADER_HEIGHT;
-    return {
-      x: 0,
-      y: 0,
-      top: 0,
-      left: 0,
-      right: 800,
-      bottom: height,
-      width: 800,
-      height,
-      toJSON() {},
-    };
+const measureHeader = function measureHeader(this: HTMLElement) {
+  const height = this.querySelector("[data-test-preview]")
+    ? previewHeaderHeight
+    : HEADER_HEIGHT;
+  return {
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 800,
+    bottom: height,
+    width: 800,
+    height,
+    toJSON() {},
   };
+};
+const installLayout = () => {
+  Reflect.set(globalThis, "ResizeObserver", FakeResizeObserver);
+  HTMLElement.prototype.getBoundingClientRect = measureHeader;
 };
 
 // --- Fixtures ------------------------------------------------------------------
@@ -225,12 +214,12 @@ let host: HTMLElement | null = null;
 let headerRoot: Root | null = null;
 let headerHost: HTMLElement | null = null;
 
-async function render(overrides: Props = {}) {
+const render = async (overrides: Props = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    must(root).render(
       <AllFilesCodeView
         files={[imageFile, codeFile]}
         diffStyle="split"
@@ -246,42 +235,16 @@ async function render(overrides: Props = {}) {
         {...overrides}
       />
     );
-    await new Promise((resolve) => {
-      setTimeout(resolve, 25);
-    });
-  });
-}
-
-interface SeededItem {
-  id: string;
-  collapsed?: boolean;
-}
-const seededItem = (id: string) =>
-  ((lastCodeViewProps?.initialItems ?? []) as SeededItem[]).find(
-    (item) => item.id === id
-  )!;
-
-/** Mount one item's custom header the way CodeView's header slot would. */
-const mountHeader = async (id: string, item: SeededItem = seededItem(id)) => {
-  const renderCustomHeader = lastCodeViewProps?.renderCustomHeader as (
-    item: SeededItem
-  ) => React.ReactNode;
-  if (!headerHost) {
-    headerHost = document.createElement("div");
-    document.body.append(headerHost);
-    headerRoot = createRoot(headerHost);
-  }
-  await act(async () => {
-    headerRoot!.render(<>{renderCustomHeader(item)}</>);
+    await Bun.sleep(25);
   });
 };
 
-/** Fire CodeView's onPostRender for an item with a stand-in instance. */
-const postRender = (
-  id: string,
-  instance = { setMetrics: mock((_metrics?: Record<string, unknown>) => {}) }
-) => {
-  const options = lastCodeViewProps?.options as {
+interface CapturedProps {
+  className?: string;
+  containerRef?: React.Ref<HTMLDivElement>;
+  initialItems?: SeededItem[];
+  renderCustomHeader: (item: SeededItem) => React.ReactNode;
+  options: {
     onPostRender: (
       node: HTMLElement,
       instance: unknown,
@@ -289,7 +252,34 @@ const postRender = (
       context: { item: SeededItem }
     ) => void;
   };
-  act(() => {
+}
+interface SeededItem {
+  id: string;
+  collapsed?: boolean;
+}
+const seededItem = (id: string) =>
+  must((lastCodeViewProps?.initialItems ?? []).find((item) => item.id === id));
+
+/** Mount one item's custom header the way CodeView's header slot would. */
+const mountHeader = async (id: string, item: SeededItem = seededItem(id)) => {
+  const { renderCustomHeader } = must(lastCodeViewProps);
+  if (!headerHost) {
+    headerHost = document.createElement("div");
+    document.body.append(headerHost);
+    headerRoot = createRoot(headerHost);
+  }
+  await act(() => {
+    must(headerRoot).render(<>{renderCustomHeader(item)}</>);
+  });
+};
+
+/** Fire CodeView's onPostRender for an item with a stand-in instance. */
+const mockMetrics = () => ({
+  setMetrics: mock((_metrics?: Record<string, unknown>) => {}),
+});
+const postRender = (id: string, instance = mockMetrics()) => {
+  const { options } = must(lastCodeViewProps);
+  actSync(() => {
     options.onPostRender(document.createElement("div"), instance, "mount", {
       item: seededItem(id),
     });
@@ -299,29 +289,36 @@ const postRender = (
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   if (headerRoot) {
-    await act(async () => headerRoot?.unmount());
+    await act(() => headerRoot?.unmount());
   }
   host?.remove();
   headerHost?.remove();
-  root = headerRoot = null;
-  host = headerHost = null;
+  headerRoot = null;
+  root = headerRoot;
+  headerHost = null;
+  host = headerHost;
   lastCodeViewProps = null;
   updatedItemIds.length = 0;
   observers.clear();
   previewHeaderHeight = 0;
-  (globalThis as { ResizeObserver?: unknown }).ResizeObserver =
-    originalResizeObserver;
+  Reflect.set(globalThis, "ResizeObserver", originalResizeObserver);
   if (originalRect) {
-    HTMLElement.prototype.getBoundingClientRect = originalRect;
+    Object.defineProperty(
+      HTMLElement.prototype,
+      "getBoundingClientRect",
+      originalRect
+    );
+  } else if (hasDom) {
+    Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
   }
 });
 
 afterAll(() => {
-  mock.module("@pierre/diffs", () => realPierreDiffs);
-  mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
+  void mock.module("@pierre/diffs", () => realPierreDiffs);
+  void mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
 });
 
 describe.if(hasDom)(
@@ -361,7 +358,7 @@ describe.if(hasDom)(
 
       // images decoded
       previewHeaderHeight = 391;
-      act(() => {
+      actSync(() => {
         resizeAll();
       });
       expect(setMetrics.mock.calls.at(-1)?.[0]?.diffHeaderHeight).toBe(391);
@@ -372,7 +369,7 @@ describe.if(hasDom)(
         ...seededItem(imageFile.path),
         collapsed: true,
       });
-      act(() => {
+      actSync(() => {
         resizeAll();
       });
       expect(setMetrics.mock.calls.at(-1)?.[0]?.diffHeaderHeight).toBe(
@@ -389,7 +386,7 @@ describe.if(hasDom)(
       expect(setMetrics).toHaveBeenCalledTimes(1);
 
       previewHeaderHeight = 0;
-      act(() => {
+      actSync(() => {
         resizeAll();
       });
       expect(setMetrics).toHaveBeenCalledTimes(1);
@@ -403,7 +400,7 @@ describe.if(hasDom)(
       expect(postRender(codeFile.path).setMetrics).not.toHaveBeenCalled();
 
       if (root) {
-        await act(async () => root?.unmount());
+        await act(() => root?.unmount());
       }
       host?.remove();
       // no renderImagePreview

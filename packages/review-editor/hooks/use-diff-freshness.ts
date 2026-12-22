@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useLayoutEffect, useCallback, useRef, useState } from "react";
+
+import { isFreshness, readResponse } from "../utils/api-responses";
+import { noop, runAsync, hasText } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -56,79 +60,87 @@ export const useDiffFreshness = ({
   >(null);
   // Latest callback in a ref so the polling effect never resubscribes for it.
   const onAgentCwdRef = useRef(onAgentCwd);
-  onAgentCwdRef.current = onAgentCwd;
+  useLayoutEffect(() => {
+    onAgentCwdRef.current = onAgentCwd;
+  });
   const onBaseBehindRemoteRef = useRef(onBaseBehindRemote);
-  onBaseBehindRemoteRef.current = onBaseBehindRemote;
+  useLayoutEffect(() => {
+    onBaseBehindRemoteRef.current = onBaseBehindRemote;
+  });
 
   // New snapshot → clean slate. snapshotId is part of snapshot identity too:
   // a new snapshot can reuse the same patch TEXT with a different id (mode
   // switch with byte-identical patches), and stale/dismissed state from the
   // previous snapshot must not carry over to it.
-  useEffect(() => {
-    setStaleFingerprint(null);
-    setDismissedFingerprint(null);
-  }, [resetKey, snapshotId]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
+  useOnChange(
+    useMemo(() => [resetKey, snapshotId], [resetKey, snapshotId]),
+    () => {
+      setStaleFingerprint(null);
+      setDismissedFingerprint(null);
     }
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+  );
 
-    const schedule = () => {
-      if (!cancelled) {
-        timer = setTimeout(tick, POLL_INTERVAL_MS);
+  useOnChange(
+    useMemo(
+      () => [enabled, resetKey, snapshotId],
+      [enabled, resetKey, snapshotId]
+    ),
+    () => {
+      if (!enabled) {
+        return noop;
       }
-    };
+      let cancelled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const tick = async () => {
-      // Nobody is looking — don't burn VCS commands on a hidden window.
-      if (document.hidden) {
-        schedule();
-        return;
-      }
-      try {
-        const res = await fetch(
-          snapshotId
-            ? `/api/diff/fresh?snapshot=${encodeURIComponent(snapshotId)}`
-            : "/api/diff/fresh"
-        );
-        if (!cancelled && res.ok) {
-          const data = (await res.json()) as {
-            fresh: boolean;
-            fingerprint?: string;
-            agentCwd?: string | null;
-            baseBehindRemote?: boolean;
-          };
-          // Keep polling even while stale: a reverted edit flips back to
-          // fresh, and a FURTHER change updates the fingerprint so a
-          // dismissed notice can reappear.
-          setStaleFingerprint(
-            data.fresh ? null : (data.fingerprint ?? "stale")
-          );
-          // PR mode re-advertises the live local checkout each probe; non-PR
-          // probes omit the field entirely (leave agentCwd untouched).
-          if ("agentCwd" in data) {
-            onAgentCwdRef.current?.(data.agentCwd ?? null);
-          }
-          // Baseline-behind flag: emitted as true or omitted (= false).
-          onBaseBehindRemoteRef.current?.(data.baseBehindRemote === true);
+      const schedule = () => {
+        if (!cancelled) {
+          timer = setTimeout(runAsync(tick), POLL_INTERVAL_MS);
         }
-      } catch {
-        // Transient/network/server-gone: ignore — staleness is best-effort.
-      }
-      schedule();
-    };
+      };
 
-    schedule();
-    return () => {
-      cancelled = true;
-      if (timer) {
-        clearTimeout(timer);
-      }
-    };
-  }, [enabled, resetKey, snapshotId]);
+      const tick = async () => {
+        // Nobody is looking — don't burn VCS commands on a hidden window.
+        if (document.hidden) {
+          schedule();
+          return;
+        }
+        try {
+          const res = await fetch(
+            hasText(snapshotId)
+              ? `/api/diff/fresh?snapshot=${encodeURIComponent(snapshotId)}`
+              : "/api/diff/fresh"
+          );
+          if (!cancelled && res.ok) {
+            const data = await readResponse(res, isFreshness);
+            // Keep polling even while stale: a reverted edit flips back to
+            // fresh, and a FURTHER change updates the fingerprint so a
+            // dismissed notice can reappear.
+            setStaleFingerprint(
+              data.fresh ? null : (data.fingerprint ?? "stale")
+            );
+            // PR mode re-advertises the live local checkout each probe; non-PR
+            // probes omit the field entirely (leave agentCwd untouched).
+            if ("agentCwd" in data) {
+              onAgentCwdRef.current?.(data.agentCwd ?? null);
+            }
+            // Baseline-behind flag: emitted as true or omitted (= false).
+            onBaseBehindRemoteRef.current?.(data.baseBehindRemote === true);
+          }
+        } catch {
+          // Transient/network/server-gone: ignore — staleness is best-effort.
+        }
+        schedule();
+      };
+
+      schedule();
+      return () => {
+        cancelled = true;
+        if (timer) {
+          clearTimeout(timer);
+        }
+      };
+    }
+  );
 
   const dismiss = useCallback(() => {
     setDismissedFingerprint(staleFingerprint);
@@ -136,7 +148,9 @@ export const useDiffFreshness = ({
 
   return {
     isStale:
-      staleFingerprint != null && staleFingerprint !== dismissedFingerprint,
+      staleFingerprint !== null &&
+      staleFingerprint !== undefined &&
+      staleFingerprint !== dismissedFingerprint,
     dismiss,
   };
 };

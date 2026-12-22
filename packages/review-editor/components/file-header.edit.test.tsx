@@ -8,13 +8,15 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 // Relative import: the ui package exposes './config' (no ./config/settings
 // subpath), and the registry itself is not re-exported from the barrel.
 import { SETTINGS } from "../../ui/config/settings";
+import { must, act } from "../testing/helpers";
+import { requireInstance } from "../utils/values";
 import { EditSessionHud } from "./edit-session-hud";
 import { FileHeader } from "./file-header";
 
@@ -27,16 +29,16 @@ const mount = async (node: React.ReactElement): Promise<HTMLDivElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(node);
+  await act(() => {
+    must(root).render(node);
   });
   return host;
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
     root = null;
   }
@@ -68,14 +70,19 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
   test("renders the Edit entry button when enabled and idle", async () => {
     let started = 0;
     const el = await mount(
-      <FileHeader {...baseProps} onEditFile={() => started++} />
+      <FileHeader
+        {...baseProps}
+        onEditFile={() => {
+          started += 1;
+        }}
+      />
     );
     const btn = el.querySelector<HTMLButtonElement>(
       '[data-testid="edit-session-start"]'
     );
     expect(btn).not.toBeNull();
-    await act(async () => {
-      btn!.click();
+    await act(() => {
+      must(btn).click();
     });
     expect(started).toBe(1);
     expect(el.querySelector('[data-testid="edit-session-badge"]')).toBeNull();
@@ -103,12 +110,16 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
     );
     expect(viewedBtn).not.toBeUndefined();
     expect(commentBtn).not.toBeUndefined();
-    for (const btn of [viewedBtn!, commentBtn!]) {
+    for (const btn of [must(viewedBtn), must(commentBtn)]) {
       expect(
-        btn.compareDocumentPosition(editBtn!) & Node.DOCUMENT_POSITION_FOLLOWING
+        btn.compareDocumentPosition(must(editBtn)) ===
+          Node.DOCUMENT_POSITION_FOLLOWING ||
+          btn.compareDocumentPosition(must(editBtn)) ===
+            Node.DOCUMENT_POSITION_FOLLOWING +
+              Node.DOCUMENT_POSITION_CONTAINED_BY
       ).toBeTruthy();
     }
-    const after = buttons.slice(buttons.indexOf(editBtn!) + 1);
+    const after = buttons.slice(buttons.indexOf(must(editBtn)) + 1);
     for (const btn of after) {
       const label = btn.getAttribute("aria-label") ?? btn.title;
       expect(/open in|file actions|choose app/iu.test(label)).toBe(true);
@@ -120,7 +131,9 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
     const el = await mount(
       <FileHeader
         {...baseProps}
-        onEditFile={() => started++}
+        onEditFile={() => {
+          started += 1;
+        }}
         editDisabledReason="Full file content unavailable"
       />
     );
@@ -128,10 +141,10 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
       '[data-testid="edit-session-start"]'
     );
     expect(btn).not.toBeNull();
-    expect(btn!.disabled).toBe(true);
-    expect(btn!.title).toBe("Full file content unavailable");
-    await act(async () => {
-      btn!.click();
+    expect(must(btn).disabled).toBe(true);
+    expect(must(btn).title).toBe("Full file content unavailable");
+    await act(() => {
+      must(btn).click();
     });
     expect(started).toBe(0);
   });
@@ -173,7 +186,7 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
       />
     );
 
-    const header = el.firstElementChild as HTMLElement;
+    const header = requireInstance(el.firstElementChild, HTMLElement);
     expect(header.style.height).toBe("44px");
     const compactPath = header.querySelector<HTMLElement>(
       "[data-pn-compact-file-path]"
@@ -187,18 +200,20 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
         button.getAttribute("aria-label")
       )
     ).toEqual(["Collapse diff", "Mark file as viewed"]);
-    const viewed = header.querySelector<HTMLButtonElement>(
-      '[aria-label="Mark file as viewed"]'
-    )!;
+    const viewed = must(
+      header.querySelector<HTMLButtonElement>(
+        '[aria-label="Mark file as viewed"]'
+      )
+    );
     expect(viewed.textContent).toBe("");
     expect(viewed.getAttribute("aria-pressed")).toBe("false");
-    await act(async () => {
+    await act(() => {
       viewed.click();
     });
     expect(toggled).toBe(1);
     expect(collapsed).toBe(0);
-    await act(async () => {
-      root!.render(
+    await act(() => {
+      must(root).render(
         <FileHeader
           {...baseProps}
           compactTouchLayout
@@ -212,8 +227,8 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
         .querySelector('[aria-label="Mark file as not viewed"]')
         ?.getAttribute("aria-pressed")
     ).toBe("true");
-    await act(async () => {
-      root!.render(
+    await act(() => {
+      must(root).render(
         <FileHeader
           {...baseProps}
           compactTouchLayout
@@ -229,35 +244,39 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
   });
 });
 
-describe.if(hasDom)("EditSessionHud (DOM)", () => {
-  const makeStore = (initial: number) => {
-    let count = initial;
-    const listeners = new Set<() => void>();
-    return {
-      store: {
-        subscribe: (cb: () => void) => {
-          listeners.add(cb);
-          return () => listeners.delete(cb);
-        },
-        getSnapshot: () => count,
+const makeStore = (initial: number) => {
+  let count = initial;
+  const listeners = new Set<() => void>();
+  return {
+    store: {
+      subscribe: (notify: () => void) => {
+        listeners.add(notify);
+        return () => listeners.delete(notify);
       },
-      set(next: number) {
-        count = next;
-        listeners.forEach((cb) => {
-          cb();
-        });
-      },
-    };
+      getSnapshot: () => count,
+    },
+    set: (next: number) => {
+      count = next;
+      for (const notify of listeners) {
+        notify();
+      }
+    },
   };
+};
 
+describe.if(hasDom)("EditSessionHud (DOM)", () => {
   test("renders session controls, dirty indicator, and the experimental label", async () => {
     let completed = 0;
     let cancelled = 0;
     const { store, set } = makeStore(0);
     const el = await mount(
       <EditSessionHud
-        onComplete={() => completed++}
-        onCancel={() => cancelled++}
+        onComplete={() => {
+          completed += 1;
+        }}
+        onCancel={() => {
+          cancelled += 1;
+        }}
         dirtyStore={store}
       />
     );
@@ -270,20 +289,20 @@ describe.if(hasDom)("EditSessionHud (DOM)", () => {
     ).not.toBeNull();
     expect(el.textContent).toContain("Experimental");
     expect(
-      el.querySelector('[data-testid="edit-session-dirty"]')!.textContent
+      must(el.querySelector('[data-testid="edit-session-dirty"]')).textContent
     ).toBe("No changes yet");
 
-    await act(async () => {
+    await act(() => {
       set(1);
     });
     expect(
-      el.querySelector('[data-testid="edit-session-dirty"]')!.textContent
+      must(el.querySelector('[data-testid="edit-session-dirty"]')).textContent
     ).toBe("1 change");
-    await act(async () => {
+    await act(() => {
       set(3);
     });
     expect(
-      el.querySelector('[data-testid="edit-session-dirty"]')!.textContent
+      must(el.querySelector('[data-testid="edit-session-dirty"]')).textContent
     ).toBe("3 changes");
 
     const complete = el.querySelector<HTMLButtonElement>(
@@ -294,11 +313,11 @@ describe.if(hasDom)("EditSessionHud (DOM)", () => {
     );
     expect(complete).not.toBeNull();
     expect(cancel).not.toBeNull();
-    await act(async () => {
-      complete!.click();
+    await act(() => {
+      must(complete).click();
     });
-    await act(async () => {
-      cancel!.click();
+    await act(() => {
+      must(cancel).click();
     });
     expect(completed).toBe(1);
     expect(cancelled).toBe(1);

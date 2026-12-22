@@ -5,10 +5,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { asyncStub, must, act } from "../testing/helpers";
 import { useReferencePanel } from "./use-reference-panel";
 
 const originalFetch = globalThis.fetch;
@@ -16,8 +17,8 @@ let root: Root | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   root = null;
@@ -29,7 +30,7 @@ const openReferences = async (
 ): Promise<string[]> => {
   const events: string[] = [];
   globalThis.fetch = Object.assign(
-    async (url: unknown) => {
+    asyncStub((url: unknown) => {
       events.push(String(url));
       return Response.json({
         backend: "search",
@@ -39,10 +40,10 @@ const openReferences = async (
         stats: { elapsedMs: 0, capped: false },
         searchScope: "patch",
       });
-    },
+    }),
     { preconnect: originalFetch.preconnect }
   );
-  let panel!: ReturnType<typeof useReferencePanel>;
+  let panel: ReturnType<typeof useReferencePanel>;
   const Harness = () => {
     panel = useReferencePanel({
       dockApi: null,
@@ -50,16 +51,18 @@ const openReferences = async (
       sourcePanelId: "diff",
       guideOpen: false,
       hasReferenceSource,
-      closeTokenHover: () => events.push("card closed"),
+      closeTokenHover: () => {
+        events.push("card closed");
+      },
       onShowReferences: () => {},
     });
     return null;
   };
   root = createRoot(document.createElement("div"));
-  await act(async () => {
-    root!.render(<Harness />);
+  await act(() => {
+    must(root).render(<Harness />);
   });
-  await act(async () => {
+  await act(() => {
     panel.handleCodeNavRequest({
       symbol: "charge",
       filePath: "a.ts",

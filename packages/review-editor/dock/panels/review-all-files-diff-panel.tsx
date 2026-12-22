@@ -5,16 +5,17 @@ import { AllFilesCodeView } from "../../components/all-files-code-view";
 import { CommitDescriptionHeader } from "../../components/commit-description-header";
 import { ImageDiffPreview } from "../../components/image-diff-preview";
 import { MarkdownViewMenu } from "../../components/markdown-view-menu";
-// Lazy: loaded the first time a Markdown file is previewed.
-const MarkdownFilePreview = React.lazy(async () => ({
-  default: (await import("../../components/markdown-file-preview"))
-    .MarkdownFilePreview,
-}));
 import type { DiffFile } from "../../types";
 import {
   useReviewState,
   useReviewStateOptional,
 } from "../review-state-context";
+// Lazy: loaded the first time a Markdown file is previewed.
+const MarkdownFilePreview = React.lazy(async () => {
+  const { MarkdownFilePreview: Component } =
+    await import("../../components/markdown-file-preview");
+  return { default: Component };
+});
 
 /**
  * A Markdown card's view control. Reads review state itself: Pierre's header
@@ -64,7 +65,7 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
   const compact = state.isCompactTouchLayout;
   const renderImagePreview = useMemo(
     () =>
-      state.imagePreviewAvailable
+      state.imagePreviewAvailable === true
         ? ({
             file,
             fallback,
@@ -188,20 +189,22 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
       renderImagePreview={renderImagePreview}
       markdownPreview={markdownPreview}
       compactTouchLayout={state.isCompactTouchLayout}
-      onLineSelection={state.onLineSelection}
-      onAddAnnotationForFile={state.onAddAnnotationForFile}
-      onEditAnnotation={state.onEditAnnotation}
-      onSelectAnnotation={state.onSelectAnnotation}
-      onDeleteAnnotation={state.onDeleteAnnotation}
-      onAddFileCommentForFile={state.onAddFileCommentForFile}
+      {...{ onLineSelection: state.onLineSelection }}
+      {...{ onAddAnnotationForFile: state.onAddAnnotationForFile }}
+      {...{ onEditAnnotation: state.onEditAnnotation }}
+      {...{ onSelectAnnotation: state.onSelectAnnotation }}
+      {...{ onDeleteAnnotation: state.onDeleteAnnotation }}
+      {...{ onAddFileCommentForFile: state.onAddFileCommentForFile }}
       viewedFiles={state.viewedFiles}
-      onToggleViewed={state.onToggleViewed}
+      {...{ onToggleViewed: state.onToggleViewed }}
       generatedFiles={state.generatedFiles}
       expandedGeneratedFiles={state.expandedGeneratedFiles}
-      onGeneratedFileCollapsedChange={state.onGeneratedFileCollapsedChange}
+      {...{
+        onGeneratedFileCollapsedChange: state.onGeneratedFileCollapsedChange,
+      }}
       showViewedControls={state.showViewedControls}
       stagedFiles={state.stagedFiles}
-      onStage={state.onStage}
+      {...{ onStage: state.onStage }}
       canStageFiles={state.canStageFiles}
       showStageControls={state.showStageControls}
       canStagePath={state.canStagePath}
@@ -216,19 +219,19 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
       searchMatches={state.searchMatches}
       activeSearchMatchId={state.activeSearchMatchId}
       activeSearchMatch={state.allFilesActiveSearchMatch}
-      onCodeNavRequest={state.onCodeNavRequest}
-      onTokenHoverEnter={state.onTokenHoverEnter}
-      onTokenHoverLeave={state.onTokenHoverLeave}
-      onVisibleFileChange={state.onAllFilesVisibleFileChange}
-      onFileScrolledPast={state.onAllFilesFileScrolledPast}
+      {...{ onCodeNavRequest: state.onCodeNavRequest }}
+      {...{ onTokenHoverEnter: state.onTokenHoverEnter }}
+      {...{ onTokenHoverLeave: state.onTokenHoverLeave }}
+      {...{ onVisibleFileChange: state.onAllFilesVisibleFileChange }}
+      {...{ onFileScrolledPast: state.onAllFilesFileScrolledPast }}
       fileOrder={state.allFilesOrder}
       registerCollapseAllToggle={state.registerAllFilesCollapseToggle}
-      onAllCollapsedChange={state.onAllFilesCollapsedChange}
+      {...{ onAllCollapsedChange: state.onAllFilesCollapsedChange }}
       isActive={state.isAllFilesActive}
       aiAvailable={state.aiAvailable}
-      onAskAIForFile={state.onAskAIForFile}
+      {...{ onAskAIForFile: state.onAskAIForFile }}
       isAILoading={state.isAILoading}
-      onViewAIResponse={state.onViewAIResponse}
+      {...{ onViewAIResponse: state.onViewAIResponse }}
       getAIHistoryForFile={state.getAIHistoryForFile}
       defaultCollapsed={!!commitInfo}
       leadingContent={leadingContent}
@@ -236,8 +239,8 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
       // the ONLY surface that opts in (Guided Review's viewport manager
       // evicts CodeViews, which would destroy an active editor session).
       enableEditSuggestions={state.editSuggestionsEnabled}
-      onAddSuggestionsForFile={state.onAddSuggestionsForFile}
-      onAddEditorCommentForFile={state.onAddEditorCommentForFile}
+      {...{ onAddSuggestionsForFile: state.onAddSuggestionsForFile }}
+      {...{ onAddEditorCommentForFile: state.onAddEditorCommentForFile }}
     />
   );
 };

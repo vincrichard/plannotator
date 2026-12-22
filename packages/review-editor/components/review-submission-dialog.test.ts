@@ -463,7 +463,7 @@ describe("comments made in a Markdown preview", () => {
         undefined,
         platform
       );
-      const target = submission.targets[0];
+      const [target] = submission.targets;
       expect(target?.fileComments).toEqual([]);
       expect(target?.fileLevelComments).toEqual([]);
       expect(target?.fileScopedBody).toContain("docs/guide.md");

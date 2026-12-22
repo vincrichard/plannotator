@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { configStore } from "@plannotator/ui/config";
-import type { IDockviewHeaderActionsProps } from "dockview-react";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/helpers";
+import { reviewState } from "../testing/review-state";
 import { ReviewDockRightActions } from "./review-dock-right-actions";
 import { ReviewStateProvider } from "./review-state-context";
-import type { ReviewState } from "./review-state-context";
 
 const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
@@ -17,7 +17,7 @@ let originalDiffStyle: "split" | "unified" = "split";
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -32,25 +32,21 @@ describe("ReviewDockRightActions", () => {
       originalDiffStyle = configStore.get("diffStyle");
       configStore.set("diffStyle", "unified");
       const onDiffStyleChange = mock(() => {});
-      const state = {
+      const state = reviewState({
         diffStyle: "unified",
         onDiffStyleChange,
         isCompactTouchLayout: true,
         allFilesAllCollapsed: false,
         onToggleAllFilesCollapsed: () => {},
-      } as unknown as ReviewState;
+      });
 
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () =>
+      await act(() =>
         root?.render(
           <ReviewStateProvider value={state}>
-            <ReviewDockRightActions
-              {...({
-                activePanel: null,
-              } as unknown as IDockviewHeaderActionsProps)}
-            />
+            <ReviewDockRightActions activePanel={undefined} />
           </ReviewStateProvider>
         )
       );
@@ -64,25 +60,21 @@ describe("ReviewDockRightActions", () => {
   test.skipIf(!hasDom)(
     "preserves desktop split and options controls",
     async () => {
-      const state = {
+      const state = reviewState({
         diffStyle: "unified",
         onDiffStyleChange: mock(() => {}),
         isCompactTouchLayout: false,
         allFilesAllCollapsed: false,
         onToggleAllFilesCollapsed: () => {},
-      } as unknown as ReviewState;
+      });
 
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () =>
+      await act(() =>
         root?.render(
           <ReviewStateProvider value={state}>
-            <ReviewDockRightActions
-              {...({
-                activePanel: null,
-              } as unknown as IDockviewHeaderActionsProps)}
-            />
+            <ReviewDockRightActions activePanel={undefined} />
           </ReviewStateProvider>
         )
       );

@@ -1,3 +1,5 @@
+import { hasText } from "./values";
+
 export const getLineNumberFromNode = (node: Node | null): number | null => {
   let current: Node | null = node;
   if (current?.nodeType === Node.TEXT_NODE) {
@@ -5,8 +7,8 @@ export const getLineNumberFromNode = (node: Node | null): number | null => {
   }
   while (current) {
     if (current instanceof HTMLElement) {
-      const line = current.closest("[data-line]")?.getAttribute("data-line");
-      if (line) {
+      const line = current.closest<HTMLElement>("[data-line]")?.dataset.line;
+      if (hasText(line)) {
         const parsed = Number(line);
         return Number.isFinite(parsed) ? parsed : null;
       }
@@ -31,10 +33,10 @@ export const getSideFromNode = (
       if (current.dataset.lineType === "change-addition") {
         return "additions";
       }
-      if (current.hasAttribute("data-deletions")) {
+      if (Object.hasOwn(current.dataset, "deletions")) {
         return "deletions";
       }
-      if (current.hasAttribute("data-additions")) {
+      if (Object.hasOwn(current.dataset, "additions")) {
         return "additions";
       }
     }
@@ -51,13 +53,12 @@ export const getDiffSelection = (
   }
   const containers = root.querySelectorAll("diffs-container");
   for (const container of containers) {
-    const sr = container.shadowRoot;
+    const sr: (ShadowRoot & { getSelection?: () => Selection | null }) | null =
+      container.shadowRoot;
     if (!sr) {
       continue;
     }
-    const sel = (
-      sr as ShadowRoot & { getSelection?: () => Selection | null }
-    ).getSelection?.();
+    const sel = sr.getSelection?.();
     if (sel && !sel.isCollapsed) {
       return sel;
     }

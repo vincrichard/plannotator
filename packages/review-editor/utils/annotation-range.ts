@@ -21,11 +21,15 @@ export const annotationRange = (
     let { oldStart: oldLine, newStart: newLine } = hunk;
     for (const row of hunk.rows) {
       if (row.startsWith(" ")) {
-        rows.push({ additions: newLine++, deletions: oldLine++ });
+        rows.push({ additions: newLine, deletions: oldLine });
+        oldLine += 1;
+        newLine += 1;
       } else if (row.startsWith("-")) {
-        rows.push({ deletions: oldLine++ });
+        rows.push({ deletions: oldLine });
+        oldLine += 1;
       } else {
-        rows.push({ additions: newLine++ });
+        rows.push({ additions: newLine });
+        newLine += 1;
       }
     }
   }

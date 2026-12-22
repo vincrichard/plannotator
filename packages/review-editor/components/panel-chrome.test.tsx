@@ -1,10 +1,11 @@
 /** DOM-gated coverage for the file-panel utility row and compact controls. */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/helpers";
 import { PanelControlsRow } from "./panel-chrome";
 
 const hasDom = typeof document !== "undefined";
@@ -40,7 +41,7 @@ const Harness = ({ onCopy }: { onCopy: () => void }) => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -55,7 +56,7 @@ describe("PanelControlsRow", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <Harness
             onCopy={() => {
@@ -76,7 +77,7 @@ describe("PanelControlsRow", () => {
         '[aria-label="Copy all diffs"]'
       );
       expect(copy).not.toBeNull();
-      await act(async () => copy?.click());
+      await act(() => copy?.click());
       expect(copyCount).toBe(1);
 
       const settings = host.querySelector<HTMLButtonElement>(
@@ -98,15 +99,15 @@ describe("PanelControlsRow", () => {
       expect(switches?.[0]?.getAttribute("aria-checked")).toBe("true");
       expect(switches?.[1]?.getAttribute("aria-checked")).toBe("true");
 
-      await act(async () => switches?.[0]?.click());
+      await act(() => switches?.[0]?.click());
       expect(host.querySelector("[data-panel-viewed-controls]")).toBeNull();
       expect(host.querySelector('[aria-label="Hide viewed files"]')).toBeNull();
       expect(host.textContent).not.toContain("0/22");
-      await act(async () => switches?.[0]?.click());
+      await act(() => switches?.[0]?.click());
       expect(
         host.querySelector('[aria-label="Hide viewed files"]')
       ).not.toBeNull();
-      await act(async () => switches?.[1]?.click());
+      await act(() => switches?.[1]?.click());
       expect(switches?.[0]?.getAttribute("aria-checked")).toBe("true");
       expect(switches?.[1]?.getAttribute("aria-checked")).toBe("false");
     }
@@ -124,7 +125,7 @@ describe("PanelControlsRow", () => {
       root = createRoot(host);
       let autoViewed = true;
       const render = async () => {
-        await act(async () => {
+        await act(() => {
           root?.render(
             <PanelControlsRow
               viewedCount={3}
@@ -158,7 +159,7 @@ describe("PanelControlsRow", () => {
       );
       expect(toggle).not.toBeNull();
       expect(toggle?.getAttribute("aria-checked")).toBe("true");
-      await act(async () => toggle?.click());
+      await act(() => toggle?.click());
       expect(autoViewed).toBe(false);
       expect(
         document

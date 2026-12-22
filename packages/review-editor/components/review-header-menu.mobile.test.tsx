@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { ThemeProvider } from "@plannotator/ui/components/theme-provider";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/helpers";
 import { ReviewHeaderMenu } from "./review-header-menu";
 
 const hasDom = typeof document !== "undefined";
@@ -13,7 +14,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -30,7 +31,7 @@ describe("ReviewHeaderMenu compact review actions", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () =>
+      await act(() =>
         root?.render(
           <ThemeProvider defaultTheme="dark">
             <ReviewHeaderMenu
@@ -70,7 +71,7 @@ describe("ReviewHeaderMenu compact review actions", () => {
         )
       );
 
-      await act(async () =>
+      await act(() =>
         host
           ?.querySelector<HTMLButtonElement>('button[aria-label="Options"]')
           ?.click()
@@ -88,13 +89,13 @@ describe("ReviewHeaderMenu compact review actions", () => {
       const agentButton = [...(host?.querySelectorAll("button") ?? [])].find(
         (button) => button.textContent?.trim() === "Agent"
       );
-      await act(async () => agentButton?.click());
+      await act(() => agentButton?.click());
       expect(onDestinationChange).toHaveBeenCalledWith("agent");
 
       const feedbackButton = [...(host?.querySelectorAll("button") ?? [])].find(
         (button) => button.textContent?.includes("Post comments")
       );
-      await act(async () => feedbackButton?.click());
+      await act(() => feedbackButton?.click());
       expect(onFeedback).toHaveBeenCalledTimes(1);
       expect(host?.textContent).not.toContain("Post comments");
     }

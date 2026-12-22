@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 
 import type { AIChatEntry } from "../hooks/use-ai-chat";
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
@@ -26,16 +26,28 @@ const makeMessage = (
       prompt:
         "Explain why this deliberately long line-scoped question changed.",
       filePath,
-      ...(hasLineStart
-        ? lineStart === undefined
-          ? {}
-          : { lineStart }
-        : { lineStart: 3 }),
-      ...(hasLineEnd
-        ? lineEnd === undefined
-          ? {}
-          : { lineEnd }
-        : { lineEnd: 5 }),
+      ...(() => {
+        if (hasLineStart) {
+          if (lineStart === undefined) {
+            return {};
+          }
+
+          return { lineStart };
+        }
+
+        return { lineStart: 3 };
+      })(),
+      ...(() => {
+        if (hasLineEnd) {
+          if (lineEnd === undefined) {
+            return {};
+          }
+
+          return { lineEnd };
+        }
+
+        return { lineEnd: 5 };
+      })(),
       side: "new",
       createdAt: 1,
       ...rest,

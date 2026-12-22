@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { bitbucketDiffHunk } from "../../shared/pr-bitbucket";
+import { must } from "../testing/helpers";
 import { focusCommentHunk } from "./comment-hunk-focus";
 
 // Same shape as tests/test-fixtures/bitbucket/diff.txt (Bitbucket /diff output):
@@ -38,7 +39,7 @@ const PATCH = [
 ].join("\n");
 
 const cutNew = (line: number) =>
-  bitbucketDiffHunk(PATCH, "src/long.ts", "RIGHT", line)!;
+  must(bitbucketDiffHunk(PATCH, "src/long.ts", "RIGHT", line));
 
 describe("focusCommentHunk", () => {
   test("new-side comment on line 28 of a new file shows lines 25-28, not 1-5", () => {
@@ -62,14 +63,14 @@ describe("focusCommentHunk", () => {
   });
 
   test("old-side comment counts old line numbers and keeps the function context", () => {
-    const full = bitbucketDiffHunk(PATCH, "src/mod.ts", "LEFT", 25)!;
+    const full = must(bitbucketDiffHunk(PATCH, "src/mod.ts", "LEFT", 25));
     expect(focusCommentHunk(full, { side: "LEFT", line: 25 })).toBe(
       "@@ -22,4 +22,2 @@ export function f() {\n a22\n a23\n-old24\n-old25"
     );
   });
 
   test("new-side comment after removed lines", () => {
-    const full = bitbucketDiffHunk(PATCH, "src/mod.ts", "RIGHT", 27)!;
+    const full = must(bitbucketDiffHunk(PATCH, "src/mod.ts", "RIGHT", 27));
     expect(focusCommentHunk(full, { side: "RIGHT", line: 27 })).toBe(
       "@@ -26,2 +24,4 @@ export function f() {\n+new24\n+new25\n a26\n a27"
     );

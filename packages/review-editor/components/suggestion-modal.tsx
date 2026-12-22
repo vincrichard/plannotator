@@ -3,6 +3,7 @@ import React from "react";
 import type { ToolbarState } from "../hooks/use-annotation-toolbar";
 import { useTabIndent } from "../hooks/use-tab-indent";
 import { detectLanguage } from "../utils/detect-language";
+import { hasText } from "../utils/values";
 import { HighlightedCode } from "./highlighted-code";
 
 interface SuggestionModalProps {
@@ -40,7 +41,7 @@ export const SuggestionModal: React.FC<SuggestionModalProps> = ({
             <span className="text-foreground text-xs font-medium">
               Suggest Changes
             </span>
-            {language && (
+            {hasText(language) && (
               <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px]">
                 {language}
               </span>
@@ -56,6 +57,7 @@ export const SuggestionModal: React.FC<SuggestionModalProps> = ({
           <div className="flex items-center gap-1">
             {/* Layout toggle */}
             <button
+              type="button"
               onClick={() => {
                 setModalLayout(
                   modalLayout === "horizontal" ? "vertical" : "horizontal"
@@ -99,6 +101,8 @@ export const SuggestionModal: React.FC<SuggestionModalProps> = ({
               )}
             </button>
             <button
+              aria-label="Close suggestion"
+              type="button"
               onClick={onClose}
               className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
             >
@@ -172,7 +176,11 @@ export const SuggestionModal: React.FC<SuggestionModalProps> = ({
           <span className="text-muted-foreground text-[10px]">
             Tip: Edit the suggestion based on the original code on the left
           </span>
-          <button onClick={onClose} className="review-toolbar-btn primary">
+          <button
+            type="button"
+            onClick={onClose}
+            className="review-toolbar-btn primary"
+          >
             Done
           </button>
         </div>

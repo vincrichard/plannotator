@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React, { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import { useReviewSnapshot } from "./use-review-snapshot";
 import type { ReviewSnapshotResponse } from "./use-review-snapshot";
 
@@ -19,10 +20,15 @@ const patch = (...paths: string[]) =>
     )
     .join("");
 const Harness = () => {
-  snapshot = useReviewSnapshot();
+  const currentSnapshot = useReviewSnapshot();
+  useLayoutEffect(() => {
+    snapshot = currentSnapshot;
+  });
   rendered.push({
-    ...(snapshot.snapshotId === undefined ? {} : { id: snapshot.snapshotId }),
-    paths: snapshot.files.map((file) => file.path),
+    ...(currentSnapshot.snapshotId === undefined
+      ? {}
+      : { id: currentSnapshot.snapshotId }),
+    paths: currentSnapshot.files.map((file) => file.path),
   });
   return null;
 };
@@ -30,14 +36,14 @@ const mount = async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(<Harness />);
+  await act(() => {
+    must(root).render(<Harness />);
   });
 };
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   root = undefined;
@@ -72,7 +78,7 @@ describe.if(typeof document !== "undefined")(
           },
         },
       };
-      await act(async () => {
+      await act(() => {
         snapshot.applySnapshot(data);
       });
       expect(snapshot.files.map((file) => file.path)).toEqual([
@@ -82,11 +88,11 @@ describe.if(typeof document !== "undefined")(
         "untracked.ts",
       ]);
       const { files } = snapshot;
-      await act(async () => {
+      await act(() => {
         snapshot.setBaseBehindRemote(true);
       });
       expect(snapshot.files).toBe(files);
-      await act(async () => {
+      await act(() => {
         snapshot.applySnapshot({
           rawPatch: patch("refreshed.ts"),
           gitRef: "refreshed",
@@ -104,7 +110,7 @@ describe.if(typeof document !== "undefined")(
     test("switching from a commit to PR content clears sidecars but retains omitted capabilities", async () => {
       await mount();
       expect(snapshot.imagePreviewSupported).toBe(false);
-      await act(async () => {
+      await act(() => {
         snapshot.applySnapshot({
           rawPatch: patch("generated.ts"),
           gitRef: "commit",
@@ -127,7 +133,7 @@ describe.if(typeof document !== "undefined")(
       });
       expect(snapshot.commitInfo?.sha).toBe("abc");
       expect(snapshot.generatedFiles.has("generated.ts")).toBe(true);
-      await act(async () => {
+      await act(() => {
         snapshot.applySnapshot({
           rawPatch: patch("pr.ts"),
           gitRef: "PR",
@@ -140,7 +146,7 @@ describe.if(typeof document !== "undefined")(
       expect(snapshot.approvalNotesSupported).toBe(true);
       expect(snapshot.imagePreviewSupported).toBe(true);
       expect(snapshot.markdownPreviewSupported).toBe(true);
-      await act(async () => {
+      await act(() => {
         snapshot.applySnapshot({
           rawPatch: "",
           gitRef: "empty",

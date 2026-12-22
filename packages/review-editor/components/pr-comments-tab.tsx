@@ -17,11 +17,14 @@ import React, {
 } from "react";
 
 import { useReviewState } from "../dock/review-state-context";
+import { useOnChange } from "../hooks/use-on-change";
 import { focusCommentHunk } from "../utils/comment-hunk-focus";
+import { requireInstance, hasNumber, hasText, textOr } from "../utils/values";
 import { Avatar } from "./avatar";
 import { CopyButton } from "./copy-button";
 import { DiffHunkPreview } from "./diff-hunk-preview";
 import { MarkdownBody } from "./markdown-body";
+import { SelectableCard } from "./selectable-card";
 
 type AnnotateFn = (
   commentId: string,
@@ -114,7 +117,7 @@ const formatRelativeTime = (iso: string): string => {
     return "";
   }
   const then = new Date(iso).getTime();
-  if (isNaN(then)) {
+  if (Number.isNaN(then)) {
     return "";
   }
   const diff = Date.now() - then;
@@ -193,14 +196,6 @@ const matchesSearch = (entry: TimelineEntry, query: string): boolean => {
   return author.includes(q) || body.includes(q);
 };
 
-const isTypingTarget = (target: EventTarget | null): boolean => {
-  if (!target || !(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
-};
-
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -249,7 +244,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
           data: c,
         })),
         ...context.reviews
-          .filter((r) => r.state !== "COMMENTED" || r.body)
+          .filter((r) => r.state !== "COMMENTED" || r.body.length > 0)
           .map((r): TimelineEntry => ({ kind: "review", data: r })),
         ...(context.reviewThreads ?? [])
           .filter((t) => t.comments.length > 0)
@@ -279,7 +274,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
               .map((e) => getEntryAuthor(e))
               .filter(Boolean)
           ),
-        ].sort(),
+        ].toSorted(),
       [baseTimeline]
     );
 
@@ -316,13 +311,13 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
 
     const displayTimeline = useMemo(
       () =>
-        sortNewestFirst ? [...filteredTimeline].reverse() : filteredTimeline,
+        sortNewestFirst ? [...filteredTimeline].toReversed() : filteredTimeline,
       [filteredTimeline, sortNewestFirst]
     );
 
     // --- Scroll to selected ---
     useEffect(() => {
-      if (!selectedId || !containerRef.current) {
+      if (!hasText(selectedId) || !containerRef.current) {
         return;
       }
       const el = containerRef.current.querySelector(
@@ -336,7 +331,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
     // --- Reveal a comment from the sidebar (clicking a "PR comment" annotation) ---
     // Select + un-collapse + scroll. The token bumps per click, so re-selecting the
     // same comment re-scrolls even though selectedId doesn't change.
-    useEffect(() => {
+    useOnChange(commentScrollTarget, () => {
       if (!commentScrollTarget) {
         return;
       }
@@ -356,7 +351,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
         );
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
-    }, [commentScrollTarget]);
+    });
 
     // --- Keyboard ---
     useEffect(() => {
@@ -406,7 +401,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
           if (searchQuery) {
             setSearchQuery("");
           } else {
-            (e.target as HTMLInputElement).blur();
+            requireInstance(e.target, HTMLInputElement).blur();
           }
           e.stopPropagation();
         }
@@ -463,12 +458,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
     // hideBots only counts as an active filter when the PR actually has bots —
     // otherwise the (default-on) bot filter is invisible (its toggle is hidden)
     // and effect-less, so it shouldn't show in the badge/count.
-    const hasFilters =
-      !!searchQuery.trim() ||
-      excludedAuthors.size > 0 ||
-      hideResolved ||
-      hideOutdated ||
-      (hasBots && hideBots);
+
     const activeFilterCount =
       excludedAuthors.size +
       (hasBots && hideBots ? 1 : 0) +
@@ -478,7 +468,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
       displayTimeline.length > 0 &&
       displayTimeline.every((e) => collapsedIds.has(e.data.id));
 
-    return (
+    const renderPopoverRoot = () => (
       <div ref={containerRef} className="flex h-full flex-col">
         {/* ── Toolbar ── search | filters | toggles on one row ── */}
         <div className="bg-background border-border/30 flex-shrink-0 border-b px-8 py-2">
@@ -516,6 +506,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                 )}
                 {searchQuery && (
                   <button
+                    aria-label="Clear search"
+                    type="button"
                     onClick={() => {
                       setSearchQuery("");
                     }}
@@ -542,8 +534,10 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
             {/* Filters popover — show/hide categories + per-author toggles */}
             <Popover.Root>
               <Popover.Trigger
+                aria-label="Filter comments"
                 render={
                   <button
+                    aria-label="Filter comments"
                     type="button"
                     className="bg-muted text-muted-foreground hover:text-foreground data-popup-open:bg-background data-popup-open:text-foreground inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors data-popup-open:shadow-sm"
                     title="Filter comments"
@@ -682,6 +676,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
             {/* Sort + collapse */}
             <div className="flex flex-shrink-0 items-center gap-1">
               <button
+                type="button"
                 onClick={() => {
                   setSortNewestFirst((v) => !v);
                 }}
@@ -690,8 +685,14 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                 {sortNewestFirst ? "Newest" : "Oldest"}
               </button>
               <button
+                aria-label={allCollapsed ? "Expand all" : "Collapse all"}
+                type="button"
                 onClick={() => {
-                  allCollapsed ? expandAll() : collapseAll();
+                  if (allCollapsed) {
+                    expandAll();
+                  } else {
+                    collapseAll();
+                  }
                 }}
                 className="bg-muted text-muted-foreground hover:text-foreground inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
                 title={allCollapsed ? "Expand all" : "Collapse all"}
@@ -728,6 +729,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                     No comments match your filters.
                   </p>
                   <button
+                    type="button"
                     onClick={clearFilters}
                     className="text-primary text-[10px] hover:underline"
                   >
@@ -766,7 +768,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                       : null;
 
                   return (
-                    <div
+                    <SelectableCard
+                      actionLabel="Select comment"
                       key={id}
                       data-comment-id={id}
                       onClick={() => {
@@ -779,6 +782,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                       }`}
                     >
                       <div
+                        role="presentation"
                         className="flex items-center gap-2.5"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -793,7 +797,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                           <span className="text-foreground truncate text-[13px] font-semibold">
                             {entry.data.author || "unknown"}
                           </span>
-                          {entry.data.isBot && <BotTag />}
+                          {entry.data.isBot === true && <BotTag />}
                           {style && (
                             <span
                               className={`flex-shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${style.bg} ${style.text}`}
@@ -842,7 +846,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                           onAnnotate={handleAnnotate}
                         />
                       )}
-                    </div>
+                    </SelectableCard>
                   );
                 })
               )}
@@ -882,14 +886,16 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
         )}
       </div>
     );
+    return renderPopoverRoot();
   }
 );
+PRCommentsTab.displayName = "PRCommentsTab";
 
 // ---------------------------------------------------------------------------
 // Subcomponents
 // ---------------------------------------------------------------------------
 
-function ThreadCard({
+const ThreadCard = ({
   thread,
   isSelected,
   isCollapsed,
@@ -903,23 +909,121 @@ function ThreadCard({
   onSelect: () => void;
   onToggleCollapse: () => void;
   onAnnotate: AnnotateFn;
-}) {
+}) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const first = thread.comments[0];
+  const [first] = thread.comments;
   if (!first) {
     return null;
   }
   const replies = thread.comments.slice(1);
   const isDimmed = thread.isResolved || thread.isOutdated;
-  const lineLabel =
-    thread.startLine && thread.line && thread.startLine !== thread.line
-      ? `L${thread.startLine}–${thread.line}`
-      : thread.line
-        ? `L${thread.line}`
-        : "";
+  const resolveLineLabel = () => {
+    if (
+      hasNumber(thread.startLine) &&
+      hasNumber(thread.line) &&
+      thread.startLine !== thread.line
+    ) {
+      return `L${thread.startLine}–${thread.line}`;
+    }
 
+    if (hasNumber(thread.line)) {
+      return `L${thread.line}`;
+    }
+
+    return "";
+  };
+  const lineLabel = resolveLineLabel();
+
+  const renderDiffHunkPreview = () =>
+    !isCollapsed && (
+      <>
+        {/* Diff hunk */}
+        {hasText(first.diffHunk) && (
+          <div className="mt-2">
+            <DiffHunkPreview
+              hunk={first.diffHunk}
+              collapsedHunk={focusCommentHunk(first.diffHunk, {
+                side: thread.diffSide,
+                line: thread.line,
+                startLine: thread.startLine,
+              })}
+              maxHeight={96}
+            />
+          </div>
+        )}
+
+        {/* First comment body — truncated with fade for resolved/outdated */}
+        {first.body && (
+          <div
+            className={`relative mt-2 ${isDimmed && !isExpanded ? "max-h-16 overflow-hidden" : ""}`}
+          >
+            <div
+              className={`review-comment-markdown leading-relaxed ${isDimmed && !isExpanded ? "text-muted-foreground" : "text-foreground/85"}`}
+            >
+              <MarkdownBody markdown={first.body} textClassName="text-[13px]" />
+            </div>
+            {isDimmed && !isExpanded && (
+              <div className="from-card pointer-events-none absolute right-0 bottom-0 left-0 h-10 bg-gradient-to-t to-transparent" />
+            )}
+          </div>
+        )}
+
+        {/* Expand button for dimmed threads */}
+        {isDimmed && !isExpanded && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExpanded(true);
+            }}
+            className="text-primary/70 hover:text-primary mt-1 text-[10px] transition-colors"
+          >
+            Show full comment
+            {replies.length > 0
+              ? ` + ${replies.length} repl${replies.length === 1 ? "y" : "ies"}`
+              : ""}
+          </button>
+        )}
+
+        {/* Replies — only shown when expanded or not dimmed */}
+        {(!isDimmed || isExpanded) && replies.length > 0 && (
+          <div className="border-border/30 mt-2.5 ml-3 space-y-2.5 border-l pl-3">
+            {replies.map((reply) => (
+              <div key={reply.id}>
+                <div className="mb-1 flex items-center gap-2">
+                  <Avatar src={reply.avatarUrl} name={reply.author} size={16} />
+                  <span className="text-foreground text-[11px] font-semibold">
+                    {reply.author}
+                  </span>
+                  {reply.isBot === true && <BotTag />}
+                  <span className="text-muted-foreground text-[10px]">
+                    {formatRelativeTime(reply.createdAt)}
+                  </span>
+                </div>
+                <div className="review-comment-markdown text-foreground/85 pl-6 leading-relaxed">
+                  <MarkdownBody
+                    markdown={reply.body}
+                    textClassName="text-[13px]"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Actions */}
+        <PRCommentLinkActions
+          url={first.url}
+          body={first.body}
+          commentId={thread.id}
+          author={first.author || "unknown"}
+          onAnnotate={onAnnotate}
+        />
+      </>
+    );
   return (
-    <div
+    <SelectableCard
+      actionLabel="Select comment"
       data-comment-id={thread.id}
       onClick={onSelect}
       className={`group/card cursor-pointer rounded-lg border px-3 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors ${
@@ -932,6 +1036,7 @@ function ThreadCard({
     >
       {/* Header */}
       <div
+        role="presentation"
         className="flex items-center gap-2.5"
         onClick={(e) => {
           e.stopPropagation();
@@ -945,7 +1050,7 @@ function ThreadCard({
           >
             {first.author || "unknown"}
           </span>
-          {first.isBot && <BotTag />}
+          {first.isBot === true && <BotTag />}
           {thread.isOutdated && (
             <span className="bg-warning/15 text-warning flex-shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium">
               Outdated
@@ -989,103 +1094,12 @@ function ThreadCard({
       </div>
 
       {/* Body */}
-      {!isCollapsed && (
-        <>
-          {/* Diff hunk */}
-          {first.diffHunk && (
-            <div className="mt-2">
-              <DiffHunkPreview
-                hunk={first.diffHunk}
-                collapsedHunk={focusCommentHunk(first.diffHunk, {
-                  side: thread.diffSide,
-                  line: thread.line,
-                  startLine: thread.startLine,
-                })}
-                maxHeight={96}
-              />
-            </div>
-          )}
-
-          {/* First comment body — truncated with fade for resolved/outdated */}
-          {first.body && (
-            <div
-              className={`relative mt-2 ${isDimmed && !isExpanded ? "max-h-16 overflow-hidden" : ""}`}
-            >
-              <div
-                className={`review-comment-markdown leading-relaxed ${isDimmed && !isExpanded ? "text-muted-foreground" : "text-foreground/85"}`}
-              >
-                <MarkdownBody
-                  markdown={first.body}
-                  textClassName="text-[13px]"
-                />
-              </div>
-              {isDimmed && !isExpanded && (
-                <div className="from-card pointer-events-none absolute right-0 bottom-0 left-0 h-10 bg-gradient-to-t to-transparent" />
-              )}
-            </div>
-          )}
-
-          {/* Expand button for dimmed threads */}
-          {isDimmed && !isExpanded && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsExpanded(true);
-              }}
-              className="text-primary/70 hover:text-primary mt-1 text-[10px] transition-colors"
-            >
-              Show full comment
-              {replies.length > 0
-                ? ` + ${replies.length} repl${replies.length === 1 ? "y" : "ies"}`
-                : ""}
-            </button>
-          )}
-
-          {/* Replies — only shown when expanded or not dimmed */}
-          {(!isDimmed || isExpanded) && replies.length > 0 && (
-            <div className="border-border/30 mt-2.5 ml-3 space-y-2.5 border-l pl-3">
-              {replies.map((reply) => (
-                <div key={reply.id}>
-                  <div className="mb-1 flex items-center gap-2">
-                    <Avatar
-                      src={reply.avatarUrl}
-                      name={reply.author}
-                      size={16}
-                    />
-                    <span className="text-foreground text-[11px] font-semibold">
-                      {reply.author}
-                    </span>
-                    {reply.isBot && <BotTag />}
-                    <span className="text-muted-foreground text-[10px]">
-                      {formatRelativeTime(reply.createdAt)}
-                    </span>
-                  </div>
-                  <div className="review-comment-markdown text-foreground/85 pl-6 leading-relaxed">
-                    <MarkdownBody
-                      markdown={reply.body}
-                      textClassName="text-[13px]"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Actions */}
-          <PRCommentLinkActions
-            url={first.url}
-            body={first.body}
-            commentId={thread.id}
-            author={first.author || "unknown"}
-            onAnnotate={onAnnotate}
-          />
-        </>
-      )}
-    </div>
+      {renderDiffHunkPreview()}
+    </SelectableCard>
   );
-}
+};
 
-function PRCommentLinkActions({
+const PRCommentLinkActions = ({
   url,
   body,
   commentId,
@@ -1097,19 +1111,24 @@ function PRCommentLinkActions({
   commentId?: string;
   author?: string;
   onAnnotate?: AnnotateFn;
-}) {
-  if (!url && !body && !onAnnotate) {
+}) => {
+  if (!hasText(url) && !body && !onAnnotate) {
     return null;
   }
 
   return (
     <div className="border-border/20 mt-2 flex items-center justify-end gap-1 border-t pt-2 opacity-0 transition-opacity duration-100 group-hover/card:opacity-100">
-      {onAnnotate && commentId && (
+      {onAnnotate && hasText(commentId) && (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onAnnotate(commentId, author || "unknown", body, e.currentTarget);
+            onAnnotate(
+              commentId,
+              textOr(author, "unknown"),
+              body,
+              e.currentTarget
+            );
           }}
           className="text-muted-foreground hover:text-foreground hover:bg-muted/30 mr-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition-colors"
         >
@@ -1129,7 +1148,7 @@ function PRCommentLinkActions({
           Annotate
         </button>
       )}
-      {url && (
+      {hasText(url) && (
         <a
           href={url}
           target="_blank"
@@ -1152,14 +1171,20 @@ function PRCommentLinkActions({
               d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
             />
           </svg>
-          {url.includes("gitlab")
-            ? "View on GitLab"
-            : url.includes("bitbucket.org")
-              ? "View on Bitbucket"
-              : "View on GitHub"}
+          {(() => {
+            if (url.includes("gitlab")) {
+              return "View on GitLab";
+            }
+
+            if (url.includes("bitbucket.org")) {
+              return "View on Bitbucket";
+            }
+
+            return "View on GitHub";
+          })()}
         </a>
       )}
       <CopyButton text={body} variant="inline" label="Copy" />
     </div>
   );
-}
+};

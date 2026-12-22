@@ -194,25 +194,33 @@ describe("createViewedSyncBatcher", () => {
     // 40-file PR must not be 40 POSTs to /api/pr-viewed, whose body already
     // takes an array.
     const sent: string[][] = [];
-    const batcher = createViewedSyncBatcher((paths) => sent.push(paths), {
-      windowMs: 20,
-    });
+    const batcher = createViewedSyncBatcher(
+      (paths) => {
+        sent.push(paths);
+      },
+      {
+        windowMs: 20,
+      }
+    );
     batcher.add(["a.ts"]);
     batcher.add(["b.ts"]);
     batcher.add(["c.ts"]);
     expect(sent).toEqual([]);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 60);
-    });
+    await Bun.sleep(60);
     expect(sent).toEqual([["a.ts", "b.ts", "c.ts"]]);
     batcher.dispose();
   });
 
   test("dispose drops a pending batch instead of firing after teardown", () => {
     const sent: string[][] = [];
-    const batcher = createViewedSyncBatcher((paths) => sent.push(paths), {
-      windowMs: 20,
-    });
+    const batcher = createViewedSyncBatcher(
+      (paths) => {
+        sent.push(paths);
+      },
+      {
+        windowMs: 20,
+      }
+    );
     batcher.add(["a.ts"]);
     batcher.dispose();
     batcher.flush();
@@ -272,13 +280,16 @@ describe("resolveContentChangedUnviews (Rule 5)", () => {
   });
 });
 
+const isCommitDiffType = (diffType: string) =>
+  /(?<boundary>^|:)commit:/u.test(diffType);
+
 describe("resolveDiffSwitchUnviews (Rule 5 call-site scope)", () => {
   // Every diff transition in the review app funnels through ONE apply path, so
   // what decides whether Rule 5 may act is the transition, not the patch
   // delta. These pin which transitions qualify. The delta logic itself is
   // covered above; here the content always changed, so a non-empty result
   // means "this transition was allowed to un-view".
-  const isCommitDiffType = (diffType: string) => /(^|:)commit:/u.test(diffType);
+
   const previousFiles = [
     { path: "a.ts", patch: "PATCH-A-V1" },
     { path: "b.ts", patch: "PATCH-B-V1" },

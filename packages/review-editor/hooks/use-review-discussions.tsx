@@ -21,7 +21,14 @@ import type {
   ReviewDiscussionAnchor,
   ReviewDiscussionsSnapshot,
 } from "../../core/review-discussions";
+import {
+  readResponse,
+  readObject,
+  isDiscussionSnapshot,
+} from "../utils/api-responses";
 import { isOnDiff } from "../utils/patch-files";
+import { isRecord, runAsync, hasNumber, hasText } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 interface CreateQuestion {
   id: string;
@@ -33,6 +40,36 @@ interface CreateQuestion {
   /** Which of the patch's diffs of this file was asked about, when several commits change it. */
   fileOccurrence?: number;
 }
+const isMessage = (value: unknown): value is { id: string; text: string } =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.text === "string";
+const isPair = (value: unknown): value is [string, unknown] =>
+  Array.isArray(value) && value.length === 2 && typeof value[0] === "string";
+const parsePairs = (value: unknown): [string, unknown][] =>
+  Array.isArray(value) ? value.filter(isPair) : [];
+const parseQuestions = (raw: string): Record<string, CreateQuestion> => {
+  const data: unknown = JSON.parse(raw);
+  if (!isRecord(data)) {
+    return {};
+  }
+  const entries = Object.entries(data).filter(
+    (entry): entry is [string, CreateQuestion] =>
+      isRecord(entry[1]) && isRecord(entry[1].anchor) && isMessage(entry[1])
+  );
+  return Object.fromEntries(entries);
+};
+const parseDrafts = (raw: string): Record<string, string> => {
+  const data: unknown = JSON.parse(raw);
+  if (!isRecord(data)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(data).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string"
+    )
+  );
+};
 const disconnectedMessage =
   "Cannot reach this review. Unsent questions are kept in this tab. Check the connection or download saved questions before reopening.";
 const endedMessage =
@@ -55,38 +92,49 @@ export const useReviewDiscussionState = (
   });
   const [error, setError] = useState<string>();
   const storageKey = `review-discussion-drafts:${logicalReviewId ?? `${location.pathname}:${currentServerSession() ?? "loading"}`}`;
-  const readDraft = (suffix = "") => {
-    if (!logicalReviewId) {
-      return sessionStorage.getItem(storageKey + suffix);
-    }
-    const entries = [...durableDiscussionDrafts]
-      .filter(([key]) => key.startsWith(`${suffix}/`))
-      .map(([key, value]) => [key.slice(suffix.length + 1), JSON.parse(value)]);
-    return JSON.stringify(
-      suffix === ":messages" ? entries : Object.fromEntries(entries)
-    );
-  };
-  const writeDraft = (suffix: string, value: string) => {
-    if (logicalReviewId) {
-      const parsed = JSON.parse(value);
-      const entries: [string, unknown][] =
-        suffix === ":messages" ? parsed : Object.entries(parsed);
-      const keys = new Set(entries.map(([key]) => `${suffix}/${key}`));
-      for (const key of durableDiscussionDrafts.keys()) {
-        if (key.startsWith(`${suffix}/`) && !keys.has(key)) {
-          durableDiscussionDrafts.delete(key);
+  const readDraft = useCallback(
+    (suffix = "") => {
+      if (!hasText(logicalReviewId)) {
+        return sessionStorage.getItem(storageKey + suffix);
+      }
+      const entries = [...durableDiscussionDrafts]
+        .filter(([key]) => key.startsWith(`${suffix}/`))
+        .map(([key, value]) => {
+          const item: unknown = JSON.parse(value);
+          return [key.slice(suffix.length + 1), item];
+        });
+      return JSON.stringify(
+        suffix === ":messages" ? entries : Object.fromEntries(entries)
+      );
+    },
+    [logicalReviewId, storageKey]
+  );
+  const writeDraft = useCallback(
+    (suffix: string, value: string) => {
+      if (hasText(logicalReviewId)) {
+        const parsed: unknown = JSON.parse(value);
+        const entries: [string, unknown][] =
+          suffix === ":messages"
+            ? parsePairs(parsed)
+            : Object.entries(isRecord(parsed) ? parsed : {});
+        const keys = new Set(entries.map(([key]) => `${suffix}/${key}`));
+        for (const key of durableDiscussionDrafts.keys()) {
+          if (key.startsWith(`${suffix}/`) && !keys.has(key)) {
+            durableDiscussionDrafts.delete(key);
+          }
+        }
+        for (const [key, item] of entries) {
+          durableDiscussionDrafts.set(`${suffix}/${key}`, JSON.stringify(item));
         }
       }
-      for (const [key, item] of entries) {
-        durableDiscussionDrafts.set(`${suffix}/${key}`, JSON.stringify(item));
+      try {
+        sessionStorage.setItem(storageKey + suffix, value);
+      } catch {
+        /* Keep in-memory drafts. */
       }
-    }
-    try {
-      sessionStorage.setItem(storageKey + suffix, value);
-    } catch {
-      /* Keep in-memory drafts. */
-    }
-  };
+    },
+    [logicalReviewId, storageKey]
+  );
   const [disconnected, setDisconnected] = useState(false);
   const [ended, setEnded] = useState(false);
   const endedRef = useRef(false);
@@ -99,7 +147,7 @@ export const useReviewDiscussionState = (
     Record<string, CreateQuestion>
   >(() => {
     try {
-      return JSON.parse(readDraft(":pending") ?? "{}");
+      return parseQuestions(readDraft(":pending") ?? "{}");
     } catch {
       return {};
     }
@@ -120,27 +168,27 @@ export const useReviewDiscussionState = (
         return next;
       });
     },
-    [storageKey]
+    [writeDraft]
   );
   const [drafts, setDrafts] = useState<Record<string, string>>(() => {
     try {
-      return JSON.parse(readDraft() ?? "{}");
+      return parseDrafts(readDraft() ?? "{}");
     } catch {
       return {};
     }
   });
-  useEffect(() => {
+  useOnChange(storageKey, () => {
     try {
-      setDrafts(JSON.parse(readDraft() ?? "{}"));
+      setDrafts(parseDrafts(readDraft() ?? "{}"));
     } catch {
       setDrafts({});
     }
     try {
-      setFailedQuestions(JSON.parse(readDraft(":pending") ?? "{}"));
+      setFailedQuestions(parseQuestions(readDraft(":pending") ?? "{}"));
     } catch {
       setFailedQuestions({});
     }
-  }, [storageKey]);
+  });
   const [expandedThreads, setExpandedThreads] = useState<
     Record<string, boolean>
   >({});
@@ -176,7 +224,7 @@ export const useReviewDiscussionState = (
     if (mounted.current) {
       setDisconnected(false);
     }
-    const next: ReviewDiscussionsSnapshot = await response.json();
+    const next = await readResponse(response, isDiscussionSnapshot);
     if (mounted.current && before === revision.current) {
       setState((previous) =>
         (next.version ?? 0) < (previous.version ?? 0) ||
@@ -199,7 +247,7 @@ export const useReviewDiscussionState = (
         }
       }
       if (!cancelled && !endedRef.current) {
-        timer = setTimeout(poll, 1000);
+        timer = setTimeout(runAsync(poll), 1000);
       }
     };
     void poll();
@@ -238,7 +286,7 @@ export const useReviewDiscussionState = (
           "Review access was lost. Your question is kept; reopen the original private access link."
         );
       }
-      const result = await response.json().catch(() => {
+      const result = await readObject(response).catch(() => {
         throw new Error(disconnectedMessage);
       });
       if (
@@ -249,7 +297,11 @@ export const useReviewDiscussionState = (
         throw new Error(endedMessage);
       }
       if (!response.ok) {
-        throw new Error(result.error ?? "Could not save discussion");
+        throw new Error(
+          typeof result.error === "string"
+            ? result.error
+            : "Could not save discussion"
+        );
       }
       revision.current += 1;
       try {
@@ -297,7 +349,7 @@ export const useReviewDiscussionState = (
         setThreadExpanded(question.id, false);
         saveFailedQuestions((previous) => {
           const next = { ...previous };
-          delete next[question.id];
+          Reflect.deleteProperty(next, question.id);
           return next;
         });
         return true;
@@ -321,12 +373,15 @@ export const useReviewDiscussionState = (
   const pendingMessages = useMemo(() => {
     try {
       return new Map<string, { id: string; text: string }>(
-        JSON.parse(readDraft(":messages") ?? "[]")
+        parsePairs(JSON.parse(readDraft(":messages") ?? "[]")).filter(
+          (pair): pair is [string, { id: string; text: string }] =>
+            isMessage(pair[1])
+        )
       );
     } catch {
       return new Map<string, { id: string; text: string }>();
     }
-  }, [storageKey]);
+  }, [readDraft]);
   const send = useCallback(
     async (id: string, text: string) => {
       const persist = () => {
@@ -339,17 +394,17 @@ export const useReviewDiscussionState = (
       let message = pendingMessages.get(id);
       if (!message || typeof message.id !== "string" || message.text !== text) {
         message = { id: crypto.randomUUID(), text };
-        pendingMessages.set(id, message);
+        storePendingMessage(pendingMessages, id, message);
       }
       persist();
       await request(`/${encodeURIComponent(id)}/messages`, "POST", message);
       setThreadExpanded(id, false);
       if (pendingMessages.get(id) === message) {
-        pendingMessages.delete(id);
+        clearPendingMessage(pendingMessages, id);
         persist();
       }
     },
-    [request, pendingMessages, storageKey, setThreadExpanded]
+    [request, pendingMessages, writeDraft, setThreadExpanded]
   );
   const update = useCallback(
     async (
@@ -382,7 +437,7 @@ export const useReviewDiscussionState = (
         return next;
       });
     },
-    [storageKey]
+    [writeDraft]
   );
   const markRead = useCallback((thread: ReviewDiscussion) => {
     setSeen((previous) =>
@@ -417,11 +472,13 @@ export const useReviewDiscussionState = (
     error: error ?? (disconnected ? disconnectedMessage : undefined),
     ended,
     disconnected,
-    connectionError: ended
-      ? endedMessage
-      : disconnected
-        ? disconnectedMessage
-        : undefined,
+    connectionError: (() => {
+      if (ended) {
+        return endedMessage;
+      }
+
+      return disconnected ? disconnectedMessage : undefined;
+    })(),
     failedQuestions,
     create,
     send,
@@ -449,18 +506,18 @@ export const useDiscussionAnnotations = (
   const discussion = useReviewDiscussions();
   return useMemo(
     () =>
-      discussion?.markers.length
+      hasNumber(discussion?.markers.length)
         ? [
             ...annotations,
             ...discussion.markers.filter(
               (marker) =>
-                !filePath ||
+                !hasText(filePath) ||
                 (marker.filePath === filePath &&
                   isOnDiff(marker, fileOccurrence))
             ),
           ]
         : annotations,
-    [annotations, discussion?.markers, filePath, fileOccurrence]
+    [annotations, discussion, filePath, fileOccurrence]
   );
 };
 
@@ -493,7 +550,7 @@ export const useDiscussionCommentRecovery = ({
   threads: ReviewDiscussion[];
   annotations: RefObject<CodeAnnotation[]>;
   ready: boolean;
-  addAnnotations(annotations: CodeAnnotation[]): void;
+  addAnnotations: (annotations: CodeAnnotation[]) => void;
 }) => {
   const recoveredIds = useRef(new Set<string>());
   useEffect(() => {
@@ -505,7 +562,7 @@ export const useDiscussionCommentRecovery = ({
       if (
         thread.status !== "converted" ||
         !annotation ||
-        thread.conversionSaved ||
+        thread.conversionSaved === true ||
         recoveredIds.current.has(thread.id)
       ) {
         return [];
@@ -519,4 +576,15 @@ export const useDiscussionCommentRecovery = ({
     });
     addAnnotations(recovered);
   }, [threads, annotations, ready, addAnnotations]);
+};
+
+const clearPendingMessage = <T,>(messages: Map<string, T>, id: string) => {
+  messages.delete(id);
+};
+const storePendingMessage = <T,>(
+  messages: Map<string, T>,
+  id: string,
+  message: T
+) => {
+  messages.set(id, message);
 };

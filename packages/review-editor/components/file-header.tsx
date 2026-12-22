@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 import { useReviewStateOptional } from "../dock/review-state-context";
 import type { DiffFileStatus } from "../types";
+import { noop, hasText } from "../utils/values";
 import { CallFlowFileBadge } from "./call-flow-file-badge";
 import { SemanticFileBadge } from "./semantic-file-badge";
 
@@ -117,7 +118,9 @@ const FileStatusLetter: React.FC<{
   }
   const meta = STATUS_LETTER[status];
   const title =
-    status === "renamed" && oldPath ? `Renamed from ${oldPath}` : meta.title;
+    status === "renamed" && hasText(oldPath)
+      ? `Renamed from ${oldPath}`
+      : meta.title;
   return (
     <span
       className={`flex-none leading-none font-semibold ${meta.className}`}
@@ -174,8 +177,9 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
 }) => {
   const [headerWidth, setHeaderWidth] = useState<number>(0);
   const state = useReviewStateOptional();
-  const isCompactTouchLayout =
+  const resolveIsCompactTouchLayout = () =>
     compactTouchLayout ?? state?.isCompactTouchLayout ?? false;
+  const isCompactTouchLayout = resolveIsCompactTouchLayout();
   const headerRef = useRef<HTMLDivElement>(null);
   const fileCommentRef = useRef<HTMLButtonElement>(null);
   const { directory, name } = splitFilePath(filePath);
@@ -185,19 +189,27 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
   const truncatedName = showFilenameOnly
     ? frontEllipsize(
         name,
-        headerWidth < 360
-          ? 14
-          : headerWidth < 420
-            ? 18
-            : headerWidth < 500
-              ? 24
-              : 32
+        (() => {
+          if (headerWidth < 360) {
+            return 14;
+          }
+
+          if (headerWidth < 420) {
+            return 18;
+          }
+
+          if (headerWidth < 500) {
+            return 24;
+          }
+
+          return 32;
+        })()
       )
     : name;
 
   useEffect(() => {
     if (!headerRef.current || typeof ResizeObserver === "undefined") {
-      return;
+      return noop;
     }
 
     const node = headerRef.current;
@@ -213,19 +225,34 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
     };
   }, []);
 
-  const stageLabel = isVeryTight
-    ? ""
-    : isCompact
-      ? isStaging
-        ? "Adding"
-        : isStaged
-          ? "Added"
-          : "Add"
-      : isStaging
-        ? "Adding..."
-        : isStaged
-          ? "Added"
-          : "Git Add";
+  const resolveStageLabel = () => {
+    if (isVeryTight) {
+      return "";
+    }
+
+    if (isCompact) {
+      if (isStaging) {
+        return "Adding";
+      }
+
+      if (isStaged) {
+        return "Added";
+      }
+
+      return "Add";
+    }
+
+    if (isStaging) {
+      return "Adding...";
+    }
+
+    if (isStaged) {
+      return "Added";
+    }
+
+    return "Git Add";
+  };
+  const stageLabel = resolveStageLabel();
   const commentLabel = isVeryTight ? "" : "Comment";
   const viewedLabel = isCompactTouchLayout || isVeryTight ? "" : "Viewed";
   const { additions, deletions } = React.useMemo(
@@ -233,25 +260,42 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
     [patch]
   );
 
-  const viewedControl = showViewedControl && onToggleViewed && (
+  const renderOnClick = () => (
     <button
+      type="button"
       onClick={onToggleViewed}
       aria-label={isViewed ? "Mark file as not viewed" : "Mark file as viewed"}
       aria-pressed={isViewed}
-      className={`flex items-center rounded text-xs transition-colors ${isCompactTouchLayout ? "h-11 w-11 shrink-0 justify-center" : viewedLabel ? "gap-1 px-2 py-1" : "px-1.5 py-1"} ${
+      className={`flex items-center rounded text-xs transition-colors ${(() => {
+        if (isCompactTouchLayout) {
+          return "h-11 w-11 shrink-0 justify-center";
+        }
+
+        if (viewedLabel) {
+          return "gap-1 px-2 py-1";
+        }
+
+        return "px-1.5 py-1";
+      })()} ${
         isViewed
           ? "bg-success/15 text-success"
           : "text-muted-foreground hover:text-foreground hover:bg-muted"
       }`}
-      title={
-        isCompactTouchLayout
-          ? isViewed
-            ? "Mark file as not viewed"
-            : "Mark file as viewed"
-          : isViewed
-            ? "Mark as not viewed (V)"
-            : "Mark as viewed (V)"
-      }
+      title={(() => {
+        if (isCompactTouchLayout) {
+          if (isViewed) {
+            return "Mark file as not viewed";
+          }
+
+          return "Mark file as viewed";
+        }
+
+        if (isViewed) {
+          return "Mark as not viewed (V)";
+        }
+
+        return "Mark as viewed (V)";
+      })()}
     >
       {isViewed ? (
         <svg
@@ -281,8 +325,237 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
       {viewedLabel && <span>{viewedLabel}</span>}
     </button>
   );
+  const viewedControl = showViewedControl && onToggleViewed && renderOnClick();
 
-  return (
+  const renderIsCompactTouchLayout = () => (
+    <span
+      className={`flex min-w-0 items-center text-xs leading-normal font-semibold whitespace-nowrap ${isCompactTouchLayout ? "flex-1" : ""}`}
+      title={
+        status === "renamed" && hasText(oldPath)
+          ? `${oldPath} → ${filePath}`
+          : filePath
+      }
+    >
+      {/* Rename: dimmed old path → new path (diffshub treatment). Dropped
+              under tight widths — the icon + tooltip still carry it. */}
+      {status === "renamed" &&
+        hasText(oldPath) &&
+        !showFilenameOnly &&
+        !isCompactTouchLayout && (
+          <>
+            <span className="text-muted-foreground/60 min-w-0 overflow-hidden text-ellipsis">
+              {oldPath}
+            </span>
+            <svg
+              className="text-muted-foreground/60 mx-1 h-3 w-3 flex-none"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M5 12h14M13 6l6 6-6 6"
+              />
+            </svg>
+          </>
+        )}
+      {isCompactTouchLayout ? (
+        /* Match Diffshub's filename treatment: retain the complete path in
+         * the accessible DOM and place the ellipsis at the leading edge so
+         * the basename/extension receive the available phone width. */
+        <span
+          data-pn-compact-file-path
+          className="text-foreground block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl]"
+        >
+          <bdi>{filePath}</bdi>
+        </span>
+      ) : (
+        <>
+          {!showFilenameOnly && directory && (
+            <span className="text-muted-foreground/70 min-w-0 overflow-hidden text-ellipsis">
+              {directory}
+            </span>
+          )}
+          <span
+            className={
+              showFilenameOnly
+                ? "text-foreground block min-w-0 overflow-hidden whitespace-nowrap"
+                : "text-foreground flex-none whitespace-nowrap"
+            }
+          >
+            {truncatedName}
+          </span>
+        </>
+      )}
+    </span>
+  );
+  const renderFileStatusLetter = () =>
+    (additions > 0 ||
+      deletions > 0 ||
+      (status !== undefined && status !== "modified") ||
+      isGenerated) && (
+      <span className="ml-2 flex flex-none items-center gap-1.5 text-xs leading-none">
+        {additions > 0 && (
+          <span className="text-success font-mono">+{additions}</span>
+        )}
+        {deletions > 0 && (
+          <span className="text-destructive font-mono">-{deletions}</span>
+        )}
+        {status && (
+          <FileStatusLetter
+            status={status}
+            {...(oldPath === undefined ? {} : { oldPath })}
+          />
+        )}
+        {isGenerated && (
+          <span
+            data-pn-generated-badge
+            className="border-border/60 bg-muted/60 text-muted-foreground flex-none rounded-sm border px-1.5 py-0.5 text-[10px] leading-none font-medium"
+            title="Marked linguist-generated in .gitattributes"
+          >
+            generated
+          </span>
+        )}
+      </span>
+    );
+  const renderShowStageControl = () =>
+    showStageControl &&
+    canStage &&
+    onStage && (
+      <button
+        type="button"
+        onClick={onStage}
+        disabled={isStaging}
+        className={`flex items-center rounded text-xs transition-colors ${stageLabel ? "gap-1 px-2 py-1" : "px-1.5 py-1"} ${(() => {
+          if (isStaging) {
+            return "text-muted-foreground cursor-not-allowed opacity-50";
+          }
+
+          if (isStaged) {
+            return "bg-primary/15 text-primary";
+          }
+
+          return "text-muted-foreground hover:text-foreground hover:bg-muted";
+        })()}`}
+        title={isStaged ? "Unstage this file (A)" : "Stage this file (A)"}
+      >
+        {(() => {
+          if (isStaging) {
+            return (
+              <svg
+                className="h-3.5 w-3.5 animate-spin"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                />
+              </svg>
+            );
+          }
+
+          if (isStaged) {
+            return (
+              <svg
+                className="h-3.5 w-3.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+            );
+          }
+
+          return (
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4v16m8-8H4"
+              />
+            </svg>
+          );
+        })()}
+        {stageLabel && <span>{stageLabel}</span>}
+      </button>
+    );
+  const renderOnEditFile = () =>
+    onEditFile &&
+    !isEditing && (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!hasText(editDisabledReason)) {
+            onEditFile();
+          }
+        }}
+        disabled={hasText(editDisabledReason)}
+        className={`flex items-center rounded text-xs transition-colors ${isVeryTight ? "px-1.5 py-1" : "gap-1 px-2 py-1"} ${
+          hasText(editDisabledReason)
+            ? "text-muted-foreground cursor-not-allowed opacity-50"
+            : "text-muted-foreground hover:text-foreground hover:bg-muted"
+        }`}
+        title={
+          editDisabledReason ??
+          "Edit this file to author a suggestion (experimental)"
+        }
+        data-testid="edit-session-start"
+      >
+        <svg
+          className="h-3.5 w-3.5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+          />
+        </svg>
+        {!isVeryTight && <span>Edit</span>}
+      </button>
+    );
+  const renderOpenInAppButton = () =>
+    !readOnly && (
+      <OpenInAppButton
+        filePath={filePath}
+        base={state?.agentCwd ?? null}
+        diffText={patch}
+        canOpen={
+          state?.canUseLiveWorkspaceActions !== false &&
+          !(state?.prMetadata && !hasText(state?.agentCwd)) &&
+          status !== "deleted"
+        }
+      />
+    );
+  const renderCallFlowFileBadge = () => (
     <div
       ref={headerRef}
       className={`border-border/50 hover:bg-muted/30 flex flex-shrink-0 items-center justify-between gap-2 border-b transition-colors duration-150 ${isCompactTouchLayout ? "pr-3" : "px-3"}`}
@@ -291,101 +564,14 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
       }}
     >
       <div
+        role="presentation"
         className="flex min-w-0 flex-1 items-center"
         onClick={onCollapseToggle}
         style={onCollapseToggle ? { cursor: "pointer" } : undefined}
       >
         {collapseToggle}
-        <span
-          className={`flex min-w-0 items-center text-xs leading-normal font-semibold whitespace-nowrap ${isCompactTouchLayout ? "flex-1" : ""}`}
-          title={
-            status === "renamed" && oldPath
-              ? `${oldPath} → ${filePath}`
-              : filePath
-          }
-        >
-          {/* Rename: dimmed old path → new path (diffshub treatment). Dropped
-              under tight widths — the icon + tooltip still carry it. */}
-          {status === "renamed" &&
-            oldPath &&
-            !showFilenameOnly &&
-            !isCompactTouchLayout && (
-              <>
-                <span className="text-muted-foreground/60 min-w-0 overflow-hidden text-ellipsis">
-                  {oldPath}
-                </span>
-                <svg
-                  className="text-muted-foreground/60 mx-1 h-3 w-3 flex-none"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5 12h14M13 6l6 6-6 6"
-                  />
-                </svg>
-              </>
-            )}
-          {isCompactTouchLayout ? (
-            /* Match Diffshub's filename treatment: retain the complete path in
-             * the accessible DOM and place the ellipsis at the leading edge so
-             * the basename/extension receive the available phone width. */
-            <span
-              data-pn-compact-file-path
-              className="text-foreground block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl]"
-            >
-              <bdi>{filePath}</bdi>
-            </span>
-          ) : (
-            <>
-              {!showFilenameOnly && directory && (
-                <span className="text-muted-foreground/70 min-w-0 overflow-hidden text-ellipsis">
-                  {directory}
-                </span>
-              )}
-              <span
-                className={
-                  showFilenameOnly
-                    ? "text-foreground block min-w-0 overflow-hidden whitespace-nowrap"
-                    : "text-foreground flex-none whitespace-nowrap"
-                }
-              >
-                {truncatedName}
-              </span>
-            </>
-          )}
-        </span>
-        {(additions > 0 ||
-          deletions > 0 ||
-          (status && status !== "modified") ||
-          isGenerated) && (
-          <span className="ml-2 flex flex-none items-center gap-1.5 text-xs leading-none">
-            {additions > 0 && (
-              <span className="text-success font-mono">+{additions}</span>
-            )}
-            {deletions > 0 && (
-              <span className="text-destructive font-mono">-{deletions}</span>
-            )}
-            {status && (
-              <FileStatusLetter
-                status={status}
-                {...(oldPath === undefined ? {} : { oldPath })}
-              />
-            )}
-            {isGenerated && (
-              <span
-                data-pn-generated-badge
-                className="border-border/60 bg-muted/60 text-muted-foreground flex-none rounded-sm border px-1.5 py-0.5 text-[10px] leading-none font-medium"
-                title="Marked linguist-generated in .gitattributes"
-              >
-                generated
-              </span>
-            )}
-          </span>
-        )}
+        {renderIsCompactTouchLayout()}
+        {renderFileStatusLetter()}
       </div>
       {!isCompactTouchLayout && (
         <div
@@ -393,72 +579,8 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
         >
           {renderMarkdownView?.({ iconOnly: isVeryTight, touch: false })}
           {viewedControl}
-          {showStageControl && canStage && onStage && (
-            <button
-              onClick={onStage}
-              disabled={isStaging}
-              className={`flex items-center rounded text-xs transition-colors ${stageLabel ? "gap-1 px-2 py-1" : "px-1.5 py-1"} ${
-                isStaging
-                  ? "text-muted-foreground cursor-not-allowed opacity-50"
-                  : isStaged
-                    ? "bg-primary/15 text-primary"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-              }`}
-              title={isStaged ? "Unstage this file (A)" : "Stage this file (A)"}
-            >
-              {isStaging ? (
-                <svg
-                  className="h-3.5 w-3.5 animate-spin"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-              ) : isStaged ? (
-                <svg
-                  className="h-3.5 w-3.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              ) : (
-                <svg
-                  className="h-3.5 w-3.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M12 4v16m8-8H4"
-                  />
-                </svg>
-              )}
-              {stageLabel && <span>{stageLabel}</span>}
-            </button>
-          )}
-          {stageError && (
+          {renderShowStageControl()}
+          {hasText(stageError) && (
             <span
               className="text-destructive max-w-24 truncate text-xs"
               title={stageError}
@@ -468,13 +590,16 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
           )}
           {onFileComment && (
             <button
+              type="button"
               ref={(el) => {
                 fileCommentRef.current = el;
                 fileCommentButtonRef?.(el);
               }}
-              onClick={() =>
-                fileCommentRef.current && onFileComment(fileCommentRef.current)
-              }
+              onClick={() => {
+                if (fileCommentRef.current) {
+                  onFileComment(fileCommentRef.current);
+                }
+              }}
               className={`text-muted-foreground hover:text-foreground hover:bg-muted flex items-center rounded text-xs transition-colors ${commentLabel ? "gap-1 px-2 py-1" : "px-1.5 py-1"}`}
               title="Add file-scoped comment"
             >
@@ -502,59 +627,13 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
           {/* Edit entry lives at the far right of the row, next to the file
             actions dropdown, so the experimental affordance stays out of the
             everyday Viewed/Add/Comment cluster. */}
-          {onEditFile && !isEditing && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!editDisabledReason) {
-                  onEditFile();
-                }
-              }}
-              disabled={!!editDisabledReason}
-              className={`flex items-center rounded text-xs transition-colors ${isVeryTight ? "px-1.5 py-1" : "gap-1 px-2 py-1"} ${
-                editDisabledReason
-                  ? "text-muted-foreground cursor-not-allowed opacity-50"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
-              }`}
-              title={
-                editDisabledReason ??
-                "Edit this file to author a suggestion (experimental)"
-              }
-              data-testid="edit-session-start"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                />
-              </svg>
-              {!isVeryTight && <span>Edit</span>}
-            </button>
-          )}
+          {renderOnEditFile()}
           {/* File actions: open in app (when the live checkout matches this
             snapshot), copy path, copy file diff. Copy actions remain when a
             PR has no checkout or a committed GitButler layer is selected. */}
           {/* Icon-only in the header (the picked app's name shows in the dropdown),
             matching the plan/annotate side. */}
-          {!readOnly && (
-            <OpenInAppButton
-              filePath={filePath}
-              base={state?.agentCwd ?? null}
-              diffText={patch}
-              canOpen={
-                state?.canUseLiveWorkspaceActions !== false &&
-                !(state?.prMetadata && !state?.agentCwd) &&
-                status !== "deleted"
-              }
-            />
-          )}
+          {renderOpenInAppButton()}
         </div>
       )}
       {isCompactTouchLayout &&
@@ -562,4 +641,5 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
       {isCompactTouchLayout && viewedControl}
     </div>
   );
+  return renderCallFlowFileBadge();
 };

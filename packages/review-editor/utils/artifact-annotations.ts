@@ -7,12 +7,14 @@ import type {
 import { AnnotationType } from "@plannotator/ui/types";
 
 /** Format a non-negative media timestamp as M:SS or H:MM:SS. */
+const two = (value: number): string => String(value).padStart(2, "0");
+
 export const formatArtifactTimestamp = (seconds: number): string => {
   const total = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
-  const two = (value: number): string => String(value).padStart(2, "0");
+
   return hours > 0
     ? `${hours}:${two(minutes)}:${two(secs)}`
     : `${minutes}:${two(secs)}`;
@@ -34,6 +36,9 @@ export const artifactAnchorLabel = (
     }
     case "page": {
       return "Whole artifact";
+    }
+    default: {
+      throw new Error("Unexpected artifact kind");
     }
   }
 };

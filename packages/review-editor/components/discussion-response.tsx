@@ -4,10 +4,11 @@ import React, { lazy, Suspense } from "react";
 
 import { CopyButton } from "./copy-button";
 
-const MermaidBlock = lazy(async () => ({
-  default: (await import("@plannotator/ui/components/mermaid-block"))
-    .MermaidBlock,
-}));
+const MermaidBlock = lazy(async () => {
+  const { MermaidBlock: Component } =
+    await import("@plannotator/ui/components/mermaid-block");
+  return { default: Component };
+});
 
 const renderCodeBlock = (block: Block) => {
   if (block.language === "mermaid") {
@@ -36,6 +37,7 @@ const renderCodeBlock = (block: Block) => {
       </div>
     );
   }
+  return null;
 };
 
 export const DiscussionMarkdown = ({ text }: { text: string }) => (

@@ -9,10 +9,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import { DiffTypePicker } from "./diff-type-picker";
 
 const hasDom = typeof document !== "undefined";
@@ -24,16 +25,16 @@ const mount = async (node: React.ReactElement): Promise<HTMLDivElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(node);
+  await act(() => {
+    must(root).render(node);
   });
   return host;
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
     root = null;
   }

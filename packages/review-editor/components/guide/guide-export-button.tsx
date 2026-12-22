@@ -1,6 +1,8 @@
 import { Download, Link2 } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
+import { useOnChange } from "../../hooks/use-on-change";
+import { readJson, consume, isRecord } from "../../utils/values";
 import { GuideShareDialog, formatShareBytes } from "./guide-share-dialog";
 import type {
   GuideShareCreated,
@@ -25,10 +27,10 @@ interface ShareInfo {
 }
 
 const parseExportInfo = (input: unknown): ExportInfo | null => {
-  if (typeof input !== "object" || input === null) {
+  if (!isRecord(input)) {
     return null;
   }
-  const r = input as Record<string, unknown>;
+  const r = input;
   if (
     typeof r.bytes !== "number" ||
     !Number.isFinite(r.bytes) ||
@@ -40,16 +42,16 @@ const parseExportInfo = (input: unknown): ExportInfo | null => {
 };
 
 const parseShareInfo = (input: unknown): ShareInfo | null => {
-  if (typeof input !== "object" || input === null) {
+  if (!isRecord(input)) {
     return null;
   }
-  const r = input as Record<string, unknown>;
+  const r = input;
   if (typeof r.enabled !== "boolean" || typeof r.serviceUrl !== "string") {
     return null;
   }
   let existing: GuideShareExisting | null = null;
-  if (typeof r.existing === "object" && r.existing !== null) {
-    const e = r.existing as Record<string, unknown>;
+  if (isRecord(r.existing)) {
+    const e = r.existing;
     if (typeof e.url === "string" && typeof e.createdAt === "string") {
       existing = { url: e.url, createdAt: e.createdAt };
     }
@@ -91,42 +93,46 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({
   const [created, setCreated] = useState<GuideShareCreated | null>(null);
   const encoded = encodeURIComponent(jobId);
 
-  useEffect(() => {
+  useOnChange(encoded, () => {
     let cancelled = false;
     setInfo(null);
     setShare(null);
     setShareOpen(false);
     setCreated(null);
-    fetch(`/api/guide/${encoded}/export-info`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+    consume(
+      fetch(`/api/guide/${encoded}/export-info`).then(async (res) =>
+        res.ok ? await readJson(res) : null
+      ),
+      (data) => {
         if (cancelled) {
           return;
         }
         setInfo(parseExportInfo(data));
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setInfo(null);
-        }
-      });
-    fetch(`/api/guide/${encoded}/share-info`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+      }
+    ).catch(() => {
+      if (!cancelled) {
+        setInfo(null);
+      }
+    });
+    consume(
+      fetch(`/api/guide/${encoded}/share-info`).then(async (res) =>
+        res.ok ? await readJson(res) : null
+      ),
+      (data) => {
         if (cancelled) {
           return;
         }
         setShare(parseShareInfo(data));
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setShare(null);
-        }
-      });
+      }
+    ).catch(() => {
+      if (!cancelled) {
+        setShare(null);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [encoded]);
+  });
 
   if (!info) {
     return null;

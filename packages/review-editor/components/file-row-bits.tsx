@@ -33,27 +33,25 @@ export const ViewedControl: React.FC<{
     side="bottom"
     delayDuration={300}
   >
-    <span
-      role="checkbox"
-      aria-checked={isViewed}
-      aria-label={isViewed ? "Viewed — unmark" : "Mark as viewed"}
-      // tabIndex + key handling: these controls live INSIDE the row <button>
-      // (a real nested <button> is invalid HTML), so they need their own
-      // focus stop and Enter/Space activation to be keyboard-operable.
-      tabIndex={0}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle?.();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
+    <label className="hover:bg-muted/50 focus-within:outline-primary/60 relative flex h-4 w-4 flex-shrink-0 cursor-pointer items-center justify-center rounded focus-within:outline">
+      <input
+        className="absolute inset-0 z-10 cursor-pointer opacity-0"
+        type="checkbox"
+        checked={isViewed}
+        readOnly
+        aria-label={isViewed ? "Viewed — unmark" : "Mark as viewed"}
+        onClick={(e) => {
           e.stopPropagation();
           onToggle?.();
-        }
-      }}
-      className="hover:bg-muted/50 focus-visible:outline-primary/60 flex h-4 w-4 flex-shrink-0 cursor-pointer items-center justify-center rounded focus-visible:outline focus-visible:outline-1"
-    >
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.click();
+          }
+        }}
+      />
       {isViewed ? (
         <svg
           className="text-success h-3.5 w-3.5"
@@ -79,7 +77,7 @@ export const ViewedControl: React.FC<{
           <circle cx="12" cy="12" r="9" />
         </svg>
       )}
-    </span>
+    </label>
   </Tooltip>
 );
 
@@ -104,25 +102,12 @@ export const StageControl: React.FC<{
   }
   return (
     <Tooltip content="Stage file (git add)" side="bottom" delayDuration={300}>
-      <span
-        role="button"
-        // tabIndex + key handling: lives INSIDE the row <button> (a real nested
-        // <button> is invalid HTML), so it needs its own focus stop and
-        // Enter/Space activation to be keyboard-operable.
-        tabIndex={0}
+      <button
+        type="button"
         onClick={(e) => {
           e.stopPropagation();
           if (!isStaging) {
             onStage?.();
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!isStaging) {
-              onStage?.();
-            }
           }
         }}
         className="stage-plus border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/60 hover:bg-muted/50 focus-visible:outline-primary/60 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline focus-visible:outline-1"
@@ -145,7 +130,7 @@ export const StageControl: React.FC<{
             />
           </svg>
         )}
-      </span>
+      </button>
     </Tooltip>
   );
 };
@@ -233,11 +218,18 @@ export const QuestionBadge: React.FC<{ filePath: string }> = ({ filePath }) => {
   ).length;
   const failed = count - answered - answering;
   const title = `${label}: ${answered} answered, ${answering} answering${failed ? `, ${failed} failed` : ""}`;
-  const color = answered
-    ? "text-orange-600 dark:text-orange-400"
-    : answering
-      ? "text-muted-foreground"
-      : "text-primary";
+  const resolveColor = () => {
+    if (answered) {
+      return "text-orange-600 dark:text-orange-400";
+    }
+
+    if (answering) {
+      return "text-muted-foreground";
+    }
+
+    return "text-primary";
+  };
+  const color = resolveColor();
   return (
     <span
       className={`flex flex-shrink-0 items-center gap-0.5 text-[10px] ${color}`}

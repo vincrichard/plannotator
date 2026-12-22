@@ -21,12 +21,23 @@ import {
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import {
+  repeatWhile,
+  StubEventSource,
+  missingComponent,
+  asyncStub,
+  requestObject,
+  stubFetchFn,
+  must,
+  act,
+} from "./testing/helpers";
+
 // Vite-only virtual module (`?worker&inline`), stubbed like app.panelView.test.tsx.
-mock.module("./worker-pool", () => ({
+void mock.module("./worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
@@ -34,15 +45,19 @@ mock.module("./worker-pool", () => ({
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? missingComponent;
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 const patchFor = (path: string) =>
@@ -100,28 +115,12 @@ const COMMITS_PAGE = {
   base: "main@origin",
 };
 
-class StubEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readyState = 1;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  addEventListener(): void {}
-  removeEventListener(): void {}
-  close(): void {}
-}
-
 let switchRequests: { diffType: string; base?: string }[] = [];
 
 const makeFetch = (initialDiffType: string): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
-  const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const impl = asyncStub((input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
@@ -140,9 +139,13 @@ const makeFetch = (initialDiffType: string): typeof fetch => {
       });
     }
     if (url.pathname === "/api/diff/switch") {
-      const body = JSON.parse(String(init?.body ?? "{}")) as {
-        diffType: string;
-        base?: string;
+      const payload = requestObject(init?.body);
+      if (typeof payload.diffType !== "string") {
+        throw new TypeError("Expected diff type");
+      }
+      const body = {
+        diffType: payload.diffType,
+        ...(typeof payload.base === "string" ? { base: payload.base } : {}),
       };
       switchRequests.push(body);
       const isCommit = body.diffType.startsWith("jj-commit:");
@@ -190,8 +193,8 @@ const makeFetch = (initialDiffType: string): typeof fetch => {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     return Response.json({});
-  };
-  return impl as unknown as typeof fetch;
+  });
+  return stubFetchFn(impl);
 };
 
 let root: Root | null = null;
@@ -199,7 +202,7 @@ let host: HTMLElement | null = null;
 
 const panelSegment = (label: string): HTMLButtonElement | undefined => {
   const group = document.querySelector<HTMLElement>(
-    '[role="group"][aria-label="Panel view"]'
+    'fieldset[aria-label="Panel view"]'
   );
   return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (el) => el.textContent?.trim() === label
@@ -208,16 +211,18 @@ const panelSegment = (label: string): HTMLButtonElement | undefined => {
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
 const waitFor = async (check: () => boolean, what: string): Promise<void> => {
-  for (let attempt = 0; attempt < 60 && !check(); attempt += 1) {
-    await settle();
-  }
+  await repeatWhile(
+    60,
+    () => !check(),
+    async () => {
+      await settle();
+    }
+  );
   if (!check()) {
     throw new Error(`timed out waiting for ${what}`);
   }
@@ -240,11 +245,11 @@ const mount = async (initialDiffType = "jj-current"): Promise<void> => {
   switchRequests = [];
   globalThis.fetch = makeFetch(initialDiffType);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = StubEventSource;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
   await waitFor(() => !!panelSegment("Tree"), "the panel view toggle");
@@ -252,7 +257,7 @@ const mount = async (initialDiffType = "jj-current"): Promise<void> => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -278,8 +283,8 @@ describe.if(hasDom)("Commits view in a jj session", () => {
     const commits = panelSegment("Commits");
     expect(commits).toBeDefined();
 
-    await act(async () => {
-      commits!.click();
+    await act(() => {
+      must(commits).click();
     });
     await waitFor(() => switchRequests.length > 0, "the auto-select switch");
     expect(switchRequests[0]?.diffType).toBe(`jj-commit:${HEAD_ID}`);
@@ -294,8 +299,8 @@ describe.if(hasDom)("Commits view in a jj session", () => {
     expect(badges).toContain("@");
     expect(badges).not.toContain("HEAD");
 
-    await act(async () => {
-      panelSegment("Tree")!.click();
+    await act(() => {
+      must(panelSegment("Tree")).click();
     });
     await waitFor(() => switchRequests.length > 1, "the restore switch");
     expect(switchRequests[1]?.diffType).toBe("jj-current");

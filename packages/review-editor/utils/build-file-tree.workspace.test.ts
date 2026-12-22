@@ -79,7 +79,7 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     expect(tree[0]?.type).toBe("folder");
 
     // Children: "api/src" (collapsed), "src" (from apps/src), "web/src" (collapsed)
-    const childNames = tree[0]?.children?.map((n) => n.name).sort();
+    const childNames = tree[0]?.children?.map((n) => n.name).toSorted();
     expect(childNames).toEqual(["api/src", "src", "web/src"]);
   });
 
@@ -96,7 +96,7 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
 
     // After collapseSingleChild, packages/core/src collapses to "core/src"
     // and packages/shared/utils/helpers collapses to "shared/utils/helpers"
-    const children = tree[0]?.children?.map((n) => n.name).sort();
+    const children = tree[0]?.children?.map((n) => n.name).toSorted();
     expect(children).toEqual(["core/src", "shared/utils/helpers"]);
   });
 
@@ -189,7 +189,7 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     expect(tree[0]?.name).toBe("repo-a");
     expect(tree[0]?.type).toBe("folder");
 
-    const children = tree[0]?.children?.map((n) => n.name).sort();
+    const children = tree[0]?.children?.map((n) => n.name).toSorted();
     expect(children).toEqual(["lib", "src"]);
   });
 });

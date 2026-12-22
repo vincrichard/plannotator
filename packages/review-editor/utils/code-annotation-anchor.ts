@@ -1,3 +1,4 @@
+import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
 /**
  * Anchors for PR review comments (#1590).
  *
@@ -16,18 +17,17 @@
  *
  * Pure; reads only the per-file patch text.
  */
-
-import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
 import type { CodeAnnotation } from "@plannotator/ui/types";
 
 import type { DiffFile } from "../types";
+import { hasNumber, hasText } from "./values";
 
 /** Upper bound on recorded anchor text; larger selections record nothing. */
 export const MAX_ANCHOR_TEXT_CHARS = 20_000;
 /** Lines of surrounding context recorded on each side of the anchor. */
 export const ANCHOR_CONTEXT_LINES = 2;
 
-const HUNK_CONTEXT = /^@@ [^@]* @@ ?(.*)$/u;
+const HUNK_CONTEXT = /^@@ [^@]* @@ ?(?<context>.*)$/u;
 
 /** Every line of one side of a single file's patch, keyed by line number,
  *  plus the function-context text of the hunk header each line sits under
@@ -36,10 +36,9 @@ const patchSideLines = (
   filePatch: string,
   side: "old" | "new"
 ): Map<number, string> & { hunkContext: Map<number, string> } => {
-  const lines = new Map<number, string>() as Map<number, string> & {
-    hunkContext: Map<number, string>;
-  };
-  lines.hunkContext = new Map<number, string>();
+  const lines = Object.assign(new Map<number, string>(), {
+    hunkContext: new Map<number, string>(),
+  });
   const source = filePatch.split("\n");
   for (const hunk of parsePatchHunks(filePatch)) {
     const context = HUNK_CONTEXT.exec(source[hunk.header] ?? "")?.[1] ?? "";
@@ -121,9 +120,12 @@ const readAnchor = (
   const hunk = all.hunkContext.get(start);
   return {
     text: lines.join("\n"),
-    context: { before, after, ...(hunk ? { hunk } : {}) },
+    context: { before, after, ...(hasText(hunk) ? { hunk } : {}) },
   };
 };
+
+const eq = (x: (string | null)[], y: (string | null)[]) =>
+  x.length === y.length && x.every((v, i) => v === y[i]);
 
 const sameContext = (
   a: AnchorReading["context"],
@@ -132,8 +134,7 @@ const sameContext = (
   if (!b || !Array.isArray(b.before) || !Array.isArray(b.after)) {
     return false;
   }
-  const eq = (x: (string | null)[], y: (string | null)[]) =>
-    x.length === y.length && x.every((v, i) => v === y[i]);
+
   // The hunk's function-context header (when git printed one) must match
   // too: it separates repeated blocks (`}` / `return null;` in two
   // functions). A missing header on either side only matches a missing one,
@@ -221,7 +222,7 @@ export interface ReanchorOptions {
  * File- and review-scoped comments always pass through.
  */
 export const reanchorCodeAnnotations = (
-  annotations: readonly CodeAnnotation[],
+  annotations: CodeAnnotation[],
   files: readonly DiffFile[],
   options: ReanchorOptions = {}
 ): CodeAnnotation[] => {
@@ -234,7 +235,7 @@ export const reanchorCodeAnnotations = (
   const next = annotations.map((annotation) => {
     if (
       !isLineScoped(annotation) ||
-      annotation.outdated ||
+      annotation.outdated === true ||
       !belongsToCurrentDiff(annotation)
     ) {
       return annotation;
@@ -256,7 +257,7 @@ export const reanchorCodeAnnotations = (
     }
     return { ...annotation, outdated: true };
   });
-  return changed ? next : (annotations as CodeAnnotation[]);
+  return changed ? next : annotations;
 };
 
 /**
@@ -264,7 +265,7 @@ export const reanchorCodeAnnotations = (
  * comment is verified (the draft's patch changed).
  */
 export const markOutdatedCodeAnnotations = (
-  annotations: readonly CodeAnnotation[],
+  annotations: CodeAnnotation[],
   files: readonly DiffFile[],
   belongsToCurrentDiff: (annotation: CodeAnnotation) => boolean = () => true,
   currentSnapshot?: string
@@ -307,7 +308,7 @@ export const canPostInline = (
   knownSnapshots: ReadonlyMap<string, string> | undefined,
   currentPrUrl: string | undefined
 ): boolean => {
-  if (annotation.outdated) {
+  if (annotation.outdated === true) {
     return false;
   }
   if (!knownSnapshots || annotation.anchorSnapshot === undefined) {
@@ -328,12 +329,12 @@ export const annotationNavigation = (
   annotation: CodeAnnotation
 ): "call-flow" | "select-file" | "scroll" => {
   if (
-    annotation.callFlowTargets?.length &&
+    hasNumber(annotation.callFlowTargets?.length) &&
     (annotation.scope ?? "line") !== "line"
   ) {
     return "call-flow";
   }
-  if (annotation.outdated) {
+  if (annotation.outdated === true) {
     return "select-file";
   }
   return "scroll";

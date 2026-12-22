@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { useReviewStateOptional } from "../dock/review-state-context";
 import { splitCallFlowFilePath } from "../utils/call-flow-presentation";
+import { noop, hasText } from "../utils/values";
 import { CallFlowRawView } from "./call-flow-raw-view";
 import {
   CallFlowTreeView,
@@ -45,7 +46,10 @@ export const CallFlowFileBadge: React.FC<{
   );
   const analysis = state?.callFlowAnalysis;
   const focusFiles = useMemo(
-    () => (oldPath && oldPath !== filePath ? [filePath, oldPath] : [filePath]),
+    () =>
+      hasText(oldPath) && oldPath !== filePath
+        ? [filePath, oldPath]
+        : [filePath],
     [filePath, oldPath]
   );
   const impacts = useMemo(
@@ -53,7 +57,7 @@ export const CallFlowFileBadge: React.FC<{
       analysis?.status === "ready"
         ? [
             ...(analysis.data.fileImpacts[filePath] ?? []),
-            ...(oldPath && oldPath !== filePath
+            ...(hasText(oldPath) && oldPath !== filePath
               ? (analysis.data.fileImpacts[oldPath] ?? [])
               : []),
           ]
@@ -141,7 +145,7 @@ export const CallFlowFileBadge: React.FC<{
   // pointer really ended up outside.
   useEffect(() => {
     if (!open) {
-      return;
+      return noop;
     }
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     const onScroll = () => {
@@ -178,7 +182,7 @@ export const CallFlowFileBadge: React.FC<{
     return null;
   }
   const openNode = (node: CallFlowNode) => {
-    if (!node.file) {
+    if (!hasText(node.file)) {
       return;
     }
     state.openDiffFile(node.file);
@@ -190,7 +194,7 @@ export const CallFlowFileBadge: React.FC<{
       <button
         type="button"
         className="call-flow-file-badge call-flow-file-badge-missing"
-        onClick={state.openCallFlowPanel}
+        {...{ onClick: state.openCallFlowPanel }}
         title={`${skippedLanguage.label} support is not installed`}
       >
         <span className="call-flow-file-badge-label">flow</span>
@@ -211,17 +215,31 @@ export const CallFlowFileBadge: React.FC<{
         className={`call-flow-file-badge ${failed ? "call-flow-file-badge-error" : "call-flow-file-badge-disabled"}`}
         onClick={failed ? state.openCallFlowPanel : undefined}
         disabled={!failed}
-        title={
-          failed
-            ? "Call-flow analysis needs attention"
-            : analysis.status === "loading"
-              ? "Tracing call flow…"
-              : "No changed call paths in this file"
-        }
+        title={(() => {
+          if (failed) {
+            return "Call-flow analysis needs attention";
+          }
+
+          if (analysis.status === "loading") {
+            return "Tracing call flow…";
+          }
+
+          return "No changed call paths in this file";
+        })()}
       >
         <span className="call-flow-file-badge-label">flow</span>
         <span className="call-flow-file-badge-count">
-          {failed ? "!" : analysis.status === "loading" ? "…" : "0"}
+          {(() => {
+            if (failed) {
+              return "!";
+            }
+
+            if (analysis.status === "loading") {
+              return "…";
+            }
+
+            return "0";
+          })()}
         </span>
       </button>
     );
@@ -313,7 +331,7 @@ export const CallFlowFileBadge: React.FC<{
               <CallFlowTreeView
                 trees={trees}
                 onOpenNode={openNode}
-                onAnnotateTargets={state.onAddCallFlowAnnotation}
+                {...{ onAnnotateTargets: state.onAddCallFlowAnnotation }}
                 focusFiles={focusFiles}
                 canInteractWithNode={state.isCallFlowNodeInPatch}
                 onAnnotationDraftChange={(active) => {
@@ -331,7 +349,7 @@ export const CallFlowFileBadge: React.FC<{
             ) : (
               <CallFlowRawView
                 sections={rawSections}
-                onAnnotateTargets={state.onAddCallFlowAnnotation}
+                {...{ onAnnotateTargets: state.onAddCallFlowAnnotation }}
                 onAnnotationDraftChange={(active) => {
                   annotationDraftActiveRef.current = active;
                   if (!active) {

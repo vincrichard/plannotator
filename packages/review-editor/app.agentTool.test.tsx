@@ -16,12 +16,22 @@ import {
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import {
+  repeatWhile,
+  StubEventSource,
+  missingComponent,
+  asyncStub,
+  requestText,
+  stubFetchFn,
+  act,
+} from "./testing/helpers";
+
 // Vite-only virtual module (`?worker&inline`): stubbed like app.panelView.test.tsx.
-mock.module("./worker-pool", () => ({
+void mock.module("./worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
@@ -29,7 +39,7 @@ mock.module("./worker-pool", () => ({
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? missingComponent;
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
@@ -40,8 +50,12 @@ const SETTING_ROW = "[data-agent-tool-setting]";
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 const PATCH = [
@@ -74,22 +88,6 @@ const diffPayload = (
   serverConfig: { ...agentTool },
 });
 
-class StubEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readyState = 1;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  addEventListener(): void {}
-  removeEventListener(): void {}
-  close(): void {}
-}
-
 let configPosts: unknown[] = [];
 
 const makeFetch = (
@@ -97,7 +95,7 @@ const makeFetch = (
   agentTool: Record<string, unknown> | undefined
 ): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init).
-  const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const impl = asyncStub((input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
@@ -119,7 +117,7 @@ const makeFetch = (
       });
     }
     if (url.pathname === "/api/config" && init?.method === "POST") {
-      configPosts.push(JSON.parse(String(init.body)));
+      configPosts.push(JSON.parse(requestText(init.body)));
       return Response.json({ ok: true });
     }
     if (url.pathname === "/api/ai/capabilities") {
@@ -129,8 +127,8 @@ const makeFetch = (
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     return Response.json({});
-  };
-  return impl as unknown as typeof fetch;
+  });
+  return stubFetchFn(impl);
 };
 
 let root: Root | null = null;
@@ -138,9 +136,7 @@ let host: HTMLElement | null = null;
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
@@ -164,28 +160,32 @@ const mount = async (
   configStore.loadFromBackend();
   globalThis.fetch = makeFetch(origin, agentTool);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = StubEventSource;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (
-    let attempt = 0;
-    attempt < 40 && !document.body.textContent?.includes("parse.ts");
-    attempt += 1
-  ) {
-    await settle();
-  }
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    await settle();
-  }
+  await repeatWhile(
+    40,
+    () => !document.body.textContent?.includes("parse.ts"),
+    async () => {
+      await settle();
+    }
+  );
+  await repeatWhile(
+    10,
+    () => true,
+    async () => {
+      await settle();
+    }
+  );
 };
 
 const unmount = async (): Promise<void> => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -212,7 +212,7 @@ const openSettings = async (): Promise<void> => {
   if (!options) {
     throw new Error("Options menu did not render");
   }
-  await act(async () => {
+  await act(() => {
     options.click();
   });
   const item = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -221,7 +221,7 @@ const openSettings = async (): Promise<void> => {
   if (!item) {
     throw new Error("Settings item did not render");
   }
-  await act(async () => {
+  await act(() => {
     item.click();
   });
   await settle();
@@ -252,20 +252,20 @@ describe.if(hasDom)("agent tool switch in code review", () => {
     seedEarlierChainSeen();
     await mount("pi", PI_OFF);
     expect(
-      document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")
+      document.querySelector<HTMLElement>(DIALOG)?.dataset.agentToolHost
     ).toBe("pi");
 
-    await act(async () => {
+    await act(() => {
       buttonIn(DIALOG, "Yes, turn it on").click();
     });
     await settle();
     expect(configPosts).toEqual([{ agentTool: true }]);
     expect(memory.get(AGENT_TOOL_KEY)).toBe("1");
 
-    await act(async () => {
+    await act(() => {
       buttonIn(DIALOG, "Done").click();
     });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
 
     await openSettings();
     expect(
@@ -278,7 +278,7 @@ describe.if(hasDom)("agent tool switch in code review", () => {
   test("no offer and no row where the server reports no tool host", async () => {
     seedEarlierChainSeen();
     await mount("opencode", undefined);
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
     await openSettings();
     expect(
@@ -290,7 +290,7 @@ describe.if(hasDom)("agent tool switch in code review", () => {
   test("the Settings row is locked under PLANNOTATOR_AGENT_TOOL, and there is no offer", async () => {
     seedEarlierChainSeen();
     await mount("pi", { ...PI_OFF, agentToolEnv: false });
-    expect(document.querySelector(DIALOG)).toBeNull();
+    expect(document.querySelector<HTMLElement>(DIALOG)).toBeNull();
     await openSettings();
     const toggle = document.querySelector<HTMLButtonElement>(
       `${SETTING_ROW} button[role="switch"]`

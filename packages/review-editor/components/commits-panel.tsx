@@ -3,6 +3,7 @@ import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-are
 import { formatRelativeTime } from "@plannotator/ui/utils/ai-chat-format";
 import React from "react";
 
+import { hasText } from "../utils/values";
 import { Avatar } from "./avatar";
 import { PanelViewToggle } from "./panel-view-toggle";
 import type { ReviewPanelView } from "./panel-view-toggle";
@@ -47,6 +48,7 @@ const CommitRow: React.FC<{
   onSelect: () => void;
 }> = ({ commit, isActive, headLabel, onSelect }) => (
   <button
+    type="button"
     onClick={onSelect}
     className={`w-full px-2 py-1.5 text-left transition-colors ${
       isActive ? "bg-primary/10" : "hover:bg-muted/50"
@@ -125,7 +127,7 @@ export const CommitsPanel: React.FC<CommitsPanelProps> = ({
   // isPastBase is a suffix of the linear walk (reachability from the base is
   // monotone along first parents), so one boundary is exhaustive.
   const boundaryIndex = commits.findIndex((c) => c.isPastBase);
-  const showGroups = boundaryIndex !== -1 && !!base;
+  const showGroups = boundaryIndex !== -1 && hasText(base);
 
   return (
     <aside
@@ -156,76 +158,93 @@ export const CommitsPanel: React.FC<CommitsPanelProps> = ({
 
       <OverlayScrollArea className="min-h-0 flex-1">
         <div className="py-1">
-          {error && commits.length === 0 ? (
-            // Full-panel error only when there's nothing to show — an error
-            // with a populated list renders inline below it instead, so a
-            // failed page/refresh never wipes the rail the user is reading.
-            <div className="space-y-2 px-2 py-4 text-center">
-              <div className="text-destructive text-xs break-words">
-                {error}
-              </div>
-              <button
-                onClick={onRetry}
-                className="text-primary/80 decoration-primary/40 hover:text-primary text-[11px] underline underline-offset-2 transition-colors"
-              >
-                Retry
-              </button>
-            </div>
-          ) : isLoading && commits.length === 0 ? (
-            <div className="text-muted-foreground/50 py-6 text-center text-xs">
-              Loading commits…
-            </div>
-          ) : commits.length === 0 ? (
-            <div className="text-muted-foreground/50 py-6 text-center text-xs">
-              No commits
-            </div>
-          ) : (
-            <>
-              {commits.map((commit, index) => (
-                <React.Fragment key={commit.sha}>
-                  {showGroups && index === 0 && boundaryIndex > 0 && (
-                    <GroupHeader
-                      label="On this branch"
-                      title={`Commits that exist only on this branch — not yet part of ${base}.`}
-                    />
-                  )}
-                  {showGroups && index === boundaryIndex && (
-                    <BaseBoundary base={base} />
-                  )}
-                  <CommitRow
-                    commit={commit}
-                    isActive={commit.sha === activeCommitSha}
-                    headLabel={headLabel}
-                    onSelect={() => {
-                      onSelectCommit(commit.sha);
-                    }}
-                  />
-                </React.Fragment>
-              ))}
-              {hasMore && (
-                <button
-                  onClick={onShowMore}
-                  disabled={isLoadingMore}
-                  className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors disabled:opacity-50"
-                >
-                  {isLoadingMore ? "Loading…" : "Show more"}
-                </button>
-              )}
-              {error && (
-                <div className="text-destructive flex items-center gap-2 px-2 py-1.5 text-[11px]">
-                  <span className="flex-1 truncate" title={error}>
+          {(() => {
+            if (hasText(error) && commits.length === 0) {
+              return (
+                // Full-panel error only when there's nothing to show — an error
+                // with a populated list renders inline below it instead, so a
+                // failed page/refresh never wipes the rail the user is reading.
+                <div className="space-y-2 px-2 py-4 text-center">
+                  <div className="text-destructive text-xs break-words">
                     {error}
-                  </span>
+                  </div>
                   <button
+                    type="button"
                     onClick={onRetry}
-                    className="text-primary/80 decoration-primary/40 hover:text-primary flex-shrink-0 underline underline-offset-2 transition-colors"
+                    className="text-primary/80 decoration-primary/40 hover:text-primary text-[11px] underline underline-offset-2 transition-colors"
                   >
                     Retry
                   </button>
                 </div>
-              )}
-            </>
-          )}
+              );
+            }
+
+            if (isLoading && commits.length === 0) {
+              return (
+                <div className="text-muted-foreground/50 py-6 text-center text-xs">
+                  Loading commits…
+                </div>
+              );
+            }
+
+            if (commits.length === 0) {
+              return (
+                <div className="text-muted-foreground/50 py-6 text-center text-xs">
+                  No commits
+                </div>
+              );
+            }
+
+            return (
+              <>
+                {commits.map((commit, index) => (
+                  <React.Fragment key={commit.sha}>
+                    {showGroups && index === 0 && boundaryIndex > 0 && (
+                      <GroupHeader
+                        label="On this branch"
+                        title={`Commits that exist only on this branch — not yet part of ${base}.`}
+                      />
+                    )}
+                    {showGroups && index === boundaryIndex && (
+                      <BaseBoundary base={base} />
+                    )}
+                    <CommitRow
+                      commit={commit}
+                      isActive={commit.sha === activeCommitSha}
+                      headLabel={headLabel}
+                      onSelect={() => {
+                        onSelectCommit(commit.sha);
+                      }}
+                    />
+                  </React.Fragment>
+                ))}
+                {hasMore && (
+                  <button
+                    type="button"
+                    onClick={onShowMore}
+                    disabled={isLoadingMore}
+                    className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors disabled:opacity-50"
+                  >
+                    {isLoadingMore ? "Loading…" : "Show more"}
+                  </button>
+                )}
+                {hasText(error) && (
+                  <div className="text-destructive flex items-center gap-2 px-2 py-1.5 text-[11px]">
+                    <span className="flex-1 truncate" title={error}>
+                      {error}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="text-primary/80 decoration-primary/40 hover:text-primary flex-shrink-0 underline underline-offset-2 transition-colors"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       </OverlayScrollArea>
     </aside>

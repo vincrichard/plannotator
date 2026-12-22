@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../../testing/helpers";
 import type { PRArtifact } from "../../utils/pr-artifacts";
 import { PRArtifactGallery } from "./pr-artifact-gallery";
 
@@ -43,7 +44,7 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root !== null) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
     root = null;
   }
   host?.remove();
@@ -60,13 +61,15 @@ describe("PRArtifactGallery", () => {
       const selected: string[] = [];
       host = document.createElement("div");
       document.body.append(host);
-      await act(async () => {
-        root = createRoot(host!);
+      await act(() => {
+        root = createRoot(must(host));
         root.render(
           <PRArtifactGallery
             artifacts={artifacts}
             provider={{ platform: "github", host: "github.com" }}
-            onSelectArtifact={(artifactId) => selected.push(artifactId)}
+            onSelectArtifact={(artifactId) => {
+              selected.push(artifactId);
+            }}
           />
         );
       });
@@ -81,7 +84,7 @@ describe("PRArtifactGallery", () => {
       expect(videoButton).not.toBeNull();
       expect(document.querySelectorAll("button")).toHaveLength(2);
 
-      await act(async () => {
+      await act(() => {
         videoButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       expect(selected).toEqual(["video-artifact"]);

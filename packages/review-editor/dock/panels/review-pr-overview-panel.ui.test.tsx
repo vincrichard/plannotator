@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
-import type { IDockviewPanelProps } from "dockview-react";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { missingComponent, act } from "../../testing/helpers";
+import { reviewState } from "../../testing/review-state";
 import { ReviewStateProvider } from "../review-state-context";
-import type { ReviewState } from "../review-state-context";
 
 const hasDom = typeof document !== "undefined";
 const overviewModule = hasDom
@@ -15,7 +15,7 @@ const overviewModule = hasDom
   : null;
 // SAFETY: DOM-gated tests never render this component when the dynamic import is absent.
 const ReviewPROverviewPanel =
-  overviewModule?.ReviewPROverviewPanel as (typeof import("./review-pr-overview-panel"))["ReviewPROverviewPanel"];
+  overviewModule?.ReviewPROverviewPanel ?? missingComponent;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -54,7 +54,7 @@ const renderOverview = async (
   context: PRContext,
   compact: boolean
 ): Promise<void> => {
-  const state = {
+  const state = reviewState({
     prMetadata: metadata,
     prContext: context,
     isPRContextLoading: false,
@@ -63,17 +63,16 @@ const renderOverview = async (
     platformUser: null,
     isCompactTouchLayout: compact,
     onAddCommentAnnotation: () => {},
-    onAskAIForComment: undefined,
     commentScrollTarget: null,
-  } as unknown as ReviewState;
+  });
 
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () =>
+  await act(() =>
     root?.render(
       <ReviewStateProvider value={state}>
-        <ReviewPROverviewPanel {...({} as IDockviewPanelProps)} />
+        <ReviewPROverviewPanel />
       </ReviewStateProvider>
     )
   );
@@ -81,7 +80,7 @@ const renderOverview = async (
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -127,7 +126,7 @@ describe("ReviewPROverviewPanel responsive composition", () => {
       expect(commentsButton).not.toBeUndefined();
       expect(document.querySelectorAll("section")).toHaveLength(1);
 
-      await act(async () => commentsButton?.click());
+      await act(() => commentsButton?.click());
       expect(document.body.textContent).toContain(
         "Please keep the mobile shell focused."
       );

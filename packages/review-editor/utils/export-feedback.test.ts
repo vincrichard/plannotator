@@ -415,13 +415,13 @@ describe("exportReviewFeedback", () => {
 
   it("contains exactly one top-level heading so integrations can use the output directly", () => {
     const result = exportReviewFeedback([ann()]);
-    const headingMatches = result.match(/^# /gmu) || [];
+    const headingMatches = result.match(/^# /gmu) ?? [];
     expect(headingMatches).toHaveLength(1);
   });
 
   it("contains exactly one top-level heading in PR mode", () => {
     const result = exportReviewFeedback([ann()], prMeta);
-    const headingMatches = result.match(/^# /gmu) || [];
+    const headingMatches = result.match(/^# /gmu) ?? [];
     expect(headingMatches).toHaveLength(1);
   });
 

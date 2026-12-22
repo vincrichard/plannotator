@@ -11,28 +11,27 @@
  */
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import { setControlValue, stubFetchFn, must, act } from "../testing/helpers";
 
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef(() => null),
 }));
 
@@ -77,57 +76,97 @@ const waitFor = async <T,>(
   timeoutMs = 3000
 ): Promise<T> => {
   const start = Date.now();
-  for (;;) {
+  const poll = async (): Promise<T> => {
     const value = read();
-    if (value) {
+    if (value !== undefined && value !== null) {
       return value;
     }
     if (Date.now() - start > timeoutMs) {
       throw new Error("waitFor timed out");
     }
     await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      await Bun.sleep(20);
     });
-  }
+    return await poll();
+  };
+  return await poll();
 };
+
+const view = (
+  props: Partial<React.ComponentProps<typeof DiffViewer>>,
+  onToggleViewed: () => void
+) => (
+  <DiffViewer
+    patch={TEXT_PATCH}
+    filePath="calc.ts"
+    diffStyle="unified"
+    annotations={[]}
+    selectedAnnotationId={null}
+    scrollTargetAnnotation={null}
+    pendingSelection={null}
+    onLineSelection={() => {}}
+    onAddAnnotation={() => {}}
+    onAddFileComment={() => {}}
+    onEditAnnotation={() => {}}
+    onSelectAnnotation={() => {}}
+    onDeleteAnnotation={() => {}}
+    onToggleViewed={onToggleViewed}
+    onStage={() => {}}
+    canStage
+    {...props}
+  />
+);
+
+const emptyContents = () => ({ oldContent: null, newContent: null });
 
 describe.if(hasDom)("header control visibility (DOM)", () => {
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
   const originalFetch = globalThis.fetch;
 
-  async function render(
+  const render = async (
     node: React.ReactElement,
-    contents: { oldContent: string | null; newContent: string | null } = {
-      oldContent: null,
-      newContent: null,
-    }
-  ) {
-    globalThis.fetch = stubFetchFn(
-      async () =>
-        new Response(JSON.stringify(contents), {
-          headers: { "content-type": "application/json" },
-        })
+    contents: {
+      oldContent: string | null;
+      newContent: string | null;
+    } = emptyContents()
+  ) => {
+    globalThis.fetch = stubFetchFn(() =>
+      Response.json(contents, {
+        headers: { "content-type": "application/json" },
+      })
     );
 
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(node);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
+      must(root).render(node);
+      await Bun.sleep(25);
     });
     return host;
-  }
+  };
 
+  const open = async (fileOccurrence: number) => {
+    if (root) {
+      await act(() => {
+        must(root).unmount();
+      });
+    }
+    const el = await render(view({ fileOccurrence }, () => {}));
+    await act(() => {
+      must(
+        el.querySelector<HTMLButtonElement>(
+          'button[title="Add file-scoped comment"]'
+        )
+      ).click();
+    });
+    return must(document.querySelector("textarea"));
+  };
   afterEach(async () => {
     if (root) {
-      await act(async () => {
-        root!.unmount();
+      await act(() => {
+        must(root).unmount();
       });
       root = null;
     }
@@ -136,68 +175,32 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
     globalThis.fetch = originalFetch;
   });
 
-  const view = (
-    props: Partial<React.ComponentProps<typeof DiffViewer>>,
-    onToggleViewed: () => void
-  ) => (
-    <DiffViewer
-      patch={TEXT_PATCH}
-      filePath="calc.ts"
-      diffStyle="unified"
-      annotations={[]}
-      selectedAnnotationId={null}
-      scrollTargetAnnotation={null}
-      pendingSelection={null}
-      onLineSelection={() => {}}
-      onAddAnnotation={() => {}}
-      onAddFileComment={() => {}}
-      onEditAnnotation={() => {}}
-      onSelectAnnotation={() => {}}
-      onDeleteAnnotation={() => {}}
-      onToggleViewed={onToggleViewed}
-      onStage={() => {}}
-      canStage
-      {...props}
-    />
-  );
-
   test("both header buttons render by default and Viewed fires its handler", async () => {
     let toggled = 0;
-    const el = await render(view({}, () => toggled++));
+    const el = await render(
+      view({}, () => {
+        toggled += 1;
+      })
+    );
     const viewedBtn = el.querySelector<HTMLButtonElement>(VIEWED_BUTTON);
     expect(viewedBtn).not.toBeNull();
     expect(el.querySelector(STAGE_BUTTON)).not.toBeNull();
-    await act(async () => {
-      viewedBtn!.click();
+    await act(() => {
+      must(viewedBtn).click();
     });
     expect(toggled).toBe(1);
   });
 
   test("an unsent file comment stays with the diff it was typed on", async () => {
-    const open = async (fileOccurrence: number) => {
-      if (root) {
-        await act(async () => {
-          root!.unmount();
-        });
-      }
-      const el = await render(view({ fileOccurrence }, () => {}));
-      await act(async () => {
-        el.querySelector<HTMLButtonElement>(
-          'button[title="Add file-scoped comment"]'
-        )!.click();
-      });
-      return document.querySelector("textarea")!;
-    };
     const box = await open(1);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value"
-      )!.set!.call(box, "about the second commit");
+    await act(() => {
+      setControlValue(box, "about the second commit");
       box.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect((await open(0)).value).toBe("");
-    expect((await open(1)).value).toBe("about the second commit");
+    const firstBox = await open(0);
+    expect(firstBox.value).toBe("");
+    const secondBox = await open(1);
+    expect(secondBox.value).toBe("about the second commit");
   });
 
   test("showViewedControls={false} hides only the Viewed button", async () => {
@@ -222,21 +225,21 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
     );
 
     const menuButton = () =>
-      el.querySelector<HTMLButtonElement>("[data-markdown-view-menu]")!;
-    const choose = async (view: string) => {
-      await act(async () => {
+      must(el.querySelector<HTMLButtonElement>("[data-markdown-view-menu]"));
+    const choose = async (candidateView: string) => {
+      await act(() => {
         menuButton().click();
       });
       const option = await waitFor(() =>
         document.querySelector<HTMLElement>(
-          `[data-markdown-view-option="${view}"]`
+          `[data-markdown-view-option="${candidateView}"]`
         )
       );
-      await act(async () => {
+      await act(() => {
         option.click();
       });
     };
-    expect(menuButton().getAttribute("data-markdown-view")).toBe("source");
+    expect(menuButton().dataset.markdownView).toBe("source");
     await choose("changes");
     await waitFor(() => el.querySelector(".plan-diff-added h1"));
 
@@ -256,7 +259,7 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
 
     await choose("source");
     expect(el.querySelector("h1")).toBeNull();
-    expect(menuButton().getAttribute("data-markdown-view")).toBe("source");
+    expect(menuButton().dataset.markdownView).toBe("source");
   });
 
   test("non-Markdown files do not show the preview toggle", async () => {

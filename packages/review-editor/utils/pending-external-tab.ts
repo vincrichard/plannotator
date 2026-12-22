@@ -15,11 +15,11 @@
 
 /** The slice of `Window` this module touches; injectable for tests. */
 export interface TabOpener {
-  open(
+  open: (
     url?: string,
     target?: string,
     features?: string
-  ): PendingTabWindow | null;
+  ) => PendingTabWindow | null;
 }
 
 export interface PendingTabWindow {
@@ -30,7 +30,7 @@ export interface PendingTabWindow {
     title: string;
     body: { textContent: string | null } | null;
   } | null;
-  close(): void;
+  close: () => void;
 }
 
 /**
@@ -71,6 +71,17 @@ export const openPendingTab = (
  * is opened directly, which is a no-op where popups are blocked — the
  * completion screen's links cover that. With no URL the placeholder closes.
  */
+export const closePendingTab = (tab: PendingTabWindow | null): void => {
+  if (!tab || tab.closed) {
+    return;
+  }
+  try {
+    tab.close();
+  } catch {
+    // Already gone.
+  }
+};
+
 export const settlePendingTab = (
   tab: PendingTabWindow | null,
   urls: readonly string[],
@@ -80,11 +91,11 @@ export const settlePendingTab = (
     closePendingTab(tab);
     return;
   }
-  urls.forEach((url, index) => {
+  for (const [index, url] of urls.entries()) {
     if (index === 0 && tab && !tab.closed) {
       try {
         tab.location.href = url;
-        return;
+        continue;
       } catch {
         // Fall through to a direct open.
       }
@@ -94,17 +105,7 @@ export const settlePendingTab = (
     } catch {
       // Blocked: the completion screen links remain.
     }
-  });
+  }
 };
 
 /** Close a placeholder tab the submission will not use. */
-export function closePendingTab(tab: PendingTabWindow | null): void {
-  if (!tab || tab.closed) {
-    return;
-  }
-  try {
-    tab.close();
-  } catch {
-    // Already gone.
-  }
-}

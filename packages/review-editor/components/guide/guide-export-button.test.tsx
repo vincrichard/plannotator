@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../../testing/helpers";
+import { requestUrl, stubFetchFn, must, act } from "../../testing/helpers";
+import { requireInstance } from "../../utils/values";
 import { GuideExportButton } from "./guide-export-button";
 
 const hasDom = typeof document !== "undefined";
@@ -14,7 +15,7 @@ const originalFetch = globalThis.fetch;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -22,32 +23,28 @@ afterEach(async () => {
   globalThis.fetch = originalFetch;
 });
 
-async function render(jobId: string) {
+const render = async (jobId: string) => {
   // A second render inside one test replaces the previous tree instead of leaking it into document.body.
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   host?.remove();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<GuideExportButton jobId={jobId} />);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    must(root).render(<GuideExportButton jobId={jobId} />);
+    await Bun.sleep(10);
   });
-}
+};
 
-async function click(el: Element | null) {
+const click = async (el: Element | null) => {
   expect(el).not.toBeNull();
   await act(async () => {
-    (el as HTMLElement).click();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    requireInstance(el, HTMLElement).click();
+    await Bun.sleep(10);
   });
-}
+};
 
 const EXPORT_INFO = {
   bytes: 345_678,
@@ -65,43 +62,49 @@ interface StubCall {
  * Routes the export-info / share-info preflights and the share create/delete
  * calls; records every call so tests can assert what was (not) sent.
  */
+const resolve = (r: Response | (() => Response) | undefined) =>
+  typeof r === "function" ? r() : r;
+
 const stubFetch = (routes: {
   exportInfo?: Response | (() => Response);
   shareInfo?: Response | (() => Response);
   share?: (method: string, body: unknown) => Response;
 }): StubCall[] => {
   const calls: StubCall[] = [];
-  const resolve = (r: Response | (() => Response) | undefined) =>
-    typeof r === "function" ? r() : r;
-  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const method = init?.method ?? "GET";
-    const body =
-      typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    calls.push({ url, method, body });
-    if (url.endsWith("/export-info")) {
-      return Promise.resolve(
-        resolve(routes.exportInfo) ?? Response.json(EXPORT_INFO)
+
+  globalThis.fetch = stubFetchFn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
+      const method = init?.method ?? "GET";
+      const body: unknown =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ url, method, body });
+      if (url.endsWith("/export-info")) {
+        return await Promise.resolve(
+          resolve(routes.exportInfo) ?? Response.json(EXPORT_INFO)
+        );
+      }
+      if (url.endsWith("/share-info")) {
+        return await Promise.resolve(
+          resolve(routes.shareInfo) ??
+            Response.json({ enabled: true, serviceUrl: "https://guides.show" })
+        );
+      }
+      if (url.endsWith("/share") && routes.share) {
+        return await Promise.resolve(routes.share(method, body));
+      }
+      return await Promise.resolve(
+        new Response("not stubbed", { status: 500 })
       );
     }
-    if (url.endsWith("/share-info")) {
-      return Promise.resolve(
-        resolve(routes.shareInfo) ??
-          Response.json({ enabled: true, serviceUrl: "https://guides.show" })
-      );
-    }
-    if (url.endsWith("/share") && routes.share) {
-      return Promise.resolve(routes.share(method, body));
-    }
-    return Promise.resolve(new Response("not stubbed", { status: 500 }));
-  }) as typeof fetch;
+  );
   return calls;
 };
 
 const dialog = () =>
   document.querySelector('[data-testid="guide-share-dialog"]');
 const shareButton = () =>
-  host!.querySelector('button[data-testid="guide-share"]');
+  must(host).querySelector('button[data-testid="guide-share"]');
 
 describe("GuideExportButton", () => {
   test.skipIf(!hasDom)(
@@ -109,40 +112,46 @@ describe("GuideExportButton", () => {
     async () => {
       const calls = stubFetch({});
       await render("saved:1000-x");
-      expect(calls.map((c) => c.url).sort()).toEqual([
+      expect(calls.map((c) => c.url).toSorted()).toEqual([
         "/api/guide/saved%3A1000-x/export-info",
         "/api/guide/saved%3A1000-x/share-info",
       ]);
-      const link = host!.querySelector(
-        'a[data-testid="guide-export"]'
-      ) as HTMLAnchorElement | null;
+      const link = must(host).querySelector('a[data-testid="guide-export"]');
       expect(link).not.toBeNull();
-      expect(link!.getAttribute("href")).toBe(
+      expect(must(link).getAttribute("href")).toBe(
         "/api/guide/saved%3A1000-x/export"
       );
-      expect(link!.getAttribute("download")).toBe("guided-review-x.html");
-      expect(link!.textContent).toContain("346 KB");
+      expect(must(link).getAttribute("download")).toBe("guided-review-x.html");
+      expect(must(link).textContent).toContain("346 KB");
     }
   );
 
   test.skipIf(!hasDom)(
     "renders nothing when the guide is not exportable or the preflight fails",
     async () => {
-      globalThis.fetch = stubFetchFn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ error: "not retained" }), {
-            status: 404,
-          })
-        )
+      globalThis.fetch = stubFetchFn(
+        async () =>
+          await Promise.resolve(
+            Response.json(
+              { error: "not retained" },
+              {
+                status: 404,
+              }
+            )
+          )
       );
       await render("job-1");
-      expect(host!.querySelector('[data-testid="guide-export"]')).toBeNull();
+      expect(
+        must(host).querySelector('[data-testid="guide-export"]')
+      ).toBeNull();
       expect(shareButton()).toBeNull();
-      globalThis.fetch = stubFetchFn(() =>
-        Promise.reject(new Error("offline"))
+      globalThis.fetch = stubFetchFn(
+        async () => await Promise.reject(new Error("offline"))
       );
       await render("job-2");
-      expect(host!.querySelector('[data-testid="guide-export"]')).toBeNull();
+      expect(
+        must(host).querySelector('[data-testid="guide-export"]')
+      ).toBeNull();
       expect(shareButton()).toBeNull();
     }
   );
@@ -156,14 +165,14 @@ describe("GuideExportButton", () => {
       });
       await render("job-1");
       expect(
-        host!.querySelector('a[data-testid="guide-export"]')
+        must(host).querySelector('a[data-testid="guide-export"]')
       ).not.toBeNull();
       expect(shareButton()).toBeNull();
 
       stubFetch({ shareInfo: () => new Response("nope", { status: 404 }) });
       await render("job-2");
       expect(
-        host!.querySelector('a[data-testid="guide-export"]')
+        must(host).querySelector('a[data-testid="guide-export"]')
       ).not.toBeNull();
       expect(shareButton()).toBeNull();
     }
@@ -189,7 +198,7 @@ describe("GuideExportButton", () => {
       // Opening the dialog uploads nothing.
       expect(calls.filter((c) => c.url.endsWith("/share"))).toHaveLength(0);
       expect(dialog()).not.toBeNull();
-      expect(dialog()!.textContent).toContain("346 KB");
+      expect(must(dialog()).textContent).toContain("346 KB");
 
       await click(document.querySelector('[data-testid="guide-share-create"]'));
       const uploads = calls.filter((c) => c.url.endsWith("/share"));
@@ -204,7 +213,7 @@ describe("GuideExportButton", () => {
           ?.textContent
       ).toBe("tok-1");
       // The header control now knows a link exists.
-      expect(shareButton()!.textContent).toContain("Share link");
+      expect(must(shareButton()).textContent).toContain("Share link");
     }
   );
 
@@ -295,7 +304,7 @@ describe("GuideExportButton", () => {
       expect(
         document.querySelector('[data-testid="guide-share-url"]')
       ).toBeNull();
-      expect(shareButton()!.textContent).toContain("Create share link");
+      expect(must(shareButton()).textContent).toContain("Create share link");
     }
   );
 
@@ -318,7 +327,7 @@ describe("GuideExportButton", () => {
             : new Response(null, { status: 405 }),
       });
       await render("saved:1000-x");
-      expect(shareButton()!.textContent).toContain("Share link");
+      expect(must(shareButton()).textContent).toContain("Share link");
       await click(shareButton());
       expect(
         document.querySelector('[data-testid="guide-share-url"]')?.textContent
@@ -342,7 +351,7 @@ describe("GuideExportButton", () => {
       expect(
         document.querySelector('[data-testid="guide-share-remove"]')
       ).toBeNull();
-      expect(shareButton()!.textContent).toContain("Create share link");
+      expect(must(shareButton()).textContent).toContain("Create share link");
     }
   );
 });

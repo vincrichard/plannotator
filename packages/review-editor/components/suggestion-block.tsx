@@ -1,5 +1,6 @@
 import React from "react";
 
+import { hasText } from "../utils/values";
 import { HighlightedCode } from "./highlighted-code";
 import { SuggestionDiff } from "./suggestion-diff";
 
@@ -10,7 +11,7 @@ export const SuggestionBlock: React.FC<{
   language?: string | undefined;
   compact?: boolean | undefined;
 }> = ({ code, originalCode, language, compact }) => (
-  <div className={`suggestion-block${compact ? " compact" : ""}`}>
+  <div className={`suggestion-block${compact === true ? " compact" : ""}`}>
     <div className="suggestion-block-header">
       <svg
         className="h-3 w-3"
@@ -27,7 +28,7 @@ export const SuggestionBlock: React.FC<{
       </svg>
       Suggestion
     </div>
-    {originalCode ? (
+    {hasText(originalCode) ? (
       <SuggestionDiff original={originalCode} suggested={code} />
     ) : (
       <pre className="suggestion-block-code">

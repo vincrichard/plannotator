@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import { ReviewSubmissionDialog } from "./review-submission-dialog";
 import type {
   ReviewSubmission,
@@ -48,13 +49,13 @@ const renderSubmission = async (
 ): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await act(() => {
+    root = createRoot(must(host));
     root.render(
       <ReviewSubmissionDialog
         isOpen
         action={options.action ?? "comment"}
-        onActionChange={options.onActionChange}
+        {...{ onActionChange: options.onActionChange }}
         requestChangesUnavailableReason={
           options.requestChangesUnavailableReason
         }
@@ -84,7 +85,7 @@ const actionButton = (): HTMLButtonElement | null =>
 
 afterEach(async () => {
   if (root !== null) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
     root = null;
   }
   host?.remove();
@@ -104,11 +105,10 @@ describe("ReviewSubmissionDialog submission outcomes", () => {
         document.querySelector(".pn-visible-viewport-overlay")
       ).not.toBeNull();
       expect(
-        document
-          .querySelector("textarea")
-          ?.hasAttribute("data-pn-mobile-editable")
+        document.querySelector("textarea")?.dataset.pnMobileEditable !==
+          undefined
       ).toBe(true);
-      expect(actionButton()?.hasAttribute("data-pn-touch-target")).toBe(true);
+      expect(actionButton()?.dataset.pnTouchTarget !== undefined).toBe(true);
     }
   );
 
@@ -137,7 +137,7 @@ describe("ReviewSubmissionDialog submission outcomes", () => {
         },
       });
 
-      await act(async () => {
+      await act(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );
@@ -241,12 +241,12 @@ describe("ReviewSubmissionDialog submission outcomes", () => {
 });
 
 // #1611: the dialog is where Comment vs Request changes is chosen.
-describe("ReviewSubmissionDialog review event choice", () => {
-  const radio = (value: "comment" | "request_changes") =>
-    document.querySelector<HTMLInputElement>(
-      `[data-review-event-choice] input[value="${value}"]`
-    );
+const radio = (value: "comment" | "request_changes") =>
+  document.querySelector<HTMLInputElement>(
+    `[data-review-event-choice] input[value="${value}"]`
+  );
 
+describe("ReviewSubmissionDialog review event choice", () => {
   test.skipIf(!hasDom)(
     "offers no choice unless the caller asks for one (the primary Post Comments flow)",
     async () => {
@@ -261,7 +261,9 @@ describe("ReviewSubmissionDialog review event choice", () => {
       const picked: string[] = [];
       await renderSubmission({ targets: [baseTarget], orphans: [] }, "", {
         action: "request_changes",
-        onActionChange: (next) => picked.push(next),
+        onActionChange: (next) => {
+          picked.push(next);
+        },
       });
       expect(radio("request_changes")?.checked).toBe(true);
       // Frozen copy (maintainer-approved): the confirm names the event it posts.
@@ -270,8 +272,8 @@ describe("ReviewSubmissionDialog review event choice", () => {
           (b) => b.textContent?.trim() === "Request Changes"
         )
       ).toBe(true);
-      await act(async () => {
-        radio("comment")!.click();
+      await act(() => {
+        must(radio("comment")).click();
       });
       expect(picked).toEqual(["comment"]);
     }
@@ -284,12 +286,13 @@ describe("ReviewSubmissionDialog review event choice", () => {
         onActionChange: () => {},
         requestChangesUnavailableReason: "SENTINEL_REASON",
       });
-      const option = radio("request_changes")!;
+      const option = must(radio("request_changes"));
       expect(option.disabled).toBe(true);
       // Sentinel: the reason is wired to the disabled option, whatever its copy.
       expect(
-        document.getElementById(option.getAttribute("aria-describedby")!)
-          ?.textContent
+        document.querySelector(
+          `[id="${must(option.getAttribute("aria-describedby"))}"]`
+        )?.textContent
       ).toBe("SENTINEL_REASON");
       expect(radio("comment")?.disabled).toBe(false);
     }

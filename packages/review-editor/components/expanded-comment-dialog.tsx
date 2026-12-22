@@ -4,6 +4,7 @@ import { useReviewAnnotationToolbarShortcuts } from "@plannotator/ui/shortcuts";
 import React, { useRef, useState } from "react";
 
 import { useReviewDiscussions } from "../hooks/use-review-discussions";
+import { withCleanup, runAsync, hasText } from "../utils/values";
 import { QuestionMarkIcon } from "./question-mark-icon";
 
 interface ExpandedCommentDialogProps {
@@ -13,7 +14,7 @@ interface ExpandedCommentDialogProps {
   isEditing: boolean;
   canSubmit: boolean;
   aiAvailable?: boolean;
-  onAskAI?: (question: string) => void | Promise<boolean | void>;
+  onAskAI?: (question: string) => undefined | Promise<boolean | undefined>;
   onSubmit: () => void;
   onCollapse: () => void;
   onCancel: () => void;
@@ -42,8 +43,9 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
   hasSuggestedCode = false,
 }) => {
   const discussions = useReviewDiscussions();
-  const AskIcon = discussions?.supported ? QuestionMarkIcon : SparklesIcon;
-  const askLabel = discussions?.supported ? "Ask agent" : "Ask AI";
+  const AskIcon =
+    discussions?.supported === true ? QuestionMarkIcon : SparklesIcon;
+  const askLabel = discussions?.supported === true ? "Ask agent" : "Ask AI";
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropPressed = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -63,7 +65,7 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
           canSubmit &&
           !event.isComposing &&
           event.target instanceof Node &&
-          !!dialogRef.current?.contains(event.target),
+          !(dialogRef.current?.contains(event.target) !== true),
         handle: (event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -73,7 +75,7 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
       cancel: {
         when: (event) =>
           event.target instanceof Node &&
-          !!dialogRef.current?.contains(event.target),
+          !(dialogRef.current?.contains(event.target) !== true),
         handle: (event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -88,14 +90,17 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
       return;
     }
     setSendingQuestion(true);
-    try {
-      await onAskAI?.(commentText.trim());
-    } finally {
-      setSendingQuestion(false);
-    }
+    await withCleanup(
+      async () => {
+        await onAskAI?.(commentText.trim());
+      },
+      () => {
+        setSendingQuestion(false);
+      }
+    );
   };
 
-  return (
+  const renderDialogRoot = () => (
     <Dialog.Root
       open
       onOpenChange={(open, details) => {
@@ -129,8 +134,8 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
                 ? () => {
                     const textarea = textareaRef.current;
                     if (textarea) {
-                      textarea.selectionStart = textarea.selectionEnd =
-                        textarea.value.length;
+                      textarea.selectionEnd = textarea.value.length;
+                      textarea.selectionStart = textarea.selectionEnd;
                     }
                     return textarea;
                   }
@@ -139,7 +144,7 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
             finalFocus={false}
             className="pn-responsive-composer-dialog pn-review-composer-dialog bg-popover border-border pointer-events-auto relative flex flex-col overflow-hidden rounded-xl border shadow-2xl"
           >
-            {discussions?.supported && discussions.error && (
+            {discussions?.supported === true && hasText(discussions.error) && (
               <p role="alert" className="text-destructive px-4 pt-3 text-xs">
                 {discussions.error}
               </p>
@@ -199,7 +204,7 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
                 {aiAvailable && (
                   <button
                     type="button"
-                    onClick={handleAskAI}
+                    onClick={runAsync(handleAskAI)}
                     disabled={!askAIEnabled}
                     className="text-muted-foreground hover:text-primary inline-flex items-center gap-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     title={
@@ -256,6 +261,7 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
       </Dialog.Portal>
     </Dialog.Root>
   );
+  return renderDialogRoot();
 };
 
 const CollapseIcon = () => (

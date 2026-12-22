@@ -1,5 +1,9 @@
 import type { CallFlowResponse } from "@plannotator/shared/call-flow-types";
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useCallback, useState } from "react";
+
+import { readResponse, isCallFlow } from "../utils/api-responses";
+import { consume, noop, hasText } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 export type CallFlowAnalysisState =
   | { status: "idle" }
@@ -27,44 +31,50 @@ export const useCallFlowAnalysis = (
     setAttempt((value) => value + 1);
   }, []);
 
-  useEffect(() => {
-    if (!available || !snapshotId) {
-      setState({ status: "idle" });
-      return;
-    }
-    const controller = new AbortController();
-    setState({ status: "loading" });
-    fetch(
-      `/api/call-flow?snapshot=${encodeURIComponent(snapshotId)}&attempt=${attempt}`,
-      { signal: controller.signal }
-    )
-      .then(async (response) => {
-        const payload = (await response.json()) as CallFlowResponse;
-        return payload;
-      })
-      .then((payload) => {
-        if (controller.signal.aborted) {
-          return;
+  useOnChange(
+    useMemo(
+      () => [attempt, available, snapshotId],
+      [attempt, available, snapshotId]
+    ),
+    () => {
+      if (!available || !hasText(snapshotId)) {
+        setState({ status: "idle" });
+        return noop;
+      }
+      const controller = new AbortController();
+      setState({ status: "loading" });
+      consume(
+        fetch(
+          `/api/call-flow?snapshot=${encodeURIComponent(snapshotId)}&attempt=${attempt}`,
+          { signal: controller.signal }
+        ).then(async (response) => {
+          const payload = await readResponse(response, isCallFlow);
+          return payload;
+        }),
+        (payload) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setState(
+            payload.status === "ok"
+              ? { status: "ready", data: payload }
+              : { status: "error", error: payload }
+          );
         }
-        setState(
-          payload.status === "ok"
-            ? { status: "ready", data: payload }
-            : { status: "error", error: payload }
-        );
-      })
-      .catch((error) => {
+      ).catch((error_: unknown) => {
         if (controller.signal.aborted) {
           return;
         }
         setState({
           status: "error",
-          error: error instanceof Error ? error : new Error(String(error)),
+          error: error_ instanceof Error ? error_ : new Error(String(error_)),
         });
       });
-    return () => {
-      controller.abort();
-    };
-  }, [attempt, available, snapshotId]);
+      return () => {
+        controller.abort();
+      };
+    }
+  );
 
   return { state, retry };
 };

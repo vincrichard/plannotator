@@ -3,6 +3,8 @@ import type { DiffOption } from "@plannotator/shared/types";
 import { Tooltip } from "@plannotator/ui/components/tooltip";
 import React, { useState } from "react";
 
+import { hasText } from "../utils/values";
+
 interface DiffTypePickerProps {
   options: DiffOption[];
   activeDiffType: string;
@@ -76,7 +78,7 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
     // session start; render it from the live active base instead so the
     // dropdown agrees with the adjacent base picker after a base switch or a
     // --base launch.
-    if (opt.id === "since-base" && activeBase) {
+    if (opt.id === "since-base" && hasText(activeBase)) {
       return `All changes since ${displayRef(activeBase)}`;
     }
     return opt.label;
@@ -88,8 +90,10 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
+        aria-label="Choose diff type"
         render={
           <button
+            aria-label="Choose diff type"
             type="button"
             disabled={isLoading}
             className="bg-muted text-foreground focus:ring-primary/50 flex w-full items-center gap-1.5 rounded px-2.5 py-1.5 text-xs focus:ring-1 focus:outline-none disabled:cursor-wait disabled:opacity-50"
@@ -97,7 +101,7 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
         }
       >
         <span className="flex-1 truncate text-left">{activeLabel}</span>
-        {isLoading ? (
+        {isLoading === true ? (
           <svg
             className="text-muted-foreground h-3.5 w-3.5 flex-shrink-0 animate-spin"
             fill="none"
@@ -174,7 +178,7 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
                     )}
                   </span>
                   <span className="flex-1 truncate">{displayLabel(opt)}</span>
-                  {hint && (
+                  {hasText(hint) && (
                     <Tooltip
                       content={hint}
                       side="right"
@@ -182,6 +186,7 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
                       wide
                     >
                       <span
+                        role="presentation"
                         className="text-muted-foreground hover:text-foreground flex-shrink-0"
                         onPointerDown={(e) => {
                           e.stopPropagation();

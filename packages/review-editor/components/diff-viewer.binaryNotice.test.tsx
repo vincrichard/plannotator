@@ -12,28 +12,27 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { OVERSIZED_REVIEW_STUB_MARKER } from "@plannotator/shared/diff-paths";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import { stubFetchFn, must, act } from "../testing/helpers";
 
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef(() => null),
 }));
 
@@ -110,31 +109,31 @@ describe.if(hasDom)("contentless binary card presentation (DOM)", () => {
   let host: HTMLDivElement | null = null;
   const originalFetch = globalThis.fetch;
 
-  async function render(patch: string, filePath: string) {
+  const render = async (patch: string, filePath: string) => {
     // There is no expandable content for these shapes; keep the lookup inert.
-    globalThis.fetch = stubFetchFn(
-      async () =>
-        new Response(JSON.stringify({ oldContent: null, newContent: null }), {
+    globalThis.fetch = stubFetchFn(() =>
+      Response.json(
+        { oldContent: null, newContent: null },
+        {
           headers: { "content-type": "application/json" },
-        })
+        }
+      )
     );
 
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(view(patch, filePath));
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
+      must(root).render(view(patch, filePath));
+      await Bun.sleep(25);
     });
     return host;
-  }
+  };
 
   afterEach(async () => {
     if (root) {
-      await act(async () => {
-        root!.unmount();
+      await act(() => {
+        must(root).unmount();
       });
       root = null;
     }
@@ -147,7 +146,7 @@ describe.if(hasDom)("contentless binary card presentation (DOM)", () => {
     const el = await render(STUB_PATCH, "src/Panel.tsx");
     const notice = el.querySelector(NOTICE_SELECTOR);
     expect(notice).not.toBeNull();
-    expect(notice!.textContent).toContain("content not shown");
+    expect(must(notice).textContent).toContain("content not shown");
   });
 
   test("a genuine binary file explains its empty body too", async () => {

@@ -1,4 +1,5 @@
 import type { ReviewSearchMatch } from "./review-search";
+import { instanceOrNull, hasText, textOr } from "./values";
 
 const PASSIVE_MATCH_BACKGROUND = "#fef08a";
 const ACTIVE_MATCH_BACKGROUND = "#f59e0b";
@@ -12,12 +13,9 @@ const escapeRegExp = (value: string): string =>
 
 export const getSearchRoots = (root: ParentNode): ParentNode[] => {
   const roots: ParentNode[] = [root];
-  const elementRoot = root as Element;
-  const walker = document.createTreeWalker(
-    elementRoot,
-    NodeFilter.SHOW_ELEMENT
-  );
-  let current = walker.currentNode as Element | null;
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let current: Node | null = walker.currentNode;
 
   while (current) {
     if (current instanceof HTMLElement && current.shadowRoot) {
@@ -26,7 +24,7 @@ export const getSearchRoots = (root: ParentNode): ParentNode[] => {
       // double all clear/apply work over its subtree).
       roots.push(...getSearchRoots(current.shadowRoot));
     }
-    current = walker.nextNode() as Element | null;
+    current = walker.nextNode();
   }
 
   return roots;
@@ -40,14 +38,14 @@ const markedItemNodes = new WeakSet<HTMLElement>();
 
 export const clearSearchHighlights = (root: ParentNode) => {
   const marks = root.querySelectorAll("mark[data-review-search-match]");
-  marks.forEach((mark) => {
+  for (const mark of marks) {
     const parent = mark.parentNode;
     if (!parent) {
-      return;
+      continue;
     }
-    parent.replaceChild(document.createTextNode(mark.textContent || ""), mark);
+    mark.replaceWith(document.createTextNode(mark.textContent || ""));
     parent.normalize();
-  });
+  }
 };
 
 const getLineSelector = (match: ReviewSearchMatch): string => {
@@ -102,12 +100,12 @@ export const applySearchHighlights = (
     return;
   }
 
-  const regex = new RegExp(escapeRegExp(trimmed), "gi");
+  const regex = new RegExp(escapeRegExp(trimmed), "giu");
 
   // Group matches by line so we process each line element once,
   // assigning each DOM occurrence to the correct match object.
   const lineGroups = new Map<string, ReviewSearchMatch[]>();
-  searchMatches.forEach((match) => {
+  for (const match of searchMatches) {
     const key = lineKey(match);
     const group = lineGroups.get(key);
     if (group) {
@@ -115,21 +113,21 @@ export const applySearchHighlights = (
     } else {
       lineGroups.set(key, [match]);
     }
-  });
+  }
 
-  lineGroups.forEach((matches) => {
-    const firstMatch = matches[0];
+  const highlightLine = (matches: ReviewSearchMatch[]) => {
+    const [firstMatch] = matches;
     if (!firstMatch) {
       return;
     }
-    const lineEl = root.querySelector(getLineSelector(firstMatch));
+    const lineEl = root.querySelector<HTMLElement>(getLineSelector(firstMatch));
     if (!lineEl) {
       return;
     }
 
     const textWalker = document.createTreeWalker(lineEl, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => {
-        if (!node.nodeValue?.trim()) {
+        if (!hasText(node.nodeValue?.trim())) {
           return NodeFilter.FILTER_REJECT;
         }
         if (node.parentElement?.closest("mark[data-review-search-match]")) {
@@ -139,32 +137,32 @@ export const applySearchHighlights = (
       },
     });
 
-    let textNode = textWalker.nextNode() as Text | null;
+    let textNode = instanceOrNull(textWalker.nextNode(), Text);
     let matchIndex = 0;
 
     while (textNode) {
-      const value = textNode.nodeValue || "";
+      const value = textOr(textNode.nodeValue, "");
       regex.lastIndex = 0;
       const matchesInNode = [...value.matchAll(regex)];
 
       if (matchesInNode.length === 0) {
-        textNode = textWalker.nextNode() as Text | null;
+        textNode = instanceOrNull(textWalker.nextNode(), Text);
         continue;
       }
 
       const fragment = document.createDocumentFragment();
       let cursor = 0;
 
-      matchesInNode.forEach((nodeMatch) => {
+      for (const nodeMatch of matchesInNode) {
         const index = nodeMatch.index ?? 0;
         const len = nodeMatch[0].length;
         if (index > cursor) {
           fragment.append(document.createTextNode(value.slice(cursor, index)));
         }
 
-        const matchObj = matches[matchIndex] ?? matches[matches.length - 1];
+        const matchObj = matches[matchIndex] ?? matches.at(-1);
         if (!matchObj) {
-          return;
+          continue;
         }
         const mark = document.createElement("mark");
         mark.dataset.reviewSearchMatch = matchObj.id;
@@ -173,17 +171,20 @@ export const applySearchHighlights = (
         fragment.append(mark);
         matchIndex += 1;
         cursor = index + len;
-      });
+      }
 
       if (cursor < value.length) {
         fragment.append(document.createTextNode(value.slice(cursor)));
       }
 
-      const nextNode = textWalker.nextNode() as Text | null;
+      const nextNode = instanceOrNull(textWalker.nextNode(), Text);
       textNode.parentNode?.replaceChild(fragment, textNode);
       textNode = nextNode;
     }
-  });
+  };
+  for (const matches of lineGroups.values()) {
+    highlightLine(matches);
+  }
 };
 
 /**
@@ -257,19 +258,19 @@ export const swapActiveSearchHighlight = (
 ): void => {
   const roots = getSearchRoots(container);
   for (const root of roots) {
-    const prev = root.querySelector(
+    const prev = root.querySelector<HTMLElement>(
       "mark[data-review-search-active]"
-    ) as HTMLElement | null;
+    );
     if (prev) {
       decorateSearchMatch(prev, false);
     }
-    if (newActiveId) {
+    if (hasText(newActiveId)) {
       // Match ids embed file paths — CSS.escape so a path character that is
       // special inside an attribute selector can't throw from querySelector
       // and silently abort the active-match swap.
-      const next = root.querySelector(
+      const next = root.querySelector<HTMLElement>(
         `mark[data-review-search-match="${CSS.escape(newActiveId)}"]`
-      ) as HTMLElement | null;
+      );
       if (next) {
         decorateSearchMatch(next, true);
       }
@@ -318,16 +319,14 @@ export const scrollToSearchMatch = (
   root: ParentNode,
   match: ReviewSearchMatch
 ): boolean => {
-  const lineEl = root.querySelector(
-    getLineSelector(match)
-  ) as HTMLElement | null;
+  const lineEl = root.querySelector<HTMLElement>(getLineSelector(match));
   if (!lineEl) {
     return false;
   }
 
-  const mark = root.querySelector(
+  const mark = root.querySelector<HTMLElement>(
     `mark[data-review-search-match="${CSS.escape(match.id)}"]`
-  ) as HTMLElement | null;
+  );
   scrollSearchTargetIntoContainer(scrollContainer, mark ?? lineEl);
   mark?.scrollIntoView({
     behavior: "smooth",

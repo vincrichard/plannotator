@@ -1,7 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 import type { ReviewDiscussion } from "../../core/review-discussions";
+import { useOnChange } from "../hooks/use-on-change";
 import { useReviewDiscussions } from "../hooks/use-review-discussions";
+import {
+  withCleanup,
+  noop,
+  defined,
+  hasNumber,
+  hasText,
+} from "../utils/values";
 import { DiscussionMarkdown, DiscussionResponse } from "./discussion-response";
 
 const elapsed = (ms: number) => {
@@ -9,21 +17,34 @@ const elapsed = (ms: number) => {
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 };
 
+const renderMessage = (message: ReviewDiscussion["messages"][number]) => (
+  <div key={message.id}>
+    {message.role === "assistant" ? (
+      <DiscussionResponse text={message.text} />
+    ) : (
+      <>
+        <div className="text-muted-foreground text-xs">You</div>
+        <DiscussionMarkdown text={message.text} />
+      </>
+    )}
+  </div>
+);
+
 export const ReviewDiscussionThread = ({
   thread,
 }: {
   thread: ReviewDiscussion;
 }) => {
-  const discussions = useReviewDiscussions()!;
+  const discussions = defined(useReviewDiscussions());
   const expanded = discussions.expandedThreads[thread.id] ?? false;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [converting, setConverting] = useState(false);
   const [now, setNow] = useState(Date.now);
   const answering = thread.status === "answering";
-  useEffect(() => {
+  useOnChange(answering, () => {
     if (!answering) {
-      return;
+      return noop;
     }
     setNow(Date.now());
     const timer = setInterval(() => {
@@ -32,10 +53,10 @@ export const ReviewDiscussionThread = ({
     return () => {
       clearInterval(timer);
     };
-  }, [answering]);
+  });
   const { activity } = thread;
   const startedAt = activity?.startedAt ?? thread.updatedAt;
-  const quiet =
+  const resolveQuiet = () =>
     answering &&
     !discussions.disconnected &&
     now -
@@ -45,50 +66,223 @@ export const ReviewDiscussionThread = ({
         activity?.waitRequestedAt ?? 0
       ) >=
       3 * 60_000;
+  const quiet = resolveQuiet();
   const draft = discussions.drafts[thread.id] ?? "";
   const readonly = thread.snapshotId !== discussions.snapshotId;
-  const busy = pending || thread.status === "answering" || discussions.ended;
+  const resolveBusy = () =>
+    pending || thread.status === "answering" || discussions.ended;
+  const busy = resolveBusy();
   const unread =
     thread.status === "answered" &&
     discussions.seen[thread.id] !== thread.updatedAt;
-  const awaitingReply =
+  const resolveAwaitingReply = () =>
     thread.messages.length === 1 && thread.messages[0]?.role === "assistant";
-  const latestQuestionIndex = thread.messages.reduce(
-    (latest, message, index) => (message.role === "user" ? index : latest),
-    0
+  const awaitingReply = resolveAwaitingReply();
+  const latestQuestionIndex = Math.max(
+    0,
+    thread.messages.findLastIndex((message) => message.role === "user")
   );
   const latestQuestion = thread.messages[latestQuestionIndex];
-  const renderMessage = (message: ReviewDiscussion["messages"][number]) => (
-    <div key={message.id}>
-      {message.role === "assistant" ? (
-        <DiscussionResponse text={message.text} />
-      ) : (
-        <>
-          <div className="text-muted-foreground text-xs">You</div>
-          <DiscussionMarkdown text={message.text} />
-        </>
-      )}
-    </div>
-  );
+
   const run = async (action: () => Promise<unknown>) => {
     setPending(true);
     setError(undefined);
-    try {
-      await action();
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
-    } finally {
-      setPending(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          await action();
+        } catch (error_) {
+          setError(error_ instanceof Error ? error_.message : String(error_));
+        }
+      },
+      () => {
+        setPending(false);
+      }
+    );
   };
-  const send = () =>
-    run(async () => {
+  const send = async () => {
+    await run(async () => {
       await discussions.send(thread.id, draft.trim());
       discussions.setDraft(thread.id, "");
     });
+  };
+  const renderHasNumber = () =>
+    answering &&
+    !discussions.ended && (
+      <div className="text-muted-foreground space-y-2 text-xs">
+        <p>
+          Elapsed: {elapsed(now - startedAt)} ·{" "}
+          {hasNumber(activity?.lastActivityAt)
+            ? `Last activity: ${elapsed(now - activity.lastActivityAt)} ago`
+            : "Waiting for first activity"}
+        </p>
+        {quiet && (
+          <output>
+            No activity received for at least 3 minutes. The agent may still be
+            working. Waiting continues until you cancel or the agent finishes.
+          </output>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {quiet && (
+            <button
+              type="button"
+              className="review-toolbar-btn"
+              disabled={pending}
+              onClick={() => {
+                void run(
+                  async () =>
+                    await discussions.update(thread.id, "keep-waiting")
+                );
+              }}
+            >
+              Keep waiting
+            </button>
+          )}
+          <button
+            type="button"
+            className="review-toolbar-btn"
+            disabled={pending || discussions.disconnected}
+            onClick={() => {
+              void run(
+                async () => await discussions.update(thread.id, "cancel")
+              );
+            }}
+          >
+            Cancel answer
+          </button>
+        </div>
+      </div>
+    );
+  const renderOnClick = () =>
+    thread.status === "resolved" ? (
+      <button
+        type="button"
+        className="review-toolbar-btn"
+        disabled={pending || readonly}
+        onClick={() => {
+          void run(async () => await discussions.update(thread.id, "reopen"));
+        }}
+      >
+        Reopen
+      </button>
+    ) : (
+      <>
+        <label className="block text-xs">
+          {converting
+            ? "Change request (sent with final feedback)"
+            : "Follow-up question"}
+          <textarea
+            className="bg-muted mt-1 w-full rounded p-2 text-xs"
+            aria-label={converting ? "Change request" : "Follow-up question"}
+            rows={3}
+            value={draft}
+            disabled={pending || readonly}
+            onChange={(event) => {
+              discussions.setDraft(thread.id, event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (
+                !converting &&
+                event.key === "Enter" &&
+                (event.metaKey || event.ctrlKey) &&
+                !event.nativeEvent.isComposing &&
+                draft.trim() &&
+                !busy
+              ) {
+                event.preventDefault();
+                void send();
+              }
+            }}
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {converting ? (
+            <>
+              <button
+                type="button"
+                className="review-toolbar-btn primary"
+                disabled={
+                  busy ||
+                  readonly ||
+                  !draft.trim() ||
+                  !discussions.conversionReady
+                }
+                onClick={() => {
+                  void run(async () => {
+                    await discussions.update(
+                      thread.id,
+                      "convert",
+                      draft.trim()
+                    );
+                    discussions.setDraft(thread.id, "");
+                  });
+                }}
+              >
+                Save change request
+              </button>
+              <button
+                type="button"
+                className="review-toolbar-btn"
+                onClick={() => {
+                  setConverting(false);
+                }}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="review-toolbar-btn primary"
+                disabled={
+                  busy || readonly || !draft.trim() || !discussions.available
+                }
+                onClick={() => {
+                  void send();
+                }}
+              >
+                Send question
+              </button>
+              <button
+                type="button"
+                className="review-toolbar-btn"
+                disabled={busy || readonly || !discussions.conversionReady}
+                onClick={() => {
+                  setConverting(true);
+                  if (!draft.trim()) {
+                    discussions.setDraft(
+                      thread.id,
+                      [...thread.messages]
+                        .toReversed()
+                        .find((message) => message.role === "user")?.text ?? ""
+                    );
+                  }
+                }}
+              >
+                Request change
+              </button>
+              <button
+                type="button"
+                className="review-toolbar-btn"
+                disabled={pending}
+                onClick={() => {
+                  void run(
+                    async () => await discussions.update(thread.id, "resolve")
+                  );
+                }}
+              >
+                Resolve
+              </button>
+            </>
+          )}
+        </div>
+      </>
+    );
   return (
     <section className="review-comment" data-discussion-id={thread.id}>
       <button
+        type="button"
         className="flex w-full items-center gap-2 text-left text-xs"
         aria-expanded={expanded}
         onClick={() => {
@@ -98,19 +292,33 @@ export const ReviewDiscussionThread = ({
       >
         <span className="font-medium">Discussion</span>
         <span className="text-muted-foreground">
-          {answering
-            ? discussions.disconnected
-              ? "Connection lost"
-              : quiet
-                ? "No activity received"
-                : "Answering…"
-            : thread.status === "answered"
-              ? awaitingReply
-                ? "Awaiting your reply"
-                : "Answered"
-              : thread.status === "resolved"
-                ? "Resolved"
-                : "Needs attention"}
+          {(() => {
+            if (answering) {
+              if (discussions.disconnected) {
+                return "Connection lost";
+              }
+
+              if (quiet) {
+                return "No activity received";
+              }
+
+              return "Answering…";
+            }
+
+            if (thread.status === "answered") {
+              if (awaitingReply) {
+                return "Awaiting your reply";
+              }
+
+              return "Answered";
+            }
+
+            if (thread.status === "resolved") {
+              return "Resolved";
+            }
+
+            return "Needs attention";
+          })()}
         </span>
         {unread && <span className="text-primary">Unread</span>}
         <span className="ml-auto truncate">{latestQuestion?.text}</span>
@@ -130,53 +338,13 @@ export const ReviewDiscussionThread = ({
             </details>
           )}
           {thread.messages.slice(latestQuestionIndex).map(renderMessage)}
-          {answering && !discussions.ended && (
-            <div className="text-muted-foreground space-y-2 text-xs">
-              <p>
-                Elapsed: {elapsed(now - startedAt)} ·{" "}
-                {activity?.lastActivityAt
-                  ? `Last activity: ${elapsed(now - activity.lastActivityAt)} ago`
-                  : "Waiting for first activity"}
-              </p>
-              {quiet && (
-                <p role="status">
-                  No activity received for at least 3 minutes. The agent may
-                  still be working. Waiting continues until you cancel or the
-                  agent finishes.
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {quiet && (
-                  <button
-                    className="review-toolbar-btn"
-                    disabled={pending}
-                    onClick={() =>
-                      void run(() =>
-                        discussions.update(thread.id, "keep-waiting")
-                      )
-                    }
-                  >
-                    Keep waiting
-                  </button>
-                )}
-                <button
-                  className="review-toolbar-btn"
-                  disabled={pending || discussions.disconnected}
-                  onClick={() =>
-                    void run(() => discussions.update(thread.id, "cancel"))
-                  }
-                >
-                  Cancel answer
-                </button>
-              </div>
-            </div>
-          )}
-          {discussions.connectionError && !discussions.ended && (
+          {renderHasNumber()}
+          {hasText(discussions.connectionError) && !discussions.ended && (
             <p role="alert" className="text-destructive text-xs">
               {discussions.connectionError}
             </p>
           )}
-          {(discussions.ended || error || thread.error) && (
+          {(discussions.ended || hasText(error) || hasText(thread.error)) && (
             <p role="alert" className="text-destructive text-xs">
               {discussions.ended ? discussions.error : (error ?? thread.error)}
             </p>
@@ -191,129 +359,7 @@ export const ReviewDiscussionThread = ({
               This discussion belongs to another review snapshot.
             </p>
           )}
-          {thread.status === "resolved" ? (
-            <button
-              className="review-toolbar-btn"
-              disabled={pending || readonly}
-              onClick={() =>
-                void run(() => discussions.update(thread.id, "reopen"))
-              }
-            >
-              Reopen
-            </button>
-          ) : (
-            <>
-              <label className="block text-xs">
-                {converting
-                  ? "Change request (sent with final feedback)"
-                  : "Follow-up question"}
-                <textarea
-                  className="bg-muted mt-1 w-full rounded p-2 text-xs"
-                  aria-label={
-                    converting ? "Change request" : "Follow-up question"
-                  }
-                  rows={3}
-                  value={draft}
-                  disabled={pending || readonly}
-                  onChange={(event) => {
-                    discussions.setDraft(thread.id, event.target.value);
-                  }}
-                  onKeyDown={(event) => {
-                    if (
-                      !converting &&
-                      event.key === "Enter" &&
-                      (event.metaKey || event.ctrlKey) &&
-                      !event.nativeEvent.isComposing &&
-                      draft.trim() &&
-                      !busy
-                    ) {
-                      event.preventDefault();
-                      void send();
-                    }
-                  }}
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {converting ? (
-                  <>
-                    <button
-                      className="review-toolbar-btn primary"
-                      disabled={
-                        busy ||
-                        readonly ||
-                        !draft.trim() ||
-                        !discussions.conversionReady
-                      }
-                      onClick={() =>
-                        void run(async () => {
-                          await discussions.update(
-                            thread.id,
-                            "convert",
-                            draft.trim()
-                          );
-                          discussions.setDraft(thread.id, "");
-                        })
-                      }
-                    >
-                      Save change request
-                    </button>
-                    <button
-                      className="review-toolbar-btn"
-                      onClick={() => {
-                        setConverting(false);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="review-toolbar-btn primary"
-                      disabled={
-                        busy ||
-                        readonly ||
-                        !draft.trim() ||
-                        !discussions.available
-                      }
-                      onClick={() => void send()}
-                    >
-                      Send question
-                    </button>
-                    <button
-                      className="review-toolbar-btn"
-                      disabled={
-                        busy || readonly || !discussions.conversionReady
-                      }
-                      onClick={() => {
-                        setConverting(true);
-                        if (!draft.trim()) {
-                          discussions.setDraft(
-                            thread.id,
-                            [...thread.messages]
-                              .reverse()
-                              .find((message) => message.role === "user")
-                              ?.text ?? ""
-                          );
-                        }
-                      }}
-                    >
-                      Request change
-                    </button>
-                    <button
-                      className="review-toolbar-btn"
-                      disabled={pending}
-                      onClick={() =>
-                        void run(() => discussions.update(thread.id, "resolve"))
-                      }
-                    >
-                      Resolve
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
-          )}
+          {renderOnClick()}
         </div>
       )}
     </section>
@@ -331,7 +377,7 @@ export const ReviewDiscussionsTab = ({
     fileOccurrence?: number
   ) => void;
 }) => {
-  const discussions = useReviewDiscussions()!;
+  const discussions = defined(useReviewDiscussions());
   const [showResolved, setShowResolved] = useState(false);
   const [sending, setSending] = useState(false);
   const generalDraft = discussions.drafts.general ?? "";
@@ -365,12 +411,12 @@ export const ReviewDiscussionsTab = ({
         reviewing. Change requests are sent with final feedback.
       </p>
       {!discussions.available && (
-        <p role="status" className="text-xs">
+        <output className="text-xs">
           {discussions.reason ??
             "Agent discussions are unavailable for this review."}
-        </p>
+        </output>
       )}
-      {discussions.error && (
+      {hasText(discussions.error) && (
         <p role="alert" className="text-destructive text-xs">
           {discussions.error}
         </p>
@@ -379,16 +425,17 @@ export const ReviewDiscussionsTab = ({
         <div key={question.id} className="text-xs">
           <p>{question.text}</p>
           <button
+            type="button"
             className="review-toolbar-btn"
-            onClick={() =>
+            onClick={() => {
               void discussions.create(
                 question.anchor,
                 question.text,
                 question.codeContext,
                 question.guideContext,
                 question
-              )
-            }
+              );
+            }}
           >
             Retry question
           </button>
@@ -406,9 +453,12 @@ export const ReviewDiscussionsTab = ({
         />
       </label>
       <button
+        type="button"
         className="review-toolbar-btn primary"
         disabled={sending || !discussions.available || !generalDraft.trim()}
-        onClick={() => void sendGeneral()}
+        onClick={() => {
+          void sendGeneral();
+        }}
       >
         Ask agent
       </button>
@@ -425,6 +475,7 @@ export const ReviewDiscussionsTab = ({
       {threads.map((thread) => (
         <div key={thread.id}>
           <button
+            type="button"
             className="text-primary mb-1 text-xs"
             disabled={thread.snapshotId !== discussions.snapshotId}
             onClick={() =>

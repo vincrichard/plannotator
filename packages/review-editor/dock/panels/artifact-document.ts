@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+
+import { useOnChange } from "../../hooks/use-on-change";
+import { consume } from "../../utils/values";
 
 /** Loading state for a remote HTML or Markdown artifact. */
 export type RemoteArtifactDocumentState =
@@ -51,13 +54,13 @@ const cacheDocument = (
   }
 };
 
-const loadRemoteArtifactDocument = (url: string): Promise<string> => {
+const loadRemoteArtifactDocument = async (url: string): Promise<string> => {
   const cached = readCachedDocument(url);
   if (cached?.status === "ready") {
-    return Promise.resolve(cached.content);
+    return await Promise.resolve(cached.content);
   }
   if (cached?.status === "loading") {
-    return cached.promise;
+    return await cached.promise;
   }
 
   const endpoint = `/api/pr-artifact-document?${new URLSearchParams({ url })}`;
@@ -76,12 +79,12 @@ const loadRemoteArtifactDocument = (url: string): Promise<string> => {
       });
       return content;
     })
-    .catch((error: unknown) => {
+    .catch((error_: unknown) => {
       artifactDocumentCache.delete(url);
-      throw error;
+      throw error_;
     });
   cacheDocument(url, { status: "loading", promise });
-  return promise;
+  return await promise;
 };
 
 /**
@@ -97,41 +100,77 @@ export const useRemoteArtifactDocument = (
   const [state, setState] = useState<RemoteArtifactDocumentState>(
     cached?.status === "ready" ? cached : { status: "loading" }
   );
-  useEffect(() => {
-    let cancelled = false;
-    if (!enabled) {
+  useOnChange(
+    useMemo(() => [enabled, url], [enabled, url]),
+    () => {
+      let cancelled = false;
+      if (!enabled) {
+        setState({ status: "loading" });
+        return () => {
+          cancelled = true;
+        };
+      }
+      const current = readCachedDocument(url);
+      if (current?.status === "ready") {
+        setState(current);
+        return () => {
+          cancelled = true;
+        };
+      }
       setState({ status: "loading" });
-      return () => {
-        cancelled = true;
-      };
-    }
-    const current = readCachedDocument(url);
-    if (current?.status === "ready") {
-      setState(current);
-      return () => {
-        cancelled = true;
-      };
-    }
-    setState({ status: "loading" });
-    void loadRemoteArtifactDocument(url)
-      .then((content) => {
+      void consume(loadRemoteArtifactDocument(url), (content) => {
         if (!cancelled) {
           setState({ status: "ready", content });
         }
-      })
-      .catch(() => {
+      }).catch(() => {
         if (!cancelled) {
           setState({ status: "error" });
         }
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, url]);
+      return () => {
+        cancelled = true;
+      };
+    }
+  );
   return state;
 };
 
 /** Resolve a rendered Markdown reference against its remote artifact URL. */
+export const artifactContentBaseUrl = (
+  artifactUrl: string,
+  provider: ArtifactProviderLocation
+): string => {
+  const url = new URL(artifactUrl);
+  if (url.host.toLowerCase() !== provider.host.toLowerCase()) {
+    return artifactUrl;
+  }
+
+  const gitlabBlobMarker = "/-/blob/";
+  if (
+    provider.platform === "gitlab" &&
+    url.pathname.includes(gitlabBlobMarker)
+  ) {
+    url.pathname = url.pathname.replace(gitlabBlobMarker, "/-/raw/");
+    return url.href;
+  }
+
+  if (provider.platform !== "github") {
+    return artifactUrl;
+  }
+  const githubMatch =
+    /^(?<repo>\/[^/]+\/[^/]+)\/(?:blob|raw)\/(?<path>.+)$/u.exec(url.pathname);
+  if (githubMatch) {
+    const [, repoPrefix] = githubMatch;
+    const remainder = githubMatch.at(2);
+    if (url.hostname.toLowerCase() === "github.com") {
+      return `https://raw.githubusercontent.com${repoPrefix}/${remainder}${url.search}`;
+    }
+    url.pathname = `${repoPrefix}/raw/${remainder}`;
+    return url.href;
+  }
+  return artifactUrl;
+};
+
 export const resolveArtifactReferenceUrl = (
   rawUrl: string,
   artifactUrl: string,
@@ -166,41 +205,6 @@ export const resolveArtifactReferenceUrl = (
 };
 
 /** Turn provider file-viewer URLs into raw-content bases for relative assets. */
-export function artifactContentBaseUrl(
-  artifactUrl: string,
-  provider: ArtifactProviderLocation
-): string {
-  const url = new URL(artifactUrl);
-  if (url.host.toLowerCase() !== provider.host.toLowerCase()) {
-    return artifactUrl;
-  }
-
-  const gitlabBlobMarker = "/-/blob/";
-  if (
-    provider.platform === "gitlab" &&
-    url.pathname.includes(gitlabBlobMarker)
-  ) {
-    url.pathname = url.pathname.replace(gitlabBlobMarker, "/-/raw/");
-    return url.href;
-  }
-
-  if (provider.platform !== "github") {
-    return artifactUrl;
-  }
-  const githubMatch = /^(\/[^/]+\/[^/]+)\/(?:blob|raw)\/(.+)$/u.exec(
-    url.pathname
-  );
-  if (githubMatch) {
-    const repoPrefix = githubMatch[1];
-    const remainder = githubMatch[2];
-    if (url.hostname.toLowerCase() === "github.com") {
-      return `https://raw.githubusercontent.com${repoPrefix}/${remainder}${url.search}`;
-    }
-    url.pathname = `${repoPrefix}/raw/${remainder}`;
-    return url.href;
-  }
-  return artifactUrl;
-}
 
 /** Build the same-origin URL used for authenticated provider media/resources. */
 export const artifactContentProxyUrl = (
@@ -294,6 +298,31 @@ const rewriteSrcSetValue = (
 ): string => {
   const candidates: string[] = [];
   let position = 0;
+  const readDescriptor = () => {
+    while (position < value.length && /\s/u.test(value[position] ?? "")) {
+      position += 1;
+    }
+    const descriptorStart = position;
+    let parentheses = 0;
+    while (position < value.length) {
+      const character = value[position];
+      if (character === "(") {
+        parentheses += 1;
+      }
+      if (character === ")" && parentheses > 0) {
+        parentheses -= 1;
+      }
+      if (character === "," && parentheses === 0) {
+        break;
+      }
+      position += 1;
+    }
+    const descriptor = value.slice(descriptorStart, position).trim();
+    if (value[position] === ",") {
+      position += 1;
+    }
+    return descriptor;
+  };
   while (position < value.length) {
     while (position < value.length && /[\s,]/u.test(value[position] ?? "")) {
       position += 1;
@@ -316,32 +345,7 @@ const rewriteSrcSetValue = (
       continue;
     }
 
-    let descriptor = "";
-    if (!endedWithComma) {
-      while (position < value.length && /\s/u.test(value[position] ?? "")) {
-        position += 1;
-      }
-      const descriptorStart = position;
-      let parentheses = 0;
-      while (position < value.length) {
-        const character = value[position];
-        if (character === "(") {
-          parentheses += 1;
-        }
-        if (character === ")" && parentheses > 0) {
-          parentheses -= 1;
-        }
-        if (character === "," && parentheses === 0) {
-          break;
-        }
-        position += 1;
-      }
-      descriptor = value.slice(descriptorStart, position).trim();
-      if (value[position] === ",") {
-        position += 1;
-      }
-    }
-
+    const descriptor = endedWithComma ? "" : readDescriptor();
     const rewrittenUrl = rewriteUrl(rawUrl) ?? rawUrl;
     candidates.push(
       descriptor === "" ? rewrittenUrl : `${rewrittenUrl} ${descriptor}`
@@ -461,7 +465,7 @@ const decodeHtmlAttributeValue = (value: string): string =>
     }
     const numeric = normalized.startsWith("&#x")
       ? Number.parseInt(normalized.slice(3, -1), 16)
-      : Number.parseInt(normalized.slice(2, -1), 10);
+      : Number(normalized.slice(2, -1));
     return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
       ? String.fromCodePoint(numeric)
       : entity;
@@ -474,7 +478,7 @@ const rewriteResourceAttributes = (
 ): string => {
   const rewriteAttribute = (tag: string, attribute: string): string =>
     tag.replaceAll(
-      new RegExp(`(\\s${attribute}\\s*=\\s*)(["'])(.*?)\\2`, "gi"),
+      new RegExp(`(\\s${attribute}\\s*=\\s*)(["'])(.*?)\\2`, "giu"),
       (match, prefix: string, quote: string, rawValue: string) => {
         const proxied = proxiedArtifactReferenceUrl(
           decodeHtmlAttributeValue(rawValue),
@@ -489,7 +493,7 @@ const rewriteResourceAttributes = (
     );
   const rewriteSrcSet = (tag: string, attribute = "srcset"): string =>
     tag.replaceAll(
-      new RegExp(`(\\s${attribute}\\s*=\\s*)(["'])(.*?)\\2`, "gi"),
+      new RegExp(`(\\s${attribute}\\s*=\\s*)(["'])(.*?)\\2`, "giu"),
       (match, prefix: string, quote: string, rawValue: string) => {
         const rewritten = rewriteSrcSetValue(
           rawValue,
@@ -530,14 +534,14 @@ const rewriteResourceAttributes = (
     );
   const rewriteCss = (css: string): string => {
     const urlsRewritten = css.replaceAll(
-      /url\(\s*(["']?)([^"')]+)\1\s*\)/giu,
+      /url\(\s*(?<quote>["']?)(?<url>[^"')]+)\1\s*\)/giu,
       (match, quote: string, rawValue: string) => {
         const proxied = rewriteCssReference(rawValue);
         return proxied === null ? match : `url(${quote}${proxied}${quote})`;
       }
     );
     return urlsRewritten.replaceAll(
-      /(@import\s+)(["'])([^"']+)\2/giu,
+      /(?<prefix>@import\s+)(?<quote>["'])(?<url>[^"']+)\2/giu,
       (match, prefix: string, quote: string, rawValue: string) => {
         const proxied = rewriteCssReference(rawValue);
         return proxied === null ? match : `${prefix}${quote}${proxied}${quote}`;
@@ -545,12 +549,12 @@ const rewriteResourceAttributes = (
     );
   };
   rewritten = rewritten.replaceAll(
-    /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/giu,
+    /(?<open><style\b[^>]*>)(?<css>[\s\S]*?)(?<close><\/style>)/giu,
     (_match, open: string, css: string, close: string) =>
       `${open}${rewriteCss(css)}${close}`
   );
   return rewritten.replaceAll(
-    /(\bstyle\s*=\s*)(["'])(.*?)\2/giu,
+    /(?<prefix>\bstyle\s*=\s*)(?<quote>["'])(?<css>.*?)\2/giu,
     (_match, prefix: string, quote: string, css: string) => {
       const escapedCss = rewriteCss(css).replaceAll("&", "&amp;");
       return `${prefix}${quote}${escapedCss}${quote}`;

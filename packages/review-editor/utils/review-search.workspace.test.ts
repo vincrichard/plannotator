@@ -158,7 +158,7 @@ describe("reviewSearch - workspace mode with repo-prefixed paths", () => {
 
     // "hello" appears in both files (repo-a: "hello world", repo-b: "hello there")
     expect(groups).toHaveLength(2);
-    const paths = groups.map((g) => g.filePath).sort();
+    const paths = groups.map((g) => g.filePath).toSorted();
     expect(paths).toEqual(["repo-a/src/index.ts", "repo-b/src/other.ts"]);
   });
 

@@ -2,6 +2,8 @@ import { useFenceTheme } from "@plannotator/ui/hooks/use-fence-theme";
 import { applyHighlight } from "@plannotator/ui/utils/code-highlight";
 import React, { useRef, useEffect } from "react";
 
+import { hasText } from "../utils/values";
+
 /**
  * A single highlighted code element, rendered by the same Shiki instance and in
  * the same resolved theme as the diff pane next to it.
@@ -19,7 +21,9 @@ export const HighlightedCode: React.FC<{
 
   useEffect(() => {
     if (codeRef.current) {
-      codeRef.current.className = language ? `language-${language}` : "";
+      codeRef.current.className = hasText(language)
+        ? `language-${language}`
+        : "";
       applyHighlight(codeRef.current, code, language, fenceTheme);
     }
   }, [code, language, fenceTheme]);

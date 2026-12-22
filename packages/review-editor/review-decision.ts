@@ -8,6 +8,7 @@ import type {
 import { generateId } from "@plannotator/ui/utils/generate-id";
 
 import type { CompactReviewAction } from "./components/review-header-menu";
+import { hasText } from "./utils/values";
 
 /**
  * Pure transport routing for the review (agent-mode) decision control.
@@ -72,6 +73,9 @@ export const resolveReviewDecisionAction = (
     case "discard-and-finish": {
       return { kind: "discard" };
     }
+    default: {
+      throw new Error("Unexpected review decision");
+    }
   }
 };
 
@@ -129,6 +133,9 @@ export const resolvePlatformDecisionAction = (
     }
     case "discard-and-finish": {
       return null;
+    }
+    default: {
+      throw new Error("Unexpected review decision");
     }
   }
 };
@@ -213,6 +220,9 @@ export const compactRowIdForReviewDecisionItem = (
     case "discard-and-finish": {
       return "discard-finish";
     }
+    default: {
+      throw new Error("Unexpected review decision");
+    }
   }
 };
 
@@ -275,6 +285,6 @@ export const createGeneralReviewComment = (
     side: "new",
     text: trimmed,
     createdAt: Date.now(),
-    ...(author ? { author } : {}),
+    ...(hasText(author) ? { author } : {}),
   };
 };

@@ -2,6 +2,8 @@ import type { PRContextStreamEvent } from "@plannotator/shared/pr-context-live";
 import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
 import { useState, useRef, useCallback, useEffect } from "react";
 
+import { withCleanup, failReview, noop, hasText } from "../utils/values";
+
 const STREAM_URL = "/api/pr-context/stream";
 const SNAPSHOT_URL = "/api/pr-context";
 const POLL_INTERVAL_MS = 30_000;
@@ -11,6 +13,7 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const prUrl = prMetadata?.url;
+  const [currentUrl, setCurrentUrl] = useState<string>();
   const lastUrl = useRef<string | undefined>(undefined);
   const contextRef = useRef<PRContext | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -20,6 +23,7 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
     const url = prUrl;
     if (url !== lastUrl.current) {
       lastUrl.current = url;
+      setCurrentUrl(url);
       contextRef.current = null;
       receivedSnapshotRef.current = false;
       setPRContext(null);
@@ -29,56 +33,63 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
   }, [prUrl]);
 
   const fetchContext = useCallback(async (): Promise<void> => {
-    if (!prUrl) {
+    if (!hasText(prUrl)) {
       return;
     }
     const requestUrl = prUrl;
     setIsLoading(true);
 
-    try {
-      const res = await fetch(SNAPSHOT_URL);
-      if (requestUrl !== lastUrl.current) {
-        return;
+    await withCleanup(
+      async () => {
+        try {
+          const res = await fetch(SNAPSHOT_URL);
+          if (requestUrl !== lastUrl.current) {
+            return;
+          }
+          if (!res.ok) {
+            const data: unknown = await res.json().catch(() => ({}));
+            const responseError =
+              typeof data === "object" &&
+              data !== null &&
+              "error" in data &&
+              typeof data.error === "string"
+                ? data.error
+                : `HTTP ${res.status}`;
+            failReview(responseError);
+          }
+          const data: unknown = await res.json();
+          const context = parsePRContext(data);
+          if (!context) {
+            failReview("Invalid PR context response");
+          }
+          if (requestUrl !== lastUrl.current) {
+            return;
+          }
+          contextRef.current = context;
+          setPRContext(context);
+          setError(null);
+        } catch (error_) {
+          if (requestUrl !== lastUrl.current) {
+            return;
+          }
+          const message =
+            error_ instanceof Error
+              ? error_.message
+              : "Failed to load PR context";
+          setError(message);
+        }
+      },
+      () => {
+        if (requestUrl === lastUrl.current) {
+          setIsLoading(false);
+        }
       }
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const responseError =
-          typeof data === "object" &&
-          data !== null &&
-          "error" in data &&
-          typeof data.error === "string"
-            ? data.error
-            : `HTTP ${res.status}`;
-        throw new Error(responseError);
-      }
-      const data: unknown = await res.json();
-      const context = parsePRContext(data);
-      if (!context) {
-        throw new Error("Invalid PR context response");
-      }
-      if (requestUrl !== lastUrl.current) {
-        return;
-      }
-      contextRef.current = context;
-      setPRContext(context);
-      setError(null);
-    } catch (error_) {
-      if (requestUrl !== lastUrl.current) {
-        return;
-      }
-      const message =
-        error_ instanceof Error ? error_.message : "Failed to load PR context";
-      setError(message);
-    } finally {
-      if (requestUrl === lastUrl.current) {
-        setIsLoading(false);
-      }
-    }
+    );
   }, [prUrl]);
 
   useEffect(() => {
-    if (!prUrl) {
-      return;
+    if (!hasText(prUrl)) {
+      return noop;
     }
 
     const requestUrl = prUrl;
@@ -128,6 +139,9 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
           setError(parsed.error);
           break;
         }
+        default: {
+          break;
+        }
       }
     };
 
@@ -150,7 +164,10 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
     }
 
     source = new EventSource(STREAM_URL);
-    source.onmessage = (event) => {
+    source.addEventListener("message", (event: MessageEvent<unknown>) => {
+      if (typeof event.data !== "string") {
+        return;
+      }
       try {
         const raw: unknown = JSON.parse(event.data);
         const parsed = parsePRContextStreamEvent(raw);
@@ -160,14 +177,14 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
       } catch {
         // Ignore malformed events and heartbeat comments.
       }
-    };
-    source.onerror = () => {
+    });
+    source.addEventListener("error", () => {
       if (!receivedSnapshotRef.current) {
         source?.close();
         source = null;
         startPolling();
       }
-    };
+    });
 
     return () => {
       cancelled = true;
@@ -179,7 +196,7 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
   // Effects reset state after a PR URL changes, but consumers render once
   // before that reset runs. Never expose the previous PR's context during
   // that transition (especially to center panels that remain open in-place).
-  const isCurrentPR = prUrl === lastUrl.current;
+  const isCurrentPR = prUrl === currentUrl;
   return {
     prContext: isCurrentPR ? prContext : null,
     isLoading: !isCurrentPR && prUrl !== undefined ? true : isLoading,
@@ -188,9 +205,40 @@ export const usePRContext = (prMetadata: PRMetadata | null) => {
   };
 };
 
-function parsePRContextStreamEvent(
+const parseSnapshot = (
+  value: Record<string, unknown> & { url: string; version: number }
+): PRContextStreamEvent | null => {
+  const context = value.context === null ? null : parsePRContext(value.context);
+  if (value.context !== null && !context) {
+    return null;
+  }
+  if (typeof value.loading !== "boolean") {
+    return null;
+  }
+  if (value.error !== null && typeof value.error !== "string") {
+    return null;
+  }
+  if (typeof value.stale !== "boolean") {
+    return null;
+  }
+  if (value.retryAt !== undefined && typeof value.retryAt !== "number") {
+    return null;
+  }
+  return {
+    type: "snapshot",
+    url: value.url,
+    version: value.version,
+    context,
+    loading: value.loading,
+    error: value.error,
+    stale: value.stale,
+    ...(value.retryAt === undefined ? {} : { retryAt: value.retryAt }),
+  };
+};
+
+const parsePRContextStreamEvent = (
   value: unknown
-): PRContextStreamEvent | null {
+): PRContextStreamEvent | null => {
   if (!isRecord(value) || typeof value.type !== "string") {
     return null;
   }
@@ -200,33 +248,11 @@ function parsePRContextStreamEvent(
 
   switch (value.type) {
     case "snapshot": {
-      const context =
-        value.context === null ? null : parsePRContext(value.context);
-      if (value.context !== null && !context) {
-        return null;
-      }
-      if (typeof value.loading !== "boolean") {
-        return null;
-      }
-      if (value.error !== null && typeof value.error !== "string") {
-        return null;
-      }
-      if (typeof value.stale !== "boolean") {
-        return null;
-      }
-      if (value.retryAt !== undefined && typeof value.retryAt !== "number") {
-        return null;
-      }
-      return {
-        type: "snapshot",
+      return parseSnapshot({
+        ...value,
         url: value.url,
         version: value.version,
-        context,
-        loading: value.loading,
-        error: value.error,
-        stale: value.stale,
-        ...(value.retryAt === undefined ? {} : { retryAt: value.retryAt }),
-      };
+      });
     }
     case "updated": {
       const context = parsePRContext(value.context);
@@ -267,9 +293,9 @@ function parsePRContextStreamEvent(
       return null;
     }
   }
-}
+};
 
-function parsePRContext(value: unknown): PRContext | null {
+const parsePRContext = (value: unknown): PRContext | null => {
   if (!isRecord(value)) {
     return null;
   }
@@ -304,121 +330,99 @@ function parsePRContext(value: unknown): PRContext | null {
     checks: value.checks,
     linkedIssues: value.linkedIssues,
   };
-}
+};
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
-function isLabelArray(value: unknown): value is PRContext["labels"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.name === "string" &&
-        typeof item.color === "string"
-    )
+const isLabelArray = (value: unknown): value is PRContext["labels"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.name === "string" &&
+      typeof item.color === "string"
   );
-}
 
-function isCommentArray(value: unknown): value is PRContext["comments"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.id === "string" &&
-        typeof item.author === "string" &&
-        typeof item.body === "string" &&
-        typeof item.createdAt === "string" &&
-        typeof item.url === "string"
-    )
+const isCommentArray = (value: unknown): value is PRContext["comments"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.author === "string" &&
+      typeof item.body === "string" &&
+      typeof item.createdAt === "string" &&
+      typeof item.url === "string"
   );
-}
 
-function isReviewArray(value: unknown): value is PRContext["reviews"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.id === "string" &&
-        typeof item.author === "string" &&
-        typeof item.state === "string" &&
-        typeof item.body === "string" &&
-        typeof item.submittedAt === "string" &&
-        (item.url === undefined || typeof item.url === "string")
-    )
+const isReviewArray = (value: unknown): value is PRContext["reviews"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.author === "string" &&
+      typeof item.state === "string" &&
+      typeof item.body === "string" &&
+      typeof item.submittedAt === "string" &&
+      (item.url === undefined || typeof item.url === "string")
   );
-}
 
-function isReviewThreadArray(
+const isReviewThreadArray = (
   value: unknown
-): value is PRContext["reviewThreads"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.id === "string" &&
-        typeof item.isResolved === "boolean" &&
-        typeof item.isOutdated === "boolean" &&
-        typeof item.path === "string" &&
-        (typeof item.line === "number" || item.line === null) &&
-        (typeof item.startLine === "number" || item.startLine === null) &&
-        (item.diffSide === "LEFT" ||
-          item.diffSide === "RIGHT" ||
-          item.diffSide === null) &&
-        isThreadCommentArray(item.comments)
-    )
+): value is PRContext["reviewThreads"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.isResolved === "boolean" &&
+      typeof item.isOutdated === "boolean" &&
+      typeof item.path === "string" &&
+      (typeof item.line === "number" || item.line === null) &&
+      (typeof item.startLine === "number" || item.startLine === null) &&
+      (item.diffSide === "LEFT" ||
+        item.diffSide === "RIGHT" ||
+        item.diffSide === null) &&
+      isThreadCommentArray(item.comments)
   );
-}
 
-function isThreadCommentArray(
+const isThreadCommentArray = (
   value: unknown
-): value is PRContext["reviewThreads"][number]["comments"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.id === "string" &&
-        typeof item.author === "string" &&
-        typeof item.body === "string" &&
-        typeof item.createdAt === "string" &&
-        typeof item.url === "string" &&
-        (item.diffHunk === undefined || typeof item.diffHunk === "string")
-    )
+): value is PRContext["reviewThreads"][number]["comments"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.author === "string" &&
+      typeof item.body === "string" &&
+      typeof item.createdAt === "string" &&
+      typeof item.url === "string" &&
+      (item.diffHunk === undefined || typeof item.diffHunk === "string")
   );
-}
 
-function isCheckArray(value: unknown): value is PRContext["checks"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.name === "string" &&
-        typeof item.status === "string" &&
-        (typeof item.conclusion === "string" || item.conclusion === null) &&
-        typeof item.workflowName === "string" &&
-        typeof item.detailsUrl === "string"
-    )
+const isCheckArray = (value: unknown): value is PRContext["checks"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.name === "string" &&
+      typeof item.status === "string" &&
+      (typeof item.conclusion === "string" || item.conclusion === null) &&
+      typeof item.workflowName === "string" &&
+      typeof item.detailsUrl === "string"
   );
-}
 
-function isLinkedIssueArray(
+const isLinkedIssueArray = (
   value: unknown
-): value is PRContext["linkedIssues"] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        isRecord(item) &&
-        typeof item.number === "number" &&
-        typeof item.url === "string" &&
-        typeof item.repo === "string"
-    )
+): value is PRContext["linkedIssues"] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.number === "number" &&
+      typeof item.url === "string" &&
+      typeof item.repo === "string"
   );
-}

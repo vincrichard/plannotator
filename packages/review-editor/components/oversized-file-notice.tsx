@@ -15,7 +15,9 @@ export const OversizedFileNotice: React.FC<{
   onHeightChange?: () => void;
 }> = ({ onHeightChange }) => {
   const onHeightChangeRef = useRef(onHeightChange);
-  onHeightChangeRef.current = onHeightChange;
+  useLayoutEffect(() => {
+    onHeightChangeRef.current = onHeightChange;
+  });
   // Layout effect (before paint) so the host re-measures without a one-frame
   // overlap with the content below.
   useLayoutEffect(() => {

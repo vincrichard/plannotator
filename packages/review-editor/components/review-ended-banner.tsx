@@ -2,10 +2,11 @@ import React from "react";
 
 import { getPendingReviewDrafts } from "../hooks/use-annotation-toolbar";
 import { useReviewDiscussions } from "../hooks/use-review-discussions";
+import { hasText } from "../utils/values";
 
 export const ReviewEndedBanner = () => {
   const discussions = useReviewDiscussions();
-  if (!discussions?.connectionError) {
+  if (!hasText(discussions?.connectionError)) {
     return null;
   }
   const download = () => {
@@ -39,7 +40,11 @@ export const ReviewEndedBanner = () => {
       className="bg-background border-destructive fixed inset-x-0 bottom-0 z-[3000] flex items-center gap-3 border-t p-3 text-sm"
     >
       <span>{discussions.connectionError}</span>
-      <button className="review-toolbar-btn flex-shrink-0" onClick={download}>
+      <button
+        type="button"
+        className="review-toolbar-btn flex-shrink-0"
+        onClick={download}
+      >
         Download saved questions
       </button>
     </div>

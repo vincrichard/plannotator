@@ -3,6 +3,8 @@ import { Ban, MessageSquarePlus, Pencil, Send } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useOnChange } from "../hooks/use-on-change";
+import { noop, hasText } from "../utils/values";
 import {
   EDIT_MODE_DEMO_POSTER_SRC,
   EDIT_MODE_DEMO_VIDEO_SRC,
@@ -142,9 +144,9 @@ export const EditModeAnnouncementDialog = ({
     onDismissRef.current = onDismiss;
   }, [onDismiss]);
 
-  useEffect(() => {
+  useOnChange(isOpen, () => {
     if (!isOpen) {
-      return;
+      return noop;
     }
 
     // A reopened dialog must not remember a previously flipped switch.
@@ -177,8 +179,8 @@ export const EditModeAnnouncementDialog = ({
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const [first] = focusable;
+      const last = focusable.at(-1);
       if (!first || !last) {
         return;
       }
@@ -197,7 +199,7 @@ export const EditModeAnnouncementDialog = ({
       previousFocusRef.current?.focus();
       previousFocusRef.current = null;
     };
-  }, [isOpen]);
+  });
 
   if (!isOpen) {
     return null;
@@ -205,9 +207,10 @@ export const EditModeAnnouncementDialog = ({
 
   return createPortal(
     <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
-      <div
+      <dialog
+        open
         data-edit-mode-announcement-dialog
-        role="dialog"
+
         aria-modal="true"
         aria-labelledby="edit-mode-announcement-title"
         aria-describedby="edit-mode-announcement-description"
@@ -235,7 +238,7 @@ export const EditModeAnnouncementDialog = ({
 
         <div className="grid min-h-0 flex-1 grid-cols-[1.1fr_1fr] gap-6 overflow-y-auto px-7 py-6 max-[820px]:grid-cols-1">
           <section aria-label="Edit Mode demo" className="min-h-[300px]">
-            {demoVideoSrc ? (
+            {hasText(demoVideoSrc) ? (
               <video
                 src={demoVideoSrc}
                 poster={demoPosterSrc}
@@ -322,7 +325,11 @@ export const EditModeAnnouncementDialog = ({
               ref={primaryActionRef}
               type="button"
               onClick={() => {
-                enableChoice ? onEnable() : onDismiss();
+                if (enableChoice) {
+                  onEnable();
+                } else {
+                  onDismiss();
+                }
               }}
               className="bg-primary text-primary-foreground focus-visible:ring-primary focus-visible:ring-offset-card min-h-10 rounded-lg px-4 text-sm font-medium hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
@@ -330,7 +337,7 @@ export const EditModeAnnouncementDialog = ({
             </button>
           </div>
         </footer>
-      </div>
+      </dialog>
     </div>,
     document.body
   );

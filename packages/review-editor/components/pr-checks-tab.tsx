@@ -136,7 +136,7 @@ export const PRChecksTab: React.FC<PRChecksTabProps> = ({
     const groups = new Map<string, PRCheck[]>();
     for (const check of context.checks) {
       const workflow = check.workflowName || "Other";
-      const existing = groups.get(workflow) || [];
+      const existing = groups.get(workflow) ?? [];
       existing.push(check);
       groups.set(workflow, existing);
     }
@@ -168,11 +168,26 @@ export const PRChecksTab: React.FC<PRChecksTabProps> = ({
     text: "text-muted-foreground",
     label: "Unknown",
   };
-  const mergeStyle = isMerged
-    ? { bg: "bg-violet-500/15", text: "text-violet-400", label: "Merged" }
-    : isClosed
-      ? { bg: "bg-destructive/15", text: "text-destructive", label: "Closed" }
-      : (MERGE_STATUS_STYLES[context.mergeStateStatus] ?? unknownMergeStyle);
+  const resolveMergeStyle = () => {
+    if (isMerged) {
+      return {
+        bg: "bg-violet-500/15",
+        text: "text-violet-400",
+        label: "Merged",
+      };
+    }
+
+    if (isClosed) {
+      return {
+        bg: "bg-destructive/15",
+        text: "text-destructive",
+        label: "Closed",
+      };
+    }
+
+    return MERGE_STATUS_STYLES[context.mergeStateStatus] ?? unknownMergeStyle;
+  };
+  const mergeStyle = resolveMergeStyle();
   const mergeableConflict =
     !isMerged && !isClosed && context.mergeable === "CONFLICTING";
 

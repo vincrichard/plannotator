@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import { requestUrl, stubFetchFn, must, act } from "../testing/helpers";
 import { useCallFlowAnalysis } from "./use-call-flow-analysis";
 
 const hasDom = typeof document !== "undefined";
@@ -39,29 +39,29 @@ const Harness = ({ snapshotId }: { snapshotId: string }) => {
   return (
     <div>
       <span data-status>{analysis.state.status}</span>
-      <button type="button" onClick={analysis.retry}>
+      <button type="button" {...{ onClick: analysis.retry }}>
         Retry
       </button>
     </div>
   );
 };
 
-async function render(snapshotId = "snapshot") {
+const render = async (snapshotId = "snapshot") => {
   if (!host) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
-    root!.render(<Harness snapshotId={snapshotId} />);
+    must(root).render(<Harness snapshotId={snapshotId} />);
     await Promise.resolve();
   });
-}
+};
 
 afterEach(async () => {
   globalThis.fetch = originalFetch;
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -73,8 +73,8 @@ describe("useCallFlowAnalysis", () => {
     "keeps one request per snapshot and retries an error on demand",
     async () => {
       const requested: string[] = [];
-      globalThis.fetch = stubFetchFn(async (input) => {
-        requested.push(String(input));
+      globalThis.fetch = stubFetchFn((input) => {
+        requested.push(requestUrl(input));
         const payload =
           requested.length === 1
             ? {
@@ -83,7 +83,7 @@ describe("useCallFlowAnalysis", () => {
                 message: "temporary failure",
               }
             : okPayload;
-        return new Response(JSON.stringify(payload), {
+        return Response.json(payload, {
           headers: { "content-type": "application/json" },
         });
       });
@@ -107,12 +107,12 @@ describe("useCallFlowAnalysis", () => {
     "aborts the previous request when the review snapshot changes",
     async () => {
       const signals: (AbortSignal | null | undefined)[] = [];
-      globalThis.fetch = stubFetchFn((_input, init) => {
+      globalThis.fetch = stubFetchFn(async (_input, init) => {
         signals.push(init?.signal);
         if (signals.length === 1) {
-          return new Promise<Response>(() => {});
+          return await Promise.withResolvers<Response>().promise;
         }
-        return Promise.resolve(new Response(JSON.stringify(okPayload)));
+        return await Promise.resolve(Response.json(okPayload));
       });
 
       await render("old");

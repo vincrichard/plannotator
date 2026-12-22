@@ -2,6 +2,8 @@ import { Popover } from "@base-ui/react/popover";
 import type { WorktreeInfo } from "@plannotator/shared/types";
 import React, { useMemo, useRef, useState } from "react";
 
+import { textOr, hasText } from "../utils/values";
+
 interface WorktreePickerProps {
   worktrees: WorktreeInfo[];
   activeWorktreePath: string | null;
@@ -23,7 +25,7 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const mainLabel = currentBranch || "Main repo";
+  const mainLabel = textOr(currentBranch, "Main repo");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -31,7 +33,7 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
       return worktrees;
     }
     return worktrees.filter((wt) => {
-      const branch = (wt.branch || "").toLowerCase();
+      const branch = textOr(wt.branch, "").toLowerCase();
       const path = wt.path.toLowerCase();
       return branch.includes(q) || path.includes(q);
     });
@@ -47,11 +49,11 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
     setQuery("");
   };
 
-  const active = activeWorktreePath
+  const active = hasText(activeWorktreePath)
     ? worktrees.find((wt) => wt.path === activeWorktreePath)
     : null;
   const activeLabel = active
-    ? active.branch || active.path.split("/").pop() || "worktree"
+    ? textOr(active.branch, textOr(active.path.split("/").pop(), "worktree"))
     : mainLabel;
   const isCustom = activeWorktreePath !== null;
 
@@ -68,6 +70,7 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
       <Popover.Trigger
         render={
           <button
+            aria-label={active ? `${activeLabel} — ${active.path}` : mainLabel}
             type="button"
             disabled={disabled}
             title={active ? `${activeLabel} — ${active.path}` : mainLabel}
@@ -156,7 +159,9 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
                     <WorktreeRow
                       key={wt.path}
                       label={
-                        wt.branch || wt.path.split("/").pop() || "worktree"
+                        (hasText(wt.branch)
+                          ? wt.branch
+                          : (wt.path.split("/").pop() ?? "")) || "worktree"
                       }
                       sublabel={wt.path}
                       isSelected={wt.path === activeWorktreePath}
@@ -222,7 +227,7 @@ const WorktreeRow: React.FC<WorktreeRowProps> = ({
       <div className="truncate" title={label}>
         {label}
       </div>
-      {sublabel && (
+      {hasText(sublabel) && (
         <div
           className="text-muted-foreground truncate text-[10px]"
           title={sublabel}

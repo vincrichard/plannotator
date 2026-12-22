@@ -1,5 +1,7 @@
 import React, { useRef, useState, useCallback, useEffect } from "react";
 
+import { noop } from "../utils/values";
+
 interface ScrollFadeProps {
   children: React.ReactNode;
   className?: string;
@@ -33,7 +35,7 @@ export const ScrollFade: React.FC<ScrollFadeProps> = ({
     update();
     const el = scrollRef.current;
     if (!el) {
-      return;
+      return noop;
     }
     const observer = new ResizeObserver(update);
     observer.observe(el);

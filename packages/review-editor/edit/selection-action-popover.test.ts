@@ -11,6 +11,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { must } from "../testing/helpers";
 import { buildSelectionActionElement } from "./selection-action-popover";
 
 const hasDom = typeof document !== "undefined";
@@ -21,7 +22,7 @@ describe.if(hasDom)("buildSelectionActionElement (DOM)", () => {
     expect(el.dataset.testid).toBe("edit-selection-action");
     const buttons = el.querySelectorAll("button");
     expect(buttons.length).toBe(1);
-    const button = buttons[0];
+    const [button] = buttons;
     if (!button) {
       throw new Error("Expected button");
     }
@@ -31,7 +32,7 @@ describe.if(hasDom)("buildSelectionActionElement (DOM)", () => {
 
   test("styles inline through theme tokens (shadow DOM: no app CSS applies)", () => {
     const el = buildSelectionActionElement(() => {});
-    const button = el.querySelector("button")!;
+    const button = must(el.querySelector("button"));
     const style = button.getAttribute("style") ?? "";
     expect(style).toContain("var(--card)");
     expect(style).toContain("var(--border)");
@@ -41,7 +42,7 @@ describe.if(hasDom)("buildSelectionActionElement (DOM)", () => {
 
   test("prevents the default mousedown so the editor selection survives", () => {
     const el = buildSelectionActionElement(() => {});
-    const button = el.querySelector("button")!;
+    const button = must(el.querySelector("button"));
     const event = new MouseEvent("mousedown", {
       bubbles: true,
       cancelable: true,
@@ -57,11 +58,11 @@ describe.if(hasDom)("buildSelectionActionElement (DOM)", () => {
     });
     document.body.append(el);
     try {
-      const button = el.querySelector("button")!;
+      const button = must(el.querySelector("button"));
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       expect(received).not.toBeNull();
-      expect(typeof received!.top).toBe("number");
-      expect(typeof received!.left).toBe("number");
+      expect(typeof must<DOMRect>(received).top).toBe("number");
+      expect(typeof must<DOMRect>(received).left).toBe("number");
     } finally {
       el.remove();
     }

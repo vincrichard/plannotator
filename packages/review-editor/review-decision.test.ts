@@ -22,6 +22,7 @@ import {
   resolvePlatformDecisionAction,
   resolveReviewDecisionAction,
 } from "./review-decision";
+import { must } from "./testing/helpers";
 import { annotationMatchesPrScope } from "./utils/annotation-scope";
 
 /** Every input combination the review app can hand the spec builder — the
@@ -128,7 +129,7 @@ describe("review decision handler exhaustiveness", () => {
   // export — never an empty body and never the removed LGTM placeholder.
   test("under a true advert, every approve-carrying item's payload delivers the content", () => {
     const EXPORT = "# Code Review Feedback\n\n## General\n\n- overall note\n";
-    const NOTE_ANNOTATION = createGeneralReviewComment("overall note")!;
+    const NOTE_ANNOTATION = must(createGeneralReviewComment("overall note"));
     for (const count of [0, 2]) {
       const spec = buildDecisionSpec({
         app: "review",
@@ -201,7 +202,7 @@ describe("review decision handler exhaustiveness", () => {
       draftGeneration: 3,
       withAnnotations: false,
       feedbackMarkdown: "# Code Review Feedback\n",
-      annotations: [createGeneralReviewComment("x")!],
+      annotations: [must(createGeneralReviewComment("x"))],
     });
     expect(bare).toEqual({
       draftGeneration: 3,
@@ -220,7 +221,7 @@ describe("review decision handler exhaustiveness", () => {
       note: "  ship it  ",
       withAnnotations: true,
       feedbackMarkdown: "# Code Review Feedback\n",
-      annotations: [createGeneralReviewComment("x")!],
+      annotations: [must(createGeneralReviewComment("x"))],
     });
     expect(body.feedback).toBe("ship it\n\n# Code Review Feedback\n");
     expect(body.annotations).toHaveLength(1);
@@ -260,7 +261,7 @@ describe("review decision handler exhaustiveness", () => {
   // would post a review where the reviewer asked to approve.
   test("every id the platform arm emits resolves to the matching dialog mode", () => {
     for (const input of platformInputs()) {
-      const supported = input.platform!.requestChangesSupported === true;
+      const supported = must(input.platform).requestChangesSupported === true;
       const spec = buildDecisionSpec(input);
       expect(
         resolvePlatformDecisionAction("primary", input.count > 0, supported)
@@ -314,22 +315,22 @@ describe("createGeneralReviewComment — the one review-level comment shape", ()
     });
     // Two commits in one millisecond must not collide: the deferred-submit
     // effect keys on the id (spec §9 — why randomUUID, not Date.now()).
-    expect(createGeneralReviewComment("a")!.id).not.toBe(
-      createGeneralReviewComment("a")!.id
+    expect(must(createGeneralReviewComment("a")).id).not.toBe(
+      must(createGeneralReviewComment("a")).id
     );
   });
 
   test("a whitespace-only note never commits, and a missing identity omits author", () => {
     expect(createGeneralReviewComment("   \n  ")).toBeNull();
     expect(createGeneralReviewComment("")).toBeNull();
-    expect("author" in createGeneralReviewComment("x", "")!).toBe(false);
+    expect("author" in must(createGeneralReviewComment("x", ""))).toBe(false);
   });
 
   // Guards the PR-switch survival the spec's PR4 hunt names: the comment
   // carries no prUrl/diffScope, so it passes every PR scope predicate and a
   // switched-to PR still renders and exports it.
   test("survives an in-place PR switch: no PR context, passes every PR scope", () => {
-    const note = createGeneralReviewComment("overall note")!;
+    const note = must(createGeneralReviewComment("overall note"));
     expect(note.prUrl).toBeUndefined();
     expect(note.diffScope).toBeUndefined();
     expect(

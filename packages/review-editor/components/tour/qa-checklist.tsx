@@ -1,5 +1,5 @@
 import { Checkbox } from "@base-ui/react/checkbox";
-import { motion } from "motion/react";
+import { stagger, motion } from "motion/react";
 import React from "react";
 
 import type { TourQAItem, TourStop } from "../../hooks/tour/use-tour-data";
@@ -24,7 +24,9 @@ export const QAChecklist: React.FC<QAChecklistProps> = ({
     animate="visible"
     variants={{
       hidden: {},
-      visible: { transition: { staggerChildren: 0.04, delayChildren: 0.05 } },
+      visible: {
+        transition: { delayChildren: stagger(0.04, { startDelay: 0.05 }) },
+      },
     }}
   >
     {items.map((item, i) => (
@@ -63,7 +65,7 @@ export const QAChecklist: React.FC<QAChecklistProps> = ({
         <div className="min-w-0 flex-1">
           <span
             className={`text-sm leading-relaxed transition-[opacity,text-decoration] duration-150 ${
-              checked[i]
+              checked[i] === true
                 ? "text-foreground/50 line-through opacity-50"
                 : "text-foreground"
             }`}
@@ -76,6 +78,7 @@ export const QAChecklist: React.FC<QAChecklistProps> = ({
                 <React.Fragment key={si}>
                   {j > 0 && ", "}
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();

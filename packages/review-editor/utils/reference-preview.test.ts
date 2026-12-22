@@ -8,6 +8,7 @@ import {
 } from "@plannotator/shared/patch-sections";
 import { quoteSourceLine } from "@plannotator/shared/source-line";
 
+import { must } from "../testing/helpers";
 import { readPatchLines } from "./code-annotation-anchor";
 import {
   patchPreviewFile,
@@ -23,14 +24,17 @@ test("a long line is found past another that reads like its shortened quote", ()
   ).toBe(2);
 });
 
-describe("a file changed by several commits of a patch", () => {
-  const section = (hunks: string, header = "--- a/a.ts\n+++ b/a.ts\n") =>
-    `diff --git a/a.ts b/a.ts\n${header}${hunks}`;
-  const preview = (patch: string, path = "a.ts") => {
-    const owner = describePatchFiles(parseDiffToFiles(patch)).owners.get(path)!;
-    return { owner, file: patchPreviewFile(owner) };
-  };
+const preview = (patch: string, path = "a.ts") => {
+  const owner = must(
+    describePatchFiles(parseDiffToFiles(patch)).owners.get(path)
+  );
+  return { owner, file: patchPreviewFile(owner) };
+};
 
+const section = (hunks: string, header = "--- a/a.ts\n+++ b/a.ts\n") =>
+  `diff --git a/a.ts b/a.ts\n${header}${hunks}`;
+
+describe("a file changed by several commits of a patch", () => {
   test.each([
     [
       "apart from the last change",
@@ -89,7 +93,7 @@ test("a hunk quoted in the next commit's message is no line of the file before i
     "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -2 +2 @@\n-old();\n+work();\n";
   const next = `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -2 +2 @@\n-old();\n+quoted();\n---\n`;
   const file = patchPreviewFile(
-    describePatchFiles(parseDiffToFiles(change + next)).owners.get("a.ts")!
+    must(describePatchFiles(parseDiffToFiles(change + next)).owners.get("a.ts"))
   );
   expect(file.patch).toBe(change);
   expect(readPatchLines(file.patch, "new", 2, 2)).toBe("work();");

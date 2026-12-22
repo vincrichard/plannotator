@@ -7,14 +7,14 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   callArguments,
   normalizeSource,
 } from "../../../tests/helpers/source-text";
 
-const APP = join(import.meta.dir, "..", "app.tsx");
+const APP = path.join(import.meta.dir, "..", "app.tsx");
 
 describe("the gestures that open References", () => {
   test("the Alt+click alias shares the meta/ctrl branch in both diff views", () => {
@@ -26,7 +26,10 @@ describe("the gestures that open References", () => {
       "components/diff-viewer.tsx",
       "components/all-files-code-view.tsx",
     ]) {
-      const source = readFileSync(join(import.meta.dir, "..", view), "utf-8");
+      const source = readFileSync(
+        path.join(import.meta.dir, "..", view),
+        "utf-8"
+      );
       expect(source).toMatch(
         /event\.metaKey \|\| event\.ctrlKey \|\| event\.altKey/u
       );
@@ -65,7 +68,10 @@ describe("the modifier gate paints the navigable-target affordance", () => {
       "components/diff-viewer.tsx",
       "components/all-files-code-view.tsx",
     ]) {
-      const source = readFileSync(join(import.meta.dir, "..", view), "utf-8");
+      const source = readFileSync(
+        path.join(import.meta.dir, "..", view),
+        "utf-8"
+      );
       const start = source.indexOf("const handleTokenEnter =");
       expect(start).toBeGreaterThan(0);
       const body = normalizeSource(

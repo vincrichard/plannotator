@@ -23,6 +23,7 @@ import {
   formatLineRange,
   formatTokenContext,
 } from "../utils/format-line-range";
+import { hasText } from "../utils/values";
 import { AnnotationToolbar } from "./annotation-toolbar";
 import { getEnabledLabels } from "./conventional-label-picker";
 import { ExpandedCommentDialog } from "./expanded-comment-dialog";
@@ -62,7 +63,9 @@ interface ToolbarHostProps {
   onDeleteAnnotation?: ((id: string) => void) | undefined;
   // AI props (optional — DiffViewer and external source-selection bridges wire these)
   aiAvailable?: boolean | undefined;
-  onAskAI?: ((question: string) => void | Promise<boolean | void>) | undefined;
+  onAskAI?:
+    | ((question: string) => undefined | Promise<boolean | undefined>)
+    | undefined;
   isAILoading?: boolean | undefined;
   onViewAIResponse?: ((questionId?: string) => void) | undefined;
   aiHistoryMessages?: AIChatEntry[] | undefined;
@@ -136,75 +139,83 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
       ]
     );
 
+    const toolbarSetShowCodeModal = toolbar.setShowCodeModal;
     const handleCloseCodeModal = useCallback(() => {
-      toolbar.setShowCodeModal(false);
-    }, [toolbar.setShowCodeModal]);
+      toolbarSetShowCodeModal(false);
+    }, [toolbarSetShowCodeModal]);
+    const toolbarSetShowCommentModal = toolbar.setShowCommentModal;
+    const toolbarHandleDismiss = toolbar.handleDismiss;
+    const toolbarExpandedComposerRequired = toolbar.expandedComposerRequired;
     const handleCollapseCommentModal = useCallback(() => {
-      if (toolbar.expandedComposerRequired) {
-        toolbar.handleDismiss();
+      if (toolbarExpandedComposerRequired) {
+        toolbarHandleDismiss();
         return;
       }
-      toolbar.setShowCommentModal(false);
+      toolbarSetShowCommentModal(false);
     }, [
-      toolbar.expandedComposerRequired,
-      toolbar.handleDismiss,
-      toolbar.setShowCommentModal,
+      toolbarExpandedComposerRequired,
+      toolbarHandleDismiss,
+      toolbarSetShowCommentModal,
     ]);
+    const toolbarHandleCancel = toolbar.handleCancel;
     const handleCancelCommentModal = useCallback(() => {
-      toolbar.setShowCommentModal(false);
-      toolbar.handleCancel();
-    }, [toolbar.handleCancel, toolbar.setShowCommentModal]);
+      toolbarSetShowCommentModal(false);
+      toolbarHandleCancel();
+    }, [toolbarHandleCancel, toolbarSetShowCommentModal]);
+    const toolbarSetSuggestedCode = toolbar.setSuggestedCode;
+    const toolbarSelectedOriginalCode = toolbar.selectedOriginalCode;
+    const toolbarSuggestedCode = toolbar.suggestedCode;
     const handleEditSuggestion = useCallback(() => {
-      if (!toolbar.suggestedCode && toolbar.selectedOriginalCode) {
-        toolbar.setSuggestedCode(toolbar.selectedOriginalCode);
+      if (!toolbarSuggestedCode && toolbarSelectedOriginalCode) {
+        toolbarSetSuggestedCode(toolbarSelectedOriginalCode);
       }
-      toolbar.setShowCommentModal(false);
-      toolbar.setShowCodeModal(true);
+      toolbarSetShowCommentModal(false);
+      toolbarSetShowCodeModal(true);
     }, [
-      toolbar.selectedOriginalCode,
-      toolbar.setShowCodeModal,
-      toolbar.setShowCommentModal,
-      toolbar.setSuggestedCode,
-      toolbar.suggestedCode,
+      toolbarSelectedOriginalCode,
+      toolbarSetShowCodeModal,
+      toolbarSetShowCommentModal,
+      toolbarSetSuggestedCode,
+      toolbarSuggestedCode,
     ]);
+    const toolbarSetAskAIMode = toolbar.setAskAIMode;
+    const toolbarSetCommentText = toolbar.setCommentText;
     const handleExpandedAskAI = useCallback(
       async (question: string) => {
-        if (!onAskAI) {
-          return;
+        const result = await onAskAI?.(question);
+        if (onAskAI && result !== false) {
+          toolbarSetCommentText("");
+          if (discussions?.supported === true) {
+            toolbarHandleCancel();
+          }
+          toolbarSetAskAIMode(true);
+          toolbarSetShowCommentModal(false);
         }
-        if ((await onAskAI(question)) === false) {
-          return false;
-        }
-        toolbar.setCommentText("");
-        if (discussions?.supported) {
-          toolbar.handleCancel();
-        }
-        toolbar.setAskAIMode(true);
-        toolbar.setShowCommentModal(false);
+        return result === false ? false : undefined;
       },
       [
         onAskAI,
-        toolbar.setAskAIMode,
-        toolbar.setCommentText,
-        toolbar.setShowCommentModal,
+        toolbarSetAskAIMode,
+        toolbarSetCommentText,
+        toolbarSetShowCommentModal,
         discussions?.supported,
-        toolbar.handleCancel,
+        toolbarHandleCancel,
       ]
     );
 
+    const { toolbarState, editingAnnotationId } = toolbar;
     const expandedCommentTitle = useMemo(() => {
-      const { toolbarState } = toolbar;
       if (!toolbarState) {
         return "Comment";
       }
-      if (toolbar.editingAnnotationId) {
+      if (hasText(editingAnnotationId)) {
         return "Edit annotation";
       }
       if (toolbarState.tokenSelection) {
         return formatTokenContext(toolbarState.tokenSelection);
       }
       return formatLineRange(toolbarState.range.start, toolbarState.range.end);
-    }, [toolbar.editingAnnotationId, toolbar.toolbarState]);
+    }, [editingAnnotationId, toolbarState]);
 
     const canSubmitAnnotation =
       toolbar.commentText.trim().length > 0 ||
@@ -229,21 +240,25 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
               setAskAIMode={toolbar.setAskAIMode}
               setShowCodeModal={toolbar.setShowCodeModal}
               setShowCommentModal={toolbar.setShowCommentModal}
-              isEditing={!!toolbar.editingAnnotationId}
+              isEditing={hasText(toolbar.editingAnnotationId)}
               onSubmit={toolbar.handleSubmitAnnotation}
               onDismiss={toolbar.handleDismiss}
               onCancel={toolbar.handleCancel}
               conventionalCommentsEnabled={conventionalCommentsEnabled}
               conventionalLabel={toolbar.conventionalLabel}
-              onConventionalLabelChange={toolbar.setConventionalLabel}
+              {...{ onConventionalLabelChange: toolbar.setConventionalLabel }}
               decorations={toolbar.decorations}
-              onDecorationsChange={toolbar.setDecorations}
+              {...{ onDecorationsChange: toolbar.setDecorations }}
               enabledLabels={enabledLabels}
               aiAvailable={
-                discussions?.supported ? discussions.available : aiAvailable
+                discussions?.supported === true
+                  ? discussions.available
+                  : aiAvailable
               }
               onAskAI={onAskAI}
-              isAILoading={discussions?.supported ? false : isAILoading}
+              isAILoading={
+                discussions?.supported === true ? false : isAILoading
+              }
               onViewAIResponse={onViewAIResponse}
               aiHistoryMessages={aiHistoryMessages}
             />
@@ -254,21 +269,22 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
             title={expandedCommentTitle}
             commentText={toolbar.commentText}
             setCommentText={toolbar.setCommentText}
-            isEditing={!!toolbar.editingAnnotationId}
+            isEditing={hasText(toolbar.editingAnnotationId)}
             canSubmit={canSubmitAnnotation}
-            aiAvailable={Boolean(
-              (discussions?.supported ? discussions.available : aiAvailable) &&
-              !toolbar.editingAnnotationId
-            )}
+            aiAvailable={
+              (discussions?.supported === true
+                ? discussions.available
+                : aiAvailable) === true && !hasText(toolbar.editingAnnotationId)
+            }
             onAskAI={handleExpandedAskAI}
             onSubmit={toolbar.handleSubmitAnnotation}
             onCollapse={handleCollapseCommentModal}
             onCancel={handleCancelCommentModal}
-            {...(onDeleteAnnotation && toolbar.editingAnnotationId
+            {...(onDeleteAnnotation && hasText(toolbar.editingAnnotationId)
               ? {
                   onDelete: () => {
                     const editingId = toolbar.editingAnnotationId;
-                    if (editingId) {
+                    if (hasText(editingId)) {
                       onDeleteAnnotation(editingId);
                     }
                     toolbar.handleCancel();
@@ -300,3 +316,4 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
     );
   }
 );
+ToolbarHost.displayName = "ToolbarHost";

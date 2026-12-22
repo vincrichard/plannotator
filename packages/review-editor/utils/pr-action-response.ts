@@ -104,11 +104,15 @@ const sameFileComment = (
   left.start_line === right.start_line &&
   left.start_side === right.start_side;
 
-/** Parse one server-issued partial submission and its exact retry contract. */
-export const parsePRReviewSubmissionPartial = (
+const isPartialSubmission = (
   value: Record<string, unknown>
-): PRReviewSubmissionPartial | null => {
-  if (
+): value is Record<string, unknown> & {
+  postedFileCommentCount: number;
+  failedFileComments: unknown[];
+  reviewBodyPosted: boolean;
+  approval: PRReviewSubmissionPartial["approval"];
+} =>
+  !(
     typeof value.postedFileCommentCount !== "number" ||
     !Number.isInteger(value.postedFileCommentCount) ||
     value.postedFileCommentCount < 0 ||
@@ -117,7 +121,12 @@ export const parsePRReviewSubmissionPartial = (
     (value.approval !== "not-requested" &&
       value.approval !== "succeeded" &&
       value.approval !== "failed")
-  ) {
+  );
+/** Parse one server-issued partial submission and its exact retry contract. */
+export const parsePRReviewSubmissionPartial = (
+  value: Record<string, unknown>
+): PRReviewSubmissionPartial | null => {
+  if (!isPartialSubmission(value)) {
     return null;
   }
 
@@ -148,13 +157,13 @@ export const parsePRReviewSubmissionPartial = (
     });
   // A failed decision retries that decision: GitLab's approve, or Bitbucket's
   // approve / request-changes. Otherwise only inline comments remain.
-  const retryActionMatchesApproval =
+  const resolveRetryActionMatchesApproval = () =>
     value.approval === "failed"
       ? retry.action !== "comment" && approvalError !== undefined
       : retry.action === "comment" && approvalError === undefined;
+  const retryActionMatchesApproval = resolveRetryActionMatchesApproval();
   // A body to retry is only coherent when the platform says it was not posted.
-  const retryBodyMatches =
-    retry.body === undefined || value.reviewBodyPosted === false;
+  const retryBodyMatches = retry.body === undefined || !value.reviewBodyPosted;
   if (
     !retryMatchesFailures ||
     !retryActionMatchesApproval ||

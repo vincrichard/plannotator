@@ -14,13 +14,16 @@
  * line is not found in it.
  */
 
-const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/u;
+const HUNK_HEADER =
+  /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@(?<context>.*)$/u;
 
 export interface CommentHunkTarget {
   side: "LEFT" | "RIGHT" | null;
   line: number | null;
   startLine?: number | null;
 }
+
+const bare = (l: string) => (l.endsWith("\r") ? l.slice(0, -1) : l);
 
 export const focusCommentHunk = (
   hunk: string,
@@ -30,7 +33,7 @@ export const focusCommentHunk = (
   // CRLF hunks (GitHub keeps a file's line endings): match on the line
   // without its \r, and write the rewritten header back with one.
   const lines = hunk.split("\n");
-  const bare = (l: string) => (l.endsWith("\r") ? l.slice(0, -1) : l);
+
   const headerIdx = lines.findIndex((l) => HUNK_HEADER.test(bare(l)));
   if (headerIdx === -1) {
     return hunk;
@@ -55,7 +58,7 @@ export const focusCommentHunk = (
   let oldNo = Number(header[1]);
   let newNo = Number(header[3]);
   const numbered = body.map((text) => {
-    const kind = text[0];
+    const [kind] = text;
     if (kind !== " " && kind !== "+" && kind !== "-") {
       return { text, old: null, new: null, oldAt: oldNo, newAt: newNo };
     }
@@ -75,7 +78,6 @@ export const focusCommentHunk = (
     return entry;
   });
 
-  let firstIdx: number;
   let lead = leading;
   let lastIdx = numbered.length - 1;
   while (lastIdx >= 0) {
@@ -89,33 +91,40 @@ export const focusCommentHunk = (
     return hunk;
   }
 
-  if (target.side && target.line != null) {
-    const key = target.side === "LEFT" ? "old" : "new";
-    const end = numbered.findIndex((e) => e[key] === target.line);
-    if (end === -1) {
-      return hunk;
+  // An unanchored hunk ends on the commented line.
+  let firstIdx = lastIdx;
+  const locateTarget = () => {
+    if (target.side && target.line !== null && target.line !== undefined) {
+      const key = target.side === "LEFT" ? "old" : "new";
+      const end = numbered.findIndex((e) => e[key] === target.line);
+      if (end === -1) {
+        return false;
+      }
+      const startNo =
+        target.startLine !== null &&
+        target.startLine !== undefined &&
+        target.startLine < target.line
+          ? target.startLine
+          : target.line;
+      const start = numbered.findIndex((e) => e[key] === startNo);
+      firstIdx = start !== -1 && start <= end ? start : end;
+      if (firstIdx < end) {
+        lead = 0;
+      }
+      lastIdx = end;
     }
-    const startNo =
-      target.startLine != null && target.startLine < target.line
-        ? target.startLine
-        : target.line;
-    const start = numbered.findIndex((e) => e[key] === startNo);
-    firstIdx = start !== -1 && start <= end ? start : end;
-    if (firstIdx < end) {
-      lead = 0;
-    }
-    lastIdx = end;
-  } else {
-    // Outdated or unanchored: the hunk still ends on the commented line.
-    firstIdx = lastIdx;
-  }
 
+    return true;
+  };
+  if (!locateTarget()) {
+    return hunk;
+  }
   const from = Math.max(0, firstIdx - lead);
   if (from === 0 && lastIdx === numbered.length - 1) {
     return hunk;
   }
   const kept = numbered.slice(from, lastIdx + 1);
-  const firstKept = kept[0];
+  const [firstKept] = kept;
   if (!firstKept) {
     return hunk;
   }

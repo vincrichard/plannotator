@@ -3,6 +3,8 @@ import type { FileDiffMetadata } from "@pierre/diffs";
 import { methodRanges } from "@plannotator/ui/utils/method-ranges";
 import type { MethodRange } from "@plannotator/ui/utils/method-ranges";
 
+import { hasText } from "./values";
+
 type Side = "additions" | "deletions";
 interface MethodContext extends MethodRange {
   hunkIndex: number;
@@ -29,7 +31,7 @@ export const changedMethods = (
     lines.join("")
   );
   const found = new Map<MethodRange, number>();
-  diff.hunks.forEach((hunk, hunkIndex) => {
+  for (const [hunkIndex, hunk] of diff.hunks.entries()) {
     for (const segment of hunk.hunkContent) {
       if (segment.type !== "change" && !includeContext) {
         continue;
@@ -38,22 +40,25 @@ export const changedMethods = (
         side === "additions"
           ? segment.additionLineIndex
           : segment.deletionLineIndex;
-      const count =
-        segment.type === "context"
-          ? segment.lines
-          : side === "additions"
-            ? segment.additions
-            : segment.deletions;
+      const countLines = () => {
+        if (segment.type === "context") {
+          return segment.lines;
+        }
+        return side === "additions" ? segment.additions : segment.deletions;
+      };
+      const count = countLines();
       for (let line = start + 1; line <= start + count; line += 1) {
-        const method = methods
-          .filter((method) => method.start <= line && method.end >= line)
-          .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+        const [method] = methods
+          .filter(
+            (candidate) => candidate.start <= line && candidate.end >= line
+          )
+          .toSorted((a, b) => a.end - a.start - (b.end - b.start));
         if (method && !found.has(method)) {
           found.set(method, hunkIndex);
         }
       }
     }
-  });
+  }
   return [...found].map(([method, hunkIndex]) => ({
     ...method,
     hunkIndex,
@@ -76,18 +81,35 @@ export const methodExpansions = (
   let start = 1;
   for (let index = 0; index <= diff.hunks.length; index += 1) {
     const hunk = diff.hunks[index];
-    const next = hunk
-      ? side === "additions"
-        ? hunk.additionStart
-        : hunk.deletionStart
-      : lines.length + 1;
+    const resolveNext = () => {
+      if (hunk) {
+        if (side === "additions") {
+          return hunk.additionStart;
+        }
+
+        return hunk.deletionStart;
+      }
+
+      return lines.length + 1;
+    };
+    const next = resolveNext();
     const end = next - 1;
     const from = Math.max(start, method.start);
     const to = Math.min(end, method.end);
     if (from <= to) {
       gaps.push({
         index,
-        direction: from > start ? "down" : to < end ? "up" : "both",
+        direction: (() => {
+          if (from > start) {
+            return "down";
+          }
+
+          if (to < end) {
+            return "up";
+          }
+
+          return "both";
+        })(),
         count: to - from + 1,
       });
     }
@@ -99,6 +121,17 @@ export const methodExpansions = (
   return gaps;
 };
 
+const getMethodContexts = (diff: FileDiffMetadata, includeContext: boolean) => {
+  let contexts = cache.get(diff);
+  if (!contexts) {
+    contexts = {
+      additions: changedMethods(diff, "additions", includeContext),
+      deletions: changedMethods(diff, "deletions", includeContext),
+    };
+    cache.set(diff, contexts);
+  }
+  return contexts;
+};
 /** Enhance native separators in both FileDiff and CodeView; never replace their normal controls. */
 export const decorateMethodContext = (
   node: HTMLElement,
@@ -123,20 +156,13 @@ export const decorateMethodContext = (
     ),
   ].filter(
     (separator) =>
-      separator.closest("[data-gutter]") &&
+      Boolean(separator.closest("[data-gutter]")) &&
       !separator.closest("[data-additions]")
   );
   if (!separators.length) {
     return;
   }
-  let contexts = cache.get(diff);
-  if (!contexts) {
-    contexts = {
-      additions: changedMethods(diff, "additions", includeContext),
-      deletions: changedMethods(diff, "deletions", includeContext),
-    };
-    cache.set(diff, contexts);
-  }
+  const contexts = getMethodContexts(diff, includeContext);
   let shown = expanded.get(instance);
   if (shown?.diff !== diff) {
     shown = { diff, methods: new Set() };
@@ -175,7 +201,7 @@ export const decorateMethodContext = (
         (gap) =>
           gap.index >= controlIndex &&
           separators.some(
-            (separator) => Number(separator.dataset.expandIndex) === gap.index
+            (element) => Number(element.dataset.expandIndex) === gap.index
           )
       );
       if (Number(separator.dataset.expandIndex) !== firstGap?.index) {
@@ -188,13 +214,13 @@ export const decorateMethodContext = (
       button.title = `Show the entire ${side === "deletions" ? "old" : "new"} method, lines ${method.start}–${method.end}, including gaps between changes`;
       button.style.cssText =
         "font:inherit;color:inherit;background:transparent;border:0;padding:0 8px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-decoration:underline";
-      button.onclick = (event) => {
+      button.addEventListener("click", (event) => {
         event.stopPropagation();
         shown.methods.add(method);
         for (const gap of gaps) {
           instance.expandHunk(gap.index, gap.direction, gap.count);
         }
-      };
+      });
       separator.querySelector("[data-separator-content]")?.append(button);
     }
   }
@@ -214,27 +240,28 @@ export const decorateFocusedContext = (
   expand: (range: ContextExpansion) => void
 ): void => {
   const root = node.shadowRoot;
+  if (!root) {
+    return;
+  }
   const gutter =
     excerpt.type === "new"
       ? "[data-gutter]:not([data-deletions])"
       : "[data-gutter]:not([data-additions])";
-  const separator = root?.querySelector<HTMLElement>(
+  const separator = root.querySelector<HTMLElement>(
     `${gutter} [data-separator] [data-separator-content]`
   );
-  const hunk = excerpt.hunks[0];
+  const [hunk] = excerpt.hunks;
   // The excerpt may be parsed against its source only for highlighting (excerptWithSource); Pierre must not expand it in place.
-  root
-    ?.querySelectorAll(
-      "[data-separator] [data-expand-button]:not([data-focused-expansion])"
-    )
-    .forEach((button) => {
-      button.remove();
-    });
-  root
-    ?.querySelectorAll("[data-separator][data-expand-index]")
-    .forEach((row) => {
-      row.removeAttribute("data-expand-index");
-    });
+  for (const button of root.querySelectorAll(
+    "[data-separator] [data-expand-button]:not([data-focused-expansion])"
+  )) {
+    button.remove();
+  }
+  for (const row of root.querySelectorAll<HTMLElement>(
+    "[data-separator][data-expand-index]"
+  )) {
+    delete row.dataset.expandIndex;
+  }
   if (!separator || !hunk) {
     return;
   }
@@ -242,9 +269,9 @@ export const decorateFocusedContext = (
   if (excerpt.type === "new") {
     separator.style.display = "flex";
   }
-  separator.querySelectorAll("[data-focused-expansion]").forEach((button) => {
+  for (const button of separator.querySelectorAll("[data-focused-expansion]")) {
     button.remove();
-  });
+  }
   const side = hunk.additionCount ? "additions" : "deletions";
   const start = side === "additions" ? hunk.additionStart : hunk.deletionStart;
   const end =
@@ -255,20 +282,20 @@ export const decorateFocusedContext = (
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.focusedExpansion = "";
-    if (method) {
+    if (hasText(method)) {
       button.dataset.expandMethod = method;
     } else {
       button.dataset.expandButton = "";
     }
-    button.textContent = method ? `Expand ${method}` : "↑";
+    button.textContent = hasText(method) ? `Expand ${method}` : "↑";
     button.title = label;
     button.setAttribute("aria-label", label);
     button.style.cssText =
       "font:inherit;color:inherit;background:transparent;border:0;padding:0 8px;cursor:pointer;text-decoration:underline;display:flex";
-    button.onclick = (event) => {
+    button.addEventListener("click", (event) => {
       event.stopPropagation();
       expand(range);
-    };
+    });
     separator.append(button);
   };
   if (start > 1) {
@@ -279,12 +306,12 @@ export const decorateFocusedContext = (
     });
   }
   const lines = side === "additions" ? full.additionLines : full.deletionLines;
-  const method = methodRanges(
+  const [method] = methodRanges(
     side === "deletions" ? (full.prevName ?? full.name) : full.name,
     lines.join("")
   )
-    .filter((method) => method.start <= end && method.end >= start)
-    .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+    .filter((candidate) => candidate.start <= end && candidate.end >= start)
+    .toSorted((a, b) => a.end - a.start - (b.end - b.start));
   if (method) {
     add(
       `Show the entire ${method.name} method, lines ${method.start}–${method.end}`,
@@ -304,13 +331,18 @@ interface SourceFile {
  * is highlighted as a string. Parse it against its source, cut after the excerpt so no trailing
  * gap appears, and Pierre highlights from line 1 while still showing only the excerpt's rows.
  */
+const hunkEnd = (start: string, count = "1") =>
+  Math.max(Number(start), Number(start) + Number(count) - 1);
+
 export const excerptWithSource = (
   excerptPatch: string,
   oldFile?: SourceFile,
   newFile?: SourceFile
 ): FileDiffMetadata | undefined => {
   const hunks = [
-    ...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gmu),
+    ...excerptPatch.matchAll(
+      /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@/gmu
+    ),
   ];
   const last = hunks.at(-1);
   if (!last) {
@@ -336,11 +368,10 @@ export const excerptWithSource = (
     oldDone = oldFirst + Number(oldCount) - 1;
     newDone = newFirst + Number(newCount) - 1;
   }
-  const end = (start: string, count = "1") =>
-    Math.max(Number(start), Number(start) + Number(count) - 1);
+
   const head = (file: SourceFile | undefined, lines: number) => {
     if (!file) {
-      return;
+      return file;
     }
     const parts = file.contents.split("\n");
     const total = file.contents.endsWith("\n")
@@ -351,8 +382,8 @@ export const excerptWithSource = (
       : { ...file, contents: `${parts.slice(0, lines).join("\n")}\n` };
   };
   try {
-    const croppedOld = head(oldFile, end(last[1] ?? "1", last[2]));
-    const croppedNew = head(newFile, end(last[3] ?? "1", last[4]));
+    const croppedOld = head(oldFile, hunkEnd(last[1] ?? "1", last[2]));
+    const croppedNew = head(newFile, hunkEnd(last[3] ?? "1", last[4]));
     const diff = processFile(excerptPatch, {
       ...(croppedOld === undefined ? {} : { oldFile: croppedOld }),
       ...(croppedNew === undefined ? {} : { newFile: croppedNew }),
@@ -364,6 +395,12 @@ export const excerptWithSource = (
 };
 
 /** Grow a cropped excerpt to cover `range`, filling unchanged gaps from the complete diff's source lines. */
+const within = (line: number | undefined, start: number, end: number) =>
+  line !== undefined && line >= start && line <= end;
+
+const strip = (line: string) =>
+  line.endsWith("\n") ? line.slice(0, -1) : line;
+
 export const extendFocusedPatch = (
   excerptPatch: string,
   excerpt: FileDiffMetadata,
@@ -382,60 +419,66 @@ export const extendFocusedPatch = (
   let n = 0;
   let o = 0;
   let seg = 0;
-  const strip = (line: string) =>
-    line.endsWith("\n") ? line.slice(0, -1) : line;
+
   const context = (oldEnd: number) => {
     while (o < oldEnd) {
       const additionLine = full.additionLines[n];
       if (additionLine === undefined) {
         break;
       }
+      n += 1;
+      o += 1;
       rows.push({
         text: ` ${strip(additionLine)}`,
-        oldBefore: o,
-        newBefore: n,
-        old: ++o,
-        new: ++n,
+        oldBefore: o - 1,
+        newBefore: n - 1,
+        old: o,
+        new: n,
       });
     }
   };
-  for (const hunk of full.hunks) {
-    for (const segment of hunk.hunkContent) {
-      context(segment.deletionLineIndex);
-      if (segment.type === "context") {
-        context(o + segment.lines);
-        continue;
-      }
-      // Only a modification (both - and + rows) must stay whole; pure adds/removes slice freely.
-      const s = segment.deletions && segment.additions ? ++seg : undefined;
-      for (let i = 0; i < segment.deletions; i += 1) {
-        rows.push({
-          text: `-${strip(full.deletionLines[o] ?? "")}`,
-          oldBefore: o,
-          newBefore: n,
-          old: ++o,
-          ...(s === undefined ? {} : { seg: s }),
-        });
-      }
-      for (let i = 0; i < segment.additions; i += 1) {
-        rows.push({
-          text: `+${strip(full.additionLines[n] ?? "")}`,
-          oldBefore: o,
-          newBefore: n,
-          new: ++n,
-          ...(s === undefined ? {} : { seg: s }),
-        });
+  const collectRows = () => {
+    for (const hunk of full.hunks) {
+      for (const segment of hunk.hunkContent) {
+        context(segment.deletionLineIndex);
+        if (segment.type === "context") {
+          context(o + segment.lines);
+          continue;
+        }
+        // Only a modification (both - and + rows) must stay whole; pure adds/removes slice freely.
+        seg += 1;
+        const s = segment.deletions && segment.additions ? seg : undefined;
+        for (let i = 0; i < segment.deletions; i += 1) {
+          o += 1;
+          rows.push({
+            text: `-${strip(full.deletionLines[o - 1] ?? "")}`,
+            oldBefore: o - 1,
+            newBefore: n,
+            old: o,
+            ...(s === undefined ? {} : { seg: s }),
+          });
+        }
+        for (let i = 0; i < segment.additions; i += 1) {
+          n += 1;
+          rows.push({
+            text: `+${strip(full.additionLines[n - 1] ?? "")}`,
+            oldBefore: o,
+            newBefore: n - 1,
+            new: n,
+            ...(s === undefined ? {} : { seg: s }),
+          });
+        }
       }
     }
-  }
+  };
+  collectRows();
   context(full.deletionLines.length);
-  const first = excerpt.hunks[0];
+  const [first] = excerpt.hunks;
   const last = excerpt.hunks.at(-1);
   if (!first || !last) {
     return { patch: excerptPatch, additions: 0, deletions: 0 };
   }
-  const within = (line: number | undefined, start: number, end: number) =>
-    line !== undefined && line >= start && line <= end;
+
   const wanted = (row: (typeof rows)[number]) =>
     within(
       range.side === "additions" ? row.new : row.old,
@@ -453,7 +496,7 @@ export const extendFocusedPatch = (
       last.additionStart + last.additionCount - 1
     );
   const hits = rows.flatMap((row, index) => (wanted(row) ? [index] : []));
-  let from = hits[0];
+  let [from] = hits;
   let to = hits.at(-1);
   if (from === undefined || to === undefined) {
     return { patch: excerptPatch, additions: 0, deletions: 0 };
@@ -475,7 +518,7 @@ export const extendFocusedPatch = (
     to += 1;
   }
   const slice = rows.slice(from, to + 1);
-  const firstSlice = slice[0];
+  const [firstSlice] = slice;
   if (!firstSlice) {
     return { patch: excerptPatch, additions: 0, deletions: 0 };
   }
@@ -485,7 +528,9 @@ export const extendFocusedPatch = (
     ? ""
     : excerptPatch.slice(0, excerptPatch.indexOf("\n@@") + 1);
   // shortcut: drops "\ No newline at end of file" markers; display-only, add if Pierre needs them.
-  const patch = `${header}@@ -${firstSlice.oldBefore + (oldCount ? 1 : 0)},${oldCount} +${firstSlice.newBefore + (newCount ? 1 : 0)},${newCount} @@\n${slice.map((row) => row.text).join("\n")}\n`;
+  const resolvePatch = () =>
+    `${header}@@ -${firstSlice.oldBefore + (oldCount ? 1 : 0)},${oldCount} +${firstSlice.newBefore + (newCount ? 1 : 0)},${newCount} @@\n${slice.map((row) => row.text).join("\n")}\n`;
+  const patch = resolvePatch();
   return {
     patch,
     additions: slice.filter((row) => row.text.startsWith("+")).length,

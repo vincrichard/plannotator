@@ -3,11 +3,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CallFlowTree } from "@plannotator/shared/call-flow-types";
 import type { CallFlowAnnotationTarget } from "@plannotator/ui/types";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../testing/helpers";
+import { setControlValue, must, act } from "../testing/helpers";
 import { CallFlowTreeView } from "./call-flow-tree-view";
 
 const hasDom = typeof document !== "undefined";
@@ -87,7 +87,7 @@ const multipleEntryTrees: CallFlowTree[] = [
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -102,7 +102,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => {
+      await act(() => {
         root?.render(
           <CallFlowTreeView trees={multipleEntryTrees} onOpenNode={() => {}} />
         );
@@ -115,7 +115,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       ].find((button) => button.textContent?.includes("refund()"));
       expect(refundEntry?.getAttribute("aria-expanded")).toBe("false");
 
-      await act(async () => refundEntry?.click());
+      await act(() => refundEntry?.click());
       expect(refundEntry?.getAttribute("aria-expanded")).toBe("true");
       expect(host.querySelectorAll(".call-flow-tree")).toHaveLength(2);
     }
@@ -128,7 +128,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => {
+      await act(() => {
         root?.render(
           <CallFlowTreeView trees={multipleEntryTrees} onOpenNode={() => {}} />
         );
@@ -139,14 +139,14 @@ describe("CallFlowTreeView annotation interaction", () => {
         '[aria-label="Expand all paths"]'
       );
       expect(expandAll).not.toBeNull();
-      await act(async () => expandAll?.click());
+      await act(() => expandAll?.click());
       expect(host.querySelectorAll(".call-flow-tree")).toHaveLength(2);
 
       const collapseAll = host.querySelector<HTMLButtonElement>(
         '[aria-label="Collapse all paths"]'
       );
       expect(collapseAll).not.toBeNull();
-      await act(async () => collapseAll?.click());
+      await act(() => collapseAll?.click());
       expect(host.querySelectorAll(".call-flow-tree")).toHaveLength(0);
     }
   );
@@ -158,7 +158,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => {
+      await act(() => {
         root?.render(
           <CallFlowTreeView trees={contextTrees} onOpenNode={() => {}} />
         );
@@ -169,21 +169,17 @@ describe("CallFlowTreeView annotation interaction", () => {
         '[aria-label="Search call paths"]'
       );
       expect(search).not.toBeNull();
-      await act(async () => search?.click());
+      await act(() => search?.click());
       const input = host.querySelector<HTMLInputElement>(
         'input[placeholder="Find calls or files"]'
       );
       expect(input).not.toBeNull();
 
-      await act(async () => {
+      await act(() => {
         if (!input) {
           return;
         }
-        const setter = Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(input),
-          "value"
-        )?.set;
-        setter?.call(input, "unchangedContext");
+        setControlValue(input, "unchangedContext");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
 
@@ -194,7 +190,7 @@ describe("CallFlowTreeView annotation interaction", () => {
         host.querySelector(".call-flow-row-search-current")?.textContent
       ).toContain("unchangedContext()");
 
-      await act(async () => {
+      await act(() => {
         input?.dispatchEvent(
           new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
         );
@@ -213,7 +209,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => {
+      await act(() => {
         root?.render(
           <CallFlowTreeView
             trees={contextTrees}
@@ -231,7 +227,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       );
       expect(toggle).toBeDefined();
 
-      await act(async () => toggle?.click());
+      await act(() => toggle?.click());
       expect(host.textContent).toContain("unchangedContext()");
       expect(host.textContent).toContain("Show changed paths");
 
@@ -239,7 +235,7 @@ describe("CallFlowTreeView annotation interaction", () => {
         ...host.querySelectorAll<HTMLButtonElement>(".call-flow-node-target"),
       ].find((button) => button.textContent?.includes("unchangedContext()"));
       expect(unchanged?.disabled).toBe(false);
-      await act(async () => unchanged?.click());
+      await act(() => unchanged?.click());
       expect(
         document.querySelector('[data-comment-popover="true"]')
       ).not.toBeNull();
@@ -257,7 +253,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => {
+      await act(() => {
         root?.render(
           <CallFlowTreeView
             trees={trees}
@@ -276,7 +272,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       );
       expect(rowTargets).toHaveLength(2);
 
-      await act(async () => {
+      await act(() => {
         rowTargets[0]?.dispatchEvent(
           new MouseEvent("click", { bubbles: true })
         );
@@ -286,7 +282,7 @@ describe("CallFlowTreeView annotation interaction", () => {
       ).not.toBeNull();
       expect(rowTargets[0]?.getAttribute("aria-pressed")).toBe("true");
 
-      await act(async () => {
+      await act(() => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
         window.dispatchEvent(
           new MouseEvent("mousemove", {
@@ -299,14 +295,14 @@ describe("CallFlowTreeView annotation interaction", () => {
       expect(
         document.querySelector('[data-comment-popover="true"]')?.className
       ).toContain("pn-composer-yield-over");
-      await act(async () => {
+      await act(() => {
         window.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift" }));
       });
       expect(
         document.querySelector('[data-comment-popover="true"]')?.className
       ).not.toContain("pn-composer-yield-over");
 
-      await act(async () => {
+      await act(() => {
         rowTargets[1]?.dispatchEvent(
           new PointerEvent("pointerdown", {
             bubbles: true,
@@ -318,7 +314,7 @@ describe("CallFlowTreeView annotation interaction", () => {
         document.querySelector('[data-comment-popover="true"]')
       ).not.toBeNull();
 
-      await act(async () => {
+      await act(() => {
         rowTargets[1]?.dispatchEvent(
           new MouseEvent("click", { bubbles: true, shiftKey: true })
         );
@@ -330,18 +326,14 @@ describe("CallFlowTreeView annotation interaction", () => {
         '[data-comment-popover="true"] textarea'
       );
       expect(textarea).not.toBeNull();
-      await act(async () => {
+      await act(() => {
         if (!textarea) {
           return;
         }
-        const setter = Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(textarea),
-          "value"
-        )?.set;
-        setter?.call(textarea, "Keep these calls atomic.");
+        setControlValue(textarea, "Keep these calls atomic.");
         textarea.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      await act(async () => {
+      await act(() => {
         if (!textarea) {
           return;
         }

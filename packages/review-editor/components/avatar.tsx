@@ -1,4 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+
+import { useOnChange } from "../hooks/use-on-change";
+import { hasText } from "../utils/values";
 
 /** Round author avatar with an initials fallback (and broken-image fallback).
  * Shared by the PR comments timeline and the Commits panel. */
@@ -17,10 +20,10 @@ export const Avatar = ({
   // a valid URL. Latent today (all callers key by identity, forcing
   // remounts), but this is a shared component and must be safe for callers
   // that update src in place.
-  useEffect(() => {
+  useOnChange(src, () => {
     setFailed(false);
-  }, [src]);
-  if (!src || failed) {
+  });
+  if (!hasText(src) || failed) {
     return (
       <span
         aria-hidden

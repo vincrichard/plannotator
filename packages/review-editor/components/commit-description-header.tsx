@@ -59,6 +59,7 @@ export const CommitDescriptionHeader: React.FC<{ info: CommitDiffInfo }> = ({
             </div>
             {isLong && (
               <button
+                type="button"
                 onClick={() => {
                   setExpanded((v) => !v);
                 }}

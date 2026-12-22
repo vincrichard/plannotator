@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   groupReviewSearchMatches,
@@ -9,6 +9,8 @@ import type {
   ReviewSearchMatch,
   ReviewSearchableDiffFile,
 } from "../utils/review-search";
+import { noop, hasText } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 const getWrappedMatchIndex = (
   matchCount: number,
@@ -24,20 +26,22 @@ const getWrappedMatchIndex = (
   return (currentIndex + direction + matchCount) % matchCount;
 };
 
-export const isTypingTarget = (target: EventTarget | null): boolean => {
-  const element = target as HTMLElement | null;
-  if (!element) {
+export const isTypingTarget = (target: object | null): boolean => {
+  const element = target;
+  if (!element || !("tagName" in element)) {
     return false;
   }
   const { tagName } = element;
   return (
-    tagName === "INPUT" || tagName === "TEXTAREA" || element.isContentEditable
+    tagName === "INPUT" ||
+    tagName === "TEXTAREA" ||
+    ("isContentEditable" in element && element.isContentEditable === true)
   );
 };
 
 export const shouldHandleReviewSearchShortcut = (
-  target: EventTarget | null,
-  searchInput: HTMLInputElement | null
+  target: object | null,
+  searchInput: object | null
 ): boolean => !isTypingTarget(target) || target === searchInput;
 
 interface UseReviewSearchOptions {
@@ -54,16 +58,16 @@ export const useReviewSearch = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [activeSearchMatchId, setActiveSearchMatchId] = useState(
-    null as string | null
+  const [activeSearchMatchId, setActiveSearchMatchId] = useState<string | null>(
+    null
   );
 
-  const searchInputRef = useRef(null as HTMLInputElement | null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
+  useOnChange(searchQuery, () => {
     if (!searchQuery.trim()) {
       setDebouncedSearchQuery("");
-      return;
+      return noop;
     }
     const timeoutId = setTimeout(() => {
       setDebouncedSearchQuery(searchQuery);
@@ -71,7 +75,7 @@ export const useReviewSearch = ({
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [searchQuery]);
+  });
 
   const isSearchPending =
     searchQuery.trim() !== "" &&
@@ -91,7 +95,7 @@ export const useReviewSearch = ({
   );
 
   const activeSearchMatch = useMemo(() => {
-    if (!activeSearchMatchId) {
+    if (!hasText(activeSearchMatchId)) {
       return null;
     }
     return (
@@ -100,7 +104,7 @@ export const useReviewSearch = ({
   }, [searchMatches, activeSearchMatchId]);
 
   const activeFileSearchMatches = useMemo(() => {
-    if (!activeFilePath) {
+    if (!hasText(activeFilePath)) {
       return [];
     }
     return searchMatches.filter((match) => match.filePath === activeFilePath);
@@ -161,7 +165,7 @@ export const useReviewSearch = ({
         return;
       }
 
-      const currentIndex = activeSearchMatchId
+      const currentIndex = hasText(activeSearchMatchId)
         ? searchMatches.findIndex((match) => match.id === activeSearchMatchId)
         : -1;
       const nextIndex = getWrappedMatchIndex(
@@ -176,25 +180,37 @@ export const useReviewSearch = ({
     [searchMatches, activeSearchMatchId, activateSearchMatch]
   );
 
-  useEffect(() => {
-    if (!debouncedSearchQuery.trim() || searchMatches.length === 0) {
-      setActiveSearchMatchId(null);
-      return;
-    }
+  useOnChange(
+    useMemo(
+      () => [
+        debouncedSearchQuery,
+        searchMatches,
+        activeSearchMatchId,
+        activateSearchMatch,
+      ],
+      [
+        debouncedSearchQuery,
+        searchMatches,
+        activeSearchMatchId,
+        activateSearchMatch,
+      ]
+    ),
+    () => {
+      if (!debouncedSearchQuery.trim() || searchMatches.length === 0) {
+        setActiveSearchMatchId(null);
+        return;
+      }
 
-    const stillExists =
-      activeSearchMatchId != null &&
-      searchMatches.some((match) => match.id === activeSearchMatchId);
+      const stillExists =
+        activeSearchMatchId !== null &&
+        activeSearchMatchId !== undefined &&
+        searchMatches.some((match) => match.id === activeSearchMatchId);
 
-    if (!stillExists) {
-      activateSearchMatch(searchMatches[0] ?? null);
+      if (!stillExists) {
+        activateSearchMatch(searchMatches[0] ?? null);
+      }
     }
-  }, [
-    debouncedSearchQuery,
-    searchMatches,
-    activeSearchMatchId,
-    activateSearchMatch,
-  ]);
+  );
 
   return {
     searchQuery,
@@ -217,4 +233,4 @@ export const useReviewSearch = ({
 };
 
 export type UseReviewSearchResult = ReturnType<typeof useReviewSearch>;
-export type { ReviewSearchMatch };
+export type { ReviewSearchMatch } from "../utils/review-search";

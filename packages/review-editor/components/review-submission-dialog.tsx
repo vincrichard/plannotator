@@ -23,6 +23,7 @@ import {
   formatConventionalPrefix,
   OUTDATED_ANNOTATION_LABEL,
 } from "../utils/export-feedback";
+import { hasText } from "../utils/values";
 import { CopyButton } from "./copy-button";
 
 // ---------------------------------------------------------------------------
@@ -112,7 +113,7 @@ interface ReviewSubmissionDialogProps {
 // A line comment posted in the review body instead of inline: outdated (#1590),
 // or stamped on a snapshot the session knows its PR has moved past.
 const inBody = (a: CodeAnnotation, withheld: ReadonlySet<string>) =>
-  a.outdated || withheld.has(a.id);
+  a.outdated === true || withheld.has(a.id);
 
 const buildAnnotationFileComments = (
   annotations: CodeAnnotation[],
@@ -130,13 +131,15 @@ const buildAnnotationFileComments = (
       );
       let body = ccPrefix + (ann.text ?? "");
       body += formatCallFlowAnnotationTargets(ann);
-      if (ann.suggestedCode) {
+      if (hasText(ann.suggestedCode)) {
         body += `\n\n\`\`\`suggestion\n${ann.suggestedCode}\n\`\`\``;
       }
       const side: "LEFT" | "RIGHT" = ann.side === "old" ? "LEFT" : "RIGHT";
       const isMultiLine =
-        ann.lineStart != null &&
-        ann.lineEnd != null &&
+        ann.lineStart !== null &&
+        ann.lineStart !== undefined &&
+        ann.lineEnd !== null &&
+        ann.lineEnd !== undefined &&
         ann.lineStart !== ann.lineEnd;
       return {
         path: ann.filePath,
@@ -176,39 +179,44 @@ const buildFileScopedBody = (
   for (const a of annotations) {
     const scope = a.scope ?? "line";
     const callFlowContext = formatCallFlowAnnotationTargets(a);
-    if (scope === "file" && a.markdownPreview && a.text) {
+    const hasComment = hasText(a.text) || Boolean(callFlowContext);
+    if (scope === "file" && a.markdownPreview && hasText(a.text)) {
       // Never inline and never a file-level thread: the quote is rendered
       // text, which maps to no line the platform could anchor to.
       parts.push(
         `**${a.filePath} (rendered Markdown):**\n\n${markdownPreviewQuote(a.markdownPreview)}\n${a.text}`.trim()
       );
-    } else if (scope === "file" && !fileLevel && (a.text || callFlowContext)) {
+    } else if (scope === "file" && !fileLevel && hasComment) {
       parts.push(`**${a.filePath}:** ${a.text ?? ""}${callFlowContext}`.trim());
-    } else if (scope === "general" && (a.text || callFlowContext)) {
+    } else if (scope === "general" && hasComment) {
       parts.push(`${a.text ?? ""}${callFlowContext}`.trim());
     } else if (
       scope === "line" &&
       inBody(a, withheld) &&
-      (a.text || a.suggestedCode || callFlowContext)
+      (hasText(a.text) || hasText(a.suggestedCode) || callFlowContext)
     ) {
-      const lines =
-        a.lineStart === a.lineEnd
-          ? `L${a.lineStart}`
-          : `L${a.lineStart}-L${a.lineEnd}`;
-      const suggestion = a.suggestedCode
-        ? `\n\nSuggested code:\n\`\`\`\n${a.suggestedCode}\n\`\`\``
-        : "";
-      // The code the comment was written on, so the PR reader can find it
-      // even though the line numbers no longer point there.
-      const commentedOn =
-        a.anchorText === undefined
-          ? ""
-          : `\n\nCommented on:\n\`\`\`\n${a.anchorText}\n\`\`\``;
-      // The Outdated label only for a comment an anchor check marked outdated.
-      const label = a.outdated ? `${OUTDATED_ANNOTATION_LABEL} ` : "";
-      parts.push(
-        `**${a.filePath} (${lines}, ${a.side}):** ${label}${a.text ?? ""}${callFlowContext}${commentedOn}${suggestion}`.trim()
-      );
+      const formatLineComment = () => {
+        const lines =
+          a.lineStart === a.lineEnd
+            ? `L${a.lineStart}`
+            : `L${a.lineStart}-L${a.lineEnd}`;
+        const suggestion = hasText(a.suggestedCode)
+          ? `\n\nSuggested code:\n\`\`\`\n${a.suggestedCode}\n\`\`\``
+          : "";
+        // The code the comment was written on, so the PR reader can find it
+        // even though the line numbers no longer point there.
+        const commentedOn =
+          a.anchorText === undefined
+            ? ""
+            : `\n\nCommented on:\n\`\`\`\n${a.anchorText}\n\`\`\``;
+        // The Outdated label only for a comment an anchor check marked outdated.
+        const label =
+          a.outdated === true ? `${OUTDATED_ANNOTATION_LABEL} ` : "";
+        parts.push(
+          `**${a.filePath} (${lines}, ${a.side}):** ${label}${a.text ?? ""}${callFlowContext}${commentedOn}${suggestion}`.trim()
+        );
+      };
+      formatLineComment();
     }
   }
   return parts.join("\n\n");
@@ -253,7 +261,7 @@ export const describePartialRetry = (
   }
   const what =
     parts.length > 1
-      ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`
+      ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
       : (parts[0] ?? "nothing");
   const notAgain =
     retry.body === undefined
@@ -270,7 +278,7 @@ export const buildPlatformReviewBody = (
     Partial<Pick<SubmissionTarget, "fileLevelComments">>
 ): string => {
   const parts: string[] = [];
-  if (generalComment?.trim()) {
+  if (hasText(generalComment?.trim())) {
     parts.push(generalComment);
   }
   if (target.fileScopedBody.trim()) {
@@ -353,109 +361,121 @@ export const buildReviewSubmission = (
 
   // Separate postable (layer) from orphaned (full-stack)
   const layerAnnotations: CodeAnnotation[] = [];
-  for (const ann of allAnnotations) {
-    if (ann.diffScope === "full-stack") {
-      orphanAnnotations.push({ reason: "full-stack", ann });
-    } else {
-      layerAnnotations.push(ann);
+  const separateLayerAnnotations = () => {
+    for (const ann of allAnnotations) {
+      if (ann.diffScope === "full-stack") {
+        orphanAnnotations.push({ reason: "full-stack", ann });
+      } else {
+        layerAnnotations.push(ann);
+      }
     }
-  }
+  };
+  separateLayerAnnotations();
 
   // Group layer annotations by prUrl
   const byPR = new Map<string, CodeAnnotation[]>();
   const hasMultiplePRs =
     new Set(layerAnnotations.map((a) => a.prUrl).filter(Boolean)).size > 1;
 
-  for (const ann of layerAnnotations) {
-    const key = ann.prUrl ?? currentPrUrl ?? "_current";
-    if (!ann.prUrl && hasMultiplePRs) {
-      orphanAnnotations.push({ reason: "unmapped", ann });
-      continue;
+  const groupAnnotationsByPR = () => {
+    for (const ann of layerAnnotations) {
+      const key = ann.prUrl ?? currentPrUrl ?? "_current";
+      if (!hasText(ann.prUrl) && hasMultiplePRs) {
+        orphanAnnotations.push({ reason: "unmapped", ann });
+        continue;
+      }
+      const group = byPR.get(key) ?? [];
+      group.push(ann);
+      byPR.set(key, group);
     }
-    const group = byPR.get(key) || [];
-    group.push(ann);
-    byPR.set(key, group);
-  }
+  };
+  groupAnnotationsByPR();
 
   // Build editor file comments (always attached to the current PR)
   const editorFileComments: SubmissionTarget["fileComments"] = [];
   const editorFiles = new Set<string>();
-  for (const ea of editorAnnotations) {
-    if (!currentDiffPaths.has(ea.filePath)) {
-      continue;
+  const collectEditorComments = () => {
+    for (const ea of editorAnnotations) {
+      if (!currentDiffPaths.has(ea.filePath)) {
+        continue;
+      }
+      const body = hasText(ea.comment)
+        ? `> ${ea.selectedText}\n\n${ea.comment}`
+        : `> ${ea.selectedText}`;
+      if (!body.trim()) {
+        continue;
+      }
+      const isMultiLine = ea.lineStart !== ea.lineEnd;
+      editorFileComments.push({
+        path: ea.filePath,
+        line: ea.lineEnd,
+        side: "RIGHT" as const,
+        body,
+        ...(isMultiLine && {
+          start_line: ea.lineStart,
+          start_side: "RIGHT" as const,
+        }),
+      });
+      editorFiles.add(ea.filePath);
     }
-    const body = ea.comment
-      ? `> ${ea.selectedText}\n\n${ea.comment}`
-      : `> ${ea.selectedText}`;
-    if (!body.trim()) {
-      continue;
-    }
-    const isMultiLine = ea.lineStart !== ea.lineEnd;
-    editorFileComments.push({
-      path: ea.filePath,
-      line: ea.lineEnd,
-      side: "RIGHT" as const,
-      body,
-      ...(isMultiLine && {
-        start_line: ea.lineStart,
-        start_side: "RIGHT" as const,
-      }),
-    });
-    editorFiles.add(ea.filePath);
-  }
+  };
+  collectEditorComments();
 
   // Build targets from PR groups
   const currentKey = currentPrUrl ?? "_current";
   let editorCommentsAttached = false;
 
-  for (const [prUrl, annotations] of byPR) {
-    const withheld = new Set(
-      annotations
-        .filter(
-          (ann) =>
-            (ann.scope ?? "line") === "line" &&
-            !ann.outdated &&
-            !canPostInline(ann, knownSnapshots, currentPrUrl)
-        )
-        .map((ann) => ann.id)
-    );
-    const sample = annotations[0];
-    const fileComments = buildAnnotationFileComments(annotations, withheld);
-    const fileLevelComments = fileLevel
-      ? buildFileLevelComments(annotations)
-      : [];
-    const fileScopedBody = buildFileScopedBody(
-      annotations,
-      withheld,
-      fileLevel
-    );
-    // Exclude the "" sentinel path of general (review-level) comments so they
-    // don't inflate the file count.
-    const uniqueFiles = new Set(
-      annotations.map((a) => a.filePath).filter((p) => p.length > 0)
-    );
+  const appendReviewTargets = () => {
+    for (const [prUrl, annotations] of byPR) {
+      const withheld = new Set(
+        annotations
+          .filter(
+            (ann) =>
+              (ann.scope ?? "line") === "line" &&
+              ann.outdated !== true &&
+              !canPostInline(ann, knownSnapshots, currentPrUrl)
+          )
+          .map((ann) => ann.id)
+      );
+      const [sample] = annotations;
+      const fileComments = buildAnnotationFileComments(annotations, withheld);
+      const fileLevelComments = fileLevel
+        ? buildFileLevelComments(annotations)
+        : [];
+      const fileScopedBody = buildFileScopedBody(
+        annotations,
+        withheld,
+        fileLevel
+      );
+      // Exclude the "" sentinel path of general (review-level) comments so they
+      // don't inflate the file count.
+      const uniqueFiles = new Set(
+        annotations.map((a) => a.filePath).filter((p) => p.length > 0)
+      );
 
-    if (prUrl === currentKey && editorFileComments.length > 0) {
-      fileComments.push(...editorFileComments);
-      for (const f of editorFiles) {
-        uniqueFiles.add(f);
+      if (prUrl === currentKey && editorFileComments.length > 0) {
+        fileComments.push(...editorFileComments);
+        for (const f of editorFiles) {
+          uniqueFiles.add(f);
+        }
+        editorCommentsAttached = true;
       }
-      editorCommentsAttached = true;
-    }
 
-    targets.push({
-      prUrl: prUrl === "_current" ? (currentPrUrl ?? "") : prUrl,
-      prNumber: sample?.prNumber ?? 0,
-      prTitle: sample?.prTitle ?? "",
-      prRepo: sample?.prRepo ?? "",
-      fileComments,
-      fileLevelComments,
-      fileScopedBody,
-      fileCount: uniqueFiles.size,
-      annotationCount: annotations.length,
-      status: "pending",
-    });
-  }
+      targets.push({
+        prUrl: prUrl === "_current" ? (currentPrUrl ?? "") : prUrl,
+        prNumber: sample?.prNumber ?? 0,
+        prTitle: sample?.prTitle ?? "",
+        prRepo: sample?.prRepo ?? "",
+        fileComments,
+        fileLevelComments,
+        fileScopedBody,
+        fileCount: uniqueFiles.size,
+        annotationCount: annotations.length,
+        status: "pending",
+      });
+    }
+  };
+  appendReviewTargets();
 
   // Editor-only case: no regular annotations but has editor annotations
   if (!editorCommentsAttached && editorFileComments.length > 0) {
@@ -568,7 +588,7 @@ export const ReviewSubmissionDialog = ({
     },
   ];
 
-  return (
+  const renderDialog = () => (
     <Dialog
       open={isOpen}
       disablePointerDismissal
@@ -590,11 +610,17 @@ export const ReviewSubmissionDialog = ({
       >
         <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
           <DialogTitle className="mb-1 font-semibold">
-            {isApprove
-              ? `Approve ${mrLabel}`
-              : isRequestChanges
-                ? "Request Changes"
-                : "Post Review Comments"}
+            {(() => {
+              if (isApprove) {
+                return `Approve ${mrLabel}`;
+              }
+
+              if (isRequestChanges) {
+                return "Request Changes";
+              }
+
+              return "Post Review Comments";
+            })()}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground mb-3 text-sm">
             {isApprove
@@ -629,7 +655,7 @@ export const ReviewSubmissionDialog = ({
                         disabled={option.disabled}
                         aria-describedby={
                           option.value === "request_changes" &&
-                          requestChangesUnavailableReason
+                          hasText(requestChangesUnavailableReason)
                             ? "review-request-changes-reason"
                             : undefined
                         }
@@ -643,7 +669,7 @@ export const ReviewSubmissionDialog = ({
                   );
                 })}
               </div>
-              {requestChangesUnavailableReason && (
+              {hasText(requestChangesUnavailableReason) && (
                 <p
                   id="review-request-changes-reason"
                   className="text-muted-foreground mt-1 text-xs"
@@ -689,225 +715,246 @@ export const ReviewSubmissionDialog = ({
                 Posting to
               </div>
               <div className="space-y-1.5">
-                {submission.targets.map((target) => (
-                  <div
-                    key={target.prUrl}
-                    className="flex items-start gap-2 text-sm"
-                  >
-                    <span className="mt-0.5 shrink-0">
-                      {target.status === "success" ? (
-                        <svg
-                          className="text-success h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M5 13l4 4L19 7"
+                {submission.targets.map((target) => {
+                  const renderCopyButton = () => (
+                    <div className="border-warning/30 bg-warning/10 mt-2 rounded-md border p-2 text-xs">
+                      <div className="text-warning font-medium">
+                        Automatic retry blocked
+                      </div>
+                      <div className="text-muted-foreground mt-1 break-words">
+                        {target.error ??
+                          `The ${mrLabel} may already contain part of this review. Inspect it before starting another submission.`}
+                      </div>
+                      {target.partial &&
+                        target.partial.failedFileComments.length > 0 && (
+                          <CopyButton
+                            text={buildFailedCommentsMarkdown(target.partial)}
+                            variant="inline"
+                            label="Copy last known unposted comments"
+                            className="mt-1"
                           />
-                        </svg>
-                      ) : target.status === "partial" ? (
-                        <svg
-                          className="text-warning h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M12 9v4m0 4h.01M10.3 3.6l-7.4 13A2 2 0 004.7 19h14.6a2 2 0 001.8-2.4l-7.4-13a2 2 0 00-3.4 0z"
-                          />
-                        </svg>
-                      ) : target.status === "failed" ? (
-                        <svg
-                          className="text-destructive h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M6 18L18 6M6 6l12 12"
-                          />
-                        </svg>
-                      ) : target.status === "blocked" ? (
-                        <svg
-                          className="text-warning h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M12 9v4m0 4h.01M10.3 3.6l-7.4 13A2 2 0 004.7 19h14.6a2 2 0 001.8-2.4l-7.4-13a2 2 0 00-3.4 0z"
-                          />
-                        </svg>
-                      ) : (
-                        <svg
-                          className="text-muted-foreground h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <circle cx="12" cy="12" r="10" />
-                        </svg>
+                        )}
+                      {hasText(target.partial?.recoveryFile) && (
+                        <div className="text-muted-foreground mt-1">
+                          Last recovery copy:{" "}
+                          <code className="text-foreground break-all">
+                            {target.partial.recoveryFile}
+                          </code>
+                        </div>
                       )}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">
-                        {target.prRepo}#{target.prNumber}
-                        {target.prTitle ? ` — ${target.prTitle}` : ""}
+                      <div className="text-muted-foreground mt-1">
+                        {recoveryPersistsRefresh
+                          ? "Closing and reopening this dialog, or refreshing this tab, keeps the block in tab-scoped recovery storage."
+                          : "Closing the dialog keeps this block on the current page. Keep the page open because tab-scoped refresh recovery is unavailable."}
                       </div>
-                      <div className="text-muted-foreground text-xs">
-                        {target.annotationCount} comment
-                        {target.annotationCount === 1 ? "" : "s"} across{" "}
-                        {target.fileCount} file
-                        {target.fileCount === 1 ? "" : "s"}
-                      </div>
-                      {(target.status === "failed" ||
-                        target.status === "partial") &&
-                        target.error && (
-                          <div className="text-destructive mt-0.5 text-xs">
-                            {target.error}
+                    </div>
+                  );
+
+                  return (
+                    <div
+                      key={target.prUrl}
+                      className="flex items-start gap-2 text-sm"
+                    >
+                      <span className="mt-0.5 shrink-0">
+                        {(() => {
+                          if (target.status === "success") {
+                            return (
+                              <svg
+                                className="text-success h-4 w-4"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M5 13l4 4L19 7"
+                                />
+                              </svg>
+                            );
+                          }
+
+                          if (target.status === "partial") {
+                            return (
+                              <svg
+                                className="text-warning h-4 w-4"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M12 9v4m0 4h.01M10.3 3.6l-7.4 13A2 2 0 004.7 19h14.6a2 2 0 001.8-2.4l-7.4-13a2 2 0 00-3.4 0z"
+                                />
+                              </svg>
+                            );
+                          }
+
+                          if (target.status === "failed") {
+                            return (
+                              <svg
+                                className="text-destructive h-4 w-4"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M6 18L18 6M6 6l12 12"
+                                />
+                              </svg>
+                            );
+                          }
+
+                          if (target.status === "blocked") {
+                            return (
+                              <svg
+                                className="text-warning h-4 w-4"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M12 9v4m0 4h.01M10.3 3.6l-7.4 13A2 2 0 004.7 19h14.6a2 2 0 001.8-2.4l-7.4-13a2 2 0 00-3.4 0z"
+                                />
+                              </svg>
+                            );
+                          }
+
+                          return (
+                            <svg
+                              className="text-muted-foreground h-4 w-4"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                              strokeWidth={2}
+                            >
+                              <circle cx="12" cy="12" r="10" />
+                            </svg>
+                          );
+                        })()}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">
+                          {target.prRepo}#{target.prNumber}
+                          {target.prTitle ? ` — ${target.prTitle}` : ""}
+                        </div>
+                        <div className="text-muted-foreground text-xs">
+                          {target.annotationCount} comment
+                          {target.annotationCount === 1 ? "" : "s"} across{" "}
+                          {target.fileCount} file
+                          {target.fileCount === 1 ? "" : "s"}
+                        </div>
+                        {(target.status === "failed" ||
+                          target.status === "partial") &&
+                          hasText(target.error) && (
+                            <div className="text-destructive mt-0.5 text-xs">
+                              {target.error}
+                            </div>
+                          )}
+                        {target.status === "partial" && target.partial && (
+                          <div className="border-warning/30 bg-warning/10 mt-2 rounded-md border p-2 text-xs">
+                            <div className="text-warning font-medium">
+                              Review partially posted
+                            </div>
+                            <div className="text-muted-foreground mt-1">
+                              This attempt posted{" "}
+                              {target.partial.postedFileCommentCount} inline
+                              comment
+                              {target.partial.postedFileCommentCount === 1
+                                ? ""
+                                : "s"}
+                              {target.partial.reviewBodyPosted
+                                ? " and the general comment"
+                                : ""}
+                              .
+                            </div>
+                            {target.partial.failedFileComments.length > 0 && (
+                              <>
+                                <div className="text-muted-foreground mt-1">
+                                  {target.partial.failedFileComments.length}{" "}
+                                  inline comment
+                                  {target.partial.failedFileComments.length ===
+                                  1
+                                    ? ""
+                                    : "s"}{" "}
+                                  failed:
+                                </div>
+                                <ul className="mt-1 space-y-1">
+                                  {target.partial.failedFileComments.map(
+                                    ({ comment, error }) => (
+                                      <li
+                                        key={`${comment.path}:${comment.line}:${comment.body}`}
+                                        className="min-w-0"
+                                      >
+                                        <div className="font-mono break-all">
+                                          {comment.path}:{comment.line}
+                                        </div>
+                                        <div
+                                          className="text-foreground truncate"
+                                          title={comment.body}
+                                        >
+                                          {comment.body}
+                                        </div>
+                                        <div className="text-destructive break-words">
+                                          {error}
+                                        </div>
+                                      </li>
+                                    )
+                                  )}
+                                </ul>
+                                <CopyButton
+                                  text={buildFailedCommentsMarkdown(
+                                    target.partial
+                                  )}
+                                  variant="inline"
+                                  label="Copy failed comments"
+                                  className="mt-1"
+                                />
+                              </>
+                            )}
+                            {hasText(target.partial.reviewBodyError) && (
+                              <div className="text-destructive mt-1 break-words">
+                                {target.partial.reviewBodyError}
+                              </div>
+                            )}
+                            {target.partial.approval === "failed" && (
+                              <div className="text-destructive mt-1">
+                                {target.partial.approvalError ??
+                                  `Failed to approve ${mrLabel}.`}
+                              </div>
+                            )}
+                            <div className="text-muted-foreground mt-1">
+                              {describePartialRetry(target.partial, mrLabel)}
+                            </div>
+                            <div className="text-muted-foreground mt-1">
+                              {recoveryPersistsRefresh
+                                ? "You can close and reopen this dialog or refresh this tab; Plannotator keeps this narrowed retry in tab-scoped recovery storage."
+                                : "You can close and reopen this dialog on this page. Keep the page open because tab-scoped refresh recovery is unavailable."}
+                            </div>
+                            {hasText(target.partial.recoveryFile) && (
+                              <div className="text-muted-foreground mt-1">
+                                Recovery copy:{" "}
+                                <code className="text-foreground break-all">
+                                  {target.partial.recoveryFile}
+                                </code>
+                              </div>
+                            )}
                           </div>
                         )}
-                      {target.status === "partial" && target.partial && (
-                        <div className="border-warning/30 bg-warning/10 mt-2 rounded-md border p-2 text-xs">
-                          <div className="text-warning font-medium">
-                            Review partially posted
-                          </div>
-                          <div className="text-muted-foreground mt-1">
-                            This attempt posted{" "}
-                            {target.partial.postedFileCommentCount} inline
-                            comment
-                            {target.partial.postedFileCommentCount === 1
-                              ? ""
-                              : "s"}
-                            {target.partial.reviewBodyPosted
-                              ? " and the general comment"
-                              : ""}
-                            .
-                          </div>
-                          {target.partial.failedFileComments.length > 0 && (
-                            <>
-                              <div className="text-muted-foreground mt-1">
-                                {target.partial.failedFileComments.length}{" "}
-                                inline comment
-                                {target.partial.failedFileComments.length === 1
-                                  ? ""
-                                  : "s"}{" "}
-                                failed:
-                              </div>
-                              <ul className="mt-1 space-y-1">
-                                {target.partial.failedFileComments.map(
-                                  ({ comment, error }) => (
-                                    <li
-                                      key={`${comment.path}:${comment.line}:${comment.body}`}
-                                      className="min-w-0"
-                                    >
-                                      <div className="font-mono break-all">
-                                        {comment.path}:{comment.line}
-                                      </div>
-                                      <div
-                                        className="text-foreground truncate"
-                                        title={comment.body}
-                                      >
-                                        {comment.body}
-                                      </div>
-                                      <div className="text-destructive break-words">
-                                        {error}
-                                      </div>
-                                    </li>
-                                  )
-                                )}
-                              </ul>
-                              <CopyButton
-                                text={buildFailedCommentsMarkdown(
-                                  target.partial
-                                )}
-                                variant="inline"
-                                label="Copy failed comments"
-                                className="mt-1"
-                              />
-                            </>
-                          )}
-                          {target.partial.reviewBodyError && (
-                            <div className="text-destructive mt-1 break-words">
-                              {target.partial.reviewBodyError}
-                            </div>
-                          )}
-                          {target.partial.approval === "failed" && (
-                            <div className="text-destructive mt-1">
-                              {target.partial.approvalError ??
-                                `Failed to approve ${mrLabel}.`}
-                            </div>
-                          )}
-                          <div className="text-muted-foreground mt-1">
-                            {describePartialRetry(target.partial, mrLabel)}
-                          </div>
-                          <div className="text-muted-foreground mt-1">
-                            {recoveryPersistsRefresh
-                              ? "You can close and reopen this dialog or refresh this tab; Plannotator keeps this narrowed retry in tab-scoped recovery storage."
-                              : "You can close and reopen this dialog on this page. Keep the page open because tab-scoped refresh recovery is unavailable."}
-                          </div>
-                          {target.partial.recoveryFile && (
-                            <div className="text-muted-foreground mt-1">
-                              Recovery copy:{" "}
-                              <code className="text-foreground break-all">
-                                {target.partial.recoveryFile}
-                              </code>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {target.status === "blocked" && (
-                        <div className="border-warning/30 bg-warning/10 mt-2 rounded-md border p-2 text-xs">
-                          <div className="text-warning font-medium">
-                            Automatic retry blocked
-                          </div>
-                          <div className="text-muted-foreground mt-1 break-words">
-                            {target.error ??
-                              `The ${mrLabel} may already contain part of this review. Inspect it before starting another submission.`}
-                          </div>
-                          {target.partial &&
-                            target.partial.failedFileComments.length > 0 && (
-                              <CopyButton
-                                text={buildFailedCommentsMarkdown(
-                                  target.partial
-                                )}
-                                variant="inline"
-                                label="Copy last known unposted comments"
-                                className="mt-1"
-                              />
-                            )}
-                          {target.partial?.recoveryFile && (
-                            <div className="text-muted-foreground mt-1">
-                              Last recovery copy:{" "}
-                              <code className="text-foreground break-all">
-                                {target.partial.recoveryFile}
-                              </code>
-                            </div>
-                          )}
-                          <div className="text-muted-foreground mt-1">
-                            {recoveryPersistsRefresh
-                              ? "Closing and reopening this dialog, or refreshing this tab, keeps the block in tab-scoped recovery storage."
-                              : "Closing the dialog keeps this block on the current page. Keep the page open because tab-scoped refresh recovery is unavailable."}
-                          </div>
-                        </div>
-                      )}
+                        {target.status === "blocked" && renderCopyButton()}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -965,6 +1012,7 @@ export const ReviewSubmissionDialog = ({
         {/* Actions */}
         <div className="border-border/50 bg-card flex shrink-0 justify-end gap-2 border-t px-4 pt-3 pb-4 sm:px-6 sm:pb-6">
           <button
+            type="button"
             data-pn-touch-target
             onClick={onCancel}
             disabled={isSubmitting}
@@ -973,6 +1021,7 @@ export const ReviewSubmissionDialog = ({
             {hasPartial || hasBlocked ? "Close" : "Cancel"}
           </button>
           <button
+            type="button"
             data-pn-touch-target
             onClick={onConfirm}
             disabled={
@@ -981,33 +1030,54 @@ export const ReviewSubmissionDialog = ({
               (!hasTargets && !isApprove && !generalComment.trim()) ||
               allSucceeded
             }
-            className={`rounded-md px-4 py-2 text-sm font-medium transition-opacity ${
-              isSubmitting ||
-              hasBlocked ||
-              (!hasTargets && !isApprove && !generalComment.trim()) ||
-              allSucceeded
-                ? "bg-muted text-muted-foreground cursor-not-allowed opacity-50"
-                : isApprove
-                  ? "bg-success text-success-foreground hover:opacity-90"
-                  : "bg-primary text-primary-foreground hover:opacity-90"
-            }`}
+            className={`rounded-md px-4 py-2 text-sm font-medium transition-opacity ${(() => {
+              if (
+                isSubmitting ||
+                hasBlocked ||
+                (!hasTargets && !isApprove && !generalComment.trim()) ||
+                allSucceeded
+              ) {
+                return "bg-muted text-muted-foreground cursor-not-allowed opacity-50";
+              }
+
+              if (isApprove) {
+                return "bg-success text-success-foreground hover:opacity-90";
+              }
+
+              return "bg-primary text-primary-foreground hover:opacity-90";
+            })()}`}
           >
-            {isSubmitting
-              ? "Posting..."
-              : hasBlocked
-                ? "Retry blocked"
-                : hasPartial
-                  ? "Retry Unposted"
-                  : hasFailed
-                    ? "Retry Failed"
-                    : isApprove
-                      ? "Approve"
-                      : isRequestChanges
-                        ? "Request Changes"
-                        : "Post Comments"}
+            {(() => {
+              if (isSubmitting) {
+                return "Posting...";
+              }
+
+              if (hasBlocked) {
+                return "Retry blocked";
+              }
+
+              if (hasPartial) {
+                return "Retry Unposted";
+              }
+
+              if (hasFailed) {
+                return "Retry Failed";
+              }
+
+              if (isApprove) {
+                return "Approve";
+              }
+
+              if (isRequestChanges) {
+                return "Request Changes";
+              }
+
+              return "Post Comments";
+            })()}
           </button>
         </div>
       </DialogContent>
     </Dialog>
   );
+  return renderDialog();
 };

@@ -20,10 +20,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { inSequence, must, act, actSync } from "../testing/helpers";
 import { useAutoViewed } from "./use-auto-viewed";
 import type {
   UseAutoViewedOptions,
@@ -47,7 +48,8 @@ const Harness = ({
   opts: UseAutoViewedOptions;
   out: { current: UseAutoViewedResult | null };
 }) => {
-  out.current = useAutoViewed(opts);
+  const result = useAutoViewed(opts);
+  React.useImperativeHandle(out, () => result, [result]);
   return null;
 };
 
@@ -61,27 +63,26 @@ const mount = async (opts: UseAutoViewedOptions): Promise<Session> => {
   document.body.append(host);
   const out: { current: UseAutoViewedResult | null } = { current: null };
   let current = opts;
-  await act(async () => {
-    root = createRoot(host!);
+  await act(() => {
+    root = createRoot(must(host));
     root.render(<Harness opts={current} out={out} />);
   });
   return {
     api: out,
     rerender: async (next) => {
       current = next;
-      await act(async () => {
-        root!.render(<Harness opts={current} out={out} />);
+      await act(() => {
+        must(root).render(<Harness opts={current} out={out} />);
       });
     },
   };
 };
 
-const wait = (ms: number) =>
-  act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, ms);
-    });
+const wait = async (ms: number) => {
+  await act(async () => {
+    await Bun.sleep(ms);
   });
+};
 
 const baseOptions = (
   over: Partial<UseAutoViewedOptions> = {}
@@ -100,7 +101,7 @@ const baseOptions = (
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -113,25 +114,32 @@ describe.if(hasDom)("useAutoViewed", () => {
     const synced: string[][] = [];
     const s = await mount(
       baseOptions({
-        onMark: (paths) => marked.push(...paths),
-        onSyncPlatformViewed: (paths) => synced.push(paths),
+        onMark: (paths) => {
+          marked.push(...paths);
+        },
+        onSyncPlatformViewed: (paths) => {
+          synced.push(paths);
+        },
       })
     );
 
-    for (const [file, next] of [
-      ["a.ts", "b.ts"],
-      ["b.ts", "c.ts"],
-      ["c.ts", "d.ts"],
-    ] as const) {
-      act(() => {
-        s.api.current!.handleReadingFileChange(file);
-      });
-      await wait(DWELL_MS + 10);
-      act(() => {
-        s.api.current!.handleReadingFileChange(next);
-        s.api.current!.handleFileScrolledPast(file);
-      });
-    }
+    await inSequence(
+      [
+        ["a.ts", "b.ts"],
+        ["b.ts", "c.ts"],
+        ["c.ts", "d.ts"],
+      ] as const,
+      async ([file, next]) => {
+        actSync(() => {
+          must(s.api.current).handleReadingFileChange(file);
+        });
+        await wait(DWELL_MS + 10);
+        actSync(() => {
+          must(s.api.current).handleReadingFileChange(next);
+          must(s.api.current).handleFileScrolledPast(file);
+        });
+      }
+    );
 
     // The checkmarks appear immediately — only the remote sync waits.
     expect(marked).toEqual(["a.ts", "b.ts", "c.ts"]);
@@ -143,15 +151,20 @@ describe.if(hasDom)("useAutoViewed", () => {
   test("the off switch severs the pipeline", async () => {
     const marked: string[] = [];
     const s = await mount(
-      baseOptions({ enabled: false, onMark: (p) => marked.push(...p) })
+      baseOptions({
+        enabled: false,
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
     );
-    act(() => {
-      s.api.current!.handleReadingFileChange("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("a.ts");
     });
     await wait(DWELL_MS + 10);
-    act(() => {
-      s.api.current!.handleReadingFileChange("b.ts");
-      s.api.current!.handleFileScrolledPast("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("b.ts");
+      must(s.api.current).handleFileScrolledPast("a.ts");
     });
     expect(marked).toEqual([]);
   });
@@ -161,16 +174,18 @@ describe.if(hasDom)("useAutoViewed", () => {
     const s = await mount(
       baseOptions({
         suppressedFiles: new Set(["a.ts"]),
-        onMark: (p) => marked.push(...p),
+        onMark: (p) => {
+          marked.push(...p);
+        },
       })
     );
-    act(() => {
-      s.api.current!.handleReadingFileChange("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("a.ts");
     });
     await wait(DWELL_MS + 10);
-    act(() => {
-      s.api.current!.handleReadingFileChange("b.ts");
-      s.api.current!.handleFileScrolledPast("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("b.ts");
+      must(s.api.current).handleFileScrolledPast("a.ts");
     });
     expect(marked).toEqual([]);
   });
@@ -178,38 +193,56 @@ describe.if(hasDom)("useAutoViewed", () => {
   test("a suspended session marks nothing and accrues no reading time (Rule 4)", async () => {
     const marked: string[] = [];
     const s = await mount(
-      baseOptions({ suspended: true, onMark: (p) => marked.push(...p) })
+      baseOptions({
+        suspended: true,
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
     );
-    act(() => {
-      s.api.current!.handleReadingFileChange("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("a.ts");
     });
     await wait(DWELL_MS * 3);
-    act(() => {
-      s.api.current!.handleReadingFileChange("b.ts");
-      s.api.current!.handleFileScrolledPast("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("b.ts");
+      must(s.api.current).handleFileScrolledPast("a.ts");
     });
     expect(marked).toEqual([]);
 
     // Leaving the detour resumes from NOW, so the time spent in it is not
     // banked into an instant mark on the next pass.
     await s.rerender(
-      baseOptions({ suspended: false, onMark: (p) => marked.push(...p) })
+      baseOptions({
+        suspended: false,
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
     );
-    act(() => {
-      s.api.current!.handleReadingFileChange("c.ts");
-      s.api.current!.handleFileScrolledPast("b.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("c.ts");
+      must(s.api.current).handleFileScrolledPast("b.ts");
     });
     expect(marked).toEqual([]);
   });
 
   test("the single-file panel marks on navigate-away, never on open (Rule 2)", async () => {
     const marked: string[] = [];
-    const s = await mount(baseOptions({ onMark: (p) => marked.push(...p) }));
+    const s = await mount(
+      baseOptions({
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
+    );
 
     await s.rerender(
       baseOptions({
         singleFileReadingFile: "a.ts",
-        onMark: (p) => marked.push(...p),
+        onMark: (p) => {
+          marked.push(...p);
+        },
       })
     );
     await wait(DWELL_MS + 10);
@@ -220,7 +253,9 @@ describe.if(hasDom)("useAutoViewed", () => {
     await s.rerender(
       baseOptions({
         singleFileReadingFile: "b.ts",
-        onMark: (p) => marked.push(...p),
+        onMark: (p) => {
+          marked.push(...p);
+        },
       })
     );
     expect(marked).toEqual(["a.ts"]);
@@ -229,7 +264,9 @@ describe.if(hasDom)("useAutoViewed", () => {
     await s.rerender(
       baseOptions({
         singleFileReadingFile: "c.ts",
-        onMark: (p) => marked.push(...p),
+        onMark: (p) => {
+          marked.push(...p);
+        },
       })
     );
     expect(marked).toEqual(["a.ts"]);
@@ -239,17 +276,28 @@ describe.if(hasDom)("useAutoViewed", () => {
     // Guards dwell leaking across a diff switch, which would check files off
     // in the new diff the instant they were passed.
     const marked: string[] = [];
-    const s = await mount(baseOptions({ onMark: (p) => marked.push(...p) }));
-    act(() => {
-      s.api.current!.handleReadingFileChange("a.ts");
+    const s = await mount(
+      baseOptions({
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
+    );
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("a.ts");
     });
     await wait(DWELL_MS + 10);
     await s.rerender(
-      baseOptions({ snapshotKey: "snap-2", onMark: (p) => marked.push(...p) })
+      baseOptions({
+        snapshotKey: "snap-2",
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
     );
-    act(() => {
-      s.api.current!.handleReadingFileChange("b.ts");
-      s.api.current!.handleFileScrolledPast("a.ts");
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("b.ts");
+      must(s.api.current).handleFileScrolledPast("a.ts");
     });
     expect(marked).toEqual([]);
   });
@@ -258,13 +306,19 @@ describe.if(hasDom)("useAutoViewed", () => {
     // reportVisibleFile only runs on scroll, so the LAST file — the one that
     // can never scroll out above — would otherwise never reach its dwell.
     const marked: string[] = [];
-    const s = await mount(baseOptions({ onMark: (p) => marked.push(...p) }));
-    act(() => {
-      s.api.current!.handleReadingFileChange("last.ts");
+    const s = await mount(
+      baseOptions({
+        onMark: (p) => {
+          marked.push(...p);
+        },
+      })
+    );
+    actSync(() => {
+      must(s.api.current).handleReadingFileChange("last.ts");
     });
     // The at-bottom emission arrives immediately, well before the floor.
-    act(() => {
-      s.api.current!.handleFileScrolledPast("last.ts");
+    actSync(() => {
+      must(s.api.current).handleFileScrolledPast("last.ts");
     });
     expect(marked).toEqual([]);
     await wait(DWELL_MS + 60);

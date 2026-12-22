@@ -21,7 +21,9 @@ export const GeneratedFileNotice: React.FC<{
   onHeightChange?: () => void;
 }> = ({ additions, deletions, onExpand, onHeightChange }) => {
   const onHeightChangeRef = useRef(onHeightChange);
-  onHeightChangeRef.current = onHeightChange;
+  useLayoutEffect(() => {
+    onHeightChangeRef.current = onHeightChange;
+  });
   // Layout effect (before paint) so the host re-measures without a one-frame
   // overlap with the content below.
   useLayoutEffect(() => {

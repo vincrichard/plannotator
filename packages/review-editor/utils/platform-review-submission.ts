@@ -10,6 +10,7 @@ import { buildPRActionRequest } from "../components/review-submission-dialog";
 import { parsePRActionSuccess, readPRActionError } from "./pr-action-response";
 import { buildReviewSubmissionRecovery } from "./review-submission-recovery";
 import type { ReviewSubmissionRecovery } from "./review-submission-recovery";
+import { isRecord, hasText } from "./values";
 
 const UNKNOWN_RESULT_ERROR =
   "The platform may have accepted part of this review, but Plannotator could not confirm the result. Automatic retry is blocked to avoid duplicate comments. Inspect the pull request or merge request before starting another review.";
@@ -100,8 +101,8 @@ export const submitPlatformReviewTarget = async (options: {
     // Nothing was posted: this tab's server was replaced. Show the reload prompt.
     if (
       response.status === 409 &&
-      (rawResponse as { code?: unknown } | null)?.code ===
-        SERVER_SESSION_MISMATCH_CODE
+      isRecord(rawResponse) &&
+      rawResponse.code === SERVER_SESSION_MISMATCH_CODE
     ) {
       markServerSessionReplaced();
     }
@@ -125,7 +126,7 @@ export const submitPlatformReviewTarget = async (options: {
         status: "partial",
         partial: parsed.submission,
       },
-      ...(parsed.prUrl ? { prUrl: parsed.prUrl } : {}),
+      ...(hasText(parsed.prUrl) ? { prUrl: parsed.prUrl } : {}),
     };
   }
   const { error: _error, partial: _partial, ...rest } = target;
@@ -134,7 +135,7 @@ export const submitPlatformReviewTarget = async (options: {
       ...rest,
       status: "success",
     },
-    ...(parsed.prUrl ? { prUrl: parsed.prUrl } : {}),
+    ...(hasText(parsed.prUrl) ? { prUrl: parsed.prUrl } : {}),
   };
 };
 
@@ -171,7 +172,7 @@ export const submitPlatformReviewTargets = async (options: {
       }
       return markPlatformReviewAmbiguous(target);
     }
-    if (result.value.prUrl) {
+    if (hasText(result.value.prUrl)) {
       openUrls.push(result.value.prUrl);
     }
     return result.value.target;

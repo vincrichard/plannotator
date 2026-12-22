@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import type { RefObject } from "react";
 
+import { noop } from "../utils/values";
+
 export type CallFlowFindShortcutSurface = "dock" | "lens";
 
 /**
@@ -26,7 +28,7 @@ export const useCallFlowFindShortcut = ({
 }): void => {
   useEffect(() => {
     if (!active) {
-      return;
+      return noop;
     }
     const onFind = (event: KeyboardEvent) => {
       if (

@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+
+import { missingComponent, act } from "../testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 const dialogModule = hasDom ? await import("./expanded-comment-dialog") : null;
 const ExpandedCommentDialog =
-  dialogModule?.ExpandedCommentDialog as (typeof import("./expanded-comment-dialog"))["ExpandedCommentDialog"];
+  dialogModule?.ExpandedCommentDialog ?? missingComponent;
 
 let host: HTMLElement | null = null;
 let root: Root | null = null;
@@ -16,17 +18,15 @@ const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(ui));
+  await act(() => root?.render(ui));
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -88,7 +88,7 @@ describe("ExpandedCommentDialog mobile composition", () => {
         (button) => button.textContent?.trim() === "Suggest code"
       );
       expect(suggestButton).not.toBeNull();
-      await act(async () => suggestButton?.click());
+      await act(() => suggestButton?.click());
       expect(suggestionOpens).toBe(1);
     }
   );

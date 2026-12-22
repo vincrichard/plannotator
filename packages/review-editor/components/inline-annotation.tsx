@@ -6,10 +6,12 @@ import {
   discussionIdFromMarker,
   useReviewDiscussions,
 } from "../hooks/use-review-discussions";
+import { hasText } from "../utils/values";
 import { CommentActions } from "./comment-actions";
 import { CommentMeta } from "./comment-meta";
 import { DiscussionMarkdown } from "./discussion-response";
 import { ReviewDiscussionThread } from "./review-discussion-thread";
+import { SelectableCard } from "./selectable-card";
 import { SuggestionBlock } from "./suggestion-block";
 
 interface InlineAnnotationProps {
@@ -32,7 +34,7 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
 }) => {
   const discussions = useReviewDiscussions();
   const threadId = discussionIdFromMarker(metadata.annotationId);
-  if (threadId) {
+  if (hasText(threadId)) {
     const thread = discussions?.threads.find(
       (candidate) => candidate.id === threadId
     );
@@ -43,7 +45,8 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
     : null;
 
   return (
-    <div
+    <SelectableCard
+      actionLabel="Select comment"
       className={`review-comment group${isSelected ? " is-selected" : ""}`}
       data-annotation-id={metadata.annotationId}
       onClick={() => {
@@ -66,13 +69,13 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
         author={metadata.author}
         createdAt={metadata.createdAt}
       />
-      {metadata.text && <DiscussionMarkdown text={metadata.text} />}
-      {metadata.reasoning && (
+      {hasText(metadata.text) && <DiscussionMarkdown text={metadata.text} />}
+      {hasText(metadata.reasoning) && (
         <div className="review-comment-reasoning text-muted-foreground/60 mt-1.5 text-[11px] leading-relaxed">
           {metadata.reasoning}
         </div>
       )}
-      {metadata.suggestedCode && (
+      {hasText(metadata.suggestedCode) && (
         <div className="mt-2">
           <SuggestionBlock
             code={metadata.suggestedCode}
@@ -90,6 +93,6 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
           onDelete(metadata.annotationId);
         }}
       />
-    </div>
+    </SelectableCard>
   );
 };

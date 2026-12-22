@@ -8,6 +8,8 @@
  */
 import React, { useState } from "react";
 
+import { textOr, hasText } from "../utils/values";
+
 interface PermissionCardProps {
   requestId: string;
   toolName: string;
@@ -70,8 +72,7 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
   };
 
   const label =
-    title ||
-    displayName ||
+    textOr(title, textOr(displayName, "")) ||
     `${toolName}: ${formatToolInput(toolName, toolInput)}`;
   const prefix = TOOL_ICONS[toolName] ?? "";
 
@@ -101,7 +102,7 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
             {prefix}
             {label}
           </p>
-          {description && (
+          {hasText(description) && (
             <p className="text-muted-foreground mt-0.5 text-[10px]">
               {description}
             </p>
@@ -152,6 +153,7 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
       ) : (
         <div className="mt-2 flex gap-2">
           <button
+            type="button"
             onClick={() => {
               handleDecision(true);
             }}
@@ -161,6 +163,7 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
             Allow
           </button>
           <button
+            type="button"
             onClick={() => {
               handleDecision(false);
             }}

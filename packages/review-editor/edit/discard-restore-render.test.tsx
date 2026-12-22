@@ -27,7 +27,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
 import { processFile } from "@pierre/diffs";
-import type { CodeViewItem, FileDiffMetadata } from "@pierre/diffs";
+import type { CodeViewItem } from "@pierre/diffs";
 import {
   CodeView,
   EditProvider,
@@ -35,11 +35,14 @@ import {
 } from "@pierre/diffs/react";
 import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { DiffAnnotationMetadata } from "@plannotator/ui/types";
-import React, { useRef, act } from "react";
+import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import type { DiffFile } from "../types";
+import { isRecord } from "../utils/values";
+import { isPierreEditor } from "./pierre-edit-adapter";
 import { useEditSession } from "./use-edit-session";
 import type { EditSessionApi } from "./use-edit-session";
 
@@ -55,17 +58,17 @@ const workerScriptPath = fileURLToPath(
 const spawnedWorkers: Worker[] = [];
 
 // happy-dom has no canvas 2d context; the editor's TextMeasure needs one.
-const CanvasProto = hasDom
-  ? (
-      globalThis as unknown as {
-        HTMLCanvasElement?: { prototype: HTMLCanvasElement };
-      }
-    ).HTMLCanvasElement?.prototype
+const canvasPrototype = hasDom
+  ? globalThis.HTMLCanvasElement?.prototype
   : undefined;
-const originalGetContext = CanvasProto?.getContext;
-if (CanvasProto) {
-  (CanvasProto as unknown as { getContext: unknown }).getContext =
-    function getContext(
+const originalGetContext = canvasPrototype
+  ? Object.getOwnPropertyDescriptor(canvasPrototype, "getContext")
+  : undefined;
+if (canvasPrototype) {
+  Object.defineProperty(canvasPrototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: function value(
       this: HTMLCanvasElement,
       type: string,
       ...rest: unknown[]
@@ -76,18 +79,19 @@ if (CanvasProto) {
           measureText: (text: string) => ({ width: (text?.length ?? 0) * 8 }),
         };
       }
-      return (
-        (
-          originalGetContext as ((...args: unknown[]) => unknown) | undefined
-        )?.call(this, type, ...rest) ?? null
-      );
-    };
+      const original: unknown = originalGetContext?.value;
+      if (typeof original !== "function") {
+        return null;
+      }
+      const result: unknown = Reflect.apply(original, this, [type, ...rest]);
+      return result;
+    },
+  });
 }
 
 afterAll(() => {
-  if (CanvasProto && originalGetContext) {
-    (CanvasProto as unknown as { getContext: unknown }).getContext =
-      originalGetContext;
+  if (canvasPrototype && originalGetContext) {
+    Object.defineProperty(canvasPrototype, "getContext", originalGetContext);
   }
   for (const worker of spawnedWorkers) {
     try {
@@ -132,7 +136,7 @@ const shadowText = (host: HTMLElement): string => {
   let out = host.textContent ?? "";
   const visit = (root: ParentNode) => {
     for (const el of root.querySelectorAll("*")) {
-      const shadow = (el as { shadowRoot?: ShadowRoot | null }).shadowRoot;
+      const shadow = el.shadowRoot;
       if (shadow) {
         out += shadow.textContent ?? "";
         visit(shadow);
@@ -143,10 +147,9 @@ const shadowText = (host: HTMLElement): string => {
   return out;
 };
 
-const sleep = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+const sleep = async (ms: number) => {
+  await Bun.sleep(ms);
+};
 
 const waitFor = async (
   predicate: () => boolean,
@@ -154,15 +157,19 @@ const waitFor = async (
   stepMs = 25
 ): Promise<boolean> => {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) {
-      return true;
+  const check = async (): Promise<boolean> => {
+    if (Date.now() < deadline) {
+      if (predicate()) {
+        return true;
+      }
+      await act(async () => {
+        await sleep(stepMs);
+      });
+      return await check();
     }
-    await act(async () => {
-      await sleep(stepMs);
-    });
-  }
-  return predicate();
+    return predicate();
+  };
+  return await check();
 };
 
 describe.if(hasDom)(
@@ -173,8 +180,8 @@ describe.if(hasDom)(
 
     afterAll(async () => {
       if (root) {
-        await act(async () => {
-          root!.unmount();
+        await act(() => {
+          must(root).unmount();
         });
         root = null;
       }
@@ -183,19 +190,21 @@ describe.if(hasDom)(
     });
 
     test("pristine content is visible (and edited content gone) promptly after cancelEdit", async () => {
-      const fileDiff = processFile(PATCH, {
-        oldFile: { name: "calc.ts", contents: OLD },
-        newFile: { name: "calc.ts", contents: PRISTINE_NEW },
-      }) as FileDiffMetadata;
+      const fileDiff = must(
+        processFile(PATCH, {
+          oldFile: { name: "calc.ts", contents: OLD },
+          newFile: { name: "calc.ts", contents: PRISTINE_NEW },
+        })
+      );
       expect(fileDiff).toBeTruthy();
       fileDiff.cacheKey = "gen-1::item-1";
 
-      const item = {
+      const item: CodeViewItem<DiffAnnotationMetadata> = {
         id: "item-1",
         type: "diff",
         fileDiff,
         version: 0,
-      } as CodeViewItem<DiffAnnotationMetadata>;
+      };
       const file: DiffFile = {
         path: "calc.ts",
         patch: PATCH,
@@ -238,9 +247,7 @@ describe.if(hasDom)(
               // viewport so the item actually renders.
               containerRef={(el) => {
                 if (el) {
-                  (
-                    el as { getBoundingClientRect: () => DOMRect }
-                  ).getBoundingClientRect = () => ({
+                  el.getBoundingClientRect = () => ({
                     x: 0,
                     y: 0,
                     top: 0,
@@ -257,8 +264,8 @@ describe.if(hasDom)(
               }}
               initialItems={[item]}
               editorOptions={api.editorOptions}
-              onItemEditChange={api.onItemEditChange}
-              onItemEditComplete={api.onItemEditComplete}
+              {...{ onItemEditChange: api.onItemEditChange }}
+              {...{ onItemEditComplete: api.onItemEditComplete }}
             />
           </EditProvider>
         );
@@ -267,8 +274,8 @@ describe.if(hasDom)(
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
-        root!.render(
+      await act(() => {
+        must(root).render(
           <WorkerPoolContextProvider
             poolOptions={{
               poolSize: 1,
@@ -291,45 +298,51 @@ describe.if(hasDom)(
       });
 
       // Reach the live FileDiff instance the same way the fix does.
-      const getInstance = () =>
-        handle
+      const isHighlighted = () => {
+        const instance = handle
           ?.getInstance()
           ?.getRenderedItems()
-          .find((r) => r.id === item.id)?.instance as
-          | {
-              hunksRenderer?: { renderCache?: { highlighted?: boolean } };
-            }
-          | undefined;
+          .find((r) => r.id === item.id)?.instance;
+        const renderer: unknown = instance
+          ? Reflect.get(instance, "hunksRenderer")
+          : null;
+        return (
+          isRecord(renderer) &&
+          isRecord(renderer.renderCache) &&
+          renderer.renderCache.highlighted === true
+        );
+      };
 
       // Wait for the initial render to reach a HIGHLIGHTED cache — the exact
       // precondition under which upstream's renderDiff refuses to swap
       // content on the restore repaint.
-      expect(
-        await waitFor(
-          () => getInstance()?.hunksRenderer?.renderCache?.highlighted === true,
-          15_000
-        )
-      ).toBe(true);
+      expect(await waitFor(isHighlighted, 15_000)).toBe(true);
       expect(shadowText(host)).toContain(PRISTINE_MARKER);
 
       // Enter edit mode through the real controller (awaits the real lazy
       // editor chunk, then flips item.edit on).
-      await act(async () => {
-        api!.startEdit(item.id);
+      await act(() => {
+        must<EditSessionApi>(api).startEdit(item.id);
       });
       expect(
-        await waitFor(() => api!.editingItemIdRef.current === item.id, 10_000)
+        await waitFor(
+          () => must<EditSessionApi>(api).editingItemIdRef.current === item.id,
+          10_000
+        )
       ).toBe(true);
       expect(
-        await waitFor(() => handle?.getEditor(item.id) != null, 10_000)
+        await waitFor(() => Boolean(handle?.getEditor(item.id)), 10_000)
       ).toBe(true);
 
       // A real keystroke through the real Editor: insert a uniquely
       // greppable line into the function body.
-      const editor = handle!.getEditor(item.id) as unknown as {
-        applyEdits: (edits: unknown[]) => void;
-      };
-      await act(async () => {
+      const editor = must<CodeViewHandle<DiffAnnotationMetadata>>(
+        handle
+      ).getEditor(item.id);
+      if (!isPierreEditor(editor)) {
+        throw new TypeError("Editor not attached");
+      }
+      await act(() => {
         editor.applyEdits([
           {
             range: {
@@ -341,14 +354,17 @@ describe.if(hasDom)(
         ]);
       });
       expect(
-        await waitFor(() => shadowText(host!).includes(EDITED_MARKER), 10_000)
+        await waitFor(
+          () => shadowText(must(host)).includes(EDITED_MARKER),
+          10_000
+        )
       ).toBe(true);
 
       // DISCARD, then assert within one short bounded settle (a frame's
       // worth) — NOT after the unbounded async worker heal the unfixed code
       // depends on.
-      await act(async () => {
-        api!.cancelEdit();
+      await act(() => {
+        must<EditSessionApi>(api).cancelEdit();
       });
       await act(async () => {
         await sleep(16);
@@ -358,7 +374,7 @@ describe.if(hasDom)(
       expect(text).toContain(PRISTINE_MARKER);
       expect(text).not.toContain(EDITED_MARKER);
       // And no annotation was created: Discard leaves state fully pristine.
-      expect(api!.editingItemIdRef.current).toBeNull();
+      expect(must<EditSessionApi>(api).editingItemIdRef.current).toBeNull();
     }, 60_000);
   }
 );

@@ -8,6 +8,7 @@ import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
 import React from "react";
 
 import type { FileTreeNode as TreeNode } from "../utils/build-file-tree";
+import { defined, hasText } from "../utils/values";
 import {
   ViewedControl,
   StageControl,
@@ -15,6 +16,7 @@ import {
   QuestionBadge,
   CommittedDot,
 } from "./file-row-bits";
+import { SelectableCard } from "./selectable-card";
 
 interface FileTreeNodeProps {
   node: TreeNode;
@@ -153,7 +155,8 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
   const isActive = node.fileIndex === activeFileIndex;
   const isScrollActive =
     !isActive &&
-    scrollHighlightIndex != null &&
+    scrollHighlightIndex !== null &&
+    scrollHighlightIndex !== undefined &&
     node.fileIndex === scrollHighlightIndex;
   const isViewed = viewedFiles.has(node.path);
   const isStaged = stagedFiles.has(node.path);
@@ -161,7 +164,8 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
   // Since-base mode: sidecar-driven markers (U for untracked, staged dot,
   // stage button) replace the legacy staged treatment for this row.
   const sectionEntry = getSectionEntry?.(node.path);
-  const sinceBaseMode = getSectionEntry != null;
+  const sinceBaseMode =
+    getSectionEntry !== null && getSectionEntry !== undefined;
   const isUntracked = sectionEntry?.group === "untracked";
   // isStaged comes from the EFFECTIVE set (sidecar + session overrides) —
   // the sidecar's own snapshot flag must never be ORed back in, or a file
@@ -169,23 +173,37 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
   const isStageable =
     sinceBaseMode &&
     !!onStageFile &&
-    sectionEntry != null &&
+    sectionEntry !== null &&
+    sectionEntry !== undefined &&
     sectionEntry.group !== "committed";
 
   if (hideViewedFiles && isViewed && !isActive) {
     return null;
   }
 
-  return (
+  const renderContextMenuRoot = () => (
     <ContextMenu.Root>
       <ContextMenu.Trigger
+        aria-label="Open file"
         render={
-          <button
+          <SelectableCard
+            aria-label="Open file"
+            actionLabel={`Open ${node.path}`}
             onClick={() => {
-              onSelectFile(node.fileIndex!);
+              onSelectFile(defined(node.fileIndex));
             }}
-            onDoubleClick={() => onDoubleClickFile?.(node.fileIndex!)}
-            className={`file-tree-item group w-full text-left ${isActive ? "active" : isScrollActive ? "scroll-active" : ""} ${annotationCount > 0 ? "has-annotations" : ""} ${isStaged && !sinceBaseMode ? "staged" : ""}`}
+            onDoubleClick={() => onDoubleClickFile?.(defined(node.fileIndex))}
+            className={`file-tree-item group w-full text-left ${(() => {
+              if (isActive) {
+                return "active";
+              }
+
+              if (isScrollActive) {
+                return "scroll-active";
+              }
+
+              return "";
+            })()} ${annotationCount > 0 ? "has-annotations" : ""} ${isStaged && !sinceBaseMode ? "staged" : ""}`}
             style={{ paddingLeft }}
           />
         }
@@ -195,12 +213,12 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
               stage control (since-base mode only) and letter are always shown.
               Name inherits the row font; letter/counts stay the small size. */}
         <DiffFileTreeFileRowContent
-          file={node.file!}
+          file={defined(node.file)}
           name={node.name}
           untracked={isUntracked}
           afterName={
             <>
-              {markdownPreviewedPaths?.has(node.path) && (
+              {markdownPreviewedPaths?.has(node.path) === true && (
                 <span
                   data-file-tree-markdown-preview=""
                   className="text-primary/80 ml-1 inline-flex flex-shrink-0"
@@ -244,30 +262,49 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
                 />
               )}
               {showStageControls &&
-                (sinceBaseMode && (isStageable || isStaged) ? (
-                  <StageControl
-                    isStaged={isStaged}
-                    isStaging={stagingFile === node.path}
-                    onStage={
-                      onStageFile
-                        ? () => {
-                            onStageFile(node.path);
-                          }
-                        : undefined
-                    }
-                  />
-                ) : sinceBaseMode && sectionEntry?.group === "committed" ? (
-                  <CommittedDot />
-                ) : sinceBaseMode && onStageFile ? (
-                  <span className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-                ) : isStaged && !sinceBaseMode ? (
-                  <span
-                    className="text-primary flex w-4 flex-shrink-0 items-center justify-center text-[10px] font-medium"
-                    title="Staged (git add)"
-                  >
-                    +
-                  </span>
-                ) : null)}
+                (() => {
+                  if (sinceBaseMode && (isStageable || isStaged)) {
+                    return (
+                      <StageControl
+                        isStaged={isStaged}
+                        isStaging={stagingFile === node.path}
+                        onStage={
+                          onStageFile
+                            ? () => {
+                                onStageFile(node.path);
+                              }
+                            : undefined
+                        }
+                      />
+                    );
+                  }
+
+                  if (sinceBaseMode && sectionEntry?.group === "committed") {
+                    return <CommittedDot />;
+                  }
+
+                  if (sinceBaseMode && onStageFile) {
+                    return (
+                      <span
+                        className="h-4 w-4 flex-shrink-0"
+                        aria-hidden="true"
+                      />
+                    );
+                  }
+
+                  if (isStaged && !sinceBaseMode) {
+                    return (
+                      <span
+                        className="text-primary flex w-4 flex-shrink-0 items-center justify-center text-[10px] font-medium"
+                        title="Staged (git add)"
+                      >
+                        +
+                      </span>
+                    );
+                  }
+
+                  return null;
+                })()}
             </>
           }
         />
@@ -291,7 +328,7 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
             >
               Copy filename
             </ContextMenu.Item>
-            {repoRoot && (
+            {hasText(repoRoot) && (
               <ContextMenu.Item
                 onClick={() => {
                   void copyTextToClipboard(
@@ -308,4 +345,5 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
       </ContextMenu.Portal>
     </ContextMenu.Root>
   );
+  return renderContextMenuRoot();
 };

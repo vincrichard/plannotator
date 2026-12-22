@@ -11,10 +11,19 @@ import {
   adoptServerSession,
   __resetServerSessionForTests,
 } from "@plannotator/ui/utils/server-session";
-import React, { act } from "react";
+import React, { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import {
+  asyncStub,
+  requestUrl,
+  requestObject,
+  expectText,
+  expectRecord,
+  must,
+  act,
+} from "../testing/helpers";
 import { useAnnotationToolbar } from "./use-annotation-toolbar";
 import { useReviewDiscussionState } from "./use-review-discussions";
 import { useReviewLifecycle } from "./use-review-lifecycle";
@@ -29,7 +38,7 @@ const originalFetch = globalThis.fetch;
 const range = { start: 1, end: 1, side: "additions" as const };
 const noop = () => {};
 const Composer = () => {
-  toolbar = useAnnotationToolbar({
+  const currentToolbar = useAnnotationToolbar({
     filePath: "a.ts",
     patch: "@@ -1 +1 @@\n-a\n+b",
     isFocused: true,
@@ -37,44 +46,55 @@ const Composer = () => {
     onAddAnnotation: noop,
     onEditAnnotation: noop,
   });
+  useLayoutEffect(() => {
+    toolbar = currentToolbar;
+  });
   return null;
 };
 const Harness = () => {
-  field = useComposerDraftState("general-note-test", "");
-  lifecycle = useReviewLifecycle();
-  discussion = useReviewDiscussionState(
+  const currentField = useComposerDraftState("general-note-test", "");
+  useLayoutEffect(() => {
+    field = currentField;
+  });
+  const currentLifecycle = useReviewLifecycle();
+  useLayoutEffect(() => {
+    lifecycle = currentLifecycle;
+  });
+  const currentDiscussion = useReviewDiscussionState(
     "snapshot",
-    lifecycle.ready ? lifecycle.review?.id : undefined
+    currentLifecycle.ready ? currentLifecycle.review?.id : undefined
   );
-  return lifecycle.ready ? <Composer /> : null;
+  useLayoutEffect(() => {
+    discussion = currentDiscussion;
+  });
+  return currentLifecycle.ready ? <Composer /> : null;
 };
 const mount = async (nonce: string, id = "logical-review") => {
   adoptServerSession(nonce);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(<Harness />);
+  await act(() => {
+    must(root).render(<Harness />);
   });
   await act(async () => {
     await lifecycle.load({ id, frozen: true });
   });
 };
-async function unmount() {
+const unmount = async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   root = undefined;
   host?.remove();
-}
-const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 320);
-    });
+};
+const settle = async () => {
+  await act(async () => {
+    await Bun.sleep(320);
   });
+};
 afterEach(async () => {
   await unmount();
   globalThis.fetch = originalFetch;
@@ -93,20 +113,21 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
     const writes: string[] = [];
     let loseResponse = true;
     globalThis.fetch = Object.assign(
-      async (input: string | URL | Request, options?: RequestInit) => {
-        const url = String(input);
-        const body = options?.body ? JSON.parse(String(options.body)) : {};
+      asyncStub((input: string | URL | Request, options?: RequestInit) => {
+        const url = requestUrl(input);
+        const body =
+          options?.body === undefined ? {} : requestObject(options.body);
         if (url.endsWith("/drafts")) {
           if (options?.method === "PUT") {
             expect(body.revision).toBe(revision);
             revision += 1;
-            saved = structuredClone(body.drafts);
-            writes.push(body.serverSession);
+            saved = structuredClone(expectRecord(body.drafts));
+            writes.push(expectText(body.serverSession));
           }
           return Response.json({ drafts: saved, revision });
         }
         if (url.endsWith("/messages")) {
-          accepted.add(body.id);
+          accepted.add(expectText(body.id));
           if (loseResponse) {
             loseResponse = false;
             throw new Error("Lost acceptance response");
@@ -114,14 +135,14 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
           return Response.json({ ok: true });
         }
         return Response.json({ supported: true, available: true, threads: [] });
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     await mount("before-suspension");
-    await act(async () => {
+    await act(() => {
       toolbar.openLineAnnotation(range);
     });
-    await act(async () => {
+    await act(() => {
       field[1]("Unfinished general note");
       toolbar.setCommentText("Unfinished comment");
       toolbar.setSuggestedCode("replacement");
@@ -137,16 +158,18 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
       lineEnd: 2,
       side: "new" as const,
     };
-    await act(async () => {
+    await act(() => {
       toolbar.startEdit(editing);
     });
-    await act(async () => {
+    await act(() => {
       toolbar.setCommentText("Unfinished edit");
     });
     await act(async () => {
       try {
         await discussion.send("thread", "Unfinished question");
-      } catch {}
+      } catch {
+        /* Rejection is expected in this recovery scenario. */
+      }
     });
     await settle();
     await unmount();
@@ -157,19 +180,19 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
     await mount("after-resume");
     expect(discussion.drafts.thread).toBe("Unfinished question");
     expect(field[0]).toBe("Unfinished general note");
-    await act(async () => {
+    await act(() => {
       toolbar.openLineAnnotation(range);
     });
     expect(toolbar.commentText).toBe("Unfinished comment");
     expect(toolbar.suggestedCode).toBe("replacement");
-    await act(async () => {
+    await act(() => {
       toolbar.startEdit(editing);
     });
     expect(toolbar.commentText).toBe("Unfinished edit");
-    await act(async () => {
+    await act(() => {
       toolbar.handleSubmitAnnotation();
     });
-    await act(async () => {
+    await act(() => {
       toolbar.openLineAnnotation(range);
     });
     await act(async () => {
@@ -185,7 +208,7 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
     sessionStorage.clear();
     localStorage.clear();
     await mount("third-transport");
-    await act(async () => {
+    await act(() => {
       toolbar.openLineAnnotation(range);
     });
     expect(toolbar.commentText).toBe("");
@@ -196,28 +219,36 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
     const requests: string[] = [];
     const add = spyOn(window, "addEventListener");
     globalThis.fetch = Object.assign(
-      async (input: string | URL | Request) => {
-        requests.push(String(input));
+      asyncStub((input: string | URL | Request) => {
+        requests.push(requestUrl(input));
         return Response.json(
-          String(input).endsWith("/drafts")
+          requestUrl(input).endsWith("/drafts")
             ? { drafts: {}, revision: 0 }
             : { supported: true, available: true, threads: [] }
         );
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     try {
       await mount("transport");
-      const activity = add.mock.calls.find(
-        (call) => call[0] === "wheel"
-      )![1] as EventListener;
-      activity({ isTrusted: false } as Event);
+      const [, listener] = must(
+        add.mock.calls.find((call) => call[0] === "wheel")
+      );
+      if (typeof listener !== "function") {
+        throw new TypeError("Missing wheel listener");
+      }
+      const activity = (trusted: boolean) => {
+        const event = new Event("wheel");
+        Object.defineProperty(event, "isTrusted", { value: trusted });
+        listener.call(window, event);
+      };
+      activity(false);
       window.dispatchEvent(new Event("scroll"));
       expect(requests.filter((url) => url.endsWith("/activity"))).toHaveLength(
         0
       );
-      activity({ isTrusted: true } as Event);
-      activity({ isTrusted: true } as Event);
+      activity(true);
+      activity(true);
       expect(requests.filter((url) => url.endsWith("/activity"))).toHaveLength(
         1
       );
@@ -225,10 +256,12 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
       expect(requests.some((url) => url.endsWith("/refresh"))).toBe(false);
       let updated = false;
       await act(async () => {
-        await lifecycle.refresh(async () => {
-          updated = true;
-          return true;
-        });
+        await lifecycle.refresh(
+          asyncStub(() => {
+            updated = true;
+            return true;
+          })
+        );
       });
       expect(updated).toBe(true);
       expect(lifecycle.review?.frozen).toBe(false);
@@ -239,8 +272,8 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
   test("failed draft save blocks refresh and keeps the browser backup for retry", async () => {
     const requests: string[] = [];
     globalThis.fetch = Object.assign(
-      async (input: string | URL | Request, options?: RequestInit) => {
-        const url = String(input);
+      asyncStub((input: string | URL | Request, options?: RequestInit) => {
+        const url = requestUrl(input);
         requests.push(url);
         if (url.endsWith("/drafts")) {
           return options?.method === "PUT"
@@ -248,17 +281,19 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
             : Response.json({ drafts: {}, revision: 0 });
         }
         return Response.json({ supported: true, available: true, threads: [] });
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     await mount("transport");
-    await act(async () => {
+    await act(() => {
       field[1]("Do not lose this");
     });
     await act(async () => {
-      await lifecycle.refresh(async () => {
-        throw new Error("Must not refresh");
-      });
+      await lifecycle.refresh(
+        asyncStub(() => {
+          throw new Error("Must not refresh");
+        })
+      );
     });
     expect(requests.some((url) => url.endsWith("/refresh"))).toBe(false);
     expect(lifecycle.review?.frozen).toBe(true);
@@ -293,25 +328,25 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
     );
     let saved: Record<string, unknown> | undefined;
     globalThis.fetch = Object.assign(
-      async (input: string | URL | Request, options?: RequestInit) => {
-        if (String(input).endsWith("/drafts")) {
+      asyncStub((input: string | URL | Request, options?: RequestInit) => {
+        if (requestUrl(input).endsWith("/drafts")) {
           if (options?.method === "PUT") {
-            const body = JSON.parse(String(options.body));
+            const body = requestObject(options.body);
             expect(body.revision).toBe(7);
-            saved = body.drafts;
+            saved = expectRecord(body.drafts);
             return Response.json({ revision: 8 });
           }
           return Response.json({ drafts: remote, revision: 7 });
         }
         return Response.json({ supported: true, available: true, threads: [] });
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     await mount("new-transport");
     expect(lifecycle.ready).toBe(false);
     expect(lifecycle.recovery).toBeTruthy();
     expect(saved).toBeUndefined();
-    await act(async () => {
+    await act(() => {
       lifecycle.recover(true);
     });
     expect(field[0]).toBe("Browser edit");
@@ -325,16 +360,16 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
   test("annotation draft writes and deletes carry the resumed nonce", async () => {
     const headers: (HeadersInit | undefined)[] = [];
     globalThis.fetch = Object.assign(
-      async (input: string | URL | Request, options?: RequestInit) => {
-        if (String(input).startsWith("/api/draft") && options) {
+      asyncStub((input: string | URL | Request, options?: RequestInit) => {
+        if (requestUrl(input).startsWith("/api/draft") && options) {
           headers.push(options.headers);
         }
         return Response.json(
-          String(input).endsWith("/drafts")
+          requestUrl(input).endsWith("/drafts")
             ? { drafts: {}, revision: 0 }
             : { supported: true, available: true, threads: [] }
         );
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     await mount("resumed-nonce");
@@ -349,23 +384,31 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
   });
 
   test("refresh waits for a pending save and for edits typed while that save is in flight", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: resolvegate } =
+      Promise.withResolvers<undefined>();
+    const release: () => void = resolvegate;
     const order: string[] = [];
     let writes = 0;
     globalThis.fetch = Object.assign(
       async (input: string | URL | Request, options?: RequestInit) => {
-        const url = String(input);
+        const url = requestUrl(input);
         if (url.endsWith("/drafts")) {
           if (!options) {
             return Response.json({ drafts: {}, revision: 0 });
           }
-          const body = JSON.parse(String(options.body));
-          const text = body.drafts.fields.find(
-            ([key]: [string]) => key === "general-note-test"
-          )[1];
+          const body = requestObject(options.body);
+          const { fields } = expectRecord(body.drafts);
+          if (!Array.isArray(fields)) {
+            throw new TypeError("Expected draft fields");
+          }
+          const pair: unknown = fields.find(
+            (entry: unknown) =>
+              Array.isArray(entry) && entry[0] === "general-note-test"
+          );
+          if (!Array.isArray(pair)) {
+            throw new TypeError("Expected general note");
+          }
+          const text = expectText(pair[1]);
           order.push(text);
           writes += 1;
           if (writes === 1) {
@@ -381,19 +424,21 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
       { preconnect: originalFetch.preconnect }
     );
     await mount("transport");
-    await act(async () => {
+    await act(() => {
       field[1]("first edit");
     });
     await settle();
-    await act(async () => {
+    await act(() => {
       field[1]("later edit");
     });
-    let refreshing!: Promise<void>;
-    await act(async () => {
-      refreshing = lifecycle.refresh(async () => {
-        order.push("update");
-        return true;
-      });
+    let refreshing: Promise<void>;
+    await act(() => {
+      refreshing = lifecycle.refresh(
+        asyncStub(() => {
+          order.push("update");
+          return true;
+        })
+      );
     });
     expect(order).toEqual(["first edit"]);
     await act(async () => {
@@ -407,8 +452,8 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
     let resumed = false;
     const original = { id: "original", text: "Before" };
     globalThis.fetch = Object.assign(
-      async (input: string | URL | Request, options?: RequestInit) => {
-        const url = String(input);
+      asyncStub((input: string | URL | Request, options?: RequestInit) => {
+        const url = requestUrl(input);
         if (url.endsWith("/drafts")) {
           return options
             ? new Response("suspended", { status: 409 })
@@ -429,7 +474,7 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
           });
         }
         return Response.json({ supported: true, available: true, threads: [] });
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     await mount("old-session");
@@ -438,11 +483,11 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
       codeAnnotations: [original, { id: "added", text: "Just added" }],
       draftGeneration: 3,
     };
-    await act(async () => {
+    await act(() => {
       stageCodeDraftRecovery(pending);
     });
-    await act(async () => {
-      await expect(
+    await act(() => {
+      expect(
         getDraftTransport().save(pending, { keepalive: false })
       ).rejects.toThrow("session changed");
     });

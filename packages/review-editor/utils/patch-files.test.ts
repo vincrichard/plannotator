@@ -119,7 +119,7 @@ test("a path leads to its own file before one that used to have the name", () =>
   expect(files.map((file) => file.path)).toEqual(["moved.ts", "a.ts", "a.ts"]);
   expect(
     [undefined, 0, 1].map((occurrence) =>
-      files.indexOf(fileNamed(files, "a.ts", occurrence)!)
+      files.indexOf(must(fileNamed(files, "a.ts", occurrence)))
     )
   ).toEqual([1, 1, 2]);
   expect(fileNamed(files, "moved.ts")).toBe(files[0]);

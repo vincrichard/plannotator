@@ -1,9 +1,10 @@
 import { CALL_FLOW_CORE_LANGUAGE_ID } from "@plannotator/shared/call-flow-languages";
 import type { CallFlowLanguageId } from "@plannotator/shared/call-flow-languages";
 import type { CallFlowAdvert } from "@plannotator/shared/call-flow-types";
-import { useEffect, useRef } from "react";
+import { useMemo, useRef } from "react";
 
 import type { CallFlowInstallController } from "./use-call-flow-install";
+import { useOnChange } from "./use-on-change";
 
 /**
  * Starts each server-authored managed install target at most once per review
@@ -21,62 +22,76 @@ export const useCallFlowAutoInstall = (
 ): void => {
   const attempted = useRef<Set<CallFlowLanguageId>>(new Set());
 
-  useEffect(() => {
-    if (!enabled || !consentAcknowledged) {
-      return;
-    }
+  useOnChange(
+    useMemo(
+      () => [
+        advert.enabled,
+        advert.installPlan,
+        advert.installable,
+        consentAcknowledged,
+        enabled,
+        install.start,
+        install.status.state,
+      ],
+      [
+        advert.enabled,
+        advert.installPlan,
+        advert.installable,
+        consentAcknowledged,
+        enabled,
+        install.start,
+        install.status.state,
+      ]
+    ),
+    () => {
+      if (!enabled || !consentAcknowledged) {
+        return;
+      }
 
-    // The server executes a multi-target flight in order. If an optional pack
-    // fails, every target after currentLanguageId was queued but never
-    // attempted; release those trailing ids so each still gets its own single
-    // automatic attempt. Core is different: every pack depends on it, so
-    // releasing trailing ids after a core failure would implicitly retry the
-    // failed core when the server prepends it again.
-    if (
-      install.status.state === "error" &&
-      install.status.currentLanguageId &&
-      install.status.currentLanguageId !== CALL_FLOW_CORE_LANGUAGE_ID &&
-      install.status.languageIds
-    ) {
-      const failedIndex = install.status.languageIds.indexOf(
-        install.status.currentLanguageId
-      );
-      if (failedIndex !== -1) {
-        for (const languageId of install.status.languageIds.slice(
-          failedIndex + 1
-        )) {
-          attempted.current.delete(languageId);
+      // The server executes a multi-target flight in order. If an optional pack
+      // fails, every target after currentLanguageId was queued but never
+      // attempted; release those trailing ids so each still gets its own single
+      // automatic attempt. Core is different: every pack depends on it, so
+      // releasing trailing ids after a core failure would implicitly retry the
+      // failed core when the server prepends it again.
+      if (
+        install.status.state === "error" &&
+        install.status.currentLanguageId &&
+        install.status.currentLanguageId !== CALL_FLOW_CORE_LANGUAGE_ID &&
+        install.status.languageIds
+      ) {
+        const failedIndex = install.status.languageIds.indexOf(
+          install.status.currentLanguageId
+        );
+        if (failedIndex !== -1) {
+          for (const languageId of install.status.languageIds.slice(
+            failedIndex + 1
+          )) {
+            attempted.current.delete(languageId);
+          }
         }
       }
-    }
 
-    if (
-      !advert.enabled ||
-      !advert.installable ||
-      !advert.installPlan ||
-      install.status.state === "running"
-    ) {
-      return;
-    }
+      if (
+        !advert.enabled ||
+        advert.installable !== true ||
+        !advert.installPlan ||
+        install.status.state === "running"
+      ) {
+        return;
+      }
 
-    const nextTargets = advert.installPlan.languageIds.filter(
-      (languageId) => !attempted.current.has(languageId)
-    );
-    if (nextTargets.length === 0) {
-      return;
-    }
+      const nextTargets = advert.installPlan.languageIds.filter(
+        (languageId) => !attempted.current.has(languageId)
+      );
+      if (nextTargets.length === 0) {
+        return;
+      }
 
-    for (const languageId of nextTargets) {
-      attempted.current.add(languageId);
+      for (const languageId of nextTargets) {
+        attempted.current.add(languageId);
+      }
+      install.start(nextTargets);
     }
-    install.start(nextTargets);
-  }, [
-    advert.enabled,
-    advert.installPlan,
-    advert.installable,
-    consentAcknowledged,
-    enabled,
-    install.start,
-    install.status.state,
-  ]);
+  );
 };

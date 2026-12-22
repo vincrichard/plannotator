@@ -22,13 +22,24 @@ import {
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
 import type { StorageBackend } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import {
+  repeatWhile,
+  StubEventSource,
+  missingComponent,
+  asyncStub,
+  stubFetchFn,
+  must,
+  act,
+} from "./testing/helpers";
+import { hasText } from "./utils/values";
+
 // Vite-only virtual module (`?worker&inline`) — bun cannot resolve it, so the
 // pool hooks are stubbed exactly like app.decisionControl.test.tsx does.
-mock.module("./worker-pool", () => ({
+void mock.module("./worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
@@ -36,15 +47,19 @@ mock.module("./worker-pool", () => ({
 const hasDom = typeof document !== "undefined";
 
 const appModule = hasDom ? await import("./app") : null;
-const App = appModule?.default as (typeof import("./app"))["default"];
+const App = appModule?.default ?? missingComponent;
 const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {
   getItem: (key) => memory.get(key) ?? null,
-  setItem: (key, value) => void memory.set(key, value),
-  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => {
+    void memory.set(key, value);
+  },
+  removeItem: (key) => {
+    void memory.delete(key);
+  },
 };
 
 const PATCH = [
@@ -85,26 +100,10 @@ const DIFF_PAYLOAD = {
   },
 };
 
-class StubEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
-  readyState = 1;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  addEventListener(): void {}
-  removeEventListener(): void {}
-  close(): void {}
-}
-
 const makeFetch = (): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
-  const impl = async (input: RequestInfo | URL) => {
+  const impl = asyncStub((input: RequestInfo | URL) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
@@ -132,8 +131,8 @@ const makeFetch = (): typeof fetch => {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
     return Response.json({});
-  };
-  return impl as unknown as typeof fetch;
+  });
+  return stubFetchFn(impl);
 };
 
 let root: Root | null = null;
@@ -141,7 +140,7 @@ let host: HTMLElement | null = null;
 
 const panelSegment = (label: string): HTMLButtonElement | undefined => {
   const group = document.querySelector<HTMLElement>(
-    '[role="group"][aria-label="Panel view"]'
+    'fieldset[aria-label="Panel view"]'
   );
   return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (el) => el.textContent?.trim() === label
@@ -150,7 +149,7 @@ const panelSegment = (label: string): HTMLButtonElement | undefined => {
 
 const pressedPanelSegment = (): string | undefined => {
   const group = document.querySelector<HTMLElement>(
-    '[role="group"][aria-label="Panel view"]'
+    'fieldset[aria-label="Panel view"]'
   );
   return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
     .find((el) => el.getAttribute("aria-pressed") === "true")
@@ -159,9 +158,7 @@ const pressedPanelSegment = (): string | undefined => {
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await Bun.sleep(0);
   });
 };
 
@@ -191,24 +188,28 @@ const mount = async (
   configStore.loadFromBackend();
   globalThis.fetch = fetchImpl;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = StubEventSource;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 40 && !pressedPanelSegment(); attempt += 1) {
-    await settle();
-  }
-  if (!pressedPanelSegment()) {
+  await repeatWhile(
+    40,
+    () => !hasText(pressedPanelSegment()),
+    async () => {
+      await settle();
+    }
+  );
+  if (!hasText(pressedPanelSegment())) {
     throw new Error("panel view toggle did not render");
   }
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -312,7 +313,7 @@ describe.if(hasDom)("opening panel view", () => {
     await mount(() => {}, fetchImpl);
     await settle();
     expect(analysisWrites).toBe(0);
-    await act(async () => {
+    await act(() => {
       configStore.set(
         "semanticDiffEnabled",
         !configStore.get("semanticDiffEnabled")
@@ -320,16 +321,22 @@ describe.if(hasDom)("opening panel view", () => {
     });
     await settle();
     expect(analysisWrites).toBe(0);
-    const refresh = [
-      ...host!.querySelectorAll<HTMLButtonElement>("button"),
-    ].find((button) => button.textContent?.trim() === "Refresh snapshot")!;
+    const refresh = must(
+      [...must(host).querySelectorAll<HTMLButtonElement>("button")].find(
+        (button) => button.textContent?.trim() === "Refresh snapshot"
+      )
+    );
     expect(refresh).toBeDefined();
-    await act(async () => {
+    await act(() => {
       refresh.click();
     });
-    for (let attempt = 0; attempt < 20 && !analysisWrites; attempt += 1) {
-      await settle();
-    }
+    await repeatWhile(
+      20,
+      () => !analysisWrites,
+      async () => {
+        await settle();
+      }
+    );
     expect(analysisWrites).toBeGreaterThan(0);
   });
 });

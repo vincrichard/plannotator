@@ -23,6 +23,12 @@ const PAD = 6;
  * plus an anchored card explaining the Agent / platform toggle. Clicking
  * anywhere (or "Got it") dismisses; the caller persists the seen-flag.
  */
+const kbd = (label: string) => (
+  <kbd className="bg-muted border-border/60 text-foreground/70 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
+    {label}
+  </kbd>
+);
+
 export const DestinationSpotlight = ({
   targetRef,
   platformLabel,
@@ -84,17 +90,16 @@ export const DestinationSpotlight = ({
     return null;
   }
 
-  const kbd = (label: string) => (
-    <kbd className="bg-muted border-border/60 text-foreground/70 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
-      {label}
-    </kbd>
-  );
-
   return createPortal(
     <div
       data-print-hide
       className="fixed inset-0 z-[90]"
-      onClick={onDismiss}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("dialog")) {
+          return;
+        }
+        onDismiss();
+      }}
       role="presentation"
     >
       {/* Cutout: the oversized shadow dims everything except the target. */}
@@ -110,14 +115,12 @@ export const DestinationSpotlight = ({
       />
       {compactTouchLayout ? (
         <div className="pn-visible-viewport-overlay pointer-events-none z-[91] flex items-end">
-          <div
-            role="dialog"
+          <dialog
+            open
+
             aria-modal="true"
             aria-label="Review destination"
             className="border-border bg-popover pointer-events-auto max-h-full w-full overflow-y-auto rounded-xl border p-4 shadow-xl"
-            onClick={(event) => {
-              event.stopPropagation();
-            }}
           >
             <div className="text-foreground text-base font-semibold">
               Choose where reviews go
@@ -136,12 +139,13 @@ export const DestinationSpotlight = ({
                 Got it
               </button>
             </div>
-          </div>
+          </dialog>
         </div>
       ) : (
         /* Card, hung below the target and right-aligned with it (the switcher
            lives in the header's top-right cluster). */
         <div
+          role="presentation"
           className="border-border bg-popover absolute w-[320px] max-w-[calc(100vw-24px)] rounded-lg border p-4 shadow-xl"
           style={{
             top: rect.bottom + PAD + 12,
@@ -155,11 +159,11 @@ export const DestinationSpotlight = ({
             Where should your review go?
           </div>
           <p className="text-muted-foreground mt-1.5 text-xs leading-relaxed">
-            You're reviewing {/^[AEIOUM]/u.test(mrLabel) ? "an" : "a"} {mrLabel}
-            , so your feedback can go two ways: post review comments straight to{" "}
-            {platformLabel}, or send them to your agent session. Use this
-            switcher to change the destination at any point — per review, no
-            setup.
+            You&apos;re reviewing {/^[AEIOUM]/u.test(mrLabel) ? "an" : "a"}{" "}
+            {mrLabel}, so your feedback can go two ways: post review comments
+            straight to {platformLabel}, or send them to your agent session. Use
+            this switcher to change the destination at any point — per review,
+            no setup.
           </p>
           <p className="text-muted-foreground/70 mt-2 text-[11px]">
             Tip: double-tap {kbd(altKey)} {kbd(altKey)} to switch quickly.

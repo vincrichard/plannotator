@@ -1,10 +1,11 @@
 /** DOM-gated coverage for compact file-row control preferences. */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/helpers";
 import type { FileTreeNode } from "../utils/build-file-tree";
 import { FileTreeNodeItem } from "./file-tree-node";
 
@@ -50,7 +51,7 @@ const Row = ({ compact }: { compact: boolean }) => (
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -65,12 +66,12 @@ describe("FileTreeNodeItem compact controls", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => root?.render(<Row compact={false} />));
-      expect(host.querySelector('[role="checkbox"]')).not.toBeNull();
+      await act(() => root?.render(<Row compact={false} />));
+      expect(host.querySelector('input[type="checkbox"]')).not.toBeNull();
       expect(host.querySelector('[aria-label="Stage file"]')).not.toBeNull();
 
-      await act(async () => root?.render(<Row compact />));
-      expect(host.querySelector('[role="checkbox"]')).toBeNull();
+      await act(() => root?.render(<Row compact />));
+      expect(host.querySelector('input[type="checkbox"]')).toBeNull();
       expect(host.querySelector('[aria-label="Stage file"]')).toBeNull();
       expect(host.textContent).toContain("example.ts");
     }

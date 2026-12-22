@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import { EditModeAnnouncementDialog } from "./edit-mode-announcement-dialog";
 
 const hasDom = typeof document !== "undefined";
@@ -46,7 +47,7 @@ const mountDialog = async (props: HarnessProps = {}): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  await act(() => {
     root?.render(<Harness {...props} />);
   });
 };
@@ -65,7 +66,7 @@ describe("EditModeAnnouncementDialog", () => {
   afterEach(async () => {
     const mountedRoot = root;
     if (mountedRoot) {
-      await act(async () => {
+      await act(() => {
         mountedRoot.unmount();
       });
     }
@@ -82,7 +83,7 @@ describe("EditModeAnnouncementDialog", () => {
     async () => {
       await mountDialog();
 
-      const dialog = document.querySelector('[role="dialog"]');
+      const dialog = document.querySelector("dialog[open]");
       expect(dialog?.getAttribute("aria-modal")).toBe("true");
       expect(dialog?.textContent).toContain("Edit code to suggest");
       expect(dialog?.textContent).toContain("off by default");
@@ -145,7 +146,7 @@ describe("EditModeAnnouncementDialog", () => {
       expect(video?.hasAttribute("loop")).toBe(true);
       expect(video?.hasAttribute("playsinline")).toBe(true);
       // React reflects muted via the property, not always the attribute.
-      expect((video as HTMLVideoElement).muted).toBe(true);
+      expect(video?.muted).toBe(true);
       expect(
         document.querySelector("[data-edit-mode-demo-placeholder]")
       ).toBeNull();
@@ -163,7 +164,7 @@ describe("EditModeAnnouncementDialog", () => {
       // blind keeps the feature off.
       expect(document.activeElement?.textContent).toContain("Done");
 
-      await act(async () => {
+      await act(() => {
         buttonWithText("Done").click();
       });
 
@@ -185,12 +186,12 @@ describe("EditModeAnnouncementDialog", () => {
       const enableSwitch =
         document.querySelector<HTMLButtonElement>('[role="switch"]');
       expect(enableSwitch).not.toBeNull();
-      await act(async () => {
-        enableSwitch!.click();
+      await act(() => {
+        must(enableSwitch).click();
       });
-      expect(enableSwitch!.getAttribute("aria-checked")).toBe("true");
+      expect(must(enableSwitch).getAttribute("aria-checked")).toBe("true");
 
-      await act(async () => {
+      await act(() => {
         buttonWithText("Done").click();
       });
 
@@ -211,15 +212,15 @@ describe("EditModeAnnouncementDialog", () => {
 
       const enableSwitch =
         document.querySelector<HTMLButtonElement>('[role="switch"]');
-      await act(async () => {
-        enableSwitch!.click();
+      await act(() => {
+        must(enableSwitch).click();
       });
-      await act(async () => {
-        enableSwitch!.click();
+      await act(() => {
+        must(enableSwitch).click();
       });
-      expect(enableSwitch!.getAttribute("aria-checked")).toBe("false");
+      expect(must(enableSwitch).getAttribute("aria-checked")).toBe("false");
 
-      await act(async () => {
+      await act(() => {
         buttonWithText("Done").click();
       });
 
@@ -239,7 +240,7 @@ describe("EditModeAnnouncementDialog", () => {
       const onDismiss = mock(() => {});
       await mountDialog({ onEnable, onDismiss });
 
-      await act(async () => {
+      await act(() => {
         document.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
         );

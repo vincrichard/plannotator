@@ -3,8 +3,11 @@ import type {
   SemanticDiffChange,
   SemanticDiffResponse,
 } from "@plannotator/shared/semantic-diff-types";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 
+import { useOnChange } from "../../hooks/use-on-change";
+import { readResponse, isSemantic } from "../../utils/api-responses";
+import { consume, noop } from "../../utils/values";
 import { useReviewState } from "../review-state-context";
 import {
   SemanticDiffRows,
@@ -78,68 +81,83 @@ export const ReviewSemanticDiffPanel = () => {
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
   const [retryCount, setRetryCount] = useState(0);
 
-  useEffect(() => {
-    if (!semanticDiffAvailable) {
-      return;
-    }
+  useOnChange(
+    useMemo(
+      () => ({
+        rawPatch,
+        retryCount,
+        semanticDiffAvailable,
+        onSemanticDiffUnavailable,
+        onSemanticDiffLoadError,
+        onSemanticDiffLoadSuccess,
+      }),
+      [
+        rawPatch,
+        retryCount,
+        semanticDiffAvailable,
+        onSemanticDiffUnavailable,
+        onSemanticDiffLoadError,
+        onSemanticDiffLoadSuccess,
+      ]
+    ),
+    () => {
+      if (!semanticDiffAvailable) {
+        return noop;
+      }
 
-    const controller = new AbortController();
-    setLoadState({ status: "loading" });
+      const controller = new AbortController();
+      setLoadState({ status: "loading" });
 
-    fetch("/api/semantic-diff", { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error("Semantic diff failed");
-        }
-        return res.json() as Promise<SemanticDiffResponse>;
-      })
-      .then((data) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (data.status === "unavailable") {
-          onSemanticDiffUnavailable();
-          return;
-        }
-        if (data.status === "error") {
-          if (onSemanticDiffLoadError()) {
+      consume(
+        fetch("/api/semantic-diff", { signal: controller.signal }).then(
+          async (res) => {
+            if (!res.ok) {
+              throw new Error("Semantic diff failed");
+            }
+            return await readResponse(res, isSemantic);
+          }
+        ),
+        (data) => {
+          if (controller.signal.aborted) {
             return;
           }
-          setLoadState({ status: "error", error: data });
-          return;
+          if (data.status === "unavailable") {
+            onSemanticDiffUnavailable();
+            return;
+          }
+          if (data.status === "error") {
+            if (onSemanticDiffLoadError()) {
+              return;
+            }
+            setLoadState({ status: "error", error: data });
+            return;
+          }
+          onSemanticDiffLoadSuccess();
+          setLoadState(
+            data.changes.length === 0 && data.binaryChanges.length === 0
+              ? { status: "empty", data }
+              : { status: "ready", data }
+          );
         }
-        onSemanticDiffLoadSuccess();
-        setLoadState(
-          data.changes.length === 0 && data.binaryChanges.length === 0
-            ? { status: "empty", data }
-            : { status: "ready", data }
-        );
-      })
-      .catch((error) => {
+      ).catch((error_: unknown) => {
         if (controller.signal.aborted) {
           return;
         }
-        console.error("Failed to load semantic diff:", error);
+        console.error("Failed to load semantic diff:", error_);
         if (onSemanticDiffLoadError()) {
           return;
         }
         setLoadState({
           status: "error",
-          error: error instanceof Error ? error : new Error(String(error)),
+          error: error_ instanceof Error ? error_ : new Error(String(error_)),
         });
       });
 
-    return () => {
-      controller.abort();
-    };
-  }, [
-    rawPatch,
-    retryCount,
-    semanticDiffAvailable,
-    onSemanticDiffUnavailable,
-    onSemanticDiffLoadError,
-    onSemanticDiffLoadSuccess,
-  ]);
+      return () => {
+        controller.abort();
+      };
+    }
+  );
 
   const groupedChanges = useMemo(() => {
     if (loadState.status !== "ready" && loadState.status !== "empty") {

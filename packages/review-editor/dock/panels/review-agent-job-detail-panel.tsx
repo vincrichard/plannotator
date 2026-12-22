@@ -8,11 +8,14 @@ import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { CopyButton } from "../../components/copy-button";
 import { LiveLogViewer } from "../../components/live-log-viewer";
 import { ScrollFade } from "../../components/scroll-fade";
+import { SelectableCard } from "../../components/selectable-card";
+import { useOnChange } from "../../hooks/use-on-change";
 import {
   annotationScope,
   commentCopyText,
 } from "../../utils/annotation-display";
 import { exportReviewFeedback } from "../../utils/export-feedback";
+import { isRecord, hasNumber, textOr, hasText } from "../../utils/values";
 import { useJobLogs } from "../job-logs-context";
 import { useReviewState } from "../review-state-context";
 
@@ -31,7 +34,10 @@ const SEVERITY_ORDER: Record<string, number> = {
 export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
   props
 ) => {
-  const jobId: string = props.params?.jobId ?? "";
+  const rawParams: unknown = props.params;
+  const panelParams = isRecord(rawParams) ? rawParams : undefined;
+  const requestedId: unknown = panelParams?.jobId;
+  const jobId = typeof requestedId === "string" ? requestedId : "";
   const state = useReviewState();
 
   const job = useMemo(
@@ -52,14 +58,16 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
 
     // Use job.prompt if available (stored explicitly for all providers),
     // fallback to parsing last command arg (legacy Codex behavior)
-    const promptText =
-      job?.prompt || (cmd.length > 0 ? (cmd[cmd.length - 1] ?? "") : "");
+    const promptText = textOr(
+      job?.prompt,
+      cmd.length > 0 ? (cmd.at(-1) ?? "") : ""
+    );
     const sep = "\n\n---\n\n";
     const i = promptText.indexOf(sep);
     return {
       fullCommand: full,
-      userMessage: i === -1 ? promptText : promptText.substring(i + sep.length),
-      systemPrompt: i === -1 ? "" : promptText.substring(0, i),
+      userMessage: i === -1 ? promptText : promptText.slice(i + sep.length),
+      systemPrompt: i === -1 ? "" : promptText.slice(0, i),
     };
   }, [job]);
 
@@ -67,38 +75,44 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
     Map<string, { annotation: CodeAnnotation; dismissed: boolean }>
   >(new Map());
 
-  useEffect(() => {
-    if (!job) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [state.externalAnnotations, job],
+      [state.externalAnnotations, job]
+    ),
+    () => {
+      if (!job) {
+        return;
+      }
+      const currentIds = new Set(
+        state.externalAnnotations
+          .filter((a) => a.source === job.source)
+          .map((a) => a.id)
+      );
+      setAnnotationSnapshot((prev) => {
+        const next = new Map(prev);
+        for (const ann of state.externalAnnotations) {
+          if (ann.source !== job.source) {
+            continue;
+          }
+          next.set(ann.id, {
+            annotation: ann,
+            dismissed: false,
+          });
+        }
+        for (const [id, entry] of next) {
+          if (!entry.dismissed && !currentIds.has(id)) {
+            next.set(id, { ...entry, dismissed: true });
+          }
+        }
+        return next;
+      });
     }
-    const currentIds = new Set(
-      state.externalAnnotations
-        .filter((a) => a.source === job.source)
-        .map((a) => a.id)
-    );
-    setAnnotationSnapshot((prev) => {
-      const next = new Map(prev);
-      for (const ann of state.externalAnnotations) {
-        if (ann.source !== job.source) {
-          continue;
-        }
-        next.set(ann.id, {
-          annotation: ann,
-          dismissed: false,
-        });
-      }
-      for (const [id, entry] of next) {
-        if (!entry.dismissed && !currentIds.has(id)) {
-          next.set(id, { ...entry, dismissed: true });
-        }
-      }
-      return next;
-    });
-  }, [state.externalAnnotations, job]);
+  );
 
   const displayAnnotations = useMemo(
     () =>
-      [...annotationSnapshot.values()].sort((a, b) => {
+      [...annotationSnapshot.values()].toSorted((a, b) => {
         if (a.dismissed !== b.dismissed) {
           return a.dismissed ? 1 : -1;
         }
@@ -126,17 +140,19 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
     [displayAnnotations]
   );
 
+  const stateOnNavigateToAnnotation = state.onNavigateToAnnotation;
+  const stateOpenDiffFile = state.openDiffFile;
   const handleAnnotationClick = useCallback(
     (ann: CodeAnnotation) => {
       // General comments belong to no file — nothing to open in the diff.
       if (ann.filePath) {
-        state.openDiffFile(ann.filePath);
+        stateOpenDiffFile(ann.filePath);
       }
       // Navigate (select + scroll): clicking a finding should jump the diff to it,
       // not merely toggle its highlight.
-      state.onNavigateToAnnotation(ann.id);
+      stateOnNavigateToAnnotation(ann.id);
     },
-    [state.openDiffFile, state.onNavigateToAnnotation]
+    [stateOpenDiffFile, stateOnNavigateToAnnotation]
   );
 
   // Copy All uses the diff context snapshotted on the JOB at launch, not the
@@ -149,19 +165,13 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
       return "";
     }
     const jobMatchesCurrent =
-      !job?.prUrl || job.prUrl === state.prMetadata?.url;
+      !hasText(job?.prUrl) || job.prUrl === state.prMetadata?.url;
     return exportReviewFeedback(
       activeAnnotations,
       jobMatchesCurrent ? state.prMetadata : null,
       job?.diffContext ?? state.feedbackDiffContext
     );
-  }, [
-    activeAnnotations,
-    state.prMetadata,
-    job?.prUrl,
-    job?.diffContext,
-    state.feedbackDiffContext,
-  ]);
+  }, [activeAnnotations, state.prMetadata, job, state.feedbackDiffContext]);
 
   const { jobLogs } = useJobLogs();
   const logContent = jobLogs.get(jobId) ?? "";
@@ -179,7 +189,7 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
       !job.summary.correctness.toLowerCase().includes("incorrect")
     : null;
 
-  return (
+  const renderStatusDot = () => (
     <div className="bg-background flex h-full flex-col overflow-hidden">
       {/* ── Header ── */}
       <div className="border-border/40 flex-shrink-0 border-b px-8 py-3">
@@ -194,14 +204,14 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
             {job.label}
           </span>
           <span className="text-muted-foreground ml-auto font-mono text-[10px]">
-            {terminal && job.endedAt ? (
+            {terminal && hasNumber(job.endedAt) ? (
               formatDuration(job.endedAt - job.startedAt)
             ) : (
               <ElapsedTime startedAt={job.startedAt} />
             )}
           </span>
         </div>
-        {job.cwd && (
+        {hasText(job.cwd) && (
           <p
             className="text-muted-foreground/50 mt-1 truncate font-mono text-[10px]"
             title={job.cwd}
@@ -224,14 +234,13 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
           )}
           <CopyButton text={fullCommand} variant="inline" label="Command" />
         </div>
-        {job.warning && (
-          <p
-            role="status"
+        {hasText(job.warning) && (
+          <output
             data-agent-job-warning
             className="bg-warning/10 border-warning/30 text-foreground/80 mt-2 rounded border px-3 py-2 text-xs break-words whitespace-pre-wrap"
           >
             {job.warning}
-          </p>
+          </output>
         )}
         {/* Prompt disclosures in header */}
         {userMessage && (
@@ -243,13 +252,17 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
             </Disclosure>
             {systemPrompt && (
               <Disclosure
-                title={
-                  isTour
-                    ? "Tour Prompt"
-                    : isGuide
-                      ? "Guide Prompt"
-                      : "Review Prompt"
-                }
+                title={(() => {
+                  if (isTour) {
+                    return "Tour Prompt";
+                  }
+
+                  if (isGuide) {
+                    return "Guide Prompt";
+                  }
+
+                  return "Review Prompt";
+                })()}
                 copyText={systemPrompt}
                 nested
               >
@@ -299,108 +312,124 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
       </div>
 
       {/* ── Content ── */}
-      {activeTab === "findings" ? (
-        isTour ? (
-          /* Tour status view — no findings, just status + Open Tour button */
-          <ScrollFade>
-            <div className="max-w-2xl space-y-4 px-8 py-3">
-              <TourStatusCard
-                summary={job.summary}
-                terminal={terminal}
-                jobId={jobId}
-              />
-            </div>
-          </ScrollFade>
-        ) : isGuide ? (
-          /* Guide status view — no findings, just status + Open guide button */
-          <ScrollFade>
-            <div className="max-w-2xl space-y-4 px-8 py-3">
-              <GuideStatusCard job={job} terminal={terminal} jobId={jobId} />
-            </div>
-          </ScrollFade>
-        ) : (
-          /* Review findings view */
-          <ScrollFade>
-            <div className="max-w-2xl space-y-4 px-8 py-3">
-              <VerdictCard
-                summary={job.summary}
-                isCorrect={isCorrect}
-                terminal={terminal}
-              />
+      {(() => {
+        if (activeTab === "findings") {
+          const renderFindings = () =>
+            isGuide ? (
+              /* Guide status view — no findings, just status + Open guide button */
+              <ScrollFade>
+                <div className="max-w-2xl space-y-4 px-8 py-3">
+                  <GuideStatusCard
+                    job={job}
+                    terminal={terminal}
+                    jobId={jobId}
+                  />
+                </div>
+              </ScrollFade>
+            ) : (
+              /* Review findings view */
+              <ScrollFade>
+                <div className="max-w-2xl space-y-4 px-8 py-3">
+                  <VerdictCard
+                    summary={job.summary}
+                    isCorrect={isCorrect}
+                    terminal={terminal}
+                  />
 
-              {displayAnnotations.length > 0 && (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground text-[10px]">
-                      {activeAnnotations.length} finding
-                      {activeAnnotations.length === 1 ? "" : "s"}
-                      {dismissedCount > 0 && ` · ${dismissedCount} dismissed`}
-                    </span>
-                    {copyAllText && (
-                      <CopyButton
-                        text={copyAllText}
-                        variant="inline"
-                        label="Copy All"
-                      />
-                    )}
-                  </div>
-                  {activeAnnotations.some((a) => a.severity) && (
-                    <div className="text-muted-foreground/60 flex items-center gap-3 text-[10px]">
-                      <span className="flex items-center gap-1">
-                        <span className="bg-destructive h-1.5 w-1.5 rounded-full" />{" "}
-                        Important
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />{" "}
-                        Nit
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span className="bg-muted-foreground h-1.5 w-1.5 rounded-full" />{" "}
-                        Pre-existing
-                      </span>
+                  {displayAnnotations.length > 0 && (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground text-[10px]">
+                          {activeAnnotations.length} finding
+                          {activeAnnotations.length === 1 ? "" : "s"}
+                          {dismissedCount > 0 &&
+                            ` · ${dismissedCount} dismissed`}
+                        </span>
+                        {copyAllText && (
+                          <CopyButton
+                            text={copyAllText}
+                            variant="inline"
+                            label="Copy All"
+                          />
+                        )}
+                      </div>
+                      {activeAnnotations.some((a) => a.severity) && (
+                        <div className="text-muted-foreground/60 flex items-center gap-3 text-[10px]">
+                          <span className="flex items-center gap-1">
+                            <span className="bg-destructive h-1.5 w-1.5 rounded-full" />{" "}
+                            Important
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />{" "}
+                            Nit
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span className="bg-muted-foreground h-1.5 w-1.5 rounded-full" />{" "}
+                            Pre-existing
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {displayAnnotations.length === 0 ? (
+                    <EmptyState terminal={terminal} />
+                  ) : (
+                    <div className="space-y-2">
+                      {displayAnnotations.map(
+                        ({ annotation: ann, dismissed }) => (
+                          <AnnotationRow
+                            key={ann.id}
+                            annotation={ann}
+                            dismissed={dismissed}
+                            onClick={handleAnnotationClick}
+                          />
+                        )
+                      )}
                     </div>
                   )}
-                </>
-              )}
-
-              {displayAnnotations.length === 0 ? (
-                <EmptyState terminal={terminal} />
-              ) : (
-                <div className="space-y-2">
-                  {displayAnnotations.map(({ annotation: ann, dismissed }) => (
-                    <AnnotationRow
-                      key={ann.id}
-                      annotation={ann}
-                      dismissed={dismissed}
-                      onClick={handleAnnotationClick}
-                    />
-                  ))}
                 </div>
-              )}
-            </div>
-          </ScrollFade>
-        )
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col px-8 py-3">
-          <LiveLogViewer content={logContent} isLive={!terminal} />
-          {!logContent && job.error && terminal && (
-            <div className="mt-2 flex-shrink-0">
-              <pre className="text-destructive bg-destructive/5 max-h-48 overflow-y-auto rounded p-3 font-mono text-xs break-words whitespace-pre-wrap">
-                {job.error}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
+              </ScrollFade>
+            );
+          return isTour ? (
+            /* Tour status view — no findings, just status + Open Tour button */
+            <ScrollFade>
+              <div className="max-w-2xl space-y-4 px-8 py-3">
+                <TourStatusCard
+                  summary={job.summary}
+                  terminal={terminal}
+                  jobId={jobId}
+                />
+              </div>
+            </ScrollFade>
+          ) : (
+            renderFindings()
+          );
+        }
+
+        return (
+          <div className="flex min-h-0 flex-1 flex-col px-8 py-3">
+            <LiveLogViewer content={logContent} isLive={!terminal} />
+            {!logContent && hasText(job.error) && terminal && (
+              <div className="mt-2 flex-shrink-0">
+                <pre className="text-destructive bg-destructive/5 max-h-48 overflow-y-auto rounded p-3 font-mono text-xs break-words whitespace-pre-wrap">
+                  {job.error}
+                </pre>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
+  return renderStatusDot();
 };
 
 // ---------------------------------------------------------------------------
 // Subcomponents
 // ---------------------------------------------------------------------------
 
-function VerdictCard({
+const VerdictCard = ({
   summary,
   isCorrect,
   terminal,
@@ -408,20 +437,20 @@ function VerdictCard({
   summary: AgentJobInfo["summary"];
   isCorrect: boolean | null;
   terminal: boolean;
-}) {
+}) => {
   if (summary) {
-    const verdictText = `${isCorrect ? "Correct" : "Incorrect"} (${Math.round(summary.confidence * 100)}% confidence)\n\n${summary.explanation}`;
+    const verdictText = `${isCorrect === true ? "Correct" : "Incorrect"} (${Math.round(summary.confidence * 100)}% confidence)\n\n${summary.explanation}`;
     return (
       <div
         className={`rounded px-3 py-2.5 ${
-          isCorrect ? "bg-success/5" : "bg-destructive/5"
+          isCorrect === true ? "bg-success/5" : "bg-destructive/5"
         }`}
       >
         <div className="flex items-baseline gap-2">
           <span
-            className={`text-xs font-semibold ${isCorrect ? "text-success" : "text-destructive"}`}
+            className={`text-xs font-semibold ${isCorrect === true ? "text-success" : "text-destructive"}`}
           >
-            {isCorrect ? "Correct" : "Incorrect"}
+            {isCorrect === true ? "Correct" : "Incorrect"}
           </span>
           <span className="text-muted-foreground text-[10px]">
             Confidence {Math.round(summary.confidence * 100)}%
@@ -460,9 +489,9 @@ function VerdictCard({
       )}
     </div>
   );
-}
+};
 
-function TourStatusCard({
+const TourStatusCard = ({
   summary,
   terminal,
   jobId,
@@ -470,7 +499,7 @@ function TourStatusCard({
   summary: AgentJobInfo["summary"];
   terminal: boolean;
   jobId: string;
-}) {
+}) => {
   const state = useReviewState();
 
   if (summary) {
@@ -487,6 +516,7 @@ function TourStatusCard({
           </p>
         </div>
         <button
+          type="button"
           onClick={() => {
             state.openTourPanel(jobId);
           }}
@@ -530,9 +560,9 @@ function TourStatusCard({
       )}
     </div>
   );
-}
+};
 
-function GuideStatusCard({
+const GuideStatusCard = ({
   job,
   terminal,
   jobId,
@@ -540,7 +570,7 @@ function GuideStatusCard({
   job: AgentJobInfo;
   terminal: boolean;
   jobId: string;
-}) {
+}) => {
   const state = useReviewState();
   const { summary } = job;
   // Opening only sets activeGuideJobId/guideOpen — it does NOT switch PRs or
@@ -564,6 +594,7 @@ function GuideStatusCard({
         </div>
         {inContext ? (
           <button
+            type="button"
             onClick={() => state.openGuide?.(jobId)}
             className="bg-primary text-primary-foreground hover:bg-primary/90 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors active:scale-[0.98]"
           >
@@ -580,7 +611,7 @@ function GuideStatusCard({
           </button>
         ) : (
           <p className="text-muted-foreground/60 text-[11px] leading-snug">
-            {job.prUrl
+            {hasText(job.prUrl)
               ? "This guide belongs to a different PR — switch to it to open the guide."
               : "This guide belongs to the local diff — leave PR mode to open it."}
           </p>
@@ -604,7 +635,7 @@ function GuideStatusCard({
       {terminal ? (
         <>
           <p className="text-muted-foreground/50 mt-1 text-xs">
-            {job.error || "Guide generation failed."}
+            {textOr(job.error, "Guide generation failed.")}
           </p>
           <p className="text-muted-foreground/40 mt-1 text-[11px]">
             Open the Guide screen for recovery options — it can fix the captured
@@ -618,9 +649,9 @@ function GuideStatusCard({
       )}
     </div>
   );
-}
+};
 
-function StatusDot({ status }: { status: AgentJobInfo["status"] }) {
+const StatusDot = ({ status }: { status: AgentJobInfo["status"] }) => {
   if (status === "starting" || status === "running") {
     return (
       <span className="relative flex h-2 w-2 flex-shrink-0">
@@ -639,9 +670,9 @@ function StatusDot({ status }: { status: AgentJobInfo["status"] }) {
       className={`inline-flex h-2 w-2 flex-shrink-0 rounded-full ${c[status] ?? c.killed}`}
     />
   );
-}
+};
 
-function ProviderPill({
+const ProviderPill = ({
   provider,
   engine,
   model,
@@ -649,49 +680,74 @@ function ProviderPill({
   provider: string;
   engine?: string;
   model?: string;
-}) {
+}) => {
   let label: string;
   if (provider === "tour") {
     const engineLabel = engine === "codex" ? "Codex" : "Claude";
     label =
-      model && engine !== "codex"
+      hasText(model) && engine !== "codex"
         ? `Tour · ${engineLabel} ${model.charAt(0).toUpperCase() + model.slice(1)}`
         : `Tour · ${engineLabel}`;
   } else if (provider === "guide") {
     // Guide's engine union is wider than Tour's (marker engines included) —
     // only show the model for Claude, mirroring Tour's own "skip it for
     // engines with verbose/technical model ids" convention.
-    const engineLabel =
-      engine === "codex"
-        ? "Codex"
-        : engine === "cursor"
-          ? "Cursor"
-          : engine === "opencode"
-            ? "OpenCode"
-            : engine === "pi"
-              ? "Pi"
-              : engine === "copilot"
-                ? "Copilot"
-                : "Claude";
+    const resolveEngineLabel = () => {
+      if (engine === "codex") {
+        return "Codex";
+      }
+
+      if (engine === "cursor") {
+        return "Cursor";
+      }
+
+      if (engine === "opencode") {
+        return "OpenCode";
+      }
+
+      if (engine === "pi") {
+        return "Pi";
+      }
+
+      if (engine === "copilot") {
+        return "Copilot";
+      }
+
+      return "Claude";
+    };
+    const engineLabel = resolveEngineLabel();
     label =
-      model && engine === "claude"
+      hasText(model) && engine === "claude"
         ? `Guide · ${engineLabel} ${model.charAt(0).toUpperCase() + model.slice(1)}`
         : `Guide · ${engineLabel}`;
   } else {
-    label =
-      provider === "claude"
-        ? "Claude"
-        : provider === "codex"
-          ? "Codex"
-          : provider === "cursor"
-            ? "Cursor"
-            : provider === "opencode"
-              ? "OpenCode"
-              : provider === "pi"
-                ? "Pi"
-                : provider === "copilot"
-                  ? "Copilot"
-                  : "Shell";
+    label = (() => {
+      if (provider === "claude") {
+        return "Claude";
+      }
+
+      if (provider === "codex") {
+        return "Codex";
+      }
+
+      if (provider === "cursor") {
+        return "Cursor";
+      }
+
+      if (provider === "opencode") {
+        return "OpenCode";
+      }
+
+      if (provider === "pi") {
+        return "Pi";
+      }
+
+      if (provider === "copilot") {
+        return "Copilot";
+      }
+
+      return "Shell";
+    })();
   }
   return (
     <span
@@ -704,9 +760,9 @@ function ProviderPill({
       {label}
     </span>
   );
-}
+};
 
-function TabButton({
+const TabButton = ({
   active,
   onClick,
   children,
@@ -714,22 +770,21 @@ function TabButton({
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`-mb-px flex items-center gap-1 border-b-2 px-3 py-2 text-xs font-medium transition-all duration-150 ${
-        active
-          ? "border-primary text-foreground"
-          : "text-muted-foreground hover:text-foreground border-transparent"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`-mb-px flex items-center gap-1 border-b-2 px-3 py-2 text-xs font-medium transition-all duration-150 ${
+      active
+        ? "border-primary text-foreground"
+        : "text-muted-foreground hover:text-foreground border-transparent"
+    }`}
+  >
+    {children}
+  </button>
+);
 
-function Disclosure({
+const Disclosure = ({
   title,
   copyText,
   nested,
@@ -739,12 +794,13 @@ function Disclosure({
   copyText?: string;
   nested?: boolean;
   children: React.ReactNode;
-}) {
+}) => {
   const [open, setOpen] = useState(false);
   return (
-    <div className={nested ? "" : "mt-2 pt-4"}>
+    <div className={nested === true ? "" : "mt-2 pt-4"}>
       <div className="flex items-center justify-between">
         <button
+          type="button"
           onClick={() => {
             setOpen(!open);
           }}
@@ -765,14 +821,16 @@ function Disclosure({
           </svg>
           <span className="font-medium tracking-wider uppercase">{title}</span>
         </button>
-        {open && copyText && <CopyButton text={copyText} variant="inline" />}
+        {open && hasText(copyText) && (
+          <CopyButton text={copyText} variant="inline" />
+        )}
       </div>
       {open && <div className="mt-2 ml-4">{children}</div>}
     </div>
   );
-}
+};
 
-function AnnotationRow({
+const AnnotationRow = ({
   annotation: ann,
   dismissed,
   onClick,
@@ -780,18 +838,23 @@ function AnnotationRow({
   annotation: CodeAnnotation;
   dismissed: boolean;
   onClick: (ann: CodeAnnotation) => void;
-}) {
+}) => {
   const scope = annotationScope(ann);
-  const copyText = ann.text ? commentCopyText(ann, scope) : "";
+  const copyText = hasText(ann.text) ? commentCopyText(ann, scope) : "";
   const severity = ann.severity ? SEVERITY_STYLES[ann.severity] : null;
   return (
-    <div
+    <SelectableCard
+      actionLabel="Select finding"
       className={`group/finding bg-card w-full rounded border px-3 py-2.5 text-left shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition-all duration-150 ${
         dismissed
           ? "border-border/20 cursor-default opacity-30"
           : "border-border/40 cursor-pointer hover:shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
       }`}
-      onClick={() => !dismissed && onClick(ann)}
+      onClick={() => {
+        if (!dismissed) {
+          onClick(ann);
+        }
+      }}
     >
       <div className="flex items-center gap-2 text-[10px]">
         {severity && (
@@ -825,7 +888,7 @@ function AnnotationRow({
             )}
           </>
         )}
-        {ann.reviewProfileLabel && (
+        {hasText(ann.reviewProfileLabel) && (
           <span className="bg-accent/10 text-accent/90 flex-shrink-0 rounded px-1.5 py-0.5 text-[9px] tracking-wider uppercase">
             {ann.reviewProfileLabel}
           </span>
@@ -837,6 +900,7 @@ function AnnotationRow({
         )}
         {!dismissed && copyText && (
           <span
+            role="presentation"
             className="ml-auto opacity-0 transition-opacity group-hover/finding:opacity-100"
             onClick={(e) => {
               e.stopPropagation();
@@ -846,51 +910,49 @@ function AnnotationRow({
           </span>
         )}
       </div>
-      {ann.text && (
+      {hasText(ann.text) && (
         <p
           className={`mt-1 text-xs leading-relaxed [overflow-wrap:anywhere] break-words ${dismissed ? "text-muted-foreground/40" : "text-foreground/80"}`}
         >
           {ann.text}
         </p>
       )}
-      {ann.reasoning && (
+      {hasText(ann.reasoning) && (
         <p className="text-muted-foreground/60 mt-1.5 text-[11px] leading-relaxed [overflow-wrap:anywhere] break-words">
           {ann.reasoning}
         </p>
       )}
-    </div>
+    </SelectableCard>
   );
-}
+};
 
-function EmptyState({ terminal }: { terminal: boolean }) {
-  return (
-    <div className="py-8 text-center">
-      <p className="text-muted-foreground text-xs">
-        {terminal
-          ? "No findings were produced."
-          : "Findings will appear as the agent works."}
-      </p>
-    </div>
-  );
-}
+const EmptyState = ({ terminal }: { terminal: boolean }) => (
+  <div className="py-8 text-center">
+    <p className="text-muted-foreground text-xs">
+      {terminal
+        ? "No findings were produced."
+        : "Findings will appear as the agent works."}
+    </p>
+  </div>
+);
 
-function ElapsedTime({ startedAt }: { startedAt: number }) {
-  const [, setTick] = useState(0);
+const ElapsedTime = ({ startedAt }: { startedAt: number }) => {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => {
-      setTick((t) => t + 1);
+      setNow(Date.now());
     }, 1000);
     return () => {
       clearInterval(timer);
     };
   }, []);
-  return <>{formatDuration(Date.now() - startedAt)}</>;
-}
+  return <>{formatDuration(now - startedAt)}</>;
+};
 
-function formatDuration(ms: number): string {
+const formatDuration = (ms: number): string => {
   const s = Math.floor(ms / 1000);
   if (s < 60) {
     return `${s}s`;
   }
   return `${Math.floor(s / 60)}m ${s % 60}s`;
-}
+};

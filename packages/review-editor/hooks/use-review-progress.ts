@@ -2,9 +2,13 @@ import {
   currentServerSession,
   noteServerSessionMismatch,
 } from "@plannotator/ui/utils/server-session";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useCallback, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { toast } from "sonner";
+
+import { readObject } from "../utils/api-responses";
+import { consume, withCleanup, isRecord, hasText } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 interface ProgressData {
   available: boolean;
@@ -14,6 +18,42 @@ interface ProgressData {
   suppressedFiles: string[];
 }
 
+const unsupportedProgress = (): ProgressData => ({
+  available: false,
+  key: "",
+  fingerprints: {},
+  viewedFiles: [],
+  suppressedFiles: [],
+});
+const isString = (v: unknown): v is string => typeof v === "string";
+
+const readProgress = async (response: Response): Promise<ProgressData> => {
+  const data = await readObject(response);
+  if (data.available !== true) {
+    return unsupportedProgress();
+  }
+  const { key, viewedFiles, suppressedFiles, fingerprints } = data;
+  if (
+    typeof key !== "string" ||
+    !isRecord(fingerprints) ||
+    !Array.isArray(viewedFiles) ||
+    !Array.isArray(suppressedFiles)
+  ) {
+    throw new Error("Invalid review progress");
+  }
+
+  return {
+    available: true,
+    key,
+    viewedFiles: viewedFiles.filter(isString),
+    suppressedFiles: suppressedFiles.filter(isString),
+    fingerprints: Object.fromEntries(
+      Object.entries(fingerprints).filter((pair): pair is [string, string] =>
+        isString(pair[1])
+      )
+    ),
+  };
+};
 type ProgressStatus = "loading" | "ready" | "unsupported" | "error";
 
 const PROGRESS_TIMEOUT_MS = 5000;
@@ -37,22 +77,32 @@ export const useReviewProgress = ({
   setViewedFiles: (files: Set<string>) => void;
   setSuppressedFiles: Dispatch<SetStateAction<Set<string>>>;
 }) => {
-  const snapshot = useMemo(
+  const snapshot = useMemo<{
+    contextKey: string;
+    id: string | undefined;
+    data: ProgressData | null;
+    edits: Map<string, boolean>;
+    pending: Map<string, { viewed: boolean }>;
+    loading: Promise<void>;
+    loadVersion: number;
+    status: ProgressStatus;
+  }>(
     () => ({
+      contextKey,
       id: enabled ? snapshotId : undefined,
-      data: null as ProgressData | null,
+      data: null,
       edits: new Map<string, boolean>(),
       pending: new Map<string, { viewed: boolean }>(),
       loading: Promise.resolve(),
       loadVersion: 0,
-      status: (enabled && snapshotId
-        ? "loading"
-        : "unsupported") as ProgressStatus,
+      status: enabled && hasText(snapshotId) ? "loading" : "unsupported",
     }),
     [snapshotId, contextKey, enabled]
   );
   const active = useRef(snapshot);
-  active.current = snapshot;
+  useLayoutEffect(() => {
+    active.current = snapshot;
+  });
   const writes = useRef(Promise.resolve());
   const [loaded, setLoaded] = useState<{
     snapshot: typeof snapshot;
@@ -76,7 +126,7 @@ export const useReviewProgress = ({
   const save = useCallback(
     (target: typeof snapshot, pending: typeof snapshot.pending) => {
       const { data } = target;
-      if (!target.id || !data?.available) {
+      if (!hasText(target.id) || data?.available !== true) {
         return;
       }
       const edits = new Map(pending);
@@ -104,34 +154,32 @@ export const useReviewProgress = ({
             }
           }
         };
-        writes.current = writes.current
-          .then(async () => {
-            const response = await fetch(url, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                ...(nonce && { "X-Plannotator-Session": nonce }),
-              },
-              body,
-              keepalive: true,
-              signal: AbortSignal.timeout(PROGRESS_TIMEOUT_MS),
-            });
-            if (await noteServerSessionMismatch(response)) {
-              throw new Error("Review session changed");
-            }
-            if (response.status === 400) {
-              // The server rejected the update itself (not a transient failure):
-              // retrying the same edits could never succeed, so drop them.
-              settle();
-              throw new Error("Progress update rejected");
-            }
-            if (!response.ok) {
-              throw new Error("Progress save failed");
-            }
+        writes.current = consume(writes.current, async () => {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(hasText(nonce) && { "X-Plannotator-Session": nonce }),
+            },
+            body,
+            keepalive: true,
+            signal: AbortSignal.timeout(PROGRESS_TIMEOUT_MS),
+          });
+          if (await noteServerSessionMismatch(response)) {
+            throw new Error("Review session changed");
+          }
+          if (response.status === 400) {
+            // The server rejected the update itself (not a transient failure):
+            // retrying the same edits could never succeed, so drop them.
             settle();
-            recovered();
-          })
-          .catch(warn);
+            throw new Error("Progress update rejected");
+          }
+          if (!response.ok) {
+            throw new Error("Progress save failed");
+          }
+          settle();
+          recovered();
+        }).catch(warn);
       }
     },
     [warn, recovered]
@@ -139,30 +187,31 @@ export const useReviewProgress = ({
 
   const load = useCallback(
     (target: typeof snapshot) => {
-      if (!target.id) {
+      if (!hasText(target.id)) {
         return;
       }
-      const version = ++target.loadVersion;
+      target.loadVersion += 1;
+      const version = target.loadVersion;
       target.status = "loading";
       setLoaded({ snapshot: target, status: "loading" });
       // Keep current state until a successful load. Failed/unsupported endpoints
       // retain the draft fallback, and a later mutation or flush retries errors.
-      target.loading = fetch(
-        `/api/review-progress?snapshot=${encodeURIComponent(target.id)}`,
-        {
-          signal: AbortSignal.timeout(PROGRESS_TIMEOUT_MS),
-        }
-      )
-        .then(async (response) => {
+      target.loading = consume(
+        fetch(
+          `/api/review-progress?snapshot=${encodeURIComponent(target.id)}`,
+          {
+            signal: AbortSignal.timeout(PROGRESS_TIMEOUT_MS),
+          }
+        ).then(async (response) => {
           if (response.status === 404) {
-            return { available: false } as ProgressData;
+            return unsupportedProgress();
           }
           if (!response.ok) {
             throw new Error("Progress load failed");
           }
-          return (await response.json()) as ProgressData;
-        })
-        .then((data) => {
+          return await readProgress(response);
+        }),
+        (data) => {
           if (active.current !== target || target.loadVersion !== version) {
             return;
           }
@@ -202,25 +251,28 @@ export const useReviewProgress = ({
             return suppressed;
           });
           save(target, target.pending);
-        })
-        .catch(() => {
-          if (active.current !== target || target.loadVersion !== version) {
-            return;
-          }
-          target.status = "error";
-          setLoaded({ snapshot: target, status: "error" });
-          warn();
-        });
+        }
+      ).catch(() => {
+        if (active.current !== target || target.loadVersion !== version) {
+          return;
+        }
+        target.status = "error";
+        setLoaded({ snapshot: target, status: "error" });
+        warn();
+      });
     },
     [contextKey, setViewedFiles, setSuppressedFiles, save, warn, recovered]
   );
 
-  useEffect(() => {
-    load(snapshot);
-    return () => {
-      snapshot.loadVersion += 1;
-    };
-  }, [snapshot, load]);
+  useOnChange(
+    useMemo(() => [snapshot, load], [snapshot, load]),
+    () => {
+      load(snapshot);
+      return () => {
+        snapshot.loadVersion += 1;
+      };
+    }
+  );
 
   const persistViewed = useCallback(
     (paths: string[], viewed: boolean) => {
@@ -243,34 +295,40 @@ export const useReviewProgress = ({
     const target = active.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let expired = false;
-    try {
-      await Promise.race([
-        (async () => {
-          if (target.status === "error") {
-            load(target);
-          }
-          await target.loading;
-          await writes.current;
-          // A failed POST keeps its pending edits for one retry within this
-          // flush's budget. Existing writes remain ordered and snapshot-bound.
-          if (!expired) {
-            save(target, target.pending);
-          }
-          await writes.current;
-        })(),
-        new Promise<void>((resolve) => {
-          // Bound the entire queue, not just each request: several stalled
-          // writes must not hold up switching, submitting or closing a review.
-          timer = setTimeout(() => {
-            expired = true;
-            warn();
-            resolve();
-          }, PROGRESS_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    await withCleanup(
+      async () => {
+        const { promise: deadline, resolve: accept } =
+          Promise.withResolvers<undefined>();
+        const resolve = () => {
+          accept(undefined);
+        };
+        // Bound the entire queue even when multiple writes stall.
+        timer = setTimeout(() => {
+          expired = true;
+          warn();
+          resolve();
+        }, PROGRESS_TIMEOUT_MS);
+        await Promise.race([
+          (async () => {
+            if (target.status === "error") {
+              load(target);
+            }
+            await target.loading;
+            await writes.current;
+            // A failed POST keeps its pending edits for one retry within this
+            // flush's budget. Existing writes remain ordered and snapshot-bound.
+            if (!expired) {
+              save(target, target.pending);
+            }
+            await writes.current;
+          })(),
+          deadline,
+        ]);
+      },
+      () => {
+        clearTimeout(timer);
+      }
+    );
   }, [load, save, warn]);
 
   return {

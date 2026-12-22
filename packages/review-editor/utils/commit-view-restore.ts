@@ -1,5 +1,7 @@
 import type { DiffOption } from "@plannotator/shared/types";
 
+import { hasText } from "./values";
+
 /** The diff a Commits-view exit should switch the session back to. */
 export interface CommitViewRestoreTarget {
   /** FULL diff type, worktree prefix included when one applies. */
@@ -45,11 +47,13 @@ export const resolveCommitExitDiff = (
     return memo;
   }
   const { preferredDefault, diffOptions, activeWorktreePath } = fallback;
-  const resolved = diffOptions.some((o) => o.id === preferredDefault)
-    ? (preferredDefault as string)
-    : (diffOptions[0]?.id ?? "uncommitted");
+  const resolved =
+    typeof preferredDefault === "string" &&
+    diffOptions.some((o) => o.id === preferredDefault)
+      ? preferredDefault
+      : (diffOptions[0]?.id ?? "uncommitted");
   return {
-    diffType: activeWorktreePath
+    diffType: hasText(activeWorktreePath)
       ? `worktree:${activeWorktreePath}:${resolved}`
       : resolved,
     base: null,

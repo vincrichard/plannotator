@@ -2,7 +2,11 @@ import type { PRListItem } from "@plannotator/shared/pr-types";
 import { PullRequestIcon } from "@plannotator/ui/components/pull-request-icon";
 import { SearchableSelect } from "@plannotator/ui/components/searchable-select";
 import { getItem, setItem } from "@plannotator/ui/utils/storage";
-import React, { useState, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useCallback, useMemo } from "react";
+
+import { useOnChange } from "../hooks/use-on-change";
+import { readObject } from "../utils/api-responses";
+import { consume } from "../utils/values";
 
 type PRItem = PRListItem;
 
@@ -64,26 +68,27 @@ export const PRSelector = ({
     setItem(HIDE_MERGED_PR_KEY, String(next));
   };
 
-  useEffect(() => {
+  useOnChange(currentNumber, () => {
     setPrs([]);
     setFetched(false);
-  }, [currentNumber]);
+  });
 
   const handleOpen = useCallback(
     (open: boolean) => {
       if (open && !fetched) {
         setLoading(true);
-        fetch("/api/pr-list")
-          .then((res) => {
+        void consume(
+          fetch("/api/pr-list").then(async (res) => {
             if (!res.ok) {
               throw new Error("Failed to fetch");
             }
-            return res.json();
-          })
-          .then((data: { prs?: PRItem[] }) => {
+            return await readObject(res);
+          }),
+          (data: { prs?: PRItem[] }) => {
             setPrs(data.prs ?? []);
             setFetched(true);
-          })
+          }
+        )
           .catch(() => {
             setPrs([]);
           })

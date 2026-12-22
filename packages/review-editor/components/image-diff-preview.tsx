@@ -1,6 +1,7 @@
 import { MAX_REVIEW_IMAGE_PREVIEW_LABEL } from "@plannotator/shared/diff-paths";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useOnChange } from "../hooks/use-on-change";
 import type { DiffFileStatus } from "../types";
 import {
   fetchReviewImage,
@@ -13,6 +14,7 @@ import type {
   ReviewImageError,
   ReviewImageSide,
 } from "../utils/review-image";
+import { consume, noop, hasNumber, hasText } from "../utils/values";
 
 /**
  * Before / After preview for a changed image in code review (#1598).
@@ -46,19 +48,24 @@ export interface ImageDiffPreviewProps {
   onHeightChange?: (() => void) | undefined;
 }
 
-const sidesFor = (status: DiffFileStatus): ReviewImageSide[] =>
-  status === "added"
-    ? ["new"]
-    : status === "deleted"
-      ? ["old"]
-      : ["old", "new"];
+const sidesFor = (status: DiffFileStatus): ReviewImageSide[] => {
+  if (status === "added") {
+    return ["new"];
+  }
+
+  if (status === "deleted") {
+    return ["old"];
+  }
+
+  return ["old", "new"];
+};
 
 const initialState = (
   snapshotId: string | undefined,
   path: string,
   side: ReviewImageSide
 ): SideState => {
-  const cached = snapshotId
+  const cached = hasText(snapshotId)
     ? peekReviewImage(snapshotId, path, side)
     : undefined;
   return cached ? { state: "ok", image: cached } : { state: "loading" };
@@ -76,10 +83,10 @@ const describeError = (error: ReviewImageError): string => {
       return "the image could not be decoded";
     }
     case "too-large": {
-      if (error.width && error.height) {
+      if (hasNumber(error.width) && hasNumber(error.height)) {
         return `${error.width} × ${error.height} px is over the preview limit`;
       }
-      return `larger than ${MAX_REVIEW_IMAGE_PREVIEW_LABEL}${error.bytes ? ` (${formatImageBytes(error.bytes)})` : ""}`;
+      return `larger than ${MAX_REVIEW_IMAGE_PREVIEW_LABEL}${hasNumber(error.bytes) ? ` (${formatImageBytes(error.bytes)})` : ""}`;
     }
     case "missing": {
       return "the file could not be found at this version";
@@ -103,10 +110,30 @@ const CHECKERBOARD: React.CSSProperties = {
 };
 
 const signed = (value: number, unit: string): string =>
-  `${value > 0 ? "+" : value < 0 ? "−" : "±"}${Math.abs(value)}${unit}`;
+  `${(() => {
+    if (value > 0) {
+      return "+";
+    }
+
+    if (value < 0) {
+      return "−";
+    }
+
+    return "±";
+  })()}${Math.abs(value)}${unit}`;
 
 const signedBytes = (delta: number): string =>
-  `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${formatImageBytes(Math.abs(delta))}`;
+  `${(() => {
+    if (delta > 0) {
+      return "+";
+    }
+
+    if (delta < 0) {
+      return "−";
+    }
+
+    return "±";
+  })()}${formatImageBytes(Math.abs(delta))}`;
 
 export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   filePath,
@@ -117,7 +144,7 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   fallback,
   tooLargeFallback,
   onHeightChange,
-}) => {
+}): React.ReactNode => {
   const sides = sidesFor(status);
   const [states, setStates] = useState<Record<ReviewImageSide, SideState>>(
     () => ({
@@ -140,7 +167,7 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   useEffect(() => {
     const el = rootRef.current;
     if (visible || !el || typeof IntersectionObserver === "undefined") {
-      return;
+      return noop;
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -162,21 +189,23 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   const oldUrl = states.old.state === "ok" ? states.old.image.url : undefined;
   const newUrl = states.new.state === "ok" ? states.new.image.url : undefined;
   useEffect(
-    () => (oldUrl ? retainReviewImageUrl(oldUrl) : undefined),
+    () => (hasText(oldUrl) ? retainReviewImageUrl(oldUrl) : undefined),
     [oldUrl]
   );
   useEffect(
-    () => (newUrl ? retainReviewImageUrl(newUrl) : undefined),
+    () => (hasText(newUrl) ? retainReviewImageUrl(newUrl) : undefined),
     [newUrl]
   );
 
   const sidesKey = sides.join(",");
-  useEffect(() => {
-    if (!snapshotId || !visible) {
-      return;
+  useOnChange(JSON.stringify([snapshotId, filePath, sidesKey, visible]), () => {
+    if (!hasText(snapshotId) || !visible) {
+      return noop;
     }
     const controller = new AbortController();
-    for (const side of sidesKey.split(",") as ReviewImageSide[]) {
+    for (const side of sidesKey
+      .split(",")
+      .filter((s) => s === "old" || s === "new")) {
       const cached = peekReviewImage(snapshotId, filePath, side);
       if (cached) {
         setStates((prev) =>
@@ -187,8 +216,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
         continue;
       }
       setStates((prev) => ({ ...prev, [side]: { state: "loading" } }));
-      fetchReviewImage(snapshotId, filePath, side, controller.signal)
-        .then((result) => {
+      consume(
+        fetchReviewImage(snapshotId, filePath, side, controller.signal),
+        (result) => {
           if (controller.signal.aborted) {
             return;
           }
@@ -198,15 +228,15 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
               ? { state: "ok", image: result.image }
               : { state: "error", error: result.error },
           }));
-        })
-        .catch(() => {
-          // Aborted on unmount / snapshot change: nothing to update.
-        });
+        }
+      ).catch(() => {
+        // Aborted on unmount / snapshot change: nothing to update.
+      });
     }
     return () => {
       controller.abort();
     };
-  }, [snapshotId, filePath, sidesKey, visible]);
+  });
 
   const sideStates = sides.map((side) => ({ side, ...states[side] }));
   const loaded = sideStates.filter(
@@ -223,15 +253,16 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     } => s.state === "error"
   );
 
-  const firstLoaded = loaded[0];
-  const secondLoaded = loaded[1];
-  const unchanged =
+  const [firstLoaded] = loaded;
+  const [, secondLoaded] = loaded;
+  const resolveUnchanged = () =>
     sides.length === 2 &&
     firstLoaded !== undefined &&
     secondLoaded !== undefined &&
     firstLoaded.image.digest === secondLoaded.image.digest;
+  const unchanged = resolveUnchanged();
   const dimsOf = (side: ReviewImageSide, image?: ReviewImageData) =>
-    image?.width && image?.height
+    hasNumber(image?.width) && hasNumber(image?.height)
       ? { width: image.width, height: image.height }
       : natural[side];
   // Owner ruling: tall images (and narrow or compact layouts) stack Before
@@ -241,16 +272,24 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     const d = dimsOf(side, image);
     return !!d && d.height > d.width * 1.2;
   });
-  const shownSides = unchanged ? (["new"] as ReviewImageSide[]) : sides;
+  const shownSides: ReviewImageSide[] = unchanged ? ["new"] : sides;
   const stacked = compact || (tall && shownSides.length === 2);
-  const maxPaneHeight =
-    variant === "all-files"
-      ? stacked && tall
-        ? 480
-        : 360
-      : stacked && tall
-        ? 640
-        : 480;
+  const resolveMaxPaneHeight = () => {
+    if (variant === "all-files") {
+      if (stacked && tall) {
+        return 480;
+      }
+
+      return 360;
+    }
+
+    if (stacked && tall) {
+      return 640;
+    }
+
+    return 480;
+  };
+  const maxPaneHeight = resolveMaxPaneHeight();
   // All-files: a fixed box (the virtualized item is measured without waiting
   // on decode), sized to the tallest image once its header dimensions are
   // known so a 16px icon does not sit in a 360px pane. Until then a modest
@@ -259,26 +298,34 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     0,
     ...loaded.map(({ side, image }) => dimsOf(side, image)?.height ?? 0)
   );
-  const allFilesPaneHeight =
-    loaded.length === 0
-      ? Math.min(maxPaneHeight, 200)
-      : tallestImage > 0
-        ? Math.max(96, Math.min(maxPaneHeight, tallestImage + 18))
-        : maxPaneHeight;
+  const resolveAllFilesPaneHeight = () => {
+    if (loaded.length === 0) {
+      return Math.min(maxPaneHeight, 200);
+    }
+
+    if (tallestImage > 0) {
+      return Math.max(96, Math.min(maxPaneHeight, tallestImage + 18));
+    }
+
+    return maxPaneHeight;
+  };
+  const allFilesPaneHeight = resolveAllFilesPaneHeight();
   const paneHeight =
     variant === "all-files" ? allFilesPaneHeight : maxPaneHeight;
 
   // Nothing displayable on any side: the plain notice explains it better than
   // a row of error lines would (a `.png` that is really a zip, say).
-  let mode: "preview" | "fallback" | "too-large" = snapshotId
+  let mode: "preview" | "fallback" | "too-large" = hasText(snapshotId)
     ? "preview"
     : "fallback";
   if (mode === "preview" && errors.length === sides.length) {
     if (errors.every((e) => e.error.reason === "not-image")) {
       mode = "fallback";
     } else if (
-      tooLargeFallback &&
-      errors.every((e) => e.error.reason === "too-large" && !e.error.width)
+      Boolean(tooLargeFallback) &&
+      errors.every(
+        (e) => e.error.reason === "too-large" && !hasNumber(e.error.width)
+      )
     ) {
       mode = "too-large";
     }
@@ -288,7 +335,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   // (layout flip, error line). Pane heights are fixed, so image decode alone
   // never changes it. The fallback notices re-measure themselves.
   const onHeightChangeRef = useRef(onHeightChange);
-  onHeightChangeRef.current = onHeightChange;
+  useLayoutEffect(() => {
+    onHeightChangeRef.current = onHeightChange;
+  });
   const lastHeight = useRef<number>(-1);
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -298,7 +347,7 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
       !el ||
       !onHeightChangeRef.current
     ) {
-      return;
+      return noop;
     }
     const report = () => {
       const { height } = el.getBoundingClientRect();
@@ -309,7 +358,7 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     };
     report();
     if (typeof ResizeObserver === "undefined") {
-      return;
+      return noop;
     }
     const observer = new ResizeObserver(report);
     observer.observe(el);
@@ -319,10 +368,10 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   }, [mode]);
 
   if (mode === "fallback") {
-    return <>{fallback}</>;
+    return fallback;
   }
   if (mode === "too-large") {
-    return <>{tooLargeFallback}</>;
+    return tooLargeFallback;
   }
 
   const before = loaded.find((s) => s.side === "old")?.image;
@@ -334,8 +383,19 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     const state = states[side];
     const image = state.state === "ok" ? state.image : undefined;
     const dims = dimsOf(side, image);
-    const label = unchanged ? "Image" : side === "old" ? "Before" : "After";
-    const showDelta = !unchanged && side === "new" && before && after;
+    const resolveLabel = () => {
+      if (unchanged) {
+        return "Image";
+      }
+
+      if (side === "old") {
+        return "Before";
+      }
+
+      return "After";
+    };
+    const label = resolveLabel();
+    const showDelta = !unchanged && side === "new" && !!before && !!after;
     return (
       <figure
         key={side}
@@ -427,23 +487,19 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     );
   };
 
+  const resolveStyle = () => ({
+    gridTemplateColumns:
+      stacked || shownSides.length === 1
+        ? "minmax(0, 1fr)"
+        : "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+  });
   return (
     <div
       ref={rootRef}
       data-image-diff-preview=""
       className="border-border bg-muted/30 border-b px-4 py-3"
     >
-      <div
-        className="grid gap-4"
-        style={{
-          gridTemplateColumns:
-            stacked || shownSides.length === 1
-              ? "minmax(0, 1fr)"
-              : // Two columns while each gets at least 240px; narrower hosts wrap
-                // to one column (Before above After) with no JS measurement.
-                "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-        }}
-      >
+      <div className="grid gap-4" style={resolveStyle()}>
         {shownSides.map(renderPane)}
       </div>
       {unchanged && (

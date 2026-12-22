@@ -15,12 +15,14 @@ import React, {
 
 import type { ReferenceTarget } from "../../hooks/use-code-nav";
 import { useCodeNavPreview } from "../../hooks/use-code-nav-preview";
+import { useOnChange } from "../../hooks/use-on-change";
 import type { DiffFile } from "../../types";
 import { readPatchLines } from "../../utils/code-annotation-anchor";
 import {
   patchPreviewFile,
   referenceLineInSnapshot,
 } from "../../utils/reference-preview";
+import { isRecord, hasNumber, hasText } from "../../utils/values";
 import { useReviewState } from "../review-state-context";
 import { ReviewFileDiff } from "./review-diff-panel";
 
@@ -49,9 +51,9 @@ const groupByFile = (locations: CodeNavLocation[]): FileGroup[] => {
       map.set(loc.filePath, [loc]);
     }
   }
-  return [...map.entries()].map(([filePath, locations]) => ({
+  return [...map.entries()].map(([filePath, matches]) => ({
     filePath,
-    locations,
+    locations: matches,
   }));
 };
 
@@ -73,7 +75,8 @@ const CodePreview: React.FC<{
     () =>
       section &&
       preview.file === changedFile &&
-      preview.fileContents?.new == null
+      (preview.fileContents?.new === null ||
+        preview.fileContents?.new === undefined)
         ? patchPreviewFile(section)
         : preview.file,
     [section, changedFile, preview.file, preview.fileContents]
@@ -82,9 +85,10 @@ const CodePreview: React.FC<{
     let line: number | null = target.line;
     if (target.snippet !== undefined) {
       const content = preview.fileContents?.new;
-      line =
-        content == null
-          ? file &&
+      line = (() => {
+        if (content === null || content === undefined) {
+          if (
+            file &&
             matchSourceLine(
               readPatchLines(file.patch, "new", target.line, target.line),
               {
@@ -94,16 +98,22 @@ const CodePreview: React.FC<{
                   : { lineHash: target.lineHash }),
               }
             )
-            ? target.line
-            : null
-          : referenceLineInSnapshot(
-              content,
-              target.line,
-              target.snippet,
-              target.lineHash
-            );
+          ) {
+            return target.line;
+          }
+
+          return null;
+        }
+
+        return referenceLineInSnapshot(
+          content,
+          target.line,
+          target.snippet,
+          target.lineHash
+        );
+      })();
     }
-    return line == null
+    return line === null || line === undefined
       ? null
       : {
           start: line,
@@ -117,25 +127,26 @@ const CodePreview: React.FC<{
       className="flex h-full min-h-0 flex-col"
       data-reference-file={preview.file?.path ?? target.filePath}
     >
-      {preview.error && (
-        <div role="status" className="text-muted-foreground p-3 text-xs">
+      {hasText(preview.error) && (
+        <output className="text-muted-foreground p-3 text-xs">
           {preview.error}{" "}
-          <button className="text-primary underline" onClick={preview.retry}>
+          <button
+            type="button"
+            className="text-primary underline"
+            {...{ onClick: preview.retry }}
+          >
             Retry file
           </button>
-        </div>
+        </output>
       )}
-      {!preview.error &&
+      {!hasText(preview.error) &&
         !preview.loading &&
         target.snippet !== undefined &&
         !range && (
-          <div
-            role="status"
-            className="text-muted-foreground px-3 py-2 text-xs"
-          >
+          <output className="text-muted-foreground px-3 py-2 text-xs">
             This working-tree reference could not be located unambiguously in
             the review snapshot. Select a line in the reviewed code to comment.
-          </div>
+          </output>
         )}
       {!changedFile && preview.file && (
         <div className="text-muted-foreground px-3 py-1 text-xs">
@@ -158,9 +169,9 @@ const CodePreview: React.FC<{
         </div>
       ) : (
         preview.loading && (
-          <div role="status" className="text-muted-foreground p-3 text-xs">
+          <output className="text-muted-foreground p-3 text-xs">
             Loading reviewed file…
-          </div>
+          </output>
         )
       )}
     </div>
@@ -193,6 +204,7 @@ const ReferenceList: React.FC<{
         return (
           <div key={group.filePath}>
             <button
+              type="button"
               className="hover:bg-muted/50 bg-card/95 sticky top-0 z-10 flex w-full items-center gap-1.5 px-2 py-1 text-left backdrop-blur-sm transition-colors"
               onClick={() => {
                 toggleCollapse(group.filePath);
@@ -230,6 +242,7 @@ const ReferenceList: React.FC<{
                     selectedLocation?.line === loc.line;
                   return (
                     <button
+                      type="button"
                       key={`${loc.line}-${i}`}
                       className={`flex w-full items-center gap-1.5 py-0.5 pr-2 pl-7 text-left transition-colors ${
                         isSelected
@@ -258,10 +271,18 @@ const ReferenceList: React.FC<{
   );
 };
 
-export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
+export const ReviewCodeNavPanel: React.FC<{
+  api: Pick<
+    IDockviewPanelProps["api"],
+    "isActive" | "onDidActiveChange" | "setTitle" | "updateParameters" | "close"
+  >;
+  params: IDockviewPanelProps["params"];
+}> = (props) => {
   const state = useReviewState();
   const containerRef = useRef<HTMLDivElement>(null);
   const { codeNavResult, codeNavIsLoading, codeNavActiveSymbol } = state;
+  const rawParams: unknown = props.params;
+  const panelParams = isRecord(rawParams) ? rawParams : undefined;
   const [isActive, setIsActive] = useState(props.api.isActive);
   useEffect(() => {
     const listener = props.api.onDidActiveChange((event) => {
@@ -298,22 +319,34 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
 
   useEffect(() => {
     props.api.setTitle(
-      codeNavActiveSymbol ? `References: ${codeNavActiveSymbol}` : "References"
+      hasText(codeNavActiveSymbol)
+        ? `References: ${codeNavActiveSymbol}`
+        : "References"
     );
   }, [codeNavActiveSymbol, props.api]);
 
   const requestedAnnotation = state.allAnnotations.find(
-    (annotation) => annotation.id === props.params?.annotationId
+    (annotation) => annotation.id === panelParams?.annotationId
   );
-  useEffect(() => {
-    if (requestedAnnotation) {
-      setSelectedLocation({
-        filePath: requestedAnnotation.filePath,
-        line: Math.max(1, requestedAnnotation.lineStart),
-        side: requestedAnnotation.side,
-      });
+  useOnChange(
+    useMemo(
+      () => [
+        requestedAnnotation,
+        state.scrollTargetAnnotation,
+        setSelectedLocation,
+      ],
+      [requestedAnnotation, state.scrollTargetAnnotation, setSelectedLocation]
+    ),
+    () => {
+      if (requestedAnnotation) {
+        setSelectedLocation({
+          filePath: requestedAnnotation.filePath,
+          line: Math.max(1, requestedAnnotation.lineStart),
+          side: requestedAnnotation.side,
+        });
+      }
     }
-  }, [requestedAnnotation, state.scrollTargetAnnotation, setSelectedLocation]);
+  );
 
   useEffect(() => {
     props.api.updateParameters({ filePath: selectedLocation?.filePath });
@@ -328,102 +361,119 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
   );
 
   return (
-    <div
-      ref={containerRef}
-      tabIndex={-1}
-      aria-label="References"
-      className="border-border/50 flex h-full min-h-0 min-w-0 border-t"
-      onKeyDown={(event) => {
-        // Escape in a comment composer belongs to the composer, not the panel.
-        if (event.key === "Escape" && event.target === containerRef.current) {
-          props.api.close();
-        }
-      }}
-    >
-      <div className="min-h-0 min-w-0 flex-1">
-        {selectedLocation ? (
-          <CodePreview
-            key={`${selectedLocation.filePath}:${state.snapshotId ?? ""}:${state.reviewBase ?? ""}:${state.activeDiffBase ?? ""}`}
-            target={selectedLocation}
-            isActive={isActive}
-            {...(section === undefined ? {} : { section })}
-            {...(() => {
-              const resolvedChangedFile =
-                section?.file ?? owners?.get(selectedLocation.filePath);
-              return resolvedChangedFile === undefined
-                ? {}
-                : { changedFile: resolvedChangedFile };
-            })()}
-          />
-        ) : (
-          <div className="text-muted-foreground p-3 text-xs">
-            Select a reference to review
-          </div>
-        )}
-      </div>
+    <section aria-label="References" className="h-full min-h-0 min-w-0">
       <div
-        className="border-border/30 w-[28%] max-w-72 min-w-40 shrink-0 overflow-auto border-l"
-        aria-label="Symbol locations"
+        role="presentation"
+        ref={containerRef}
+        tabIndex={-1}
+
+        className="border-border/50 flex h-full min-h-0 min-w-0 border-t"
+        onKeyDown={(event) => {
+          // Escape in a comment composer belongs to the composer, not the panel.
+          if (event.key === "Escape" && event.target === containerRef.current) {
+            props.api.close();
+          }
+        }}
       >
-        {codeNavIsLoading ? (
-          <div role="status" className="text-muted-foreground p-3 text-xs">
-            Searching for {codeNavActiveSymbol}…
-          </div>
-        ) : codeNavResult?.backend === "unavailable" ? (
-          <div className="text-muted-foreground p-3 text-xs">
-            Install{" "}
-            <a
-              href="https://github.com/BurntSushi/ripgrep"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary hover:underline"
-            >
-              ripgrep
-            </a>{" "}
-            for code navigation
-          </div>
-        ) : (
-          <>
-            {codeNavResult?.searchScope === "patch" && (
-              <div className="text-muted-foreground px-2 py-1 text-xs">
-                Searched only the lines in this patch
-              </div>
-            )}
-            {!!codeNavResult?.unsearchedFiles && (
-              <div className="text-muted-foreground px-2 py-1 text-xs">
-                Not searched: {codeNavResult.unsearchedFiles}{" "}
-                {codeNavResult.unsearchedFiles === 1 ? "file" : "files"} only
-                moved, copied or changed mode
-              </div>
-            )}
-            {definitions.length > 0 && (
+        <div className="min-h-0 min-w-0 flex-1">
+          {selectedLocation ? (
+            <CodePreview
+              key={`${selectedLocation.filePath}:${state.snapshotId ?? ""}:${state.reviewBase ?? ""}:${state.activeDiffBase ?? ""}`}
+              target={selectedLocation}
+              isActive={isActive}
+              {...(section === undefined ? {} : { section })}
+              {...(() => {
+                const resolvedChangedFile =
+                  section?.file ?? owners?.get(selectedLocation.filePath);
+                return resolvedChangedFile === undefined
+                  ? {}
+                  : { changedFile: resolvedChangedFile };
+              })()}
+            />
+          ) : (
+            <div className="text-muted-foreground p-3 text-xs">
+              Select a reference to review
+            </div>
+          )}
+        </div>
+        <div
+          className="border-border/30 w-[28%] max-w-72 min-w-40 shrink-0 overflow-auto border-l"
+          aria-label="Symbol locations"
+        >
+          {(() => {
+            if (codeNavIsLoading) {
+              return (
+                <output className="text-muted-foreground p-3 text-xs">
+                  Searching for {codeNavActiveSymbol}…
+                </output>
+              );
+            }
+
+            if (codeNavResult?.backend === "unavailable") {
+              return (
+                <div className="text-muted-foreground p-3 text-xs">
+                  Install{" "}
+                  <a
+                    href="https://github.com/BurntSushi/ripgrep"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    ripgrep
+                  </a>{" "}
+                  for code navigation
+                </div>
+              );
+            }
+
+            return (
               <>
-                <h3 className="px-2 py-1 text-xs font-medium">Definitions</h3>
-                <ReferenceList
-                  groups={definitions}
-                  selectedLocation={selectedLocation}
-                  onSelect={handleSelect}
-                />
+                {codeNavResult?.searchScope === "patch" && (
+                  <div className="text-muted-foreground px-2 py-1 text-xs">
+                    Searched only the lines in this patch
+                  </div>
+                )}
+                {hasNumber(codeNavResult?.unsearchedFiles) && (
+                  <div className="text-muted-foreground px-2 py-1 text-xs">
+                    Not searched: {codeNavResult.unsearchedFiles}{" "}
+                    {codeNavResult.unsearchedFiles === 1 ? "file" : "files"}{" "}
+                    only moved, copied or changed mode
+                  </div>
+                )}
+                {definitions.length > 0 && (
+                  <>
+                    <h3 className="px-2 py-1 text-xs font-medium">
+                      Definitions
+                    </h3>
+                    <ReferenceList
+                      groups={definitions}
+                      selectedLocation={selectedLocation}
+                      onSelect={handleSelect}
+                    />
+                  </>
+                )}
+                {references.length > 0 && (
+                  <>
+                    <h3 className="px-2 py-1 text-xs font-medium">
+                      References
+                    </h3>
+                    <ReferenceList
+                      groups={references}
+                      selectedLocation={selectedLocation}
+                      onSelect={handleSelect}
+                    />
+                  </>
+                )}
+                {codeNavResult && !definitions.length && !references.length && (
+                  <div className="text-muted-foreground p-3 text-xs">
+                    No results for {codeNavActiveSymbol}
+                  </div>
+                )}
               </>
-            )}
-            {references.length > 0 && (
-              <>
-                <h3 className="px-2 py-1 text-xs font-medium">References</h3>
-                <ReferenceList
-                  groups={references}
-                  selectedLocation={selectedLocation}
-                  onSelect={handleSelect}
-                />
-              </>
-            )}
-            {codeNavResult && !definitions.length && !references.length && (
-              <div className="text-muted-foreground p-3 text-xs">
-                No results for {codeNavActiveSymbol}
-              </div>
-            )}
-          </>
-        )}
+            );
+          })()}
+        </div>
       </div>
-    </div>
+    </section>
   );
 };

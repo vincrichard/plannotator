@@ -11,7 +11,7 @@ import type {
   ReviewSubmission,
   SubmissionTarget,
 } from "../components/review-submission-dialog";
-import { must } from "../testing/helpers";
+import { asyncStub, requestObject, must } from "../testing/helpers";
 import {
   submitPlatformReviewTarget,
   submitPlatformReviewTargets,
@@ -94,21 +94,20 @@ describe("platform review retry safety", () => {
       successResponse(partial([comment2], 1)),
       successResponse({ status: "complete" }),
     ];
-    const fetchReview = async (
-      _input: string,
-      init: RequestInit
-    ): Promise<Response> => {
-      if (typeof init.body !== "string") {
-        throw new TypeError("Expected JSON request body");
+    const fetchReview = asyncStub(
+      (_input: string, init: RequestInit): Response => {
+        if (typeof init.body !== "string") {
+          throw new TypeError("Expected JSON request body");
+        }
+        const request: unknown = JSON.parse(init.body);
+        requests.push(request);
+        const response = responses.shift();
+        if (!response) {
+          throw new Error("Unexpected extra request");
+        }
+        return response;
       }
-      const request: unknown = JSON.parse(init.body);
-      requests.push(request);
-      const response = responses.shift();
-      if (!response) {
-        throw new Error("Unexpected extra request");
-      }
-      return response;
-    };
+    );
 
     const completedSibling: SubmissionTarget = {
       ...baseTarget,
@@ -196,11 +195,9 @@ describe("platform review retry safety", () => {
       target: { ...baseTarget, status: "partial", partial: narrowed },
       action: "comment",
       body: "Ignored",
-      fetchReview: async () =>
-        Response.json(
-          { error: "Retry failed before posting" },
-          { status: 500 }
-        ),
+      fetchReview: asyncStub(() =>
+        Response.json({ error: "Retry failed before posting" }, { status: 500 })
+      ),
     });
 
     expect(result.target).toMatchObject({
@@ -216,13 +213,13 @@ describe("platform review retry safety", () => {
       target: baseTarget,
       action: "comment",
       body: "Overall review",
-      fetchReview: async () => {
+      fetchReview: asyncStub(() => {
         fetchCount += 1;
         return Response.json({
           ok: true,
           submission: { status: "newer-version" },
         });
-      },
+      }),
     });
     expect(ambiguous.target.status).toBe("blocked");
 
@@ -248,10 +245,10 @@ describe("platform review retry safety", () => {
       target: reopenedFirst,
       action: "comment",
       body: "Must not post",
-      fetchReview: async () => {
+      fetchReview: asyncStub(() => {
         fetchCount += 1;
         return successResponse({ status: "complete" });
-      },
+      }),
     });
     expect(fetchCount).toBe(1);
   });
@@ -277,8 +274,10 @@ describe("platform review retry safety", () => {
 
     expect(reopened.targets[0]).toMatchObject({
       status: "blocked",
-      error: expect.stringContaining("could not read its retry contract"),
     });
+    expect(reopened.targets[0]?.error).toContain(
+      "could not read its retry contract"
+    );
   });
 });
 
@@ -291,13 +290,10 @@ describe("request_changes across a multi-PR submission", () => {
       prUrl: "https://github.com/acme/widgets/pull/8",
       prNumber: 8,
     };
-    const actions: [string | undefined, string | undefined][] = [];
+    const actions: [unknown, unknown][] = [];
     let failSecond = true;
-    const fetchReview = async (_input: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as {
-        action?: string;
-        targetPrUrl?: string;
-      };
+    const fetchReview = asyncStub((_input: string, init: RequestInit) => {
+      const body = requestObject(init.body);
       actions.push([body.targetPrUrl, body.action]);
       if (body.targetPrUrl === second.prUrl && failSecond) {
         return Response.json(
@@ -306,7 +302,7 @@ describe("request_changes across a multi-PR submission", () => {
         );
       }
       return successResponse({ status: "complete" });
-    };
+    });
 
     const first = await submitPlatformReviewTargets({
       targets: [baseTarget, second],
@@ -335,11 +331,11 @@ describe("request_changes across a multi-PR submission", () => {
     actions.length = 0;
     const restored = restoreReviewSubmission(
       { targets: [baseTarget, second], orphans: [] },
-      reloaded!
+      must(reloaded)
     );
     const retried = await submitPlatformReviewTargets({
       targets: restored.targets,
-      action: reloaded!.action,
+      action: must(reloaded).action,
       generalComment: "Please fix",
       bodyForTarget: () => "Please fix",
       fetchReview,
@@ -363,13 +359,13 @@ describe("platform review on a replaced server", () => {
         target: baseTarget,
         action: "comment",
         body: "x",
-        fetchReview: async (_input, init) => {
-          sent = JSON.parse(init.body as string) as Record<string, unknown>;
+        fetchReview: asyncStub((_input, init) => {
+          sent = requestObject(init.body);
           return Response.json(
             { error: "replaced", code: "session_mismatch" },
             { status: 409 }
           );
-        },
+        }),
       });
       expect(sent.serverSession).toBe("a".repeat(32));
       expect(result.target.status).not.toBe("success");

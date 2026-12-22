@@ -1,17 +1,20 @@
 import { useAIChat as useSharedAIChat } from "@plannotator/ui/hooks/use-ai-chat";
 import type {
-  AIChatEntry,
   AIRetryOptions,
   AskAIParams,
-  PendingPermission,
 } from "@plannotator/ui/hooks/use-ai-chat";
 import {
   buildReviewContextPreamble,
   buildSessionReviewIdentity,
 } from "@plannotator/ui/utils/ai-prompt";
-import { useCallback, useRef } from "react";
+import { useLayoutEffect, useCallback, useRef } from "react";
 
-export type { AIChatEntry, PendingPermission };
+import { hasText } from "../utils/values";
+
+export type {
+  AIChatEntry,
+  PendingPermission,
+} from "@plannotator/ui/hooks/use-ai-chat";
 
 interface Viewing {
   scope: "all" | "file";
@@ -37,7 +40,7 @@ interface UseAIChatOptions {
   sessionBridge?: boolean;
 }
 
-export function useAIChat({
+export const useAIChat = ({
   patch,
   diffType,
   base,
@@ -47,14 +50,14 @@ export function useAIChat({
   model,
   reasoningEffort,
   sessionBridge = false,
-}: UseAIChatOptions) {
+}: UseAIChatOptions) => {
   const chat = useSharedAIChat({
     context: {
       mode: "code-review",
       review: {
         patch,
         ...(diffType === undefined ? {} : { diffType }),
-        ...(base == null ? {} : { base }),
+        ...(base === null || base === undefined ? {} : { base }),
       },
     },
     ...(providerId === undefined ? {} : { providerId }),
@@ -65,19 +68,25 @@ export function useAIChat({
   // View state changes mid-session; the session context is baked once. Read the
   // latest view via a ref and attach it to every question.
   const viewingRef = useRef(viewing);
-  viewingRef.current = viewing;
+  useLayoutEffect(() => {
+    viewingRef.current = viewing;
+  });
 
   // The "changes under review" context also changes mid-session (diff-type/base/
   // whitespace/PR/scope switches). Send the full block when it first appears or
   // changes; a short reminder otherwise (see buildReviewContextPreamble).
   const reviewContextRef = useRef(reviewContext);
-  reviewContextRef.current = reviewContext;
+  useLayoutEffect(() => {
+    reviewContextRef.current = reviewContext;
+  });
   const lastSentContextRef = useRef<string | undefined>(undefined);
   const identityRef = useRef({ patch, diffType, base });
-  identityRef.current = { patch, diffType, base };
+  useLayoutEffect(() => {
+    identityRef.current = { patch, diffType, base };
+  });
 
   const ask = useCallback(
-    (params: AskAIParams) => {
+    async (params: AskAIParams) => {
       if (sessionBridge) {
         // The session wrote (or can read) the changes; a pasted patch would stay
         // in its context window for good.
@@ -91,24 +100,25 @@ export function useAIChat({
           ...(identity.base === undefined ? {} : { base: identity.base }),
         });
         const currentViewing = viewingRef.current;
-        return chat.ask({
+        await chat.ask({
           ...(currentViewing === undefined ? {} : { viewing: currentViewing }),
           contextPreamble,
           ...params,
         });
+        return;
       }
       const ctx = reviewContextRef.current;
       // Send the full context when this question starts a fresh underlying
       // session (first message, or after a provider/model switch — resetSession
       // nulls sessionId but keeps messages, so a string-only diff would miss it)
       // or when the viewed changeset itself changed.
-      const freshSession = !chat.sessionId;
+      const freshSession = !hasText(chat.sessionId);
       const changed =
         freshSession || (ctx ?? "") !== (lastSentContextRef.current ?? "");
       const contextPreamble = buildReviewContextPreamble(ctx, { changed });
       lastSentContextRef.current = ctx;
       const currentViewing = viewingRef.current;
-      return chat.ask({
+      await chat.ask({
         ...(currentViewing === undefined ? {} : { viewing: currentViewing }),
         contextPreamble,
         ...params,
@@ -120,8 +130,11 @@ export function useAIChat({
   // Re-asking on a separate provider starts a fresh session there, so it gets
   // the full "changes under review" block instead of the bridge's identity.
   const retry = useCallback(
-    (questionId: string, options: AIRetryOptions = {}) => {
-      if (!options.providerId) {
+    (
+      questionId: string,
+      options: AIRetryOptions = {}
+    ): ReturnType<typeof chat.retry> => {
+      if (!hasText(options.providerId)) {
         return chat.retry(questionId, options);
       }
       const ctx = reviewContextRef.current;
@@ -138,4 +151,4 @@ export function useAIChat({
   );
 
   return { ...chat, ask, retry };
-}
+};

@@ -11,6 +11,7 @@ import {
   REVIEW_PANEL_TYPES,
 } from "../dock/review-panel-types";
 import { useReviewEditorShortcuts } from "../shortcuts";
+import { hasText } from "../utils/values";
 import { useCodeNav } from "./use-code-nav";
 import type { CodeNavRequest } from "./use-code-nav";
 
@@ -21,8 +22,8 @@ interface Options {
   /** Something can answer a lookup: a local checkout, or the patch itself in a static patch review. */
   hasReferenceSource: boolean;
   guideOpen: boolean;
-  closeTokenHover(): void;
-  onShowReferences(): void;
+  closeTokenHover: () => void;
+  onShowReferences: () => void;
 }
 
 /** Owns the References dock lifecycle; lookup and visit history stay in useCodeNav. */
@@ -47,9 +48,9 @@ export const useReferencePanel = ({
       const existing = dockApi.getPanel(REVIEW_CODE_NAV_PANEL_ID);
       if (existing) {
         existing.api.updateParameters({ annotationId });
-        if (!annotationId) {
+        if (!hasText(annotationId)) {
           existing.api.setTitle(
-            symbol ? `References: ${symbol}` : "References"
+            hasText(symbol) ? `References: ${symbol}` : "References"
           );
         }
         existing.api.setActive();
@@ -57,7 +58,7 @@ export const useReferencePanel = ({
         dockApi.addPanel({
           id: REVIEW_CODE_NAV_PANEL_ID,
           component: REVIEW_PANEL_TYPES.CODE_NAV,
-          title: symbol ? `References: ${symbol}` : "References",
+          title: hasText(symbol) ? `References: ${symbol}` : "References",
           params: { annotationId },
           position: {
             direction: "right",
@@ -74,6 +75,7 @@ export const useReferencePanel = ({
     [dockApi, sourcePanelId, onShowReferences]
   );
 
+  const codeNavResolve = codeNav.resolve;
   const handleCodeNavRequest = useCallback(
     (request: CodeNavRequest) => {
       // Cancel pending hover dwell as well as its card before opening References.
@@ -91,14 +93,14 @@ export const useReferencePanel = ({
       ) {
         origin.current = { panelId: dockApi.activePanel.id };
       }
-      void codeNav.resolve(request);
+      void codeNavResolve(request);
       showReferences(request.symbol);
     },
     [
       closeTokenHover,
       hasReferenceSource,
       dockApi,
-      codeNav.resolve,
+      codeNavResolve,
       showReferences,
     ]
   );

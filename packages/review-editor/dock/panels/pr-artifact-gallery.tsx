@@ -2,7 +2,9 @@ import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-are
 import { RenderedMarkdown } from "@plannotator/ui/components/rendered-markdown";
 import React, { useEffect, useRef, useState } from "react";
 
+import { useOnChange } from "../../hooks/use-on-change";
 import type { PRArtifact } from "../../utils/pr-artifacts";
+import { noop } from "../../utils/values";
 import {
   artifactContentProxyUrl,
   injectArtifactBaseUrl,
@@ -22,14 +24,14 @@ const DocumentPreview = ({
   const previewRef = useRef<HTMLDivElement>(null);
   const markdownRef = useRef<HTMLDivElement>(null);
   const [isNearViewport, setIsNearViewport] = useState(false);
-  useEffect(() => {
+  useOnChange(undefined, () => {
     const target = previewRef.current;
     if (target === null) {
-      return;
+      return noop;
     }
     if (typeof IntersectionObserver === "undefined") {
       setIsNearViewport(true);
-      return;
+      return noop;
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -44,7 +46,7 @@ const DocumentPreview = ({
     return () => {
       observer.disconnect();
     };
-  }, []);
+  });
 
   const state = useRemoteArtifactDocument(artifact.url, isNearViewport);
   useEffect(() => {
@@ -166,6 +168,9 @@ const ArtifactPreview = ({
     case "html":
     case "markdown": {
       return <DocumentPreview artifact={artifact} provider={provider} />;
+    }
+    default: {
+      throw new Error("Unexpected artifact kind");
     }
   }
 };

@@ -2,11 +2,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { restoreComposerDrafts } from "@plannotator/ui/utils/composer-drafts";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { must } from "../testing/helpers";
+import { must, act } from "../testing/helpers";
 import { useAnnotationToolbar } from "./use-annotation-toolbar";
 
 const toolbars: Record<number, ReturnType<typeof useAnnotationToolbar>> = {};
@@ -22,7 +22,7 @@ const Panel = ({
   occurrence: number;
   focused: boolean;
 }) => {
-  toolbars[occurrence] = useAnnotationToolbar({
+  const toolbar = useAnnotationToolbar({
     filePath: "a.ts",
     fileOccurrence: occurrence,
     patch: "@@ -1 +1 @@\n-a\n+b",
@@ -31,11 +31,14 @@ const Panel = ({
     onAddAnnotation: noop,
     onEditAnnotation: noop,
   });
+  React.useLayoutEffect(() => {
+    toolbars[occurrence] = toolbar;
+  });
   return null;
 };
-const focus = (shown: number) =>
-  act(async () => {
-    root!.render(
+const focus = async (shown: number) => {
+  await act(() => {
+    must(root).render(
       <>
         {[0, 1].map((n) => (
           <Panel key={n} occurrence={n} focused={n === shown} />
@@ -43,9 +46,10 @@ const focus = (shown: number) =>
       </>
     );
   });
+};
 
 afterEach(async () => {
-  await act(async () => root?.unmount());
+  await act(() => root?.unmount());
   root = undefined;
   restoreComposerDrafts({});
 });
@@ -54,27 +58,27 @@ describe.if(typeof document !== "undefined")("an unsent line comment", () => {
   test("stays with the diff it was typed on", async () => {
     root = createRoot(document.createElement("div"));
     await focus(1);
-    await act(async () => {
+    await act(() => {
       must(toolbars[1]).openLineAnnotation(range);
     });
-    await act(async () => {
+    await act(() => {
       must(toolbars[1]).setCommentText("about the second commit");
     });
     // Going to the other diff brings back neither the box nor its text.
     await focus(-1);
     await focus(0);
     expect(must(toolbars[0]).toolbarState).toBeNull();
-    await act(async () => {
+    await act(() => {
       must(toolbars[0]).openLineAnnotation(range);
     });
     expect(must(toolbars[0]).commentText).toBe("");
-    await act(async () => {
+    await act(() => {
       must(toolbars[0]).handleDismiss();
     });
-    await act(async () => {
+    await act(() => {
       must(toolbars[1]).handleDismiss();
     });
-    await act(async () => {
+    await act(() => {
       must(toolbars[1]).openLineAnnotation(range);
     });
     expect(must(toolbars[1]).commentText).toBe("about the second commit");

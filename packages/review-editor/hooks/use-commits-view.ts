@@ -1,8 +1,22 @@
-import type {
-  CommitHistoryPage,
-  CommitListEntry,
-} from "@plannotator/shared/types";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { CommitListEntry } from "@plannotator/shared/types";
+import {
+  useMemo,
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import { readCommits } from "../utils/api-responses";
+import {
+  withCleanup,
+  failReview,
+  noop,
+  hasText,
+  textOr,
+} from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 const PAGE_SIZE = 50;
 // Quiet head-compare poll cadence while the Commits view is visible. The
@@ -76,57 +90,67 @@ export const useCommitsView = ({
   const [error, setError] = useState<string | null>(null);
   const generationRef = useRef(0);
   const commitsRef = useRef(commits);
-  commitsRef.current = commits;
+  useLayoutEffect(() => {
+    commitsRef.current = commits;
+  });
   const baseRef = useRef(base);
-  baseRef.current = base;
+  useLayoutEffect(() => {
+    baseRef.current = base;
+  });
 
   const fetchPage = useCallback(async (before?: string) => {
-    const generation = ++generationRef.current;
-    const setBusy = before ? setIsLoadingMore : setIsLoading;
+    generationRef.current += 1;
+    const generation = generationRef.current;
+    const setBusy = hasText(before) ? setIsLoadingMore : setIsLoading;
     setBusy(true);
     // A page-1 fetch supersedes any in-flight paging request, whose
     // generation-skipped `finally` will never clear its own flag — reset it
     // here or "Show more" stays stuck disabled as "Loading…".
-    if (!before) {
+    if (!hasText(before)) {
       setIsLoadingMore(false);
     }
     setError(null);
-    try {
-      const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-      if (before) {
-        params.set("before", before);
-      }
-      const res = await fetch(`/api/commits?${params}`);
-      const data = (await res.json()) as CommitHistoryPage & { error?: string };
-      if (generation !== generationRef.current) {
-        return;
-      }
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Failed to load commits");
-      }
-      setCommits((prev) => {
-        if (!before) {
-          return data.commits;
+    await withCleanup(
+      async () => {
+        try {
+          const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+          if (hasText(before)) {
+            params.set("before", before);
+          }
+          const res = await fetch(`/api/commits?${params}`);
+          const data = await readCommits(res);
+          if (generation !== generationRef.current) {
+            return;
+          }
+          if (!res.ok || hasText(data.error)) {
+            failReview(textOr(data.error, "Failed to load commits"));
+          }
+          setCommits((prev) => {
+            if (!hasText(before)) {
+              return data.commits;
+            }
+            // Append, deduping on sha — a concurrent refresh or a history that
+            // moved between pages could otherwise repeat rows.
+            const seen = new Set(prev.map((c) => c.sha));
+            return [...prev, ...data.commits.filter((c) => !seen.has(c.sha))];
+          });
+          setBase(data.base || null);
+          setHasMore(data.hasMore);
+        } catch (error_) {
+          if (generation !== generationRef.current) {
+            return;
+          }
+          setError(
+            error_ instanceof Error ? error_.message : "Failed to load commits"
+          );
         }
-        // Append, deduping on sha — a concurrent refresh or a history that
-        // moved between pages could otherwise repeat rows.
-        const seen = new Set(prev.map((c) => c.sha));
-        return [...prev, ...data.commits.filter((c) => !seen.has(c.sha))];
-      });
-      setBase(data.base || null);
-      setHasMore(data.hasMore);
-    } catch (error_) {
-      if (generation !== generationRef.current) {
-        return;
+      },
+      () => {
+        if (generation === generationRef.current) {
+          setBusy(false);
+        }
       }
-      setError(
-        error_ instanceof Error ? error_.message : "Failed to load commits"
-      );
-    } finally {
-      if (generation === generationRef.current) {
-        setBusy(false);
-      }
-    }
+    );
   }, []);
 
   // The context key the current list was loaded for. Re-entering the view
@@ -135,26 +159,32 @@ export const useCommitsView = ({
   // clears it first — consumers like the HEAD auto-select must never act on
   // rows that belong to another history.
   const loadedContextKeyRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!enabled) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [enabled, contextKey, fetchPage],
+      [enabled, contextKey, fetchPage]
+    ),
+    () => {
+      if (!enabled) {
+        return noop;
+      }
+      if (loadedContextKeyRef.current !== contextKey) {
+        loadedContextKeyRef.current = contextKey;
+        setCommits([]);
+        setBase(null);
+        setHasMore(false);
+      }
+      void fetchPage();
+      // On disable, invalidate in-flight fetches AND reset their loading flags:
+      // a generation-skipped `finally` never clears them, which left "Show more"
+      // stuck disabled as "Loading…" after leaving mid-page.
+      return () => {
+        generationRef.current += 1;
+        setIsLoading(false);
+        setIsLoadingMore(false);
+      };
     }
-    if (loadedContextKeyRef.current !== contextKey) {
-      loadedContextKeyRef.current = contextKey;
-      setCommits([]);
-      setBase(null);
-      setHasMore(false);
-    }
-    void fetchPage();
-    // On disable, invalidate in-flight fetches AND reset their loading flags:
-    // a generation-skipped `finally` never clears them, which left "Show more"
-    // stuck disabled as "Loading…" after leaving mid-page.
-    return () => {
-      generationRef.current += 1;
-      setIsLoading(false);
-      setIsLoadingMore(false);
-    };
-  }, [enabled, contextKey, fetchPage]);
+  );
 
   // Quiet freshness poll: fetch page 1 and adopt it ONLY when what the rail
   // shows would actually change — a new head (commits landed / history
@@ -171,8 +201,8 @@ export const useCommitsView = ({
       if (!res.ok) {
         return;
       }
-      const data = (await res.json()) as CommitHistoryPage & { error?: string };
-      if (data.error) {
+      const data = await readCommits(res);
+      if (hasText(data.error)) {
         return;
       }
       if (generation !== generationRef.current) {
@@ -187,7 +217,7 @@ export const useCommitsView = ({
       const window = Math.min(data.commits.length, current.length);
       const boundaryIn = (list: readonly CommitListEntry[]): number => {
         for (let i = 0; i < window; i += 1) {
-          if (list[i]?.isPastBase) {
+          if (list[i]?.isPastBase === true) {
             return i;
           }
         }
@@ -215,7 +245,7 @@ export const useCommitsView = ({
 
   useEffect(() => {
     if (!enabled) {
-      return;
+      return noop;
     }
     const timer = setInterval(() => {
       void checkForNewCommits();
@@ -226,7 +256,7 @@ export const useCommitsView = ({
   }, [enabled, checkForNewCommits]);
 
   const showMore = useCallback(() => {
-    const last = commitsRef.current[commitsRef.current.length - 1];
+    const last = commitsRef.current.at(-1);
     if (last) {
       void fetchPage(last.sha);
     }
@@ -251,7 +281,7 @@ export const useCommitsView = ({
     if (autoSelectDone.current) {
       return;
     }
-    if (activeCommitSha) {
+    if (hasText(activeCommitSha)) {
       autoSelectDone.current = true;
       return;
     }
@@ -268,9 +298,10 @@ export const useCommitsView = ({
 
   const veilActive =
     enabled &&
-    !diffError &&
-    !error &&
-    (isLoadingDiff || (!activeCommitSha && (isLoading || commits.length > 0)));
+    !hasText(diffError) &&
+    !hasText(error) &&
+    (isLoadingDiff ||
+      (!hasText(activeCommitSha) && (isLoading || commits.length > 0)));
 
   return {
     commits,

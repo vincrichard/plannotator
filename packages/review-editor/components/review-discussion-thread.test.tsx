@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
@@ -9,6 +9,13 @@ import {
   ReviewDiscussionsProvider,
   useReviewDiscussionState,
 } from "../hooks/use-review-discussions";
+import {
+  repeatWhile,
+  asyncStub,
+  requestObject,
+  must,
+  act,
+} from "../testing/helpers";
 import { DiscussionResponse } from "./discussion-response";
 import { ReviewDiscussionThread } from "./review-discussion-thread";
 
@@ -30,7 +37,7 @@ const thread: ReviewDiscussion = {
 };
 let root: Root | undefined;
 let host: HTMLElement | undefined;
-let originalFetch: typeof fetch;
+let originalFetch: typeof fetch | undefined;
 const Harness = ({
   ready,
   currentThread,
@@ -55,14 +62,14 @@ const Harness = ({
 };
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   root = undefined;
   host?.remove();
   host = undefined;
-  if (originalFetch) {
+  if (originalFetch !== undefined) {
     globalThis.fetch = originalFetch;
   }
 });
@@ -73,8 +80,8 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
-      root!.render(<DiscussionResponse text={response} />);
+    await act(() => {
+      must(root).render(<DiscussionResponse text={response} />);
     });
     expect(host.querySelector("h1")?.textContent).toBe("Result");
     expect(host.querySelectorAll("th")).toHaveLength(2);
@@ -92,24 +99,22 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
-      root!.render(<DiscussionResponse text={response} />);
+    await act(() => {
+      must(root).render(<DiscussionResponse text={response} />);
     });
     const [python, plain] = [...host.querySelectorAll("pre code")];
     if (!python || !plain) {
       throw new Error("Expected two code blocks");
     }
-    for (
-      let i = 0;
-      i < 50 && !python.querySelector('span[style*="color"]');
-      i += 1
-    ) {
-      await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 100);
+    await repeatWhile(
+      50,
+      () => !python.querySelector('span[style*="color"]'),
+      async () => {
+        await act(async () => {
+          await Bun.sleep(100);
         });
-      });
-    }
+      }
+    );
     expect(python.querySelector('span[style*="color"]')).not.toBeNull();
     expect(python.textContent).toBe("def f():\n    return 1");
     expect(plain.querySelector("span")).toBeNull();
@@ -120,9 +125,9 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
-        writeText: async (text: string) => {
+        writeText: asyncStub((text: string) => {
           copied.push(text);
-        },
+        }),
       },
     });
     try {
@@ -132,23 +137,25 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
-        root!.render(<DiscussionResponse text={response} />);
+      await act(() => {
+        must(root).render(<DiscussionResponse text={response} />);
       });
       const button = (label: string) =>
-        [...host!.querySelectorAll("button")].find(
-          (node) => node.textContent === label
-        )!;
+        must(
+          [...must(host).querySelectorAll("button")].find(
+            (node) => node.textContent === label
+          )
+        );
       expect(host.querySelectorAll("pre")).toHaveLength(2);
-      expect(host.querySelector("pre")!.textContent).toBe(draft);
+      expect(must(host.querySelector("pre")).textContent).toBe(draft);
       expect(host.querySelector("script")).toBeNull();
-      await act(async () => {
+      await act(() => {
         button("Copy response").click();
       });
-      await act(async () => {
+      await act(() => {
         button("Copy draft").click();
       });
-      await act(async () => {
+      await act(() => {
         button("Copy draft").click();
       });
       expect(copied).toEqual([response, draft, "Second draft"]);
@@ -156,15 +163,16 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       if (previous) {
         Object.defineProperty(navigator, "clipboard", previous);
       } else {
-        delete (navigator as { clipboard?: Clipboard }).clipboard;
+        Reflect.deleteProperty(navigator, "clipboard");
       }
     }
   });
   test("folds history per new question while keeping its pending and completed answer visible", async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = Object.assign(
-      async () =>
-        Response.json({ supported: true, available: true, threads: [] }),
+      asyncStub(() =>
+        Response.json({ supported: true, available: true, threads: [] })
+      ),
       { preconnect: originalFetch.preconnect }
     );
     host = document.createElement("div");
@@ -180,8 +188,8 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       },
     ];
     const render = async () => {
-      await act(async () => {
-        root!.render(
+      await act(() => {
+        must(root).render(
           <Harness
             ready
             currentThread={{ ...thread, messages: [...messages] }}
@@ -190,8 +198,10 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       });
     };
     await render();
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    await act(() => {
+      must(
+        must(host).querySelector<HTMLButtonElement>("button[aria-expanded]")
+      ).click();
     });
     expect(host.querySelector("details")).toBeNull();
     messages.push({
@@ -201,13 +211,13 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       createdAt: 3,
     });
     await render();
-    const history = host.querySelector("details")!;
+    const history = must(host.querySelector("details"));
     expect(history.open).toBe(false);
     expect(history.textContent).toContain("First answer");
     expect(history.textContent).not.toContain("Second question");
-    expect(host.querySelector("button[aria-expanded]")!.textContent).toContain(
-      "Second question"
-    );
+    expect(
+      must(host.querySelector("button[aria-expanded]")).textContent
+    ).toContain("Second question");
     history.open = true;
     messages.push({
       id: "answer-two",
@@ -216,8 +226,8 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       createdAt: 4,
     });
     await render();
-    expect(host.querySelector("details")!.open).toBe(true);
-    expect(host.querySelector("details")!.textContent).not.toContain(
+    expect(must(host.querySelector("details")).open).toBe(true);
+    expect(must(host.querySelector("details")).textContent).not.toContain(
       "Second answer"
     );
     messages.push({
@@ -227,11 +237,11 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       createdAt: 5,
     });
     await render();
-    expect(host.querySelector("details")!.open).toBe(false);
-    expect(host.querySelector("details")!.textContent).toContain(
+    expect(must(host.querySelector("details")).open).toBe(false);
+    expect(must(host.querySelector("details")).textContent).toContain(
       "Second answer"
     );
-    expect(host.querySelector("details")!.textContent).not.toContain(
+    expect(must(host.querySelector("details")).textContent).not.toContain(
       "Third question"
     );
   });
@@ -244,18 +254,18 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       status: "answering",
       activity: { startedAt, lastActivityAt: startedAt },
     };
-    const mutations: { action: string; messageId: string }[] = [];
+    const mutations: Record<string, unknown>[] = [];
     globalThis.fetch = Object.assign(
-      async (_url: string | URL | Request, options?: RequestInit) => {
+      asyncStub((_url: string | URL | Request, options?: RequestInit) => {
         if (options) {
-          const body = JSON.parse(String(options.body));
+          const body = requestObject(options.body);
           mutations.push(body);
           current =
             body.action === "keep-waiting"
               ? {
                   ...current,
                   activity: {
-                    ...current.activity!,
+                    ...must(current.activity),
                     waitRequestedAt: Date.now(),
                   },
                 }
@@ -267,33 +277,35 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
           version: mutations.length,
           threads: [current],
         });
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
-      root!.render(<Harness ready />);
+    await act(() => {
+      must(root).render(<Harness ready />);
     });
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    await act(() => {
+      must(
+        must(host).querySelector<HTMLButtonElement>("button[aria-expanded]")
+      ).click();
     });
     const button = (label: string) =>
-      [...host!.querySelectorAll("button")].find(
+      [...must(host).querySelectorAll("button")].find(
         (item) => item.textContent === label
       );
     // These action labels and the quiet state are deliberate user controls.
     expect(host.textContent).toContain("No activity received");
-    expect(button("Send question")!.disabled).toBe(true);
-    await act(async () => {
-      button("Keep waiting")!.click();
+    expect(must(button("Send question")).disabled).toBe(true);
+    await act(() => {
+      must(button("Keep waiting")).click();
     });
     expect(button("Keep waiting")).toBeUndefined();
-    expect(current.activity!.lastActivityAt).toBe(startedAt);
+    expect(must(current.activity).lastActivityAt).toBe(startedAt);
     expect(current.status).toBe("answering");
-    await act(async () => {
-      button("Cancel answer")!.click();
+    await act(() => {
+      must(button("Cancel answer")).click();
     });
     expect(mutations.map((m) => [m.action, m.messageId])).toEqual([
       ["keep-waiting", "message-one"],
@@ -308,42 +320,46 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     originalFetch = globalThis.fetch;
     const mutations: unknown[] = [];
     globalThis.fetch = Object.assign(
-      async (_url: string | URL | Request, options?: RequestInit) => {
+      asyncStub((_url: string | URL | Request, options?: RequestInit) => {
         if (options) {
-          mutations.push(JSON.parse(String(options.body)));
+          mutations.push(requestObject(options.body));
         }
         return Response.json({
           supported: true,
           available: true,
           threads: [thread],
         });
-      },
+      }),
       { preconnect: originalFetch.preconnect }
     );
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     const render = async (ready: boolean) => {
-      await act(async () => {
-        root!.render(<Harness ready={ready} />);
+      await act(() => {
+        must(root).render(<Harness ready={ready} />);
       });
     };
     const button = (text: string) =>
-      [...host!.querySelectorAll("button")].find(
-        (item) => item.textContent === text
-      )!;
+      must(
+        [...must(host).querySelectorAll("button")].find(
+          (item) => item.textContent === text
+        )
+      );
     await render(false);
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    await act(() => {
+      must(
+        must(host).querySelector<HTMLButtonElement>("button[aria-expanded]")
+      ).click();
     });
     expect(button("Request change").disabled).toBe(true);
-    await act(async () => {
+    await act(() => {
       button("Request change").click();
     });
     expect(mutations).toHaveLength(0);
     expect(host.textContent).toContain("Restore saved comments first");
     await render(true);
-    await act(async () => {
+    await act(() => {
       button("Request change").click();
     });
     expect(button("Save change request").disabled).toBe(false);
@@ -351,7 +367,7 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     await render(false);
     expect(button("Save change request").disabled).toBe(true);
     await render(true);
-    await act(async () => {
+    await act(() => {
       button("Save change request").click();
     });
     expect(mutations).toEqual([

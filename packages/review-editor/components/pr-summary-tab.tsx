@@ -1,8 +1,8 @@
 import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
 import React from "react";
 
+import { hasText } from "../utils/values";
 import { AnnotatableDescription } from "./annotatable-description";
-import { MarkdownBody } from "./markdown-body";
 
 interface PRSummaryTabProps {
   context: PRContext;
@@ -16,15 +16,21 @@ export const PRSummaryTab: React.FC<PRSummaryTabProps> = React.memo(
       <div className="space-y-2">
         <div className="flex items-start gap-2">
           <span
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-              context.state === "MERGED"
-                ? "bg-violet-500/15 text-violet-400"
-                : context.state === "CLOSED"
-                  ? "bg-destructive/15 text-destructive"
-                  : context.isDraft
-                    ? "bg-muted text-muted-foreground"
-                    : "bg-success/15 text-success"
-            }`}
+            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${(() => {
+              if (context.state === "MERGED") {
+                return "bg-violet-500/15 text-violet-400";
+              }
+
+              if (context.state === "CLOSED") {
+                return "bg-destructive/15 text-destructive";
+              }
+
+              if (context.isDraft) {
+                return "bg-muted text-muted-foreground";
+              }
+
+              return "bg-success/15 text-success";
+            })()}`}
           >
             {context.isDraft ? "Draft" : context.state}
           </span>
@@ -48,7 +54,7 @@ export const PRSummaryTab: React.FC<PRSummaryTabProps> = React.memo(
             {metadata.baseBranch}
           </code>
         </div>
-        {metadata.defaultBranch &&
+        {hasText(metadata.defaultBranch) &&
           metadata.baseBranch !== metadata.defaultBranch && (
             <div className="border-accent/20 bg-accent/10 text-accent inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[10px]">
               <span className="font-medium tracking-wide uppercase">
@@ -133,3 +139,4 @@ export const PRSummaryTab: React.FC<PRSummaryTabProps> = React.memo(
     </div>
   )
 );
+PRSummaryTab.displayName = "PRSummaryTab";

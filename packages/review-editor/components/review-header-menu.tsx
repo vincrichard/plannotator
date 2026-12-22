@@ -62,6 +62,7 @@ interface ReviewHeaderMenuProps {
   isWSL?: boolean | undefined;
 }
 
+const emptyCompactActions: never[] = [];
 export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
   onOpenSettings,
   onOpenExport,
@@ -73,7 +74,7 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
   onOpenAI,
   onOpenAgents,
   compactDestination,
-  compactActions = [],
+  compactActions = emptyCompactActions,
   isFileTreeOpen,
   isSidebarOpen,
   compactTouchLayout = false,
@@ -86,7 +87,8 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
   const discussions = useReviewDiscussions();
   const { theme, setTheme } = useTheme();
 
-  const showUpdateDot = !!updateInfo?.updateAvailable && !updateInfo.dismissed;
+  const showUpdateDot =
+    !(updateInfo?.updateAvailable !== true) && !updateInfo.dismissed;
 
   return (
     <ActionMenu
@@ -98,6 +100,7 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
       }
       renderTrigger={({ isOpen, toggleMenu }) => (
         <button
+          type="button"
           data-pn-touch-target
           data-pn-touch-target-icon
           onClick={() => {
@@ -124,127 +127,9 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
         </button>
       )}
     >
-      {({ closeMenu }) => (
-        <>
-          {compactTouchLayout &&
-            (compactDestination || compactActions.length > 0) && (
-              <>
-                <div className="space-y-2 px-3 py-2">
-                  <ActionMenuSectionLabel>Review</ActionMenuSectionLabel>
-                  {compactDestination && (
-                    <div
-                      className="bg-muted/50 grid grid-cols-2 gap-1 rounded-lg p-0.5"
-                      aria-label="Review destination"
-                    >
-                      {(["agent", "platform"] as const).map((destination) => {
-                        const selected =
-                          compactDestination.value === destination;
-                        const label =
-                          destination === "agent"
-                            ? "Agent"
-                            : compactDestination.platformLabel;
-                        return (
-                          <button
-                            data-pn-touch-target
-                            type="button"
-                            key={destination}
-                            aria-pressed={selected}
-                            onClick={() => {
-                              compactDestination.onChange(destination);
-                            }}
-                            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                              selected
-                                ? "bg-background text-foreground shadow-sm"
-                                : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {destination === "platform" ? (
-                              <PRPlatformIcon
-                                platform={compactDestination.platform}
-                                className="h-3.5 w-3.5"
-                              />
-                            ) : (
-                              <AgentDestinationIcon />
-                            )}
-                            <span className="truncate">{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-                {compactActions.map((action) => (
-                  <ActionMenuItem
-                    key={action.id}
-                    onClick={() => {
-                      closeMenu();
-                      action.onSelect();
-                    }}
-                    disabled={action.disabled}
-                    icon={<CompactReviewActionIcon kind={action.id} />}
-                    label={action.label}
-                    subtitle={action.subtitle}
-                  />
-                ))}
-                <ActionMenuDivider />
-              </>
-            )}
-
-          <div className="space-y-1.5 px-3 py-2">
-            <ActionMenuSectionLabel>Theme</ActionMenuSectionLabel>
-            <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
-              {THEME_MODES.map(({ id, label, Icon }) => (
-                <button
-                  data-pn-touch-target={compactTouchLayout || undefined}
-                  key={id}
-                  onClick={() => {
-                    closeMenu();
-                    setTheme(id);
-                  }}
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                    theme === id
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Icon />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <ActionMenuDivider />
-
-          <ActionMenuItem
-            onClick={() => {
-              closeMenu();
-              onOpenSettings();
-            }}
-            icon={<SettingsIcon />}
-            label="Settings"
-          />
-          <ActionMenuItem
-            onClick={() => {
-              closeMenu();
-              onOpenExport();
-            }}
-            icon={<ExportIcon />}
-            label="Export"
-          />
-          {agentInstructionsEnabled && (
-            <ActionMenuItem
-              onClick={() => {
-                closeMenu();
-                onCopyAgentInstructions();
-              }}
-              icon={<ReviewAgentsIcon />}
-              label="Agent Instructions"
-              subtitle="Copy agent instructions for external review comments"
-            />
-          )}
-
-          {(onOpenGuide || onOpenAnnotations || onOpenAI || onOpenAgents) && (
+      {({ closeMenu }) => {
+        const renderActionMenuDivider = () =>
+          (onOpenGuide ?? onOpenAnnotations ?? onOpenAI ?? onOpenAgents) && (
             <>
               <ActionMenuDivider />
               {onOpenGuide && (
@@ -274,13 +159,15 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
                     onOpenAI();
                   }}
                   icon={
-                    discussions?.supported ? (
+                    discussions?.supported === true ? (
                       <QuestionMarkIcon className="h-3.5 w-3.5" />
                     ) : (
                       <SparklesIcon className="h-3.5 w-3.5" />
                     )
                   }
-                  label={discussions?.supported ? "Ask agent" : "AI Chat"}
+                  label={
+                    discussions?.supported === true ? "Ask agent" : "AI Chat"
+                  }
                 />
               )}
               {onOpenAgents && (
@@ -294,52 +181,184 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
                 />
               )}
             </>
-          )}
+          );
 
-          <ActionMenuDivider />
+        return (
+          <>
+            {compactTouchLayout &&
+              Boolean(compactDestination ?? compactActions.length > 0) && (
+                <>
+                  <div className="space-y-2 px-3 py-2">
+                    <ActionMenuSectionLabel>Review</ActionMenuSectionLabel>
+                    {compactDestination && (
+                      <div
+                        className="bg-muted/50 grid grid-cols-2 gap-1 rounded-lg p-0.5"
+                        aria-label="Review destination"
+                      >
+                        {(["agent", "platform"] as const).map((destination) => {
+                          const selected =
+                            compactDestination.value === destination;
+                          const label =
+                            destination === "agent"
+                              ? "Agent"
+                              : compactDestination.platformLabel;
+                          return (
+                            <button
+                              data-pn-touch-target
+                              type="button"
+                              key={destination}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                compactDestination.onChange(destination);
+                              }}
+                              className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                                selected
+                                  ? "bg-background text-foreground shadow-sm"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {destination === "platform" ? (
+                                <PRPlatformIcon
+                                  platform={compactDestination.platform}
+                                  className="h-3.5 w-3.5"
+                                />
+                              ) : (
+                                <AgentDestinationIcon />
+                              )}
+                              <span className="truncate">{label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {compactActions.map((action) => (
+                    <ActionMenuItem
+                      key={action.id}
+                      onClick={() => {
+                        closeMenu();
+                        action.onSelect();
+                      }}
+                      disabled={action.disabled}
+                      icon={<CompactReviewActionIcon kind={action.id} />}
+                      label={action.label}
+                      subtitle={action.subtitle}
+                    />
+                  ))}
+                  <ActionMenuDivider />
+                </>
+              )}
 
-          <ActionMenuItem
-            onClick={() => {
-              closeMenu();
-              onToggleFileTree();
-            }}
-            icon={<FileTreeMenuIcon />}
-            label={
-              compactTouchLayout
-                ? isFileTreeOpen
-                  ? "Close review navigation"
-                  : "Open review navigation"
-                : isFileTreeOpen
-                  ? "Hide File Tree"
-                  : "Show File Tree"
-            }
-            badge={
-              compactTouchLayout ? undefined : <KbdHint keys={[modKey, "B"]} />
-            }
-          />
-          {!compactTouchLayout && (
+            <div className="space-y-1.5 px-3 py-2">
+              <ActionMenuSectionLabel>Theme</ActionMenuSectionLabel>
+              <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
+                {THEME_MODES.map(({ id, label, Icon }) => (
+                  <button
+                    type="button"
+                    data-pn-touch-target={compactTouchLayout || undefined}
+                    key={id}
+                    onClick={() => {
+                      closeMenu();
+                      setTheme(id);
+                    }}
+                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                      theme === id
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Icon />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <ActionMenuDivider />
+
             <ActionMenuItem
               onClick={() => {
                 closeMenu();
-                onToggleSidebar();
+                onOpenSettings();
               }}
-              icon={<SidebarIcon />}
-              label={isSidebarOpen ? "Hide Sidebar" : "Show Sidebar"}
-              badge={<KbdHint keys={[modKey, "."]} />}
+              icon={<SettingsIcon />}
+              label="Settings"
             />
-          )}
+            <ActionMenuItem
+              onClick={() => {
+                closeMenu();
+                onOpenExport();
+              }}
+              icon={<ExportIcon />}
+              label="Export"
+            />
+            {agentInstructionsEnabled && (
+              <ActionMenuItem
+                onClick={() => {
+                  closeMenu();
+                  onCopyAgentInstructions();
+                }}
+                icon={<ReviewAgentsIcon />}
+                label="Agent Instructions"
+                subtitle="Copy agent instructions for external review comments"
+              />
+            )}
 
-          <ActionMenuDivider />
+            {renderActionMenuDivider()}
 
-          <MenuVersionSection
-            appVersion={appVersion}
-            updateInfo={updateInfo}
-            origin={origin}
-            isWSL={isWSL}
-            closeMenu={closeMenu}
-          />
-        </>
-      )}
+            <ActionMenuDivider />
+
+            <ActionMenuItem
+              onClick={() => {
+                closeMenu();
+                onToggleFileTree();
+              }}
+              icon={<FileTreeMenuIcon />}
+              label={(() => {
+                if (compactTouchLayout) {
+                  if (isFileTreeOpen) {
+                    return "Close review navigation";
+                  }
+
+                  return "Open review navigation";
+                }
+
+                if (isFileTreeOpen) {
+                  return "Hide File Tree";
+                }
+
+                return "Show File Tree";
+              })()}
+              badge={
+                compactTouchLayout ? undefined : (
+                  <KbdHint keys={[modKey, "B"]} />
+                )
+              }
+            />
+            {!compactTouchLayout && (
+              <ActionMenuItem
+                onClick={() => {
+                  closeMenu();
+                  onToggleSidebar();
+                }}
+                icon={<SidebarIcon />}
+                label={isSidebarOpen ? "Hide Sidebar" : "Show Sidebar"}
+                badge={<KbdHint keys={[modKey, "."]} />}
+              />
+            )}
+
+            <ActionMenuDivider />
+
+            <MenuVersionSection
+              appVersion={appVersion}
+              updateInfo={updateInfo}
+              origin={origin}
+              isWSL={isWSL}
+              closeMenu={closeMenu}
+            />
+          </>
+        );
+      }}
     </ActionMenu>
   );
 };

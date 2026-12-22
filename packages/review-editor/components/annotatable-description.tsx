@@ -1,7 +1,7 @@
 import { CommentPopover } from "@plannotator/ui/components/comment-popover";
 import { RenderedMarkdown } from "@plannotator/ui/components/rendered-markdown";
 import { useAnnotationHighlighter } from "@plannotator/ui/hooks/use-annotation-highlighter";
-import React, { useRef, useEffect } from "react";
+import React, { useLayoutEffect, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 
 import { useReviewState } from "../dock/review-state-context";
@@ -42,7 +42,9 @@ export const AnnotatableDescription = React.memo(
     // for annotations that were deleted (e.g. from the sidebar). Re-runs on body
     // change so highlights re-bind after the description content updates.
     const hookRef = useRef(hook);
-    hookRef.current = hook;
+    useLayoutEffect(() => {
+      hookRef.current = hook;
+    });
     const prevIdsRef = useRef<Set<string>>(new Set());
     useEffect(() => {
       if (markdown.length < 0) {
@@ -90,3 +92,4 @@ export const AnnotatableDescription = React.memo(
     );
   }
 );
+AnnotatableDescription.displayName = "AnnotatableDescription";

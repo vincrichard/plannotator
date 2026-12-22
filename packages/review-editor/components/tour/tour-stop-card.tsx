@@ -1,5 +1,5 @@
-import { motion, AnimatePresence } from "motion/react";
-import React, { useRef } from "react";
+import { stagger, motion, AnimatePresence } from "motion/react";
+import React, { useState } from "react";
 
 import type { TourStop, TourDiffAnchor } from "../../hooks/tour/use-tour-data";
 import { renderMarkdownProse } from "../../utils/render-markdown-prose";
@@ -20,10 +20,9 @@ const AnchorBlock = ({
   parentOpen: boolean;
 }) => {
   // Lazy-mount: only create the heavy FileDiff web component on first expand.
-  // The ref flips synchronously during render so the grid sees the correct height.
-  const mountedRef = useRef(false);
-  if (parentOpen) {
-    mountedRef.current = true;
+  const [mounted, setMounted] = useState(parentOpen);
+  if (parentOpen && !mounted) {
+    setMounted(true);
   }
 
   return (
@@ -51,6 +50,7 @@ const AnchorBlock = ({
           L{anchor.line}–{anchor.end_line}
         </span>
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onClick();
@@ -70,7 +70,7 @@ const AnchorBlock = ({
 
       {/* Diff preview — deferred until parent accordion first opens to avoid
           mounting all FileDiff web components on page load (causes jank) */}
-      {mountedRef.current && (
+      {(mounted || parentOpen) && (
         <DiffHunkPreview
           hunk={anchor.hunk}
           maxHeight={220}
@@ -126,6 +126,8 @@ export const TourStopCard: React.FC<TourStopCardProps> = ({
 
       {/* Trigger */}
       <button
+        aria-label="Toggle tour stop"
+        type="button"
         className="group w-full cursor-pointer text-left"
         onClick={onToggle}
       >
@@ -181,10 +183,14 @@ export const TourStopCard: React.FC<TourStopCardProps> = ({
               exit="hidden"
               variants={{
                 hidden: {
-                  transition: { staggerChildren: 0.04, staggerDirection: -1 },
+                  transition: {
+                    delayChildren: stagger(0.04, { from: "last" }),
+                  },
                 },
                 visible: {
-                  transition: { staggerChildren: 0.06, delayChildren: 0.05 },
+                  transition: {
+                    delayChildren: stagger(0.06, { startDelay: 0.05 }),
+                  },
                 },
               }}
             >

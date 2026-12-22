@@ -2,6 +2,8 @@ import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-are
 import { useOverlayViewport } from "@plannotator/ui/hooks/use-overlay-viewport";
 import React, { useEffect, useMemo, useRef } from "react";
 
+import { useOnChange } from "../hooks/use-on-change";
+import { noop } from "../utils/values";
 import { CopyButton } from "./copy-button";
 
 interface LiveLogViewerProps {
@@ -39,7 +41,7 @@ export const LiveLogViewer: React.FC<LiveLogViewerProps> = ({
   // bubble across the library's wrapper layers.
   useEffect(() => {
     if (!viewport) {
-      return;
+      return noop;
     }
     const handleScroll = () => {
       isAtBottomRef.current =
@@ -52,11 +54,14 @@ export const LiveLogViewer: React.FC<LiveLogViewerProps> = ({
   }, [viewport]);
 
   // Auto-scroll on new content if user is at bottom
-  useEffect(() => {
-    if (isAtBottomRef.current && containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
+  useOnChange(
+    useMemo(() => [content, viewport], [content, viewport]),
+    () => {
+      if (isAtBottomRef.current && containerRef.current) {
+        containerRef.current.scrollTop = containerRef.current.scrollHeight;
+      }
     }
-  }, [content, viewport]);
+  );
 
   const displayText = useMemo(() => {
     if (content.length <= maxRenderSize) {

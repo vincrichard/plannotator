@@ -14,10 +14,11 @@ import {
   resetStorageBackend,
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
+import React, { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { repeatWhile, must, act } from "../testing/helpers";
 import type { DiffFile } from "../types";
 import {
   LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE,
@@ -62,13 +63,18 @@ const Harness = ({
   targetPath?: string | null | (() => string | null);
   enabled?: boolean;
 }) => {
-  controller = useMarkdownPreview({ files: FILES, supported });
+  const currentController = useMarkdownPreview({ files: FILES, supported });
+  useLayoutEffect(() => {
+    controller = currentController;
+  });
   useMarkdownPreviewKeys({
-    controller,
+    controller: currentController,
     targetPath,
     files: FILES,
     enabled,
-    onLocked: (reason) => lockedNotes.push(reason),
+    onLocked: (reason) => {
+      lockedNotes.push(reason);
+    },
   });
   return <input data-test-input="" />;
 };
@@ -77,18 +83,18 @@ const mount = async (props: React.ComponentProps<typeof Harness> = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(<Harness {...props} />);
+  await act(() => {
+    must(root).render(<Harness {...props} />);
   });
 };
 
 const remount = async (props: React.ComponentProps<typeof Harness> = {}) => {
-  await act(async () => {
-    root!.unmount();
+  await act(() => {
+    must(root).unmount();
   });
-  root = createRoot(host!);
-  await act(async () => {
-    root!.render(<Harness {...props} />);
+  root = createRoot(must(host));
+  await act(() => {
+    must(root).render(<Harness {...props} />);
   });
 };
 
@@ -97,7 +103,7 @@ const press = async (
   init: KeyboardEventInit = {},
   target: EventTarget = window
 ) => {
-  await act(async () => {
+  await act(() => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", {
         key,
@@ -111,7 +117,7 @@ const press = async (
 
 const views = () =>
   ["docs/a.md", "docs/b.md", "docs/new.md"].map((path) =>
-    controller!.viewOf(path)
+    must(controller).viewOf(path)
   );
 
 beforeEach(() => {
@@ -129,8 +135,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   host?.remove();
@@ -145,15 +151,15 @@ describe.if(hasDom)("Markdown file views", () => {
   test("Source everywhere at first; a pick on one file sets the files not set by hand, and is remembered", async () => {
     await mount();
     expect(views()).toEqual(["source", "source", "source"]);
-    expect([...controller!.previewedPaths]).toEqual([]);
+    expect([...must(controller).previewedPaths]).toEqual([]);
 
-    await act(async () => {
-      controller!.choose("docs/a.md", "changes");
+    await act(() => {
+      must(controller).choose("docs/a.md", "changes");
     });
     // The added file has no Changes view: it follows as Read (still rendered).
     expect(views()).toEqual(["changes", "changes", "read"]);
-    expect(controller!.viewOf("src/c.ts")).toBe("source");
-    expect([...controller!.previewedPaths].sort()).toEqual([
+    expect(must(controller).viewOf("src/c.ts")).toBe("source");
+    expect([...must(controller).previewedPaths].toSorted()).toEqual([
       "docs/a.md",
       "docs/b.md",
       "docs/new.md",
@@ -167,15 +173,15 @@ describe.if(hasDom)("Markdown file views", () => {
 
   test("a file set by hand keeps its view when another pick moves the rest", async () => {
     await mount();
-    await act(async () => {
-      controller!.choose("docs/b.md", "read");
+    await act(() => {
+      must(controller).choose("docs/b.md", "read");
     });
-    await act(async () => {
-      controller!.choose("docs/a.md", "source");
+    await act(() => {
+      must(controller).choose("docs/a.md", "source");
     });
     expect(views()).toEqual(["source", "read", "source"]);
-    await act(async () => {
-      controller!.choose("docs/new.md", "read");
+    await act(() => {
+      must(controller).choose("docs/new.md", "read");
     });
     // a and b were set by hand; nothing else is left to follow.
     expect(views()).toEqual(["source", "read", "read"]);
@@ -184,8 +190,8 @@ describe.if(hasDom)("Markdown file views", () => {
 
   test("navigation shows a view on one file without moving the others or the memory", async () => {
     await mount();
-    await act(async () => {
-      controller!.show("docs/a.md", "read");
+    await act(() => {
+      must(controller).show("docs/a.md", "read");
     });
     expect(views()).toEqual(["read", "source", "source"]);
     expect(stored.has(MARKDOWN_VIEW_COOKIE)).toBe(false);
@@ -207,35 +213,39 @@ describe.if(hasDom)("Markdown file views", () => {
   test("P steps the current file Source -> Changes -> Read -> Source, skipping Changes where there is none", async () => {
     await mount({ targetPath: "docs/a.md" });
     const seen: string[] = [];
-    for (let i = 0; i < 3; i += 1) {
-      await press("p");
-      seen.push(controller!.viewOf("docs/a.md"));
-    }
+    await repeatWhile(
+      3,
+      () => true,
+      async () => {
+        await press("p");
+        seen.push(must(controller).viewOf("docs/a.md"));
+      }
+    );
     expect(seen).toEqual(["changes", "read", "source"]);
     // Each press is a pick: the last one is remembered.
     expect(stored.get(MARKDOWN_VIEW_COOKIE)).toBe("source");
 
     await remount({ targetPath: "docs/new.md" });
     await press("p");
-    expect(controller!.viewOf("docs/new.md")).toBe("read");
+    expect(must(controller).viewOf("docs/new.md")).toBe("read");
     await press("p");
-    expect(controller!.viewOf("docs/new.md")).toBe("source");
+    expect(must(controller).viewOf("docs/new.md")).toBe("source");
   });
 
   test("P does nothing on a code file, while typing, off the diff, or with Shift", async () => {
     await mount({ targetPath: "src/c.ts" });
     await press("p");
-    expect([...controller!.previewedPaths]).toEqual([]);
+    expect([...must(controller).previewedPaths]).toEqual([]);
 
     await remount({ targetPath: "docs/a.md" });
-    const input = host!.querySelector("[data-test-input]")!;
+    const input = must(must(host).querySelector("[data-test-input]"));
     await press("p", {}, input);
     await press("P", { shiftKey: true });
-    expect([...controller!.previewedPaths]).toEqual([]);
+    expect([...must(controller).previewedPaths]).toEqual([]);
 
     await remount({ targetPath: "docs/a.md", enabled: false });
     await press("p");
-    expect([...controller!.previewedPaths]).toEqual([]);
+    expect([...must(controller).previewedPaths]).toEqual([]);
   });
 
   test("typing p in an editor inside a shadow root (the Pierre edit session) never switches the view", async () => {
@@ -248,44 +258,46 @@ describe.if(hasDom)("Markdown file views", () => {
     shadow.append(editor);
     // composed: the event reaches window retargeted to the shadow host.
     await press("p", { composed: true }, editor);
-    expect(controller!.viewOf("docs/a.md")).toBe("source");
+    expect(must(controller).viewOf("docs/a.md")).toBe("source");
     shadowHost.remove();
   });
 
   test("the file the edit session holds keeps its view: P, a pick and navigation all leave it", async () => {
     await mount({ targetPath: "docs/a.md" });
-    await act(async () => {
-      controller!.setEditingFile("docs/a.md");
+    await act(() => {
+      must(controller).setEditingFile("docs/a.md");
     });
-    expect(controller!.lockReason("docs/a.md")).toBe("Finish editing first");
-    expect(controller!.lockReason("docs/b.md")).toBeNull();
+    expect(must(controller).lockReason("docs/a.md")).toBe(
+      "Finish editing first"
+    );
+    expect(must(controller).lockReason("docs/b.md")).toBeNull();
     await press("p");
-    await act(async () => {
-      controller!.choose("docs/a.md", "read");
+    await act(() => {
+      must(controller).choose("docs/a.md", "read");
     });
-    await act(async () => {
-      controller!.show("docs/a.md", "read");
+    await act(() => {
+      must(controller).show("docs/a.md", "read");
     });
-    expect(controller!.viewOf("docs/a.md")).toBe("source");
+    expect(must(controller).viewOf("docs/a.md")).toBe("source");
     expect(stored.has(MARKDOWN_VIEW_COOKIE)).toBe(false);
 
     // P on the locked file says why instead of doing nothing.
     expect(lockedNotes).toEqual(["Finish editing first"]);
 
-    await act(async () => {
-      controller!.setEditingFile(null);
+    await act(() => {
+      must(controller).setEditingFile(null);
     });
     await press("p");
-    expect(controller!.viewOf("docs/a.md")).toBe("changes");
+    expect(must(controller).viewOf("docs/a.md")).toBe("changes");
   });
 
   test("a pick or P on another file moves the others but never the file being edited", async () => {
     await mount({ targetPath: "docs/b.md" });
-    await act(async () => {
-      controller!.setEditingFile("docs/a.md");
+    await act(() => {
+      must(controller).setEditingFile("docs/a.md");
     });
-    await act(async () => {
-      controller!.choose("docs/new.md", "read");
+    await act(() => {
+      must(controller).choose("docs/new.md", "read");
     });
     // b and new follow the pick; a (being edited, never set by hand) keeps Source.
     expect(views()).toEqual(["source", "read", "read"]);
@@ -294,17 +306,17 @@ describe.if(hasDom)("Markdown file views", () => {
     // b: Source -> Changes
     await press("p");
     expect(views()).toEqual(["source", "changes", "read"]);
-    expect(controller!.previewedPaths.has("docs/a.md")).toBe(false);
+    expect(must(controller).previewedPaths.has("docs/a.md")).toBe(false);
 
     // Once the edit ends the file keeps the view it was edited in, until picked.
-    await act(async () => {
-      controller!.setEditingFile(null);
+    await act(() => {
+      must(controller).setEditingFile(null);
     });
-    expect(controller!.viewOf("docs/a.md")).toBe("source");
-    await act(async () => {
-      controller!.choose("docs/a.md", "read");
+    expect(must(controller).viewOf("docs/a.md")).toBe("source");
+    await act(() => {
+      must(controller).choose("docs/a.md", "read");
     });
-    expect(controller!.viewOf("docs/a.md")).toBe("read");
+    expect(must(controller).viewOf("docs/a.md")).toBe("read");
   });
 
   test("in All files P reads its target when pressed", async () => {
@@ -314,7 +326,7 @@ describe.if(hasDom)("Markdown file views", () => {
     expect(views()).toEqual(["changes", "changes", "read"]);
     target = null;
     await press("p");
-    expect(controller!.viewOf("docs/b.md")).toBe("changes");
+    expect(must(controller).viewOf("docs/b.md")).toBe("changes");
   });
 
   test("a server without the advert gets no views at all", async () => {

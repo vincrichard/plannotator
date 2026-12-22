@@ -2,6 +2,13 @@ import type { CallFlowLanguageId } from "@plannotator/shared/call-flow-languages
 import type { CallFlowInstallStatus } from "@plannotator/shared/call-flow-types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  readResponse,
+  isInstallStatus,
+  readObject,
+} from "../utils/api-responses";
+import { consume, noop } from "../utils/values";
+
 export interface CallFlowInstallController {
   readonly status: CallFlowInstallStatus;
   /** Start the runtime install, or retry after an error. */
@@ -56,22 +63,27 @@ export const useCallFlowInstall = (
       })
         .then(async (response) => {
           if (!response.ok) {
-            const body = (await response.json().catch(() => null)) as {
-              error?: string;
-            } | null;
+            let body: Record<string, unknown> | null = null;
+            try {
+              body = await readObject(response);
+            } catch {
+              /* Fall back to the generic status. */
+            }
             throw new Error(
-              body?.error ?? "The runtime install could not be started."
+              typeof body?.error === "string"
+                ? body.error
+                : "The runtime install could not be started."
             );
           }
-          return await (response.json() as Promise<CallFlowInstallStatus>);
+          return await readResponse(response, isInstallStatus);
         })
         .then(applyStatus)
-        .catch((error) => {
+        .catch((error_: unknown) => {
           applyStatus({
             state: "error",
             error:
-              error instanceof Error
-                ? error.message
+              error_ instanceof Error
+                ? error_.message
                 : "The runtime install could not be started.",
             ...(languageIds && { languageIds: [...languageIds] }),
           });
@@ -82,7 +94,7 @@ export const useCallFlowInstall = (
 
   useEffect(() => {
     if (status.state !== "done") {
-      return;
+      return noop;
     }
     let cancelled = false;
     let timer: number | undefined;
@@ -118,28 +130,28 @@ export const useCallFlowInstall = (
 
   useEffect(() => {
     if (status.state !== "running") {
-      return;
+      return noop;
     }
     let cancelled = false;
     const timer = window.setInterval(() => {
-      fetch("/api/call-flow/install-status")
-        .then((response) => {
+      consume(
+        fetch("/api/call-flow/install-status").then(async (response) => {
           if (!response.ok) {
             throw new Error(
               "Call-flow install status is temporarily unavailable."
             );
           }
-          return response.json() as Promise<CallFlowInstallStatus>;
-        })
-        .then((next) => {
+          return await readResponse(response, isInstallStatus);
+        }),
+        (next) => {
           if (!cancelled) {
             applyStatus(next);
           }
-        })
-        .catch(() => {
-          // Transient poll failures keep the current running state; the next
-          // tick retries.
-        });
+        }
+      ).catch(() => {
+        // Transient poll failures keep the current running state; the next
+        // tick retries.
+      });
     }, pollIntervalMs);
     return () => {
       cancelled = true;

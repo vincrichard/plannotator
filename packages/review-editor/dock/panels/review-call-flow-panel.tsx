@@ -17,6 +17,7 @@ import {
 } from "../../components/call-flow-tree-view";
 import type { CallFlowInstallController } from "../../hooks/use-call-flow-install";
 import { formatCallFlowInstallSize } from "../../utils/call-flow-presentation";
+import { hasText } from "../../utils/values";
 import { useReviewState } from "../review-state-context";
 
 const errorMessage = (
@@ -194,10 +195,7 @@ export const CallFlowInstallFunnel = ({
         : INSTALL_STAGES.findIndex((stage) => stage.id === status.stage);
     return (
       <div className="call-flow-panel" aria-live="polite">
-        <div
-          className="call-flow-shell call-flow-install call-flow-empty"
-          role="status"
-        >
+        <output className="call-flow-shell call-flow-install call-flow-empty">
           <span className="call-flow-empty-kicker">Installing runtime</span>
           <strong>
             {status.state === "done"
@@ -209,31 +207,47 @@ export const CallFlowInstallFunnel = ({
           )}
           <ol className="call-flow-install-stages">
             {INSTALL_STAGES.map((stage, index) => {
-              const stageState =
-                index < activeIndex
-                  ? "complete"
-                  : index === activeIndex
-                    ? "active"
-                    : "pending";
+              const resolveStageState = () => {
+                if (index < activeIndex) {
+                  return "complete";
+                }
+
+                if (index === activeIndex) {
+                  return "active";
+                }
+
+                return "pending";
+              };
+              const stageState = resolveStageState();
               return (
                 <li
                   key={stage.id}
                   data-stage={stage.id}
                   data-stage-state={stageState}
                 >
-                  {stageState === "complete" ? (
-                    <Check aria-hidden="true" size={13} strokeWidth={2} />
-                  ) : stageState === "active" ? (
-                    <span
-                      className="call-flow-spinner call-flow-spinner-small"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <span
-                      className="call-flow-install-stage-dot"
-                      aria-hidden="true"
-                    />
-                  )}
+                  {(() => {
+                    if (stageState === "complete") {
+                      return (
+                        <Check aria-hidden="true" size={13} strokeWidth={2} />
+                      );
+                    }
+
+                    if (stageState === "active") {
+                      return (
+                        <span
+                          className="call-flow-spinner call-flow-spinner-small"
+                          aria-hidden="true"
+                        />
+                      );
+                    }
+
+                    return (
+                      <span
+                        className="call-flow-install-stage-dot"
+                        aria-hidden="true"
+                      />
+                    );
+                  })()}
                   <span>{stage.label}</span>
                   {stageState === "active" && (
                     <span className="sr-only"> (in progress)</span>
@@ -246,7 +260,7 @@ export const CallFlowInstallFunnel = ({
             This can take a few minutes. The review stays fully usable while it
             runs.
           </p>
-        </div>
+        </output>
       </div>
     );
   }
@@ -288,7 +302,7 @@ export const CallFlowInstallFunnel = ({
           You can keep reviewing while Plannotator prepares the local runtime
           and the language support this review needs.
         </p>
-        {advert.message && advert.reason !== "runtime-unavailable" && (
+        {hasText(advert.message) && advert.reason !== "runtime-unavailable" && (
           <p className="call-flow-install-detail">{advert.message}</p>
         )}
         {advert.installPlan && (
@@ -312,7 +326,7 @@ export const ReviewCallFlowPanel = () => {
   const [view, setView] = useState<"paths" | "raw">("paths");
 
   const openNode = (node: CallFlowNode) => {
-    if (!node.file) {
+    if (!hasText(node.file)) {
       return;
     }
     state.openDiffFile(node.file);
@@ -323,7 +337,7 @@ export const ReviewCallFlowPanel = () => {
     // Unsupported views and the disabled state never offer the install.
     if (
       state.callFlowAdvert.state === "unavailable" &&
-      state.callFlowAdvert.installable &&
+      state.callFlowAdvert.installable === true &&
       state.callFlowAdvert.installPlan
     ) {
       return (
@@ -333,15 +347,21 @@ export const ReviewCallFlowPanel = () => {
         />
       );
     }
-    const recovery =
-      state.callFlowAdvert.state === "unsupported"
-        ? state.callFlowAdvert.reason === "demo-mode"
-          ? "Launch a review through Plannotator to analyze its Git snapshots."
-          : "Choose a supported local Git review view to run this analysis."
-        : "The ordinary code diff remains available.";
+    const resolveRecovery = () => {
+      if (state.callFlowAdvert.state === "unsupported") {
+        if (state.callFlowAdvert.reason === "demo-mode") {
+          return "Launch a review through Plannotator to analyze its Git snapshots.";
+        }
+
+        return "Choose a supported local Git review view to run this analysis.";
+      }
+
+      return "The ordinary code diff remains available.";
+    };
+    const recovery = resolveRecovery();
     return (
       <div className="call-flow-panel">
-        <div className="call-flow-shell call-flow-empty" role="status">
+        <output className="call-flow-shell call-flow-empty">
           <span className="call-flow-empty-kicker">
             {state.callFlowAdvert.state === "unsupported"
               ? "Not supported in this view"
@@ -351,7 +371,7 @@ export const ReviewCallFlowPanel = () => {
             {state.callFlowAdvert.message ?? "Call flow is not available."}
           </strong>
           <p>{recovery}</p>
-        </div>
+        </output>
       </div>
     );
   }
@@ -385,7 +405,7 @@ export const ReviewCallFlowPanel = () => {
           <button
             type="button"
             className="call-flow-retry"
-            onClick={state.retryCallFlowAnalysis}
+            {...{ onClick: state.retryCallFlowAnalysis }}
           >
             Retry analysis
           </button>
@@ -415,7 +435,7 @@ export const ReviewCallFlowPanel = () => {
   const retrySkipped = () => {
     state.callFlowInstall.start(skippedLanguageIds);
   };
-  return (
+  const renderCallFlowLanguagesMenu = () => (
     <div className="call-flow-panel">
       <div className="call-flow-shell">
         <header className="call-flow-header">
@@ -498,7 +518,7 @@ export const ReviewCallFlowPanel = () => {
         )}
 
         {data.skippedLanguages.length > 0 && (
-          <div className="call-flow-language-notice" role="status">
+          <output className="call-flow-language-notice">
             <span>
               {skippedFileCount} {skippedFileCount === 1 ? "file" : "files"}{" "}
               skipped:{" "}
@@ -523,49 +543,60 @@ export const ReviewCallFlowPanel = () => {
                   Install failed: {skippedInstallError.error}
                 </small>
               )}
-              {!state.callFlowAdvert.installable && (
+              {state.callFlowAdvert.installable !== true && (
                 <small className="call-flow-language-progress">
                   Add this language grammar to PLANNOTATOR_CALLDIFF_PATH to
                   include these files.
                 </small>
               )}
             </span>
-            {state.callFlowAdvert.installable && skippedInstallError && (
-              <button type="button" onClick={retrySkipped}>
-                Retry
-              </button>
-            )}
-          </div>
+            {state.callFlowAdvert.installable === true &&
+              skippedInstallError && (
+                <button type="button" onClick={retrySkipped}>
+                  Retry
+                </button>
+              )}
+          </output>
         )}
 
-        {view === "raw" ? (
-          <CallFlowRawView
-            sections={[{ key: "complete", raw: data.raw, rawLineStart: 1 }]}
-            onAnnotateTargets={state.onAddCallFlowAnnotation}
-            findShortcutActive={state.isCallFlowActive}
-          />
-        ) : data.trees.length === 0 ? (
-          <div className="call-flow-empty">
-            <span className="call-flow-empty-kicker">
-              Snapshots match structurally
-            </span>
-            <strong>
-              {data.message ?? "CallDiff found no changed call paths."}
-            </strong>
-            <p>
-              This is syntactic call analysis; the ordinary and semantic diffs
-              may still contain changes.
-            </p>
-          </div>
-        ) : (
-          <CallFlowTreeView
-            trees={data.trees}
-            onOpenNode={openNode}
-            onAnnotateTargets={state.onAddCallFlowAnnotation}
-            canInteractWithNode={state.isCallFlowNodeInPatch}
-            findShortcutActive={state.isCallFlowActive}
-          />
-        )}
+        {(() => {
+          if (view === "raw") {
+            return (
+              <CallFlowRawView
+                sections={[{ key: "complete", raw: data.raw, rawLineStart: 1 }]}
+                {...{ onAnnotateTargets: state.onAddCallFlowAnnotation }}
+                findShortcutActive={state.isCallFlowActive}
+              />
+            );
+          }
+
+          if (data.trees.length === 0) {
+            return (
+              <div className="call-flow-empty">
+                <span className="call-flow-empty-kicker">
+                  Snapshots match structurally
+                </span>
+                <strong>
+                  {data.message ?? "CallDiff found no changed call paths."}
+                </strong>
+                <p>
+                  This is syntactic call analysis; the ordinary and semantic
+                  diffs may still contain changes.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <CallFlowTreeView
+              trees={data.trees}
+              onOpenNode={openNode}
+              {...{ onAnnotateTargets: state.onAddCallFlowAnnotation }}
+              canInteractWithNode={state.isCallFlowNodeInPatch}
+              findShortcutActive={state.isCallFlowActive}
+            />
+          );
+        })()}
 
         {data.diagnostics.length > 0 && (
           <details className="call-flow-diagnostics">
@@ -585,4 +616,5 @@ export const ReviewCallFlowPanel = () => {
       </div>
     </div>
   );
+  return renderCallFlowLanguagesMenu();
 };

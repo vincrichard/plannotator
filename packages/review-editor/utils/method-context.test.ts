@@ -110,13 +110,15 @@ describe("method expansion", () => {
 
 test("unchanged guide excerpts can find their containing method without changing ordinary diff controls", () => {
   const contents = "package example\nfunc handle() {\n  run()\n}\n";
-  const diff = processFile(
-    "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -3,1 +3,1 @@\n   run()\n",
-    {
-      oldFile: { name: "main.go", contents },
-      newFile: { name: "main.go", contents },
-    }
-  )!;
+  const diff = must(
+    processFile(
+      "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -3,1 +3,1 @@\n   run()\n",
+      {
+        oldFile: { name: "main.go", contents },
+        newFile: { name: "main.go", contents },
+      }
+    )
+  );
   expect(changedMethods(diff, "additions")).toEqual([]);
   expect(changedMethods(diff, "additions", true)).toEqual([
     { name: "handle", start: 2, end: 4, hunkIndex: 0, side: "additions" },
@@ -200,11 +202,13 @@ describe("excerpt highlighting source", () => {
     const next = old.replace("old = 1", "old = 2");
     const excerpt =
       '--- a/doc.py\n+++ b/doc.py\n@@ -4,4 +4,4 @@\n     Spread across the level\'s lessons.\n     """\n-    old = 1\n+    old = 2\n     return old\n';
-    const diff = excerptWithSource(
-      excerpt,
-      { name: "doc.py", contents: old },
-      { name: "doc.py", contents: next }
-    )!;
+    const diff = must(
+      excerptWithSource(
+        excerpt,
+        { name: "doc.py", contents: old },
+        { name: "doc.py", contents: next }
+      )
+    );
     expect(diff.isPartial).toBe(false);
     expect(diff.additionLines.join("")).toBe(
       `${next.split("\n").slice(0, 7).join("\n")}\n`

@@ -18,15 +18,26 @@ import {
   Paperclip,
   RotateCcw,
 } from "lucide-react";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 
+import { ReviewVideo } from "../../components/review-video";
+import { SelectableCard } from "../../components/selectable-card";
+import { useOnChange } from "../../hooks/use-on-change";
 import {
   commentAnnotationAsDocument,
   documentAnchorFromAnnotation,
   formatArtifactTimestamp,
 } from "../../utils/artifact-annotations";
 import type { PRArtifact } from "../../utils/pr-artifacts";
+import { hasText } from "../../utils/values";
+import type { ReviewState } from "../review-state-context";
 import { useReviewState } from "../review-state-context";
 import {
   artifactContentProxyUrl,
@@ -83,6 +94,9 @@ const artifactSourceLabel = (artifact: PRArtifact): string => {
     }
     case "review-thread": {
       return "Review thread";
+    }
+    default: {
+      throw new Error("Unexpected artifact kind");
     }
   }
 };
@@ -192,7 +206,8 @@ const ImageArtifactStage = ({
       : null;
   return (
     <div className="flex h-full min-h-0 items-center justify-center overflow-auto p-5">
-      <div
+      <SelectableCard
+        actionLabel="Comment on image"
         className="relative inline-flex max-h-full max-w-full cursor-crosshair touch-manipulation"
         title="Click the image to comment at that point"
         onClick={(event) => {
@@ -258,7 +273,7 @@ const ImageArtifactStage = ({
             }}
           />
         )}
-      </div>
+      </SelectableCard>
     </div>
   );
 };
@@ -301,7 +316,7 @@ const VideoArtifactStage = ({
   );
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 overflow-auto p-5">
-      <video
+      <ReviewVideo
         ref={videoRef}
         src={artifactContentProxyUrl(artifact.url)}
         aria-label={artifact.name}
@@ -407,7 +422,9 @@ const AnnotatableMarkdownStage = ({
     mode: "comment",
   });
   const hookRef = useRef(hook);
-  hookRef.current = hook;
+  useLayoutEffect(() => {
+    hookRef.current = hook;
+  });
   const previousIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (markdown.length < 0) {
@@ -635,10 +652,83 @@ const ArtifactStage = ({
         />
       );
     }
+    default: {
+      throw new Error("Unexpected artifact kind");
+    }
   }
 };
 
 /** Hosted PR/MR attachments viewer with inline media and shared review annotations. */
+const useArtifactNotes = (
+  activeArtifactId: string | undefined,
+  selectedIsDescription: boolean,
+  commentAnnotations: ReviewState["commentAnnotations"],
+  descriptionAnnotations: ReviewState["descriptionAnnotations"]
+) => {
+  const artifactNotes = useMemo<ArtifactNote[]>(() => {
+    if (activeArtifactId === undefined) {
+      return [];
+    }
+    if (selectedIsDescription) {
+      return descriptionAnnotations
+        .filter(
+          (
+            annotation
+          ): annotation is Annotation & { artifact: ArtifactAnnotationMeta } =>
+            annotation.artifact?.artifactId === activeArtifactId
+        )
+        .map((annotation) => ({
+          id: annotation.id,
+          text: annotation.text ?? "",
+          meta: annotation.artifact,
+        }));
+    }
+    return commentAnnotations
+      .filter(
+        (
+          annotation
+        ): annotation is typeof annotation & {
+          artifact: ArtifactAnnotationMeta;
+        } => annotation.artifact?.artifactId === activeArtifactId
+      )
+      .map((annotation) => ({
+        id: annotation.id,
+        text: annotation.text,
+        meta: annotation.artifact,
+      }));
+  }, [
+    commentAnnotations,
+    descriptionAnnotations,
+    activeArtifactId,
+    selectedIsDescription,
+  ]);
+
+  const documentAnnotations = useMemo<Annotation[]>(() => {
+    if (activeArtifactId === undefined) {
+      return [];
+    }
+    if (selectedIsDescription) {
+      return descriptionAnnotations.filter(
+        (annotation) =>
+          annotation.artifact?.artifactId === activeArtifactId &&
+          annotation.artifact.anchor.kind === "document"
+      );
+    }
+    return commentAnnotations
+      .filter(
+        (annotation) => annotation.artifact?.artifactId === activeArtifactId
+      )
+      .map(commentAnnotationAsDocument)
+      .filter((annotation): annotation is Annotation => annotation !== null);
+  }, [
+    commentAnnotations,
+    descriptionAnnotations,
+    activeArtifactId,
+    selectedIsDescription,
+  ]);
+
+  return { artifactNotes, documentAnnotations };
+};
 export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
   const {
     prMetadata,
@@ -715,7 +805,7 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       ...commentAnnotations,
     ]) {
       const artifactId = annotation.artifact?.artifactId;
-      if (artifactId) {
+      if (hasText(artifactId)) {
         counts.set(artifactId, (counts.get(artifactId) ?? 0) + 1);
       }
     }
@@ -725,102 +815,67 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
     hiddenIds.has(artifact.id)
   ).length;
 
-  useEffect(() => {
+  useOnChange(selected?.id, () => {
     setPendingComment(null);
-  }, [selected?.id]);
+  });
 
-  useEffect(() => {
-    if (
-      selectedId !== null &&
-      !visibleArtifacts.some((artifact) => artifact.id === selectedId)
-    ) {
-      setSelectedId(null);
+  useOnChange(
+    useMemo(
+      () => [selectedId, visibleArtifacts],
+      [selectedId, visibleArtifacts]
+    ),
+    () => {
+      if (
+        selectedId !== null &&
+        !visibleArtifacts.some((artifact) => artifact.id === selectedId)
+      ) {
+        setSelectedId(null);
+      }
     }
-  }, [selectedId, visibleArtifacts]);
+  );
 
-  useEffect(() => {
-    const descriptionArtifactId = descriptionAnnotations.find(
-      (annotation) => annotation.id === selectedDescriptionAnnotationId
-    )?.artifact?.artifactId;
-    const commentArtifactId = commentAnnotations.find(
-      (annotation) => annotation.id === selectedCommentAnnotationId
-    )?.artifact?.artifactId;
-    const artifactId = descriptionArtifactId ?? commentArtifactId;
-    if (
-      artifactId &&
-      visibleArtifacts.some((artifact) => artifact.id === artifactId)
-    ) {
-      setSelectedId(artifactId);
+  useOnChange(
+    useMemo(
+      () => [
+        commentAnnotations,
+        descriptionAnnotations,
+        selectedCommentAnnotationId,
+        selectedDescriptionAnnotationId,
+        visibleArtifacts,
+      ],
+      [
+        commentAnnotations,
+        descriptionAnnotations,
+        selectedCommentAnnotationId,
+        selectedDescriptionAnnotationId,
+        visibleArtifacts,
+      ]
+    ),
+    () => {
+      const descriptionArtifactId = descriptionAnnotations.find(
+        (annotation) => annotation.id === selectedDescriptionAnnotationId
+      )?.artifact?.artifactId;
+      const commentArtifactId = commentAnnotations.find(
+        (annotation) => annotation.id === selectedCommentAnnotationId
+      )?.artifact?.artifactId;
+      const artifactId = descriptionArtifactId ?? commentArtifactId;
+      if (
+        hasText(artifactId) &&
+        visibleArtifacts.some((artifact) => artifact.id === artifactId)
+      ) {
+        setSelectedId(artifactId);
+      }
     }
-  }, [
-    commentAnnotations,
-    descriptionAnnotations,
-    selectedCommentAnnotationId,
-    selectedDescriptionAnnotationId,
-    visibleArtifacts,
-  ]);
+  );
 
+  const activeArtifactId = selected?.id;
   const selectedIsDescription = selected?.provenance.surface === "description";
-  const artifactNotes = useMemo<ArtifactNote[]>(() => {
-    if (selected === null) {
-      return [];
-    }
-    if (selectedIsDescription) {
-      return descriptionAnnotations
-        .filter(
-          (
-            annotation
-          ): annotation is Annotation & { artifact: ArtifactAnnotationMeta } =>
-            annotation.artifact?.artifactId === selected.id
-        )
-        .map((annotation) => ({
-          id: annotation.id,
-          text: annotation.text ?? "",
-          meta: annotation.artifact,
-        }));
-    }
-    return commentAnnotations
-      .filter(
-        (
-          annotation
-        ): annotation is typeof annotation & {
-          artifact: ArtifactAnnotationMeta;
-        } => annotation.artifact?.artifactId === selected.id
-      )
-      .map((annotation) => ({
-        id: annotation.id,
-        text: annotation.text,
-        meta: annotation.artifact,
-      }));
-  }, [
-    commentAnnotations,
-    descriptionAnnotations,
-    selected,
+  const { artifactNotes, documentAnnotations } = useArtifactNotes(
+    activeArtifactId,
     selectedIsDescription,
-  ]);
-
-  const documentAnnotations = useMemo<Annotation[]>(() => {
-    if (selected === null) {
-      return [];
-    }
-    if (selectedIsDescription) {
-      return descriptionAnnotations.filter(
-        (annotation) =>
-          annotation.artifact?.artifactId === selected.id &&
-          annotation.artifact.anchor.kind === "document"
-      );
-    }
-    return commentAnnotations
-      .filter((annotation) => annotation.artifact?.artifactId === selected.id)
-      .map(commentAnnotationAsDocument)
-      .filter((annotation): annotation is Annotation => annotation !== null);
-  }, [
     commentAnnotations,
-    descriptionAnnotations,
-    selected,
-    selectedIsDescription,
-  ]);
-
+    descriptionAnnotations
+  );
   if (prMetadata === null) {
     return (
       <div className="text-muted-foreground flex h-full items-center justify-center p-8 text-center text-sm">
@@ -836,7 +891,7 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       </div>
     );
   }
-  if (prContextError && prArtifacts.length === 0) {
+  if (hasText(prContextError) && prArtifacts.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
         <p className="text-destructive text-sm">{prContextError}</p>
@@ -911,7 +966,7 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
     }
     if (selected.provenance.surface === "description") {
       const now = Date.now();
-      onAddDescriptionAnnotation({
+      const getDocumentFields = () => ({
         id: documentAnnotation?.id ?? crypto.randomUUID(),
         blockId: documentAnnotation?.blockId ?? "",
         startOffset: documentAnnotation?.startOffset ?? 0,
@@ -920,6 +975,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
         text,
         originalText: documentAnnotation?.originalText ?? "",
         createdA: documentAnnotation?.createdA ?? now,
+      });
+      onAddDescriptionAnnotation({
+        ...getDocumentFields(),
         ...(documentAnnotation?.author === undefined
           ? {}
           : { author: documentAnnotation.author }),
@@ -964,8 +1022,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
     }
   };
 
-  return (
+  const renderRotateCcw = () => (
     <div
+      role="presentation"
       className="bg-background flex h-full min-w-0"
       onKeyDown={(event) => {
         const { target } = event;
@@ -1089,7 +1148,7 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                             <span className="truncate">
                               @{artifact.provenance.authorLogin}
                             </span>
-                            {timestamp && (
+                            {hasText(timestamp) && (
                               <time
                                 dateTime={
                                   artifact.provenance.surface === "description"
@@ -1148,7 +1207,7 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        {prContextError && (
+        {hasText(prContextError) && (
           <div className="border-warning/30 bg-warning/10 text-warning-foreground shrink-0 border-b px-3 py-2 text-xs">
             PR artifacts may be stale: {prContextError}
           </div>
@@ -1252,13 +1311,19 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                 {artifactSourceLabel(selected)}
               </span>
               {" by "}@{selected.provenance.authorLogin}
-              {selectedTimestamp ? ` · ${selectedTimestamp}` : ""}
+              {hasText(selectedTimestamp) ? ` · ${selectedTimestamp}` : ""}
               {isResolvedArtifact(selected) ? " · resolved thread" : ""}
-              {selected.kind === "image" || selected.kind === "gif"
-                ? " · click the image to annotate a point"
-                : selected.kind === "video"
-                  ? " · pause, then comment at the current time"
-                  : " · select text to annotate"}
+              {(() => {
+                if (selected.kind === "image" || selected.kind === "gif") {
+                  return " · click the image to annotate a point";
+                }
+
+                if (selected.kind === "video") {
+                  return " · pause, then comment at the current time";
+                }
+
+                return " · select text to annotate";
+              })()}
             </footer>
           </>
         )}
@@ -1271,13 +1336,17 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
           <CommentPopover
             anchorEl={pendingComment.anchorEl}
             anchorRect={pendingComment.anchorRect}
-            contextText={
-              pendingComment.anchor.kind === "video"
-                ? `at ${formatArtifactTimestamp(pendingComment.anchor.timestamp)}`
-                : pendingComment.anchor.kind === "image"
-                  ? "this point"
-                  : ""
-            }
+            contextText={(() => {
+              if (pendingComment.anchor.kind === "video") {
+                return `at ${formatArtifactTimestamp(pendingComment.anchor.timestamp)}`;
+              }
+
+              if (pendingComment.anchor.kind === "image") {
+                return "this point";
+              }
+
+              return "";
+            })()}
             isGlobal={pendingComment.anchor.kind === "page"}
             allowImages={false}
             onSubmit={(text) => {
@@ -1294,16 +1363,22 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
               kind:
                 pendingComment.anchor.kind === "page" ? "general" : "selection",
               label: selected.name,
-              text:
-                pendingComment.anchor.kind === "video"
-                  ? `Video at ${formatArtifactTimestamp(pendingComment.anchor.timestamp)}`
-                  : pendingComment.anchor.kind === "image"
-                    ? `Image point ${Math.round(pendingComment.anchor.x * 100)}%, ${Math.round(pendingComment.anchor.y * 100)}%`
-                    : selected.name,
+              text: (() => {
+                if (pendingComment.anchor.kind === "video") {
+                  return `Video at ${formatArtifactTimestamp(pendingComment.anchor.timestamp)}`;
+                }
+
+                if (pendingComment.anchor.kind === "image") {
+                  return `Image point ${Math.round(pendingComment.anchor.x * 100)}%, ${Math.round(pendingComment.anchor.y * 100)}%`;
+                }
+
+                return selected.name;
+              })(),
             }}
           />,
           document.body
         )}
     </div>
   );
+  return renderRotateCcw();
 };

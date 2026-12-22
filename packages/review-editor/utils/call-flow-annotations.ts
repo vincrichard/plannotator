@@ -5,6 +5,7 @@ import type {
 
 import type { DiffFile } from "../types";
 import { isLineRangeInPatch } from "./patch-parser";
+import { hasText } from "./values";
 
 /** Native annotation placement plus the complete normalized Call Flow target set. */
 export interface CallFlowAnnotationPlacement {
@@ -23,13 +24,11 @@ const hasSourceRange = (
   lineStart: number;
   lineEnd: number;
 } =>
-  Boolean(
-    target.filePath &&
-    Number.isInteger(target.lineStart) &&
-    Number.isInteger(target.lineEnd) &&
-    (target.lineStart ?? 0) >= 1 &&
-    (target.lineEnd ?? 0) >= (target.lineStart ?? 0)
-  );
+  hasText(target.filePath) &&
+  Number.isInteger(target.lineStart) &&
+  Number.isInteger(target.lineEnd) &&
+  (target.lineStart ?? 0) >= 1 &&
+  (target.lineEnd ?? 0) >= (target.lineStart ?? 0);
 
 /**
  * Resolve a Call Flow selection onto the strongest native review anchor.
@@ -47,7 +46,7 @@ export const resolveCallFlowAnnotationPlacement = (
   }
 
   const normalizedTargets = targets.map((target) => {
-    if (!target.filePath) {
+    if (target.filePath === undefined || target.filePath === "") {
       return target;
     }
     const file = files.find(
@@ -87,7 +86,7 @@ export const resolveCallFlowAnnotationPlacement = (
   }
 
   const located = normalizedTargets.find((target) => Boolean(target.filePath));
-  if (located?.filePath) {
+  if (hasText(located?.filePath)) {
     return {
       scope: "file",
       filePath: located.filePath,

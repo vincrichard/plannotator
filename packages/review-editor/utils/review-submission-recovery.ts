@@ -9,14 +9,15 @@ import type {
   SubmissionTarget,
 } from "../components/review-submission-dialog";
 import { parsePRReviewSubmissionPartial } from "./pr-action-response";
+import { hasText } from "./values";
 
 const STORAGE_KEY_PREFIX = "plannotator-pr-review-recovery-v1:";
 
 /** Minimal session-storage capability used by review recovery. */
 export interface ReviewRecoveryStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
 }
 
 interface RetainedTargetBase {
@@ -172,7 +173,7 @@ export const loadReviewSubmissionRecovery = (
 ): ReviewSubmissionRecovery | null => {
   try {
     const raw = storage.getItem(storageKey(rootPrUrl));
-    if (!raw) {
+    if (!hasText(raw)) {
       return null;
     }
     const parsed: unknown = JSON.parse(raw);
@@ -251,7 +252,7 @@ export const buildReviewSubmissionRecovery = (
             ...base,
             status: "partial",
             partial: target.partial,
-            ...(target.error ? { error: target.error } : {}),
+            ...(hasText(target.error) ? { error: target.error } : {}),
           },
         ];
       }

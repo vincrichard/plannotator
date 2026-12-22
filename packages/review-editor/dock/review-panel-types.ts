@@ -41,10 +41,14 @@ export const isReviewDiffPanelId = (panelId: string): boolean =>
   panelId === REVIEW_DIFF_PANEL_ID;
 
 export const getReviewDiffPanelFilePath = (params: unknown): string | null => {
-  if (!params || typeof params !== "object") {
+  if (
+    params === null ||
+    typeof params !== "object" ||
+    !("filePath" in params)
+  ) {
     return null;
   }
-  const { filePath } = params as { filePath?: unknown };
+  const { filePath } = params;
   return typeof filePath === "string" ? filePath : null;
 };
 
@@ -56,5 +60,14 @@ export const findReviewDiffPanelFile = (
   const filePath = getReviewDiffPanelFilePath(params);
   return filePath === null
     ? undefined
-    : fileAt(files, filePath, (params as ReviewDiffPanelParams).fileOccurrence);
+    : fileAt(
+        files,
+        filePath,
+        typeof params === "object" &&
+          params !== null &&
+          "fileOccurrence" in params &&
+          typeof params.fileOccurrence === "number"
+          ? params.fileOccurrence
+          : undefined
+      );
 };

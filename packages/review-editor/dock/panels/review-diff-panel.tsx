@@ -1,13 +1,15 @@
 import { displayPatch } from "@plannotator/shared/patch-hunks";
 import type { SelectedLineRange } from "@plannotator/ui/types";
 import type { IDockviewPanelProps } from "dockview-react";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 import { DiffViewer } from "../../components/diff-viewer";
 import type { ReviewFileContents } from "../../hooks/use-file-contents";
+import { useOnChange } from "../../hooks/use-on-change";
 import type { DiffFile } from "../../types";
 import { annotationMatchesPrScope } from "../../utils/annotation-scope";
 import { fileOccurrences, isOnDiff } from "../../utils/patch-files";
+import { defined } from "../../utils/values";
 import { findReviewDiffPanelFile } from "../review-panel-types";
 import type { ReviewDiffPanelParams } from "../review-panel-types";
 import { useReviewState } from "../review-state-context";
@@ -50,9 +52,9 @@ export const ReviewFileDiff: React.FC<{
   const state = useReviewState();
   const [referenceSelection, setReferenceSelection] =
     useState<SelectedLineRange | null>(null);
-  useEffect(() => {
+  useOnChange(reference?.target, () => {
     setReferenceSelection(reference?.target ?? null);
-  }, [reference?.target]);
+  });
   const selection = reference ? referenceSelection : state.pendingSelection;
   const occurrences = useMemo(
     () => fileOccurrences(state.files),
@@ -65,9 +67,6 @@ export const ReviewFileDiff: React.FC<{
     : state.focusedFilePath === file.path;
 
   const fileAnnotations = useMemo(() => {
-    if (!file) {
-      return [];
-    }
     const currentPrUrl = state.prMetadata?.url;
     const currentDiffScope = state.prDiffScope;
     return state.allAnnotations.filter(
@@ -85,10 +84,7 @@ export const ReviewFileDiff: React.FC<{
   ]);
 
   const aiMessagesForFile = useMemo(
-    () =>
-      file
-        ? state.aiMessages.filter((m) => m.question.filePath === file.path)
-        : [],
+    () => state.aiMessages.filter((m) => m.question.filePath === file.path),
     [state.aiMessages, file]
   );
 
@@ -98,99 +94,138 @@ export const ReviewFileDiff: React.FC<{
   );
 
   const searchMatchesForFile = useMemo(
-    () =>
-      file && isFocusedFile && !reference ? state.activeFileSearchMatches : [],
-    [state.activeFileSearchMatches, isFocusedFile, file, reference]
+    () => (isFocusedFile && !reference ? state.activeFileSearchMatches : []),
+    [state.activeFileSearchMatches, isFocusedFile, reference]
   );
 
   // Keying on reviewBase forces a remount when the user picks a new base.
   // Otherwise the file-content fetch for the new base can land before the new
   // patch, and Pierre briefly reconciles old-patch + new-content → "trailing
   // context mismatch" warnings in the console.
+  const renderKey = () =>
+    `${file.path}:${fileOccurrence ?? ""}:${state.reviewBase ?? ""}:${state.activeDiffBase ?? ""}:${state.snapshotId ?? ""}`;
+  const renderActiveSearchMatch = () =>
+    !reference &&
+    isFocusedFile &&
+    state.activeSearchMatch?.filePath === file.path
+      ? state.activeSearchMatch
+      : null;
+  const getDiffViewerPatchProps = (): Pick<
+    React.ComponentProps<typeof DiffViewer>,
+    | "patch"
+    | "fileOccurrence"
+    | "filePath"
+    | "fileContents"
+    | "oldPath"
+    | "status"
+    | "reviewBase"
+    | "reviewSnapshotId"
+    | "imagePreviewAvailable"
+    | "imageSnapshotId"
+    | "contextExpansionAvailable"
+    | "prUrl"
+    | "prDiffScope"
+    | "isFocused"
+    | "diffStyle"
+    | "diffOverflow"
+    | "diffIndicators"
+    | "lineDiffType"
+    | "disableLineNumbers"
+    | "disableBackground"
+    | "expandUnchanged"
+    | "fontFamily"
+    | "fontSize"
+    | "annotations"
+    | "selectedAnnotationId"
+    | "scrollTargetAnnotation"
+    | "pendingSelection"
+    | "compactTouchLayout"
+    | "onLineSelection"
+    | "onAddAnnotation"
+    | "onAddFileComment"
+  > => ({
+    patch,
+    fileOccurrence,
+    filePath: file.path,
+    fileContents: reference?.fileContents,
+    oldPath: file.oldPath,
+    status: file.status,
+    reviewBase: state.reviewBase,
+    reviewSnapshotId: state.snapshotId,
+    imagePreviewAvailable: state.imagePreviewAvailable,
+    imageSnapshotId: state.snapshotId,
+    contextExpansionAvailable:
+      reference?.unchanged === true ? false : state.contextExpansionAvailable,
+    prUrl: state.prMetadata?.url,
+    prDiffScope: state.prDiffScope,
+    isFocused: isFocusedFile,
+    diffStyle: reference?.unchanged === true ? "unified" : state.diffStyle,
+    diffOverflow: state.diffOverflow,
+    diffIndicators: state.diffIndicators,
+    lineDiffType: state.lineDiffType,
+    disableLineNumbers: state.disableLineNumbers,
+    disableBackground: state.disableBackground,
+    expandUnchanged: reference ? true : state.expandUnchanged,
+    fontFamily: state.fontFamily,
+    fontSize: state.fontSize,
+    annotations: fileAnnotations,
+    selectedAnnotationId: state.selectedAnnotationId,
+    scrollTargetAnnotation: state.scrollTargetAnnotation,
+    pendingSelection: selection,
+    compactTouchLayout: state.isCompactTouchLayout,
+    onLineSelection: reference ? setReferenceSelection : state.onLineSelection,
+    onAddAnnotation: (
+      type,
+      text,
+      suggestedCode,
+      originalCode,
+      label,
+      decorations,
+      tokenMeta
+    ) => {
+      if (!selection) {
+        return;
+      }
+      state.onAddAnnotationForFile(
+        file.path,
+        type,
+        text,
+        suggestedCode,
+        originalCode,
+        label,
+        decorations,
+        tokenMeta,
+        reference
+          ? {
+              file,
+              range: selection,
+              ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
+            }
+          : undefined
+      );
+      if (reference) {
+        setReferenceSelection(null);
+      }
+    },
+    onAddFileComment: (text) => {
+      state.onAddFileCommentForFile(file.path, text, fileOccurrence);
+    },
+  });
   return (
-    <div
-      key={`${file.path}:${fileOccurrence ?? ""}:${state.reviewBase ?? ""}:${state.activeDiffBase ?? ""}:${state.snapshotId ?? ""}`}
-      className="relative h-full"
-    >
+    <div key={renderKey()} className="relative h-full">
       <DiffViewer
-        patch={patch}
-        fileOccurrence={fileOccurrence}
-        filePath={file.path}
-        fileContents={reference?.fileContents}
-        oldPath={file.oldPath}
-        status={file.status}
-        reviewBase={state.reviewBase}
-        reviewSnapshotId={state.snapshotId}
-        imagePreviewAvailable={state.imagePreviewAvailable}
-        imageSnapshotId={state.snapshotId}
-        contextExpansionAvailable={
-          reference?.unchanged ? false : state.contextExpansionAvailable
-        }
-        prUrl={state.prMetadata?.url}
-        prDiffScope={state.prDiffScope}
-        isFocused={isFocusedFile}
-        diffStyle={reference?.unchanged ? "unified" : state.diffStyle}
-        diffOverflow={state.diffOverflow}
-        diffIndicators={state.diffIndicators}
-        lineDiffType={state.lineDiffType}
-        disableLineNumbers={state.disableLineNumbers}
-        disableBackground={state.disableBackground}
-        expandUnchanged={reference ? true : state.expandUnchanged}
-        fontFamily={state.fontFamily}
-        fontSize={state.fontSize}
-        annotations={fileAnnotations}
-        selectedAnnotationId={state.selectedAnnotationId}
-        scrollTargetAnnotation={state.scrollTargetAnnotation}
-        pendingSelection={selection}
-        compactTouchLayout={state.isCompactTouchLayout}
-        onLineSelection={
-          reference ? setReferenceSelection : state.onLineSelection
-        }
-        onAddAnnotation={(
-          type,
-          text,
-          suggestedCode,
-          originalCode,
-          label,
-          decorations,
-          tokenMeta
-        ) => {
-          if (!selection) {
-            return;
-          }
-          state.onAddAnnotationForFile(
-            file.path,
-            type,
-            text,
-            suggestedCode,
-            originalCode,
-            label,
-            decorations,
-            tokenMeta,
-            reference
-              ? {
-                  file,
-                  range: selection,
-                  ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
-                }
-              : undefined
-          );
-          if (reference) {
-            setReferenceSelection(null);
-          }
-        }}
-        onAddFileComment={(text) => {
-          state.onAddFileCommentForFile(file.path, text, fileOccurrence);
-        }}
-        onEditAnnotation={state.onEditAnnotation}
-        onSelectAnnotation={state.onSelectAnnotation}
-        onDeleteAnnotation={state.onDeleteAnnotation}
+        {...getDiffViewerPatchProps()}
+        {...{ onEditAnnotation: state.onEditAnnotation }}
+        {...{ onSelectAnnotation: state.onSelectAnnotation }}
+        {...{ onDeleteAnnotation: state.onDeleteAnnotation }}
         isViewed={state.viewedFiles.has(file.path)}
         isGenerated={state.generatedFiles.has(file.path)}
         onToggleViewed={() => {
           state.onToggleViewed(file.path);
         }}
-        showViewedControls={!reference?.unchanged && state.showViewedControls}
+        showViewedControls={
+          reference?.unchanged !== true && state.showViewedControls
+        }
         isStaged={state.stagedFiles.has(file.path)}
         isStaging={state.stagingFile === file.path}
         onStage={() => {
@@ -205,7 +240,9 @@ export const ReviewFileDiff: React.FC<{
             ? state.canStagePath(file.path)
             : state.canStageFiles
         }
-        showStageControls={!reference?.unchanged && state.showStageControls}
+        showStageControls={
+          reference?.unchanged !== true && state.showStageControls
+        }
         stageError={state.stageError}
         searchQuery={
           reference || state.isSearchPending ? "" : state.debouncedSearchQuery
@@ -214,15 +251,9 @@ export const ReviewFileDiff: React.FC<{
         activeSearchMatchId={
           !reference && isFocusedFile ? state.activeSearchMatchId : null
         }
-        activeSearchMatch={
-          !reference &&
-          isFocusedFile &&
-          state.activeSearchMatch?.filePath === file.path
-            ? state.activeSearchMatch
-            : null
-        }
+        activeSearchMatch={renderActiveSearchMatch()}
         aiAvailable={state.aiAvailable}
-        onAskAI={(question) =>
+        onAskAI={(question): Promise<boolean | undefined> | undefined =>
           state.onAskAIForFile(
             file.path,
             question,
@@ -237,21 +268,25 @@ export const ReviewFileDiff: React.FC<{
           )
         }
         isAILoading={state.isAILoading}
-        onViewAIResponse={state.onViewAIResponse}
+        {...{ onViewAIResponse: state.onViewAIResponse }}
         aiMessages={aiMessagesForFile}
-        onClickAIMarker={state.onClickAIMarker}
-        aiHistoryMessages={
-          reference
-            ? aiMessagesForFile
-            : isFocusedFile
-              ? state.aiHistoryForSelection
-              : []
-        }
-        onCodeNavRequest={state.onCodeNavRequest}
-        onTokenHoverEnter={state.onTokenHoverEnter}
-        onTokenHoverLeave={state.onTokenHoverLeave}
+        {...{ onClickAIMarker: state.onClickAIMarker }}
+        aiHistoryMessages={(() => {
+          if (reference) {
+            return aiMessagesForFile;
+          }
+
+          if (isFocusedFile) {
+            return state.aiHistoryForSelection;
+          }
+
+          return [];
+        })()}
+        {...{ onCodeNavRequest: state.onCodeNavRequest }}
+        {...{ onTokenHoverEnter: state.onTokenHoverEnter }}
+        {...{ onTokenHoverLeave: state.onTokenHoverLeave }}
         reviewFilePaths={reviewFilePaths}
-        onOpenReviewFile={state.openDiffFile}
+        {...{ onOpenReviewFile: state.openDiffFile }}
         markdownPreviewSupported={!reference && !!state.markdownPreview}
         markdownView={
           state.markdownPreview
@@ -265,8 +300,8 @@ export const ReviewFileDiff: React.FC<{
           state.markdownPreview
             ? (view, how) => {
                 (how === "chosen"
-                  ? state.markdownPreview!.choose
-                  : state.markdownPreview!.show)(file.path, view);
+                  ? defined(state.markdownPreview).choose
+                  : defined(state.markdownPreview).show)(file.path, view);
               }
             : undefined
         }

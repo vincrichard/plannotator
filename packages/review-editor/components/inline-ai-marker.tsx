@@ -22,6 +22,7 @@ export const InlineAIMarker: React.FC<InlineAIMarkerProps> = ({
   onClick,
 }) => (
   <button
+    type="button"
     data-ai-question-id={questionId}
     onClick={() => {
       onClick(questionId);

@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 
+import { instanceOrNull } from "../utils/values";
+
 /**
  * Returns an onKeyDown handler that inserts two spaces on Tab press in a textarea.
  * Pass the state setter for the textarea value.
@@ -14,13 +16,17 @@ export const useTabIndent = (
       }
 
       e.preventDefault();
-      const target = e.target as HTMLTextAreaElement;
+      const target = instanceOrNull(e.target, HTMLTextAreaElement);
+      if (!target) {
+        return;
+      }
       const start = target.selectionStart;
       const end = target.selectionEnd;
 
-      setValue((prev) => `${prev.substring(0, start)}  ${prev.substring(end)}`);
+      setValue((prev) => `${prev.slice(0, start)}  ${prev.slice(end)}`);
       requestAnimationFrame(() => {
-        target.selectionStart = target.selectionEnd = start + 2;
+        target.selectionEnd = start + 2;
+        target.selectionStart = target.selectionEnd;
       });
     },
     [setValue]

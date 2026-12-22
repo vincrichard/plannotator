@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import React, { useState } from "react";
 
 import type { MarkdownFileView } from "../utils/markdown-preview";
+import { hasText } from "../utils/values";
 
 /**
  * One control per Markdown file: a header button naming the view the file is
@@ -93,16 +94,24 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
   const [open, setOpen] = useState(false);
   const rendered = view !== "source";
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
-  const title = disabledReason
-    ? disabledReason
-    : rendered
-      ? `Showing ${LABEL[view]}. Select text to comment. P: next view`
-      : "Show this Markdown file as Source, Changes or Read. P: next view";
+  const resolveTitle = () => {
+    if (hasText(disabledReason)) {
+      return disabledReason;
+    }
+
+    if (rendered) {
+      return `Showing ${LABEL[view]}. Select text to comment. P: next view`;
+    }
+
+    return "Show this Markdown file as Source, Changes or Read. P: next view";
+  };
+  const title = resolveTitle();
 
   const trigger = touch ? (
     // Drawn 36 px; the ::after box makes the hit area 44 px (4 px past each
     // edge), which the 44 px compact header leaves room for.
     <button
+      aria-label={`${LABEL[view]} view of ${name}`}
       type="button"
       className={`focus-visible:ring-primary/60 relative ml-1 flex h-9 flex-none items-center gap-1 rounded-md px-2 text-xs transition-colors after:absolute after:-inset-1 after:content-[''] focus-visible:ring-1 focus-visible:outline-none disabled:opacity-50 ${
         rendered ? "bg-primary/10 text-primary" : "text-muted-foreground"
@@ -110,6 +119,7 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
     />
   ) : (
     <button
+      aria-label={`${LABEL[view]} view of ${name}`}
       type="button"
       className={`focus-visible:ring-primary/60 data-[popup-open]:bg-muted flex flex-none items-center gap-1 rounded-md border text-xs leading-none transition-colors focus-visible:ring-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
         iconOnly ? "px-1.5 py-[3px]" : "px-2 py-[3px]"
@@ -123,18 +133,18 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
 
   return (
     <Menu.Root
-      open={open && !disabledReason}
+      open={open && !hasText(disabledReason)}
       onOpenChange={setOpen}
       modal={touch}
-      disabled={!!disabledReason}
+      disabled={hasText(disabledReason)}
     >
       <Menu.Trigger
         render={trigger}
-        disabled={!!disabledReason}
+        disabled={hasText(disabledReason)}
         data-markdown-view-menu=""
         data-markdown-view={view}
         aria-label={`${LABEL[view]} view of ${name}`}
-        title={touch && !disabledReason ? undefined : title}
+        title={touch && !hasText(disabledReason) ? undefined : title}
         // The header row toggles the file's collapse on click.
         onClick={(event) => {
           event.stopPropagation();
@@ -163,8 +173,7 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
           sideOffset={4}
           className={
             touch
-              ? // The sheet ignores the anchor: pinned to the bottom edge, full width.
-                "!fixed !inset-x-0 !top-auto !bottom-0 !left-0 z-[111] !w-full !transform-none outline-none"
+              ? "!fixed !inset-x-0 !top-auto !bottom-0 !left-0 z-[111] !w-full !transform-none outline-none"
               : "z-50 outline-none"
           }
         >
@@ -184,9 +193,14 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
             )}
             <Menu.RadioGroup
               value={view}
-              onValueChange={(value) => {
-                if (value !== view) {
-                  onChoose(value as MarkdownFileView);
+              onValueChange={(value: unknown) => {
+                if (
+                  value !== view &&
+                  (value === "read" ||
+                    value === "changes" ||
+                    value === "source")
+                ) {
+                  onChoose(value);
                 }
               }}
             >

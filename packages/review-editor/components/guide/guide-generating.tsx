@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import React, { useMemo, useState } from "react";
 
 import { useJobLogs } from "../../dock/job-logs-context";
+import { hasText } from "../../utils/values";
 import { LiveLogViewer } from "../live-log-viewer";
 
 const STATUS_LABEL: Record<AgentJobInfo["status"], string> = {
@@ -62,11 +63,11 @@ export const GuideGenerating: React.FC<GuideGeneratingProps> = ({
       </div>
       <p className="text-muted-foreground mt-1.5 max-w-[72ch] text-[13px] leading-relaxed">
         The agent is reading the changeset and organizing it into sections. The
-        guide replaces this page when it's ready.
+        guide replaces this page when it&apos;s ready.
       </p>
       <p className="text-muted-foreground/60 mt-2 font-mono text-[11px]">
         {job.label}
-        {job.model ? ` · ${job.model}` : ""} ·{" "}
+        {hasText(job.model) ? ` · ${job.model}` : ""} ·{" "}
         <ElapsedTime startedAt={job.startedAt} />
       </p>
 

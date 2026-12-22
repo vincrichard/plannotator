@@ -5,6 +5,8 @@ import type {
 import type { SelectedLineRange } from "@plannotator/ui/types";
 import React from "react";
 
+import { hasNumber, hasText, textOr } from "../../utils/values";
+
 // `renamed`/`moved` are handled by the early return in getChangeSymbol, so they
 // intentionally have no entry here.
 const changeSymbols: Record<string, string> = {
@@ -41,7 +43,10 @@ export const getChangeClass = (changeType: string): string => {
 };
 
 export const getDisplayName = (change: SemanticDiffChange): string => {
-  if (change.oldEntityName && change.oldEntityName !== change.entityName) {
+  if (
+    hasText(change.oldEntityName) &&
+    change.oldEntityName !== change.entityName
+  ) {
     return `${change.oldEntityName} -> ${change.entityName}`;
   }
   return change.entityName;
@@ -50,14 +55,14 @@ export const getDisplayName = (change: SemanticDiffChange): string => {
 export const getBinaryDisplayName = (
   change: SemanticDiffBinaryChange
 ): string => {
-  if (change.oldFilePath && change.oldFilePath !== change.filePath) {
+  if (hasText(change.oldFilePath) && change.oldFilePath !== change.filePath) {
     return `${change.oldFilePath} -> ${change.filePath}`;
   }
   return "file";
 };
 
 export const getBinaryStatus = (change: SemanticDiffBinaryChange): string =>
-  change.fileStatus || change.changeType;
+  textOr(change.fileStatus, change.changeType);
 
 export const lineSelectionForChange = (
   change: SemanticDiffChange
@@ -65,13 +70,13 @@ export const lineSelectionForChange = (
   const deleted = change.changeType === "deleted";
   const start = deleted ? change.oldStartLine : change.startLine;
   const end = deleted ? change.oldEndLine : change.endLine;
-  if (!start || start < 1) {
+  if (!hasNumber(start) || start < 1) {
     return null;
   }
 
   return {
     start,
-    end: end && end >= start ? end : start,
+    end: hasNumber(end) && end >= start ? end : start,
     side: deleted ? "deletions" : "additions",
   };
 };
@@ -149,7 +154,7 @@ export const SemanticDiffRows = ({
         onClick={() => {
           onOpenChange(change);
         }}
-        title={`${change.filePath}${change.startLine ? `:${change.startLine}` : ""}`}
+        title={`${change.filePath}${hasNumber(change.startLine) ? `:${change.startLine}` : ""}`}
       >
         <span
           className={`semantic-diff-symbol semantic-diff-symbol-${getChangeClass(change.changeType)}`}

@@ -3,9 +3,12 @@ import type {
   SemanticDiffChange,
   SemanticDiffResponse,
 } from "@plannotator/shared/semantic-diff-types";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { isOrphanChange } from "../dock/panels/semantic-diff-shared";
+import { readResponse, isSemantic } from "../utils/api-responses";
+import { consume, noop } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 /**
  * Single shared fetch of the semantic diff, cached by the active patch so every
@@ -32,39 +35,44 @@ const fetchSemanticDiff = async (): Promise<SemanticDiffResponse> => {
   if (!res.ok) {
     throw new Error("Semantic diff failed");
   }
-  return await (res.json() as Promise<SemanticDiffResponse>);
+  return await readResponse(res, isSemantic);
 };
 
-const loadSemanticDiff = (rawPatch: string): Promise<SemanticDiffResponse> => {
+const loadSemanticDiff = async (
+  rawPatch: string
+): Promise<SemanticDiffResponse> => {
   if (cacheKey === rawPatch && cachePromise) {
-    return cachePromise;
+    return await cachePromise;
   }
   cacheKey = rawPatch;
 
-  const attempt = async (): Promise<SemanticDiffResponse> => {
-    for (let i = 0; ; i += 1) {
-      let result: SemanticDiffResponse;
-      try {
-        result = await fetchSemanticDiff();
-      } catch (error) {
-        result = {
-          status: "error",
-          reason: "fetch-failed",
-          message: error instanceof Error ? error.message : String(error),
-        };
-      }
-      // 'unavailable' means sem isn't installed — retrying won't change that.
-      if (result.status !== "error" || i >= RETRY_DELAYS_MS.length) {
-        return result;
-      }
-      await new Promise((resolve) => {
-        setTimeout(resolve, RETRY_DELAYS_MS[i]);
-      });
-      if (cacheKey !== rawPatch) {
-        return result;
-        // patch changed mid-retry; let the new fetch win
-      }
+  const attempt = async (i = 0): Promise<SemanticDiffResponse> => {
+    let result: SemanticDiffResponse;
+    try {
+      result = await fetchSemanticDiff();
+    } catch (error) {
+      result = {
+        status: "error",
+        reason: "fetch-failed",
+        message: error instanceof Error ? error.message : String(error),
+      };
     }
+    // 'unavailable' means sem isn't installed — retrying won't change that.
+    if (result.status !== "error" || i >= RETRY_DELAYS_MS.length) {
+      return result;
+    }
+    const { promise: delay, resolve: accept } =
+      Promise.withResolvers<undefined>();
+    const resolve = () => {
+      accept(undefined);
+    };
+    setTimeout(resolve, RETRY_DELAYS_MS[i]);
+    await delay;
+    if (cacheKey !== rawPatch) {
+      return result;
+      // patch changed mid-retry; let the new fetch win
+    }
+    return await attempt(i + 1);
   };
 
   const promise = attempt().then((data) => {
@@ -91,7 +99,7 @@ const loadSemanticDiff = (rawPatch: string): Promise<SemanticDiffResponse> => {
     return data;
   });
   cachePromise = promise;
-  return promise;
+  return await promise;
 };
 
 export interface FileSemanticChanges {
@@ -116,38 +124,41 @@ export const useFileSemanticChanges = (
     enabled ? { ...EMPTY, loading: true } : EMPTY
   );
 
-  useEffect(() => {
-    if (!enabled) {
-      setState(EMPTY);
-      return;
-    }
-
-    let cancelled = false;
-    setState((prev) => (prev.loading ? prev : { ...prev, loading: true }));
-
-    loadSemanticDiff(rawPatch).then((data) => {
-      if (cancelled) {
-        return;
-      }
-      if (data.status !== "ok") {
+  useOnChange(
+    useMemo(() => [filePath, rawPatch, enabled], [filePath, rawPatch, enabled]),
+    () => {
+      if (!enabled) {
         setState(EMPTY);
-        return;
+        return noop;
       }
-      setState({
-        loading: false,
-        changes: data.changes.filter(
-          (c) => c.filePath === filePath && !isOrphanChange(c)
-        ),
-        binaryChanges: data.binaryChanges.filter(
-          (c) => c.filePath === filePath
-        ),
-      });
-    });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [filePath, rawPatch, enabled]);
+      let cancelled = false;
+      setState((prev) => (prev.loading ? prev : { ...prev, loading: true }));
+
+      void consume(loadSemanticDiff(rawPatch), (data) => {
+        if (cancelled) {
+          return;
+        }
+        if (data.status !== "ok") {
+          setState(EMPTY);
+          return;
+        }
+        setState({
+          loading: false,
+          changes: data.changes.filter(
+            (c) => c.filePath === filePath && !isOrphanChange(c)
+          ),
+          binaryChanges: data.binaryChanges.filter(
+            (c) => c.filePath === filePath
+          ),
+        });
+      });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+  );
 
   return state;
 };

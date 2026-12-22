@@ -1,7 +1,10 @@
 import type { CodeTourData } from "@plannotator/shared/tour";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 
 import { DEMO_TOUR, DEMO_TOUR_ID } from "../../demo-tour";
+import { readResponse } from "../../utils/api-responses";
+import { consume, noop } from "../../utils/values";
+import { useOnChange } from "../use-on-change";
 
 export type {
   TourDiffAnchor,
@@ -46,9 +49,9 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
   // clobber state after a later retry resolves first. Mirrors useGuideData.
   const [refreshNonce, setRefreshNonce] = useState(0);
 
-  const fetchTour = useCallback((): (() => void) | void => {
+  const fetchTour = useCallback((): (() => void) | undefined => {
     if (!jobId) {
-      return;
+      return noop;
     }
     setLoading(true);
     setError(null);
@@ -57,9 +60,11 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
     if (jobId === DEMO_TOUR_ID) {
       skipNextSaveRef.current = true;
       setTour(DEMO_TOUR);
-      setChecked(new Array(DEMO_TOUR.qa_checklist.length).fill(false));
+      setChecked(
+        Array.from({ length: DEMO_TOUR.qa_checklist.length }, () => false)
+      );
       setLoading(false);
-      return;
+      return noop;
     }
 
     // Out-of-order guard: jobId can change (switching to a different completed
@@ -69,16 +74,20 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
     // returned cleanup whenever jobId changes (or on unmount).
     let cancelled = false;
 
-    fetch(`/api/tour/${jobId}`)
-      .then((res) => {
+    consume(
+      fetch(`/api/tour/${jobId}`).then(async (res) => {
         if (!res.ok) {
           throw new Error(
             res.status === 404 ? "Tour not found" : `HTTP ${res.status}`
           );
         }
-        return res.json();
-      })
-      .then((data: CodeTourData) => {
+        return await readResponse(
+          res,
+          (value): value is Record<string, unknown> & CodeTourData =>
+            Array.isArray(value.stops) && Array.isArray(value.qa_checklist)
+        );
+      }),
+      (data: CodeTourData) => {
         if (cancelled) {
           return;
         }
@@ -87,30 +96,26 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
         setChecked(
           data.checklist?.length > 0
             ? data.checklist
-            : new Array(data.qa_checklist.length).fill(false)
+            : Array.from({ length: data.qa_checklist.length }, () => false)
         );
         setLoading(false);
-      })
-      .catch((error_) => {
-        if (cancelled) {
-          return;
-        }
-        setError(error_ instanceof Error ? error_.message : String(error_));
-        setLoading(false);
-      });
+      }
+    ).catch((error_: unknown) => {
+      if (cancelled) {
+        return;
+      }
+      setError(error_ instanceof Error ? error_.message : String(error_));
+      setLoading(false);
+    });
 
     return () => {
       cancelled = true;
     };
   }, [jobId]);
 
-  useEffect(
-    () => fetchTour(),
-    // refreshNonce has no bearing on WHAT is fetched (fetchTour already
-    // captures jobId) — it exists purely to force this effect to re-run on
-    // retry(), so the cancellation guard is owned by the same effect
-    // instance for every fetch, manual retries included.
-    [fetchTour, refreshNonce]
+  useOnChange(
+    useMemo(() => [fetchTour, refreshNonce], [fetchTour, refreshNonce]),
+    () => fetchTour()
   );
 
   const saveChecklist = useCallback(
@@ -133,7 +138,7 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ checked: payload }),
-        }).catch(() => {});
+        }).catch(noop);
       }, 500);
     },
     [jobId]
@@ -146,7 +151,7 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
     skipNextSaveRef.current = false;
     setChecked((prev) => {
       const next = [...prev];
-      next[index] = !next[index];
+      next[index] = next[index] !== true;
       return next;
     });
   }, []);
@@ -180,7 +185,7 @@ export const useTourData = (jobId: string): UseTourDataReturn => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ checked: payload }),
         keepalive: true,
-      }).catch(() => {});
+      }).catch(noop);
     },
     [jobId]
   );

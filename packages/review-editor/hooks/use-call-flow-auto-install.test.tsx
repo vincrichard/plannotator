@@ -1,19 +1,32 @@
 /** DOM-gated contract tests for one-shot Call flow background installation. */
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { parseCallFlowInstallRequest } from "@plannotator/shared/call-flow-languages";
 import type { CallFlowLanguageId } from "@plannotator/shared/call-flow-languages";
 import type {
   CallFlowAdvert,
   CallFlowInstallStatus,
 } from "@plannotator/shared/call-flow-types";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import {
+  repeatWhile,
+  asyncStub,
+  requestText,
+  stubFetchFn,
+  must,
+  act,
+} from "../testing/helpers";
 import { useCallFlowAutoInstall } from "./use-call-flow-auto-install";
 import { useCallFlowInstall } from "./use-call-flow-install";
 
+const installRequest = (body: unknown) => ({
+  languageIds: must(
+    parseCallFlowInstallRequest(JSON.parse(requestText(body)))?.languageIds
+  ),
+});
 const hasDom = typeof document !== "undefined";
 const originalFetch = globalThis.fetch;
 let host: HTMLDivElement | null = null;
@@ -70,19 +83,19 @@ const Harness = ({
   );
 };
 
-async function render(
+const render = async (
   enabled: boolean,
   capability: CallFlowAdvert,
   onInstalled: () => Promise<void>,
   consentAcknowledged = true
-) {
+) => {
   if (!host) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
-    root!.render(
+    must(root).render(
       <Harness
         enabled={enabled}
         consentAcknowledged={consentAcknowledged}
@@ -92,22 +105,26 @@ async function render(
     );
     await Promise.resolve();
   });
-}
+};
 
 const waitFor = async (predicate: () => boolean, label: string) => {
-  for (let attempt = 0; attempt < 300; attempt += 1) {
-    if (predicate()) {
-      return;
+  await repeatWhile(
+    300,
+    () => !predicate(),
+    async () => {
+      await act(async () => {
+        await Bun.sleep(5);
+      });
     }
-    await act(async () => {
-      await Bun.sleep(5);
-    });
+  );
+  if (predicate()) {
+    return;
   }
   throw new Error(`Timed out waiting for ${label}`);
 };
 
 const jsonResponse = (payload: CallFlowInstallStatus): Response =>
-  new Response(JSON.stringify(payload), {
+  Response.json(payload, {
     status: 200,
     headers: { "content-type": "application/json" },
   });
@@ -115,49 +132,51 @@ const jsonResponse = (payload: CallFlowInstallStatus): Response =>
 afterEach(async () => {
   globalThis.fetch = originalFetch;
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
   host = null;
 });
 
+const installedByDefault = async () => {};
+
 describe("useCallFlowAutoInstall", () => {
   test.skipIf(!hasDom)(
     "starts each target once per review session across toggle cycles",
     async () => {
       const bodies: unknown[] = [];
-      globalThis.fetch = stubFetchFn(async (_input, init) => {
-        bodies.push(JSON.parse(String(init?.body)));
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        bodies.push(JSON.parse(requestText(init?.body)));
         return jsonResponse({
           state: "done",
           languageIds: ["javascript-typescript"],
         });
       });
-      const onInstalled = async () => {};
+
       const plan = advert(["javascript-typescript"]);
 
       await render(
         false,
         { ...plan, enabled: false, state: "disabled" },
-        onInstalled
+        installedByDefault
       );
       expect(bodies).toHaveLength(0);
-      await render(true, plan, onInstalled);
+      await render(true, plan, installedByDefault);
       await waitFor(() => bodies.length === 1, "first automatic install");
       await render(
         true,
-        { ...plan, installPlan: { ...plan.installPlan! } },
-        onInstalled
+        { ...plan, installPlan: { ...must(plan.installPlan) } },
+        installedByDefault
       );
       expect(bodies).toHaveLength(1);
 
       await render(
         false,
         { ...plan, enabled: false, state: "disabled" },
-        onInstalled
+        installedByDefault
       );
-      await render(true, plan, onInstalled);
+      await render(true, plan, installedByDefault);
       await act(async () => {
         await Bun.sleep(30);
       });
@@ -169,8 +188,8 @@ describe("useCallFlowAutoInstall", () => {
     "waits for the updated consent dialog acknowledgment",
     async () => {
       const bodies: unknown[] = [];
-      globalThis.fetch = stubFetchFn(async (_input, init) => {
-        bodies.push(JSON.parse(String(init?.body)));
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        bodies.push(JSON.parse(requestText(init?.body)));
         return jsonResponse({ state: "done", languageIds: ["python"] });
       });
       const plan = advert(["python"]);
@@ -195,16 +214,14 @@ describe("useCallFlowAutoInstall", () => {
     async () => {
       const bodies: unknown[] = [];
       let reconciliations = 0;
-      globalThis.fetch = stubFetchFn(async (_input, init) => {
-        const body = JSON.parse(String(init?.body)) as {
-          languageIds: CallFlowLanguageId[];
-        };
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        const body = installRequest(init?.body);
         bodies.push(body);
         return jsonResponse({ state: "done", languageIds: body.languageIds });
       });
-      const onInstalled = async () => {
+      const onInstalled = asyncStub(() => {
         reconciliations += 1;
-      };
+      });
 
       await render(true, advert(["python"]), onInstalled);
       await waitFor(
@@ -225,7 +242,7 @@ describe("useCallFlowAutoInstall", () => {
     "does not loop after failure and retries only on explicit action",
     async () => {
       let posts = 0;
-      globalThis.fetch = stubFetchFn(async () => {
+      globalThis.fetch = stubFetchFn(() => {
         posts += 1;
         return jsonResponse({
           state: "error",
@@ -234,17 +251,16 @@ describe("useCallFlowAutoInstall", () => {
         });
       });
       const plan = advert(["python"]);
-      const onInstalled = async () => {};
 
-      await render(true, plan, onInstalled);
+      await render(true, plan, installedByDefault);
       await waitFor(
         () => host?.querySelector("[data-state]")?.textContent === "error",
         "install error"
       );
       await render(
         true,
-        { ...plan, installPlan: { ...plan.installPlan! } },
-        onInstalled
+        { ...plan, installPlan: { ...must(plan.installPlan) } },
+        installedByDefault
       );
       await act(async () => {
         await Bun.sleep(30);
@@ -263,10 +279,8 @@ describe("useCallFlowAutoInstall", () => {
     "attempts a newly required target after an earlier target fails",
     async () => {
       const bodies: { languageIds: CallFlowLanguageId[] }[] = [];
-      globalThis.fetch = stubFetchFn(async (_input, init) => {
-        const body = JSON.parse(String(init?.body)) as {
-          languageIds: CallFlowLanguageId[];
-        };
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        const body = installRequest(init?.body);
         bodies.push(body);
         return jsonResponse(
           body.languageIds.includes("python")
@@ -289,7 +303,10 @@ describe("useCallFlowAutoInstall", () => {
       await waitFor(() => bodies.length === 2, "Go automatic install");
       await render(
         true,
-        { ...advert(["go"]), installPlan: { ...advert(["go"]).installPlan! } },
+        {
+          ...advert(["go"]),
+          installPlan: { ...must(advert(["go"]).installPlan) },
+        },
         async () => {}
       );
       await act(async () => {
@@ -307,10 +324,8 @@ describe("useCallFlowAutoInstall", () => {
     "filters a failed target out of a mixed plan and starts only the new target",
     async () => {
       const bodies: { languageIds: CallFlowLanguageId[] }[] = [];
-      globalThis.fetch = stubFetchFn(async (_input, init) => {
-        const body = JSON.parse(String(init?.body)) as {
-          languageIds: CallFlowLanguageId[];
-        };
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        const body = installRequest(init?.body);
         bodies.push(body);
         return jsonResponse(
           body.languageIds.includes("python")
@@ -343,10 +358,8 @@ describe("useCallFlowAutoInstall", () => {
     "gives a queued target its own attempt when an earlier pack in the flight fails",
     async () => {
       const bodies: { languageIds: CallFlowLanguageId[] }[] = [];
-      globalThis.fetch = stubFetchFn(async (_input, init) => {
-        const body = JSON.parse(String(init?.body)) as {
-          languageIds: CallFlowLanguageId[];
-        };
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        const body = installRequest(init?.body);
         bodies.push(body);
         return jsonResponse(
           body.languageIds.includes("python")
@@ -373,7 +386,7 @@ describe("useCallFlowAutoInstall", () => {
     "never installs for an override or other unmanaged runtime",
     async () => {
       let posts = 0;
-      globalThis.fetch = stubFetchFn(async () => {
+      globalThis.fetch = stubFetchFn(() => {
         posts += 1;
         return jsonResponse({ state: "done", languageIds: ["python"] });
       });

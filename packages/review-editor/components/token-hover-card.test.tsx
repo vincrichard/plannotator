@@ -15,13 +15,13 @@ import type {
   CodeNavHoverResponse,
   CodeNavRequest,
 } from "@plannotator/shared/code-nav";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { useTokenHover } from "../hooks/use-token-hover";
 import type { TokenHoverState } from "../hooks/use-token-hover";
-import { stubFetchFn } from "../testing/helpers";
+import { stubFetchFn, must, act } from "../testing/helpers";
 import { TokenHoverCard } from "./token-hover-card";
 
 const hasDom = typeof document !== "undefined";
@@ -74,8 +74,8 @@ const render = async (node: React.ReactElement): Promise<HTMLElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(node);
+  await act(() => {
+    must(root).render(node);
   });
   const card = document.querySelector("[data-token-hover-card]");
   if (!(card instanceof HTMLElement)) {
@@ -87,7 +87,7 @@ const render = async (node: React.ReactElement): Promise<HTMLElement> => {
 afterEach(async () => {
   if (root) {
     const current = root;
-    await act(async () => {
+    await act(() => {
       current.unmount();
     });
     root = null;
@@ -248,13 +248,15 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
         hover={state(response())}
         onPointerEnter={() => {}}
         onPointerLeave={() => {}}
-        onSelectLocation={(location) => selected.push(location)}
+        onSelectLocation={(location) => {
+          selected.push(location);
+        }}
       />
     );
 
     const link = card.querySelector("button");
-    await act(async () => {
-      link!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await act(() => {
+      must(link).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     expect(selected).toHaveLength(1);
@@ -265,14 +267,13 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
   test("opens end to end from a hover answer, with no card before one arrives", async () => {
     const originalFetch = globalThis.fetch;
     let settle: ((data: CodeNavHoverResponse) => void) | null = null;
-    globalThis.fetch = stubFetchFn(
-      () =>
-        new Promise((resolve) => {
-          settle = (data) => {
-            resolve(new Response(JSON.stringify(data)));
-          };
-        })
-    );
+    globalThis.fetch = stubFetchFn(async () => {
+      const { promise, resolve } = Promise.withResolvers<Response>();
+      settle = (data) => {
+        resolve(Response.json(data));
+      };
+      return await promise;
+    });
     jest.useFakeTimers();
 
     let hover: ReturnType<typeof useTokenHover> | null = null;
@@ -281,8 +282,8 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
       return hover.hover ? (
         <TokenHoverCard
           hover={hover.hover}
-          onPointerEnter={hover.onCardEnter}
-          onPointerLeave={hover.onCardLeave}
+          {...{ onPointerEnter: hover.onCardEnter }}
+          {...{ onPointerLeave: hover.onCardLeave }}
           onSelectLocation={() => {}}
         />
       ) : null;
@@ -292,16 +293,16 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
-        root!.render(<Harness />);
+      await act(() => {
+        must(root).render(<Harness />);
       });
 
       const token = document.createElement("span");
       document.body.append(token);
-      await act(async () => {
-        hover!.onTokenHoverEnter(REQUEST, token);
+      await act(() => {
+        must(hover).onTokenHoverEnter(REQUEST, token);
       });
-      await act(async () => {
+      await act(() => {
         jest.advanceTimersByTime(350);
       });
       // Dwell passed, answer not back: still nothing on screen. No skeleton,
@@ -309,7 +310,7 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
       expect(document.querySelector("[data-token-hover-card]")).toBeNull();
 
       await act(async () => {
-        settle!(response());
+        must(settle)(response());
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -317,8 +318,8 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
       const card = document.querySelector("[data-token-hover-card]");
       expect(card).not.toBeNull();
       // Portaled out of the React host so it escapes the panel overflow.
-      expect(card!.parentElement).toBe(document.body);
-      expect(card!.textContent).toContain("src/pay.js:4");
+      expect(must(card).parentElement).toBe(document.body);
+      expect(must(card).textContent).toContain("src/pay.js:4");
       token.remove();
     } finally {
       jest.useRealTimers();

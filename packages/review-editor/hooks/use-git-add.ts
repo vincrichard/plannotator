@@ -1,4 +1,7 @@
-import { useState, useCallback, useMemo, useRef } from "react";
+import { useLayoutEffect, useState, useCallback, useMemo, useRef } from "react";
+
+import { readObject } from "../utils/api-responses";
+import { withCleanup, failReview } from "../utils/values";
 
 interface UseGitAddOptions {
   activeDiffBase: string;
@@ -50,7 +53,7 @@ export const useGitAdd = ({
   const canStageFiles = STAGEABLE_DIFF_TYPES.has(activeDiffBase);
 
   const stagedFiles = useMemo(() => {
-    const next = new Set<string>(sidecarStaged ?? []);
+    const next = new Set<string>(sidecarStaged);
     for (const [path, staged] of overrides) {
       if (staged) {
         next.add(path);
@@ -63,7 +66,9 @@ export const useGitAdd = ({
 
   // Ref so stageFile doesn't need stagedFiles in its dependency array
   const stagedFilesRef = useRef(stagedFiles);
-  stagedFilesRef.current = stagedFiles;
+  useLayoutEffect(() => {
+    stagedFilesRef.current = stagedFiles;
+  });
 
   const stageFile = useCallback(
     async (filePath: string) => {
@@ -72,34 +77,45 @@ export const useGitAdd = ({
       setStageError(null);
       clearTimeout(errorTimeoutRef.current);
 
-      try {
-        const res = await fetch("/api/git-add", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filePath, undo: isUndo }),
-        });
+      await withCleanup(
+        async () => {
+          try {
+            const res = await fetch("/api/git-add", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ filePath, undo: isUndo }),
+            });
 
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({ error: "Failed" }));
-          throw new Error(data.error || "Failed");
+            if (!res.ok) {
+              const data = await readObject(res).catch(() => ({
+                error: "Failed",
+              }));
+              failReview(
+                typeof data.error === "string" && data.error
+                  ? data.error
+                  : "Failed"
+              );
+            }
+
+            setOverrides((prev) => new Map(prev).set(filePath, !isUndo));
+
+            // Auto-mark as viewed on stage (not on unstage)
+            if (!isUndo) {
+              onFileViewed(filePath);
+            }
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : "Git add failed";
+            setStageError(message);
+            errorTimeoutRef.current = setTimeout(() => {
+              setStageError(null);
+            }, 3000);
+          }
+        },
+        () => {
+          setStagingFile(null);
         }
-
-        setOverrides((prev) => new Map(prev).set(filePath, !isUndo));
-
-        // Auto-mark as viewed on stage (not on unstage)
-        if (!isUndo) {
-          onFileViewed(filePath);
-        }
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Git add failed";
-        setStageError(message);
-        errorTimeoutRef.current = setTimeout(() => {
-          setStageError(null);
-        }, 3000);
-      } finally {
-        setStagingFile(null);
-      }
+      );
     },
     [onFileViewed]
   );

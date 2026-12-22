@@ -5,14 +5,6 @@ import type {
   CallFlowAdvert,
   CallFlowNode,
 } from "@plannotator/shared/call-flow-types";
-// Eager renderer registration (side-effect imports, evaluated before every
-// other module below). These keep Plannotator's first paint and identity
-// minting byte-identical now that @plannotator/ui loads KaTeX and the username
-// dictionary lazily for hosts: math is typeset on the first commit and names
-// come from the full dictionary. Guarded by tests/entry-assets.test.ts; do not
-// drop or reorder either line.
-import "@plannotator/ui/utils/math-eager";
-import "@plannotator/ui/utils/identity-tater";
 import type {
   PRDiffScope,
   PRDiffScopeOption,
@@ -29,9 +21,16 @@ import {
 } from "@plannotator/shared/pr-types";
 import type { PRMetadata, PRReviewAction } from "@plannotator/shared/pr-types";
 import type { SemanticDiffAdvert } from "@plannotator/shared/semantic-diff-types";
+// Eager renderer registration (side-effect imports, evaluated before every
+// other module below). These keep Plannotator's first paint and identity
+// minting byte-identical now that @plannotator/ui loads KaTeX and the username
+// dictionary lazily for hosts: math is typeset on the first commit and names
+// come from the full dictionary. Guarded by tests/entry-assets.test.ts; do not
+// drop or reorder either line.
+import "@plannotator/ui/utils/math-eager";
+import "@plannotator/ui/utils/identity-tater";
 import type {
   DiffOption,
-  WorktreeInfo,
   GitContext,
   ReviewSourceKind,
 } from "@plannotator/shared/types";
@@ -48,7 +47,6 @@ import {
 import type { DecisionHandler } from "@plannotator/ui/components/decision-control";
 import { LookAndFeelAnnouncementDialog } from "@plannotator/ui/components/look-and-feel-announcement-dialog";
 import { PRPlatformIcon } from "@plannotator/ui/components/pr-platform-icon";
-import { PullRequestIcon } from "@plannotator/ui/components/pull-request-icon";
 import { RepoIcon } from "@plannotator/ui/components/repo-icon";
 import { ResizeHandle } from "@plannotator/ui/components/resize-handle";
 import { ReviewAgentsIcon } from "@plannotator/ui/components/review-agents-icon";
@@ -181,6 +179,7 @@ import { DockviewReact } from "dockview-react";
 import type { DockviewReadyEvent, DockviewApi } from "dockview-react";
 import { ArrowLeft, FolderTree } from "lucide-react";
 import React, {
+  useLayoutEffect,
   useState,
   useEffect,
   useCallback,
@@ -269,6 +268,7 @@ import {
   useMarkdownPreview,
   useMarkdownPreviewKeys,
 } from "./hooks/use-markdown-preview";
+import { useOnChange } from "./hooks/use-on-change";
 import { usePRContext } from "./hooks/use-pr-context";
 import { usePRSession } from "./hooks/use-pr-session";
 import type { PRSessionUpdate } from "./hooks/use-pr-session";
@@ -301,12 +301,19 @@ import {
   resolvePlatformDecisionAction,
   resolveReviewDecisionAction,
 } from "./review-decision";
-import type { DiffFile, AnnotationScrollTarget } from "./types";
+import type { AnnotationScrollTarget } from "./types";
 import { annotationRange } from "./utils/annotation-range";
 import {
   annotationMatchesPrScope,
   proseAnnotationMatchesPr,
 } from "./utils/annotation-scope";
+import {
+  readResponse,
+  readObject,
+  isDiffSwitch,
+  isAdverts,
+  readProviders,
+} from "./utils/api-responses";
 import { resolveDiffSwitchUnviews } from "./utils/auto-viewed";
 import {
   needsAutoViewedNotice,
@@ -360,7 +367,7 @@ import {
   openPendingTab,
   settlePendingTab,
 } from "./utils/pending-external-tab";
-import type { PendingTabWindow, TabOpener } from "./utils/pending-external-tab";
+import type { PendingTabWindow } from "./utils/pending-external-tab";
 import { submitPlatformReviewTargets } from "./utils/platform-review-submission";
 import { buildPRArtifacts } from "./utils/pr-artifacts";
 import { resolvePanelView } from "./utils/resolve-panel-view";
@@ -379,12 +386,73 @@ import {
   shouldConsumeTokenHoverAnnouncement,
   tokenHoverAnnouncementCanShow,
 } from "./utils/token-hover-announcement";
+import {
+  consume,
+  withCleanup,
+  failReview,
+  isRecord,
+  noop,
+  instanceOrNull,
+  customStyle,
+  defined,
+  hasNumber,
+  runAsync,
+  hasText,
+  textOr,
+} from "./utils/values";
 
 declare const __APP_VERSION__: string;
+type InitialReview = ReviewSnapshotResponse & {
+  aiEnabled?: boolean;
+  origin?: Origin;
+  mode?: string;
+  diffType?: string;
+  base?: string;
+  gitContext?: GitContext;
+  diffOptions?: DiffOption[];
+  agentCwd?: string | null;
+  markdownExtensions?: string[];
+  sharingEnabled?: boolean;
+  serverSession?: string;
+  reviewLifecycle?: ReviewLifecycle;
+  sourceKind?: ReviewSourceKind;
+  repoInfo?: { display: string; branch?: string };
+  prMetadata?: PRMetadata;
+  prStackInfo?: PRStackInfo | null;
+  prStackTree?: PRStackTree | null;
+  prDiffScope?: PRDiffScope;
+  prDiffScopeOptions?: PRDiffScopeOption[];
+  prPatchIncomplete?: boolean;
+  prPatchUpgradeAvailable?: boolean;
+  platformUser?: string;
+  viewedFiles?: string[];
+  error?: string;
+  isWSL?: boolean;
+  openStatePinned?: boolean;
+  serverConfig?: Record<string, unknown> & {
+    displayName?: string;
+    gitUser?: string;
+    autoUpdate?: boolean;
+    autoUpdateEnv?: boolean;
+    updateCheck?: boolean;
+    updateCheckEnv?: boolean;
+  };
+  autoUpdateNotice?: unknown;
+  updateAvailable?: unknown;
+  autoUpdateSupported?: boolean;
+  autoUpdateActive?: boolean;
+};
+const isInitialReview = (
+  data: Record<string, unknown>
+): data is InitialReview & Record<string, unknown> =>
+  typeof data.rawPatch === "string" &&
+  (data.diffType === undefined || typeof data.diffType === "string") &&
+  (data.diffOptions === undefined || Array.isArray(data.diffOptions)) &&
+  (data.serverConfig === undefined || isRecord(data.serverConfig));
 
 /** A draft-restored local copy of an SSE-delivered agent comment (same source, type and anchor). */
 const isDraftCopyOf = (local: CodeAnnotation, ext: CodeAnnotation): boolean =>
-  !!local.source &&
+  hasText(local.source) &&
   local.source === ext.source &&
   local.type === ext.type &&
   local.filePath === ext.filePath &&
@@ -442,17 +510,17 @@ const CompactReviewOverlay = ({
   context,
   children,
 }: CompactReviewOverlayProps) => (
-  <section
+  <dialog
+    open
     data-pn-review-transient-overlay
-    role="dialog"
     aria-label={title}
-    className="bg-background absolute inset-0 z-40 flex min-w-0 flex-col"
+    className="bg-background text-foreground absolute inset-0 z-40 m-0 flex h-full w-full min-w-0 flex-col border-0 p-0"
   >
     <div className="border-border/50 flex min-h-[52px] shrink-0 items-center gap-2 border-b px-3">
       <h2 className="text-foreground shrink-0 text-sm font-semibold">
         {title}
       </h2>
-      {context && (
+      {Boolean(context) && (
         <div className="min-w-0 flex-1 overflow-hidden">{context}</div>
       )}
       <button
@@ -482,7 +550,7 @@ const CompactReviewOverlay = ({
     <div className="flex min-h-0 flex-1 [&>aside]:!w-full [&>aside]:!border-r-0">
       {children}
     </div>
-  </section>
+  </dialog>
 );
 
 interface ReviewNavigatorContainerProps {
@@ -520,6 +588,108 @@ const ReviewNavigatorContainer = ({
   );
 };
 
+const isDevelopment = Boolean(import.meta.env.DEV);
+const appVersion =
+  typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
+
+const usePanelPreference = () => {
+  // Which left panel is showing. The persisted value (Settings, written
+  // through the coupled setters in config/review-view) decides what a review
+  // OPENS on unless a last-used view is recorded; the header toggle is a
+  // session control layered over both — it NEVER writes the persisted
+  // view/diff pair. Changing the default is an explicit Settings act, not a
+  // side effect of looking at another view mid-review; the toggle only
+  // records its choice as the last-used memo. With no cookie at all the
+  // registry default (Tree) decides.
+  const persistedPanelView = useConfigValue("reviewPanelView");
+  const lastUsedPanelView = useConfigValue("reviewPanelViewLastUsed");
+  const [sessionPanelView, setSessionPanelView] = useState<
+    "sections" | "commits" | "tree" | null
+  >(null);
+  const panelView = sessionPanelView ?? lastUsedPanelView ?? persistedPanelView;
+  const selectPanelView = useCallback(
+    (view: "sections" | "commits" | "tree") => {
+      setSessionPanelView(view);
+      // Commits is session-only by design (never an opening view), so it is
+      // never recorded — picking it leaves last-used at its previous value.
+      if (view !== "commits") {
+        configStore.set("reviewPanelViewLastUsed", view);
+      }
+    },
+    []
+  );
+  return { persistedPanelView, panelView, selectPanelView };
+};
+
+const useReviewAnalysis = (
+  snapshotId: string | undefined,
+  semanticDiffEnabled: boolean,
+  semanticDiffAvailable: boolean,
+  callFlowEnabled: boolean,
+  callFlowAdvert: CallFlowAdvert
+) => {
+  const lifecycle = useReviewLifecycle();
+  const discussions = useReviewDiscussionState(
+    snapshotId,
+    lifecycle.ready ? lifecycle.review?.id : undefined
+  );
+  const semanticDiffUsable = semanticDiffEnabled && semanticDiffAvailable;
+  const callFlowAvailable = callFlowEnabled && callFlowAdvert.available;
+  const { state: callFlowAnalysis, retry: retryCallFlowAnalysis } =
+    useCallFlowAnalysis(snapshotId, callFlowAvailable);
+  return {
+    lifecycle,
+    discussions,
+    semanticDiffUsable,
+    callFlowAvailable,
+    callFlowAnalysis,
+    retryCallFlowAnalysis,
+  };
+};
+
+const useGuideIntroEligibility = (
+  isLoading: boolean,
+  hasSearchableFiles: boolean
+) => {
+  // FIRST in the dialog chain (guide intro → look-and-feel → review setup →
+  // edit mode). The intro only shows when a Guide button exists to point at
+  // (hasSearchableFiles) — on an empty diff it is skipped WITHOUT consuming
+  // the one-shot cookie, so the next session with files shows it. The other
+  // chain dialogs' gates must use this same visibility (not the raw
+  // showGuideIntro), or an empty diff would block them forever.
+  //
+  // Eligibility is LATCHED at the first post-load render (dialogs only mount
+  // once isLoading clears, so the latch is always set before they render):
+  // hasSearchableFiles changes on mid-session diff switches, and an
+  // empty→non-empty switch must not pop the intro over work in progress or
+  // yank an open look-and-feel dialog out from under the user.
+  const [introEligible, setIntroEligible] = useState<boolean | null>(null);
+  if (!isLoading && introEligible === null) {
+    setIntroEligible(hasSearchableFiles);
+  }
+  return introEligible;
+};
+
+const ReviewLoading = ({ error }: { error: string | null | undefined }) => (
+  <ThemeProvider defaultTheme="dark" manageFavicon>
+    <div className="pn-app-viewport bg-background flex items-center justify-center">
+      <div className="text-muted-foreground text-sm">
+        {error ?? "Loading diff..."}
+        {hasText(error) && (
+          <button
+            type="button"
+            className="ml-3 underline"
+            onClick={() => {
+              location.reload();
+            }}
+          >
+            Reload
+          </button>
+        )}
+      </div>
+    </div>
+  </ThemeProvider>
+);
 const ReviewApp: React.FC = () => {
   useViewportEnvironment();
   const isCompactTouchLayout = useCompactTouchLayout();
@@ -541,34 +711,47 @@ const ReviewApp: React.FC = () => {
   const [activeFileIndex, setActiveFileIndex] = useState(0);
   const [annotations, setAnnotations] = useState<CodeAnnotation[]>([]);
   const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
+  useLayoutEffect(() => {
+    annotationsRef.current = annotations;
+  });
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<
     string | null
   >(null);
   const selectedAnnotationIdRef = useRef(selectedAnnotationId);
-  selectedAnnotationIdRef.current = selectedAnnotationId;
+  useLayoutEffect(() => {
+    selectedAnnotationIdRef.current = selectedAnnotationId;
+  });
   // PR description prose annotations (comment-only; separate from the diff store).
   const [descriptionAnnotations, setDescriptionAnnotations] = useState<
     Annotation[]
   >([]);
   const descriptionAnnotationsRef = useRef(descriptionAnnotations);
-  descriptionAnnotationsRef.current = descriptionAnnotations;
+  useLayoutEffect(() => {
+    descriptionAnnotationsRef.current = descriptionAnnotations;
+  });
   const [selectedDescriptionAnnotationId, setSelectedDescriptionAnnotationId] =
     useState<string | null>(null);
   const selectedDescriptionAnnotationIdRef = useRef(
     selectedDescriptionAnnotationId
   );
-  selectedDescriptionAnnotationIdRef.current = selectedDescriptionAnnotationId;
+  useLayoutEffect(() => {
+    selectedDescriptionAnnotationIdRef.current =
+      selectedDescriptionAnnotationId;
+  });
   // PR comment annotations (notes attached to a whole comment/review/thread).
   const [commentAnnotations, setCommentAnnotations] = useState<
     CommentAnnotation[]
   >([]);
   const commentAnnotationsRef = useRef(commentAnnotations);
-  commentAnnotationsRef.current = commentAnnotations;
+  useLayoutEffect(() => {
+    commentAnnotationsRef.current = commentAnnotations;
+  });
   const [selectedCommentAnnotationId, setSelectedCommentAnnotationId] =
     useState<string | null>(null);
   const selectedCommentAnnotationIdRef = useRef(selectedCommentAnnotationId);
-  selectedCommentAnnotationIdRef.current = selectedCommentAnnotationId;
+  useLayoutEffect(() => {
+    selectedCommentAnnotationIdRef.current = selectedCommentAnnotationId;
+  });
   // Sidebar → source-comment navigation signal; token bumps per click so
   // re-selecting the same comment re-scrolls. Consumed by PRCommentsTab.
   const [commentScrollTarget, setCommentScrollTarget] = useState<{
@@ -599,7 +782,9 @@ const ReviewApp: React.FC = () => {
   // on item version bumps) and early-declared callbacks read the CURRENT value
   // at call time instead of a stale closure capture.
   const isAllFilesActiveRef = useRef(isAllFilesActive);
-  isAllFilesActiveRef.current = isAllFilesActive;
+  useLayoutEffect(() => {
+    isAllFilesActiveRef.current = isAllFilesActive;
+  });
   const [isSemanticDiffActive, setIsSemanticDiffActive] = useState(false);
   const [isCallFlowActive, setIsCallFlowActive] = useState(false);
   const [isPROverviewActive, setIsPROverviewActive] = useState(false);
@@ -705,11 +890,17 @@ const ReviewApp: React.FC = () => {
   } = reviewSidebar;
   const [isFileTreeOpen, setIsFileTreeOpen] = useState(true);
   const [isCompactNavigatorOpen, setIsCompactNavigatorOpen] = useState(false);
-  const isNavigatorOpen = isCompactTouchLayout
-    ? isCompactNavigatorOpen
-    : isFileTreeOpen;
-  const isCompactTransientSurfaceOpen =
-    isCompactTouchLayout && (isCompactNavigatorOpen || isReviewSidebarOpen);
+  const getNavigationState = () => {
+    const isNavigatorOpen = isCompactTouchLayout
+      ? isCompactNavigatorOpen
+      : isFileTreeOpen;
+    const isCompactTransientSurfaceOpen =
+      isCompactTouchLayout && (isCompactNavigatorOpen || isReviewSidebarOpen);
+
+    return { isNavigatorOpen, isCompactTransientSurfaceOpen };
+  };
+  const { isNavigatorOpen, isCompactTransientSurfaceOpen } =
+    getNavigationState();
   const toggleNavigator = useCallback(() => {
     if (isCompactTouchLayout) {
       setIsCompactNavigatorOpen((isOpen) => {
@@ -723,13 +914,19 @@ const ReviewApp: React.FC = () => {
     setIsFileTreeOpen((isOpen) => !isOpen);
   }, [isCompactTouchLayout, closeReviewSidebar]);
 
-  useEffect(() => {
-    if (isCompactTouchLayout && reviewSidebar.isOpen) {
-      setIsCompactNavigatorOpen(false);
-    } else if (!isCompactTouchLayout) {
-      setIsCompactNavigatorOpen(false);
+  useOnChange(
+    useMemo(
+      () => [isCompactTouchLayout, reviewSidebar.isOpen],
+      [isCompactTouchLayout, reviewSidebar.isOpen]
+    ),
+    () => {
+      if (isCompactTouchLayout && reviewSidebar.isOpen) {
+        setIsCompactNavigatorOpen(false);
+      } else if (!isCompactTouchLayout) {
+        setIsCompactNavigatorOpen(false);
+      }
     }
-  }, [isCompactTouchLayout, reviewSidebar.isOpen]);
+  );
   // Guided Review screen takeover — file tree + center dock hidden (dock stays
   // mounted, just CSS-hidden; see the dock wrapper below), right sidebar untouched.
   const [guideOpen, setGuideOpen] = useState(false);
@@ -748,14 +945,17 @@ const ReviewApp: React.FC = () => {
     lineNumber?: number;
     side?: "old" | "new";
   } | null>(null);
-  useEffect(() => {
-    // BACKSTOP only — this effect runs AFTER a switched guide's keyed cards
-    // have mounted (child effects before parent effects), so every
-    // setActiveGuideJobId site also clears synchronously in its own batch
-    // (see handleOpenGuide). This covers guide close and any future set
-    // site that forgets the synchronous clear.
-    setGuideRevealFile(null);
-  }, [guideOpen, activeGuideJobId]);
+  useOnChange(
+    useMemo(() => [guideOpen, activeGuideJobId], [guideOpen, activeGuideJobId]),
+    () => {
+      // BACKSTOP only — this effect runs AFTER a switched guide's keyed cards
+      // have mounted (child effects before parent effects), so every
+      // setActiveGuideJobId site also clears synchronously in its own batch
+      // (see handleOpenGuide). This covers guide close and any future set
+      // site that forgets the synchronous clear.
+      setGuideRevealFile(null);
+    }
+  );
   // Reveal entry point for jumps originating inside the guide itself (section
   // file chips) — same fresh-token contract as the sidebar reveal sites below
   // so repeat jumps to the same file re-fire the expand/focus/scroll effects.
@@ -778,7 +978,9 @@ const ReviewApp: React.FC = () => {
   );
   // Read by the diff-apply path, which must not re-run on every checkmark.
   const viewedFilesRef = useRef(viewedFiles);
-  viewedFilesRef.current = viewedFiles;
+  useLayoutEffect(() => {
+    viewedFilesRef.current = viewedFiles;
+  });
   const [hideViewedFiles, setHideViewedFiles] = useState(false);
   // Generated files the user explicitly expanded — session-local so an
   // expansion survives re-renders, dock panel remounts, and identity
@@ -809,7 +1011,12 @@ const ReviewApp: React.FC = () => {
   // discovery from starting before the server reports that AI is enabled.
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
   const aiUIEnabled = aiEnabled === true;
-  const guideVisible = aiUIEnabled && guideOpen;
+  const getAISurfaces = () => ({
+    guideVisible: aiUIEnabled && guideOpen,
+    agentJobsEnabled: !!origin && aiUIEnabled,
+    aiSurfaceOpen: reviewSidebar.isOpen && reviewSidebar.activeTab === "ai",
+  });
+  const { guideVisible, agentJobsEnabled, aiSurfaceOpen } = getAISurfaces();
   const [gitUser, setGitUser] = useState<string | undefined>();
   const [isWSL, setIsWSL] = useState(false);
   const [reviewMode, setReviewMode] = useState<string | null>(null);
@@ -829,42 +1036,23 @@ const ReviewApp: React.FC = () => {
   //                   produced "trailing context mismatch" warnings).
   const [selectedBase, setSelectedBase] = useState<string | null>(null);
   const [committedBase, setCommittedBase] = useState<string | null>(null);
-  const lifecycle = useReviewLifecycle();
-  const discussions = useReviewDiscussionState(
+  const {
+    lifecycle,
+    discussions,
+    semanticDiffUsable,
+    callFlowAvailable,
+    callFlowAnalysis,
+    retryCallFlowAnalysis,
+  } = useReviewAnalysis(
     snapshotId,
-    lifecycle.ready ? lifecycle.review?.id : undefined
+    semanticDiffEnabled,
+    semanticDiffAvailable,
+    callFlowEnabled,
+    callFlowAdvert
   );
-  const semanticDiffUsable = semanticDiffEnabled && semanticDiffAvailable;
-  const callFlowAvailable = callFlowEnabled && callFlowAdvert.available;
-  const { state: callFlowAnalysis, retry: retryCallFlowAnalysis } =
-    useCallFlowAnalysis(snapshotId, callFlowAvailable);
   const [isFetchingBase, setIsFetchingBase] = useState(false);
-  // Which left panel is showing. The persisted value (Settings, written
-  // through the coupled setters in config/review-view) decides what a review
-  // OPENS on unless a last-used view is recorded; the header toggle is a
-  // session control layered over both — it NEVER writes the persisted
-  // view/diff pair. Changing the default is an explicit Settings act, not a
-  // side effect of looking at another view mid-review; the toggle only
-  // records its choice as the last-used memo. With no cookie at all the
-  // registry default (Tree) decides.
-  const persistedPanelView = useConfigValue("reviewPanelView");
-  const lastUsedPanelView = useConfigValue("reviewPanelViewLastUsed");
-  const [sessionPanelView, setSessionPanelView] = useState<
-    "sections" | "commits" | "tree" | null
-  >(null);
-  const panelView: "sections" | "commits" | "tree" =
-    sessionPanelView ?? lastUsedPanelView ?? persistedPanelView;
-  const selectPanelView = useCallback(
-    (view: "sections" | "commits" | "tree") => {
-      setSessionPanelView(view);
-      // Commits is session-only by design (never an opening view), so it is
-      // never recorded — picking it leaves last-used at its previous value.
-      if (view !== "commits") {
-        configStore.set("reviewPanelViewLastUsed", view);
-      }
-    },
-    []
-  );
+  const { persistedPanelView, panelView, selectPanelView } =
+    usePanelPreference();
   // The caller pinned this session's opening diff type and/or base (CLI
   // flags). Mount effects must not auto-switch the diff or self-heal the
   // persisted panel pair for such a session.
@@ -904,7 +1092,7 @@ const ReviewApp: React.FC = () => {
   const [compactDecisionConfirm, setCompactDecisionConfirm] = useState<
     DecisionMenuItem["id"] | null
   >(null);
-  const [sharingEnabled, setSharingEnabled] = useState(true);
+  const [, setSharingEnabled] = useState(true);
   // Session-constant capability advert from `/api/diff`: 'patch' means the
   // diff is caller-supplied bytes (`plannotator review --patch-file`) with no
   // repository behind it. ABSENT reads as 'vcs', so an old server keeps every
@@ -932,19 +1120,23 @@ const ReviewApp: React.FC = () => {
     prPatchUpgradeAvailable,
     updatePRSession,
   } = usePRSession();
-  const {
-    status: reviewProgressStatus,
-    persistViewed,
-    flush: flushReviewProgress,
-  } = useReviewProgress({
+  const getReviewProgressOptions = (): Parameters<
+    typeof useReviewProgress
+  >[0] => ({
     ...(snapshotId === undefined ? {} : { snapshotId }),
     contextKey: JSON.stringify([prMetadata?.url, committedBase]),
     enabled: !!origin,
     setViewedFiles,
     setSuppressedFiles: setAutoViewSuppressed,
   });
-  const reviewHistoryContext =
+  const {
+    status: reviewProgressStatus,
+    persistViewed,
+    flush: flushReviewProgress,
+  } = useReviewProgress(getReviewProgressOptions());
+  const resolveReviewHistoryContext = () =>
     snapshotId ?? prMetadata?.url ?? diffData?.gitRef ?? "loading";
+  const reviewHistoryContext = resolveReviewHistoryContext();
   const applyReviewHistory = useCallback(
     (action: ReviewHistoryAction, direction: HistoryDirection) => {
       switch (action.kind) {
@@ -1004,6 +1196,10 @@ const ReviewApp: React.FC = () => {
           setSelectedCommentAnnotationId(
             selectedCommentAnnotationIdRef.current
           );
+          break;
+        }
+        default: {
+          break;
         }
       }
     },
@@ -1013,11 +1209,17 @@ const ReviewApp: React.FC = () => {
     context: reviewHistoryContext,
     apply: applyReviewHistory,
   });
+  useOnChange(
+    useMemo(
+      () => [diffData?.rawPatch, reviewHistory],
+      [diffData?.rawPatch, reviewHistory]
+    ),
+    () => {
+      reviewHistory.clear();
+    }
+  );
   useEffect(() => {
-    reviewHistory.clear();
-  }, [diffData?.rawPatch, reviewHistory]);
-  useEffect(() => {
-    if (submitted) {
+    if (submitted !== false) {
       reviewHistory.clear();
     }
   }, [reviewHistory, submitted]);
@@ -1027,13 +1229,19 @@ const ReviewApp: React.FC = () => {
   // sections it has NO coupled diff: the review opens on the user's normal
   // default until a commit is clicked, and the clicked sha is never persisted.
   // Declared this early because the global keyboard handler consults it.
-  const commitsVcs =
-    gitContext?.vcsType === "git" || gitContext?.vcsType === "jj"
-      ? gitContext.vcsType
-      : null;
-  const commitsCapable =
-    !prMetadata && reviewMode !== "workspace" && commitsVcs !== null;
-  const showCommitsPanel = commitsCapable && panelView === "commits";
+  const commitsPanel = useMemo(() => {
+    const commitsVcs =
+      gitContext?.vcsType === "git" || gitContext?.vcsType === "jj"
+        ? gitContext.vcsType
+        : null;
+
+    const commitsCapable =
+      !prMetadata && reviewMode !== "workspace" && commitsVcs !== null;
+
+    const showCommitsPanel = commitsCapable && panelView === "commits";
+    return { commitsVcs, commitsCapable, showCommitsPanel };
+  }, [gitContext, prMetadata, reviewMode, panelView]);
+  const { commitsVcs, commitsCapable, showCommitsPanel } = commitsPanel;
   // The diff the session was reviewing before the Commits view's commit
   // clicks (or its HEAD auto-select) took over the single session-global
   // diff — captured on the first non-commit → commit switch, restored when
@@ -1108,35 +1316,66 @@ const ReviewApp: React.FC = () => {
   });
 
   // Derived: Platform mode is active when destination is platform AND we have PR/MR metadata
-  const platformMode = reviewDestination === "platform" && !!prMetadata;
-  // The viewer authored this PR/MR — forges refuse self-approval, so every
-  // platform approve path mutes (never disappears) on this flag.
-  const prCapabilities = prMetadata
-    ? getPRPlatformCapabilities(prMetadata)
-    : null;
-  // Only platforms that refuse a self-review mute approve / request changes
-  // (Bitbucket Cloud lets an author approve their own PR).
-  const isOwnPR =
-    !!platformUser &&
-    prMetadata?.author === platformUser &&
-    prCapabilities?.selfReviewBlocked !== false;
+  const platformDetails = useMemo(() => {
+    const platformMode = reviewDestination === "platform" && !!prMetadata;
+    // The viewer authored this PR/MR — forges refuse self-approval, so every
+    // platform approve path mutes (never disappears) on this flag.
+    const prCapabilities = prMetadata
+      ? getPRPlatformCapabilities(prMetadata)
+      : null;
+    // Only platforms that refuse a self-review mute approve / request changes
+    // (Bitbucket Cloud lets an author approve their own PR).
+    const resolveIsOwnPR = () =>
+      hasText(platformUser) &&
+      prMetadata?.author === platformUser &&
+      prCapabilities?.selfReviewBlocked !== false;
+    const isOwnPR = resolveIsOwnPR();
 
-  // Platform-aware labels
-  const platformLabel = prMetadata ? getPlatformLabel(prMetadata) : "GitHub";
-  const mrLabel = prMetadata ? getMRLabel(prMetadata) : "PR";
-  const mrNumberLabel = prMetadata ? getMRNumberLabel(prMetadata) : "";
-  const displayRepo = prMetadata ? getDisplayRepo(prMetadata) : "";
-  // #1611: GitHub has a REQUEST_CHANGES review (refused on your own PR, like
-  // approve) and Bitbucket a request-changes decision; GitLab has none, so
-  // Request changes posts as a comment there.
-  const requestChangesSupported = prCapabilities?.requestChanges === true;
-  const requestChangesUnavailableReason = requestChangesSupported
-    ? isOwnPR
-      ? `You can't request changes on your own pull request on ${platformLabel}.`
-      : undefined
-    : `${platformLabel} has no request-changes review; this posts as a comment.`;
-  const appVersion =
-    typeof __APP_VERSION__ === "undefined" ? "0.0.0" : __APP_VERSION__;
+    // Platform-aware labels
+    const platformLabel = prMetadata ? getPlatformLabel(prMetadata) : "GitHub";
+    const mrLabel = prMetadata ? getMRLabel(prMetadata) : "PR";
+    const mrNumberLabel = prMetadata ? getMRNumberLabel(prMetadata) : "";
+    const displayRepo = prMetadata ? getDisplayRepo(prMetadata) : "";
+    // #1611: GitHub has a REQUEST_CHANGES review (refused on your own PR, like
+    // approve) and Bitbucket a request-changes decision; GitLab has none, so
+    // Request changes posts as a comment there.
+    const requestChangesSupported = prCapabilities?.requestChanges === true;
+    return {
+      platformViewedSyncAvailable: prCapabilities?.viewedSync === true,
+      platformMode,
+      prCapabilities,
+      isOwnPR,
+      platformLabel,
+      mrLabel,
+      mrNumberLabel,
+      displayRepo,
+      requestChangesSupported,
+    };
+  }, [reviewDestination, prMetadata, platformUser]);
+  const {
+    platformViewedSyncAvailable,
+    platformMode,
+    prCapabilities,
+    isOwnPR,
+    platformLabel,
+    mrLabel,
+    mrNumberLabel,
+    displayRepo,
+    requestChangesSupported,
+  } = platformDetails;
+  const resolveRequestChangesUnavailableReason = (): string | undefined => {
+    if (requestChangesSupported) {
+      if (isOwnPR) {
+        return `You can't request changes on your own pull request on ${platformLabel}.`;
+      }
+
+      return undefined;
+    }
+
+    return `${platformLabel} has no request-changes review; this posts as a comment.`;
+  };
+  const requestChangesUnavailableReason =
+    resolveRequestChangesUnavailableReason();
   // The server's update advert (the machine's once-a-day check): the Options
   // dot, the menu's command and the toast. The browser never asks GitHub.
   const [updateAdvert, setUpdateAdvert] = useState<UpdateAdvert | null>(null);
@@ -1156,7 +1395,7 @@ const ReviewApp: React.FC = () => {
   >();
   useEffect(() => {
     if (!autoUpdateNotice || !claimAutoUpdateNotice(autoUpdateNotice)) {
-      return;
+      return noop;
     }
     const { title, description } = describeAutoUpdateNotice(autoUpdateNotice);
     const t = setTimeout(() => {
@@ -1166,12 +1405,13 @@ const ReviewApp: React.FC = () => {
         position: "top-right",
         action: {
           label: "Release notes",
-          onClick: () =>
+          onClick: () => {
             window.open(
               autoUpdateNotice.releaseUrl,
               "_blank",
               "noopener,noreferrer"
-            ),
+            );
+          },
         },
         // The failed notice names the update log's path: keep that line selectable
         // so it can be copied (every other toast is select-none, see <Toaster>).
@@ -1200,7 +1440,7 @@ const ReviewApp: React.FC = () => {
   const { editorAnnotations, deleteEditorAnnotation } = useEditorAnnotations();
 
   // External annotations (SSE-based, for any external tool)
-  // TODO: Replace !!origin with a dedicated isApiMode boolean (set on /api/diff success/failure).
+  // Replace !!origin with a dedicated isApiMode boolean (set on /api/diff success/failure).
   // origin is an identity field, not a connectivity signal — the standalone dev server
   // (apps/review/) doesn't set it, so external annotations are silently disabled there.
   // The same !!origin proxy is used elsewhere in this file (draft hook, feedback guard, conditional UI)
@@ -1213,10 +1453,10 @@ const ReviewApp: React.FC = () => {
     enabled: !!origin,
     onSessionClosed: (event) => {
       setAgentClosed(event);
-      setSubmitted((current) => current || "exited");
+      setSubmitted((current) => (current === false ? "exited" : current));
     },
   });
-  const agentJobs = useAgentJobs({ enabled: !!origin && aiUIEnabled });
+  const agentJobs = useAgentJobs({ enabled: agentJobsEnabled });
 
   // Tour dialog state — opens as an overlay instead of a dock panel
   const [tourDialogJobId, setTourDialogJobId] = useState<string | null>(null);
@@ -1224,7 +1464,9 @@ const ReviewApp: React.FC = () => {
   // Dockview center panel API for the review workspace.
   const [dockApi, setDockApi] = useState<DockviewApi | null>(null);
   const filesRef = useRef(files);
-  filesRef.current = files;
+  useLayoutEffect(() => {
+    filesRef.current = files;
+  });
   const needsInitialDiffPanel = useRef(true);
   const semanticDiffAutoFallbackPending = useRef(false);
 
@@ -1234,9 +1476,9 @@ const ReviewApp: React.FC = () => {
     isLoading: isPRContextLoading,
     error: prContextError,
     fetchContext: fetchPRContext,
-  } = usePRContext(prMetadata ?? null);
+  } = usePRContext(prMetadata);
   const prArtifacts = useMemo(
-    () => buildPRArtifacts(prMetadata ?? null, prContext),
+    () => buildPRArtifacts(prMetadata, prContext),
     [prMetadata, prContext]
   );
 
@@ -1300,7 +1542,7 @@ const ReviewApp: React.FC = () => {
 
   const isCallFlowNodeInPatch = useCallback(
     (node: CallFlowNode): boolean => {
-      if (!node.file || !node.line) {
+      if (!hasText(node.file) || !hasNumber(node.line)) {
         return false;
       }
       const file = files.find(
@@ -1311,7 +1553,9 @@ const ReviewApp: React.FC = () => {
         return false;
       }
       const end =
-        node.endLine && node.endLine >= node.line ? node.endLine : node.line;
+        hasNumber(node.endLine) && node.endLine >= node.line
+          ? node.endLine
+          : node.line;
       return isLineRangeInPatch(
         file.patch,
         node.line,
@@ -1360,6 +1604,11 @@ const ReviewApp: React.FC = () => {
     [dockApi, openDiffFile]
   );
 
+  const getReviewSearchOptions = (): Parameters<typeof useReviewSearch>[0] => ({
+    files,
+    activeFilePath: files[activeFileIndex]?.path ?? null,
+    onRevealMatch: handleRevealSearchMatch,
+  });
   const {
     searchQuery,
     debouncedSearchQuery,
@@ -1377,18 +1626,15 @@ const ReviewApp: React.FC = () => {
     stepSearchMatch,
     handleSearchInputChange,
     handleSelectSearchMatch,
-  } = useReviewSearch({
-    files,
-    activeFilePath: files[activeFileIndex]?.path ?? null,
-    onRevealMatch: handleRevealSearchMatch,
-  });
+  } = useReviewSearch(getReviewSearchOptions());
 
   const hasSearchableFiles = files.length > 0;
-  const shouldShowFileTree =
+  const resolveShouldShowFileTree = () =>
     hasSearchableFiles ||
-    (reviewMode === "workspace" && !!workspaceDiffOptions?.length) ||
-    !!gitContext?.diffOptions?.length ||
-    !!gitContext?.worktrees?.length;
+    (reviewMode === "workspace" && hasNumber(workspaceDiffOptions?.length)) ||
+    hasNumber(gitContext?.diffOptions?.length) ||
+    hasNumber(gitContext?.worktrees?.length);
+  const shouldShowFileTree = resolveShouldShowFileTree();
 
   // Merge local + SSE annotations, deduping draft-restored externals against
   // live SSE versions. Prefer the SSE version when both exist (same source,
@@ -1406,13 +1652,15 @@ const ReviewApp: React.FC = () => {
     return [...local, ...externalAnnotations];
   }, [annotations, externalAnnotations]);
   const allAnnotationsRef = useRef(allAnnotations);
-  allAnnotationsRef.current = allAnnotations;
+  useLayoutEffect(() => {
+    allAnnotationsRef.current = allAnnotations;
+  });
   // What the diff surfaces draw inline. Same array when nothing is outdated,
   // so non-PR sessions see no identity change.
   const diffAnnotations = useMemo(
     () =>
-      allAnnotations.some((a) => a.outdated)
-        ? allAnnotations.filter((a) => !a.outdated)
+      allAnnotations.some((a) => a.outdated === true)
+        ? allAnnotations.filter((a) => a.outdated !== true)
         : allAnnotations,
     [allAnnotations]
   );
@@ -1421,10 +1669,26 @@ const ReviewApp: React.FC = () => {
   // Only once the diff snapshot is known and progress support is settled:
   // before that the status reads 'unsupported' (no snapshot yet), and a
   // true -> false flip would flash the draft banner for a viewed-only draft.
-  const draftPersistsViewedFiles =
-    !!snapshotId &&
+  const resolveDraftPersistsViewedFiles = () =>
+    hasText(snapshotId) &&
     (reviewProgressStatus === "unsupported" ||
       reviewProgressStatus === "error");
+  const draftPersistsViewedFiles = resolveDraftPersistsViewedFiles();
+  const getCodeAnnotationDraftOptions = (): Parameters<
+    typeof useCodeAnnotationDraft
+  >[0] => ({
+    annotations: allAnnotations,
+    descriptionAnnotations,
+    commentAnnotations,
+    viewedFiles,
+    autoViewSuppressed,
+    isApiMode: !!origin && (!lifecycle.review || lifecycle.ready),
+    submitted: submitted !== false,
+    onDraftTargetMerge: (items) => {
+      draftTargetMergeRef.current(items);
+    },
+    persistViewedFiles: draftPersistsViewedFiles,
+  });
   const {
     initialDraftChecked,
     draftBanner,
@@ -1432,62 +1696,57 @@ const ReviewApp: React.FC = () => {
     getDraftGeneration,
     dismissDraft,
     adoptDraftTarget,
-  } = useCodeAnnotationDraft({
-    annotations: allAnnotations,
-    descriptionAnnotations,
-    commentAnnotations,
-    viewedFiles,
-    autoViewSuppressed,
-    isApiMode: !!origin && (!lifecycle.review || lifecycle.ready),
-    submitted: !!submitted,
-    onDraftTargetMerge: (items) => {
-      draftTargetMergeRef.current(items);
-    },
-    persistViewedFiles: draftPersistsViewedFiles,
-  });
+  } = useCodeAnnotationDraft(getCodeAnnotationDraftOptions());
   const draftPersistsViewedFilesRef = useRef(draftPersistsViewedFiles);
-  draftPersistsViewedFilesRef.current = draftPersistsViewedFiles;
+  useLayoutEffect(() => {
+    draftPersistsViewedFilesRef.current = draftPersistsViewedFiles;
+  });
   const dismissDraftRef = useRef(dismissDraft);
-  dismissDraftRef.current = dismissDraft;
+  useLayoutEffect(() => {
+    dismissDraftRef.current = dismissDraft;
+  });
 
   // In-place PR / scope switch onto a target holding an unsent draft (#1590):
   // its new items are merged straight into the session (no blocking banner),
   // re-checked against the diff now on screen, and autosave then saves the
   // merge under the new target. Reassigned every render so it always sees
   // the switched-to diff.
-  const draftTargetMergeRef = useRef<(items: CodeDraftMergeItems) => void>(
-    () => {}
-  );
-  draftTargetMergeRef.current = (items) => {
-    const merged = prMetadata
-      ? reanchorCodeAnnotations(items.annotations, files, {
-          ...(snapshotId === undefined ? {} : { currentSnapshot: snapshotId }),
-          patchChanged: items.patchChanged,
-          belongsToCurrentDiff: (a) =>
-            annotationMatchesPrScope(a, prMetadata.url, prDiffScope),
-        })
-      : items.annotations;
-    if (merged.length > 0) {
-      annotationsRef.current = [...annotationsRef.current, ...merged];
-      setAnnotations(annotationsRef.current);
-    }
-    if (items.descriptionAnnotations.length > 0) {
-      setDescriptionAnnotations((prev) => [
-        ...prev,
-        ...items.descriptionAnnotations,
-      ]);
-    }
-    if (items.commentAnnotations.length > 0) {
-      setCommentAnnotations((prev) => [...prev, ...items.commentAnnotations]);
-    }
-    const count =
-      merged.length +
-      items.descriptionAnnotations.length +
-      items.commentAnnotations.length;
-    toast.success(
-      `Restored ${count} unsent comment${count === 1 ? "" : "s"} for this ${mrLabel}`
-    );
-  };
+  const draftTargetMergeRef =
+    useRef<(items: CodeDraftMergeItems) => void>(noop);
+  useLayoutEffect(() => {
+    draftTargetMergeRef.current = (items) => {
+      const merged = prMetadata
+        ? reanchorCodeAnnotations(items.annotations, files, {
+            ...(snapshotId === undefined
+              ? {}
+              : { currentSnapshot: snapshotId }),
+            patchChanged: items.patchChanged,
+            belongsToCurrentDiff: (a) =>
+              annotationMatchesPrScope(a, prMetadata.url, prDiffScope),
+          })
+        : items.annotations;
+      if (merged.length > 0) {
+        annotationsRef.current = [...annotationsRef.current, ...merged];
+        setAnnotations(annotationsRef.current);
+      }
+      if (items.descriptionAnnotations.length > 0) {
+        setDescriptionAnnotations((prev) => [
+          ...prev,
+          ...items.descriptionAnnotations,
+        ]);
+      }
+      if (items.commentAnnotations.length > 0) {
+        setCommentAnnotations((prev) => [...prev, ...items.commentAnnotations]);
+      }
+      const count =
+        merged.length +
+        items.descriptionAnnotations.length +
+        items.commentAnnotations.length;
+      toast.success(
+        `Restored ${count} unsent comment${count === 1 ? "" : "s"} for this ${mrLabel}`
+      );
+    };
+  });
 
   const handleRestoreDraft = useCallback(() => {
     reviewHistory.clear();
@@ -1549,7 +1808,7 @@ const ReviewApp: React.FC = () => {
   // snapshot per PR, which is what may be posted inline on that PR.
   const knownPrSnapshotsRef = useRef(new Map<string, string>());
   useEffect(() => {
-    if (!prMetadata || !snapshotId) {
+    if (!prMetadata || !hasText(snapshotId)) {
       return;
     }
     if (prDiffScope !== "full-stack") {
@@ -1629,35 +1888,25 @@ const ReviewApp: React.FC = () => {
   // Guide click, even for users who dismissed the dialog without reading.
   const [showGuideIntro, setShowGuideIntro] = useState(needsGuideIntro);
   const [guideHintActive, setGuideHintActive] = useState(needsGuideHint);
-  // FIRST in the dialog chain (guide intro → look-and-feel → review setup →
-  // edit mode). The intro only shows when a Guide button exists to point at
-  // (hasSearchableFiles) — on an empty diff it is skipped WITHOUT consuming
-  // the one-shot cookie, so the next session with files shows it. The other
-  // chain dialogs' gates must use this same visibility (not the raw
-  // showGuideIntro), or an empty diff would block them forever.
-  //
-  // Eligibility is LATCHED at the first post-load render (dialogs only mount
-  // once isLoading clears, so the latch is always set before they render):
-  // hasSearchableFiles changes on mid-session diff switches, and an
-  // empty→non-empty switch must not pop the intro over work in progress or
-  // yank an open look-and-feel dialog out from under the user.
-  const guideIntroEligibleRef = useRef<boolean | null>(null);
-  if (!isLoading && guideIntroEligibleRef.current === null) {
-    guideIntroEligibleRef.current = hasSearchableFiles;
-  }
-  const guideIntroVisible =
-    aiUIEnabled && showGuideIntro && guideIntroEligibleRef.current === true;
+  const introEligible = useGuideIntroEligibility(isLoading, hasSearchableFiles);
+  const guideIntroVisible = useMemo(
+    () => aiUIEnabled && showGuideIntro && introEligible === true,
+    [aiUIEnabled, showGuideIntro, introEligible]
+  );
   // Ack the hint on ANY path that opens the guide — keyboard shortcut,
   // job-completion auto-open, job cards — not just the header button's own
   // onClick; otherwise the shimmer resumes after the user closes a guide
   // they already used.
-  useEffect(() => {
-    if (!guideOpen || !guideHintActive) {
-      return;
+  useOnChange(
+    useMemo(() => [guideOpen, guideHintActive], [guideOpen, guideHintActive]),
+    () => {
+      if (!guideOpen || !guideHintActive) {
+        return;
+      }
+      markGuideHintSeen();
+      setGuideHintActive(false);
     }
-    markGuideHintSeen();
-    setGuideHintActive(false);
-  }, [guideOpen, guideHintActive]);
+  );
   // One-time Edit Mode (edit-to-suggest) announcement. LAST in the dialog
   // chain (guide intro → look-and-feel → edit mode) — the
   // chain dialogs never stack. Skipped forever when the user already enabled
@@ -1666,12 +1915,16 @@ const ReviewApp: React.FC = () => {
   const [editModeIntroPending, setEditModeIntroPending] = useState(
     () => needsEditModeAnnouncement() && !configStore.get("editSuggestions")
   );
-  const editModeIntroVisible = editModeAnnouncementCanShow({
-    announcementPending: editModeIntroPending,
-    isLoading,
-    guideIntroVisible,
-    lookAndFeelVisible: showLookAndFeel,
-  });
+  const editModeIntroVisible = useMemo(
+    () =>
+      editModeAnnouncementCanShow({
+        announcementPending: editModeIntroPending,
+        isLoading,
+        guideIntroVisible,
+        lookAndFeelVisible: showLookAndFeel,
+      }),
+    [editModeIntroPending, isLoading, guideIntroVisible, showLookAndFeel]
+  );
   const dismissEditModeIntro = useCallback(() => {
     markEditModeAnnouncementSeen();
     setEditModeIntroPending(false);
@@ -1739,7 +1992,7 @@ const ReviewApp: React.FC = () => {
     await saveAgentTool(true);
     markAgentToolAnnouncementSeen();
   }, [saveAgentTool]);
-  const aiChat = useAIChat({
+  const getAIChatOptions = (): Parameters<typeof useAIChat>[0] => ({
     patch: diffData?.rawPatch ?? "",
     diffType,
     base: committedBase,
@@ -1761,6 +2014,7 @@ const ReviewApp: React.FC = () => {
       aiProviders.find((p) => p.id === aiConfig.providerId)
     ),
   });
+  const aiChat = useAIChat(getAIChatOptions());
   const {
     messages: aiMessages,
     isCreatingSession: aiIsCreatingSession,
@@ -1816,21 +2070,35 @@ const ReviewApp: React.FC = () => {
 
   const closeTokenHover = tokenHover.close;
 
-  const { codeNav, showReferences, handleCodeNavRequest } = useReferencePanel({
+  const getReferencePanelOptions = (): Parameters<
+    typeof useReferencePanel
+  >[0] => ({
     dockApi,
     ...(snapshotId === undefined ? {} : { snapshotId }),
-    hasReferenceSource: isStaticPatch || !!(gitContext || agentCwd),
+    hasReferenceSource:
+      isStaticPatch || gitContext !== null || hasText(agentCwd),
     closeTokenHover,
     guideOpen,
     onShowReferences: closeGuide,
-    sourcePanelId: isCallFlowActive
-      ? REVIEW_CALL_FLOW_PANEL_ID
-      : isSemanticDiffActive
-        ? REVIEW_SEMANTIC_DIFF_PANEL_ID
-        : isAllFilesActive
-          ? REVIEW_ALL_FILES_PANEL_ID
-          : REVIEW_DIFF_PANEL_ID,
+    sourcePanelId: (() => {
+      if (isCallFlowActive) {
+        return REVIEW_CALL_FLOW_PANEL_ID;
+      }
+
+      if (isSemanticDiffActive) {
+        return REVIEW_SEMANTIC_DIFF_PANEL_ID;
+      }
+
+      if (isAllFilesActive) {
+        return REVIEW_ALL_FILES_PANEL_ID;
+      }
+
+      return REVIEW_DIFF_PANEL_ID;
+    })(),
   });
+  const { codeNav, showReferences, handleCodeNavRequest } = useReferencePanel(
+    getReferencePanelOptions()
+  );
 
   // Which capabilities request has settled, keyed by its input: on the render
   // where aiUIEnabled changes the key no longer matches, so nothing reads a
@@ -1841,26 +2109,24 @@ const ReviewApp: React.FC = () => {
   >(null);
   const aiCapabilitiesSettled = aiCapabilitiesSettledFor === aiUIEnabled;
   // Check AI capabilities only after /api/diff confirms AI is enabled.
-  useEffect(() => {
+  useOnChange(aiUIEnabled, () => {
     if (!aiUIEnabled) {
       setAiAvailable(false);
       setAiProviders([]);
       setAiDefaultProvider(null);
       setAiCapabilitiesSettledFor(false);
-      return;
+      return noop;
     }
     let cancelled = false;
-    fetch("/api/ai/capabilities")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.available) {
-          setAiAvailable(true);
-          const providers = data.providers ?? [];
-          setAiProviders(providers);
-          setAiDefaultProvider(data.defaultProvider ?? null);
-        }
-      })
-      .catch(() => {})
+    void consume(fetch("/api/ai/capabilities").then(readProviders), (data) => {
+      if (data?.available === true) {
+        setAiAvailable(true);
+        const providers = data.providers ?? [];
+        setAiProviders(providers);
+        setAiDefaultProvider(data.defaultProvider ?? null);
+      }
+    })
+      .catch(noop)
       .finally(() => {
         if (!cancelled) {
           setAiCapabilitiesSettledFor(true);
@@ -1869,7 +2135,7 @@ const ReviewApp: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [aiUIEnabled]);
+  });
 
   // Provider/model/effort selection logic lives in the shared hook above; the
   // app only composes the session reset (the hook can't own it — see the cycle
@@ -1882,7 +2148,7 @@ const ReviewApp: React.FC = () => {
     }) => {
       // Switching the picker to a provider is an explicit gesture — activate it
       // so its deferred model discovery (Codex) refreshes the advertised list.
-      if (config.providerId) {
+      if (hasText(config.providerId)) {
         activateAIProvider(config.providerId);
       }
       applyConfigChange(config);
@@ -1909,8 +2175,7 @@ const ReviewApp: React.FC = () => {
 
   // Opening the Ask AI sidebar tab with a provider selected is the other
   // explicit gesture that should surface the provider's real model list.
-  const aiSurfaceOpen =
-    reviewSidebar.isOpen && reviewSidebar.activeTab === "ai";
+
   useEffect(() => {
     if (discussions.supported || !aiAvailable || !aiSurfaceOpen) {
       return;
@@ -1924,10 +2189,13 @@ const ReviewApp: React.FC = () => {
     discussions.supported,
   ]);
 
+  const [scrollToQuestionId, setScrollToQuestionId] = useState<string | null>(
+    null
+  );
   const handleViewAIResponse = useCallback(
     (questionId?: string) => {
       openReviewSidebar("ai");
-      if (questionId) {
+      if (hasText(questionId)) {
         setScrollToQuestionId(questionId);
         setTimeout(() => {
           setScrollToQuestionId(null);
@@ -1994,8 +2262,10 @@ const ReviewApp: React.FC = () => {
         return (
           q.filePath === filePath &&
           q.side === side &&
-          q.lineStart != null &&
-          q.lineEnd != null &&
+          q.lineStart !== null &&
+          q.lineStart !== undefined &&
+          q.lineEnd !== null &&
+          q.lineEnd !== undefined &&
           q.lineStart <= selEnd &&
           q.lineEnd >= selStart
         );
@@ -2011,9 +2281,6 @@ const ReviewApp: React.FC = () => {
   }, [files, activeFileIndex, getAIHistoryForFile]);
 
   // Click AI marker in diff → scroll sidebar to that Q&A
-  const [scrollToQuestionId, setScrollToQuestionId] = useState<string | null>(
-    null
-  );
   const handleClickAIMarker = useCallback(
     (questionId: string) => {
       setScrollToQuestionId(questionId);
@@ -2029,7 +2296,7 @@ const ReviewApp: React.FC = () => {
   // General AI question from sidebar input
   const handleAskGeneral = useCallback(
     (question: string) => {
-      askAI({ prompt: question });
+      void askAI({ prompt: question });
     },
     [askAI]
   );
@@ -2125,9 +2392,12 @@ const ReviewApp: React.FC = () => {
   );
 
   // Open tour as a dialog overlay
-  const handleOpenTour = useCallback((jobId: string) => {
-    setTourDialogJobId(jobId);
-  }, []);
+  const handleOpenTour = useCallback(
+    (jobId: string) => {
+      setTourDialogJobId(jobId);
+    },
+    [setTourDialogJobId]
+  );
 
   // Open guide as a takeover (manual reopen from a completed job's card, distinct
   // from the auto-open-on-completion effect below).
@@ -2143,8 +2413,8 @@ const ReviewApp: React.FC = () => {
 
   // Dev-only: Cmd/Ctrl+Shift+T toggles the demo tour for fast UI iteration.
   useEffect(() => {
-    if (!import.meta.env.DEV) {
-      return;
+    if (!isDevelopment) {
+      return noop;
     }
     const handler = (e: KeyboardEvent) => {
       if (
@@ -2171,7 +2441,7 @@ const ReviewApp: React.FC = () => {
   // worktree half of "where the review is" for jobMatchesReviewContext —
   // using the SAME parse that drives the sections/tree UI keeps context
   // matching aligned with what's actually on screen.
-  const { activeWorktreePath, activeDiffBase } = useMemo(() => {
+  const resolveActiveDiff = () => {
     if (diffType.startsWith("worktree:")) {
       const rest = diffType.slice("worktree:".length);
       // `worktree:<path>:commit:<sha>` — the sub-type contains a colon, so it
@@ -2211,7 +2481,8 @@ const ReviewApp: React.FC = () => {
       return { activeWorktreePath: rest, activeDiffBase: "uncommitted" };
     }
     return { activeWorktreePath: null, activeDiffBase: diffType };
-  }, [diffType]);
+  };
+  const { activeWorktreePath, activeDiffBase } = resolveActiveDiff();
 
   // Annotations created while a commit:<sha> diff is on screen are stamped
   // with that commit (sha + subject) — their line numbers anchor to the
@@ -2221,7 +2492,7 @@ const ReviewApp: React.FC = () => {
   // so its subject is trusted only when it echoes the active sha.
   const activeCommitContext = useMemo(() => {
     const sha = commitShaFromMode(activeDiffBase);
-    if (!sha) {
+    if (!hasText(sha)) {
       return null;
     }
     const info = commitInfo?.sha === sha ? commitInfo : null;
@@ -2238,27 +2509,40 @@ const ReviewApp: React.FC = () => {
     return {
       diffType: activeDiffBase,
       ...(diffData?.gitRef === undefined ? {} : { label: diffData.gitRef }),
-      ...(committedBase == null ? {} : { base: committedBase }),
+      ...(committedBase === null || committedBase === undefined
+        ? {}
+        : { base: committedBase }),
       ...(snapshotId === undefined ? {} : { snapshotId }),
     };
-  }, [activeDiffBase, diffData?.gitRef, committedBase, snapshotId]);
-  // References (Cmd/Ctrl+click, token hover cards, the References panel) need
-  // code that matches the diff on screen. A committed GitButler layer has
-  // none; a static patch does, because the server searches the patch itself.
-  const referencesAvailable =
-    !activeDiffBase.startsWith("gitbutler:stack:") &&
-    !activeDiffBase.startsWith("gitbutler:branch:");
-  // Open-in-app and editor annotations act on a working tree, and a static
-  // patch has none.
-  const canUseLiveWorkspaceActions = referencesAvailable && !isStaticPatch;
+  }, [activeDiffBase, diffData, committedBase, snapshotId]);
+  const codeNavigation = useMemo(() => {
+    // References (Cmd/Ctrl+click, token hover cards, the References panel) need
+    // code that matches the diff on screen. A committed GitButler layer has
+    // none; a static patch does, because the server searches the patch itself.
+    const referencesAvailable =
+      !activeDiffBase.startsWith("gitbutler:stack:") &&
+      !activeDiffBase.startsWith("gitbutler:branch:");
+    // Open-in-app and editor annotations act on a working tree, and a static
+    // patch has none.
+    const canUseLiveWorkspaceActions = referencesAvailable && !isStaticPatch;
+    // Token hover cards ride the same gate as Cmd+click code navigation, plus
+    // their own setting. Off means no handler props reach the diff views, so
+    // there are no listeners, no requests and no card in the tree.
+    const tokenHoverEnabled =
+      referencesAvailable && tokenHoverTrigger !== "off";
+    return {
+      referencesAvailable,
+      canUseLiveWorkspaceActions,
+      tokenHoverEnabled,
+    };
+  }, [activeDiffBase, isStaticPatch, tokenHoverTrigger]);
+  const { referencesAvailable, canUseLiveWorkspaceActions, tokenHoverEnabled } =
+    codeNavigation;
   const visibleEditorAnnotations = useMemo(
     () => (canUseLiveWorkspaceActions ? editorAnnotations : []),
     [canUseLiveWorkspaceActions, editorAnnotations]
   );
-  // Token hover cards ride the same gate as Cmd+click code navigation, plus
-  // their own setting. Off means no handler props reach the diff views, so
-  // there are no listeners, no requests and no card in the tree.
-  const tokenHoverEnabled = referencesAvailable && tokenHoverTrigger !== "off";
+
   // Announcing a feature this session cannot run is noise, so a stack/branch
   // view skips it — and skips it WITHOUT consuming the cookie, so the next
   // ordinary review still shows it (same rule the guide intro uses for an
@@ -2279,57 +2563,86 @@ const ReviewApp: React.FC = () => {
   const [tokenHoverAvailable, setTokenHoverAvailable] = useState<
     boolean | null
   >(null);
-  useEffect(() => {
-    if (isLoading) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [isLoading, referencesAvailable],
+      [isLoading, referencesAvailable]
+    ),
+    () => {
+      if (isLoading) {
+        return;
+      }
+      setTokenHoverAvailable((current) => current ?? referencesAvailable);
     }
-    setTokenHoverAvailable((current) =>
-      current === null ? referencesAvailable : current
-    );
-  }, [isLoading, referencesAvailable]);
-  const tokenHoverIntroVisible = tokenHoverAnnouncementCanShow({
-    announcementPending: tokenHoverIntroPending,
-    isLoading,
-    featureAvailable: tokenHoverAvailable === true,
-    guideIntroVisible,
-    lookAndFeelVisible: showLookAndFeel,
-    editModeVisible: editModeIntroVisible,
-  });
+  );
+  const tokenHoverIntroVisible = useMemo(
+    () =>
+      tokenHoverAnnouncementCanShow({
+        announcementPending: tokenHoverIntroPending,
+        isLoading,
+        featureAvailable: tokenHoverAvailable === true,
+        guideIntroVisible,
+        lookAndFeelVisible: showLookAndFeel,
+        editModeVisible: editModeIntroVisible,
+      }),
+    [
+      tokenHoverIntroPending,
+      isLoading,
+      tokenHoverAvailable,
+      guideIntroVisible,
+      showLookAndFeel,
+      editModeIntroVisible,
+    ]
+  );
   // LAST in the first-run dialog chain: it asks for no decision, so it waits
   // behind every dialog that does. terminalToolsAnnouncementCanShow explains
   // why last rather than first.
-  const terminalToolsIntroVisible = terminalToolsAnnouncementCanShow({
-    announcementPending: terminalToolsIntroPending,
-    isLoading,
-    // The code review editor has no archive or shared-session mode; the
-    // portable guide viewer never mounts this App.
-    readOnlySession: false,
-    compact: isCompactTouchLayout,
-    otherFirstRunDialogVisible:
-      guideIntroVisible ||
-      showLookAndFeel ||
-      editModeIntroVisible ||
+  const terminalToolsIntroVisible = useMemo(
+    () =>
+      terminalToolsAnnouncementCanShow({
+        announcementPending: terminalToolsIntroPending,
+        isLoading,
+        // The code review editor has no archive or shared-session mode; the
+        // portable guide viewer never mounts this App.
+        readOnlySession: false,
+        compact: isCompactTouchLayout,
+        otherFirstRunDialogVisible:
+          guideIntroVisible ||
+          showLookAndFeel ||
+          editModeIntroVisible ||
+          tokenHoverIntroVisible,
+      }),
+    [
+      terminalToolsIntroPending,
+      isLoading,
+      isCompactTouchLayout,
+      guideIntroVisible,
+      showLookAndFeel,
+      editModeIntroVisible,
       tokenHoverIntroVisible,
-  });
+    ]
+  );
   // After the terminal-tools announcement, and only while this review is
   // actually connected to its agent (Claude Code, Pi, OpenCode) and the Ask AI
   // button is there. It may only open before the reviewer starts working
   // (useFirstRunAnnouncementWindow); otherwise it waits for a later load.
   const askSessionAgent = connectedAskSessionAgent(aiProviders);
-  const askSessionEligibleNow = askSessionAnnouncementEligible({
-    announcementPending: askSessionIntroPending,
-    isLoading,
-    connectedAgent: askSessionAgent,
-    askAIUsable: aiAvailable,
-    readOnlySession: false,
-    compact: isCompactTouchLayout,
-    otherFirstRunDialogVisible:
-      guideIntroVisible ||
-      showLookAndFeel ||
-      editModeIntroVisible ||
-      tokenHoverIntroVisible ||
-      terminalToolsIntroVisible,
-  });
+  const resolveAskSessionEligibleNow = () =>
+    askSessionAnnouncementEligible({
+      announcementPending: askSessionIntroPending,
+      isLoading,
+      connectedAgent: askSessionAgent,
+      askAIUsable: aiAvailable,
+      readOnlySession: false,
+      compact: isCompactTouchLayout,
+      otherFirstRunDialogVisible:
+        guideIntroVisible ||
+        showLookAndFeel ||
+        editModeIntroVisible ||
+        tokenHoverIntroVisible ||
+        terminalToolsIntroVisible,
+    });
+  const askSessionEligibleNow = resolveAskSessionEligibleNow();
   const askSessionIntroVisible = useFirstRunAnnouncementWindow({
     pending: askSessionIntroPending,
     armed: !isLoading,
@@ -2341,7 +2654,9 @@ const ReviewApp: React.FC = () => {
   // session" announcement can still take this load (its capabilities answer
   // is outstanding, or it is eligible), so a reviewer never gets both on one
   // load; one who is never connected still gets the offer.
-  const agentToolIntroVisible = useFirstRunAnnouncementWindow({
+  const getFirstRunAnnouncementWindowOptions = (): Parameters<
+    typeof useFirstRunAnnouncementWindow
+  >[0] => ({
     pending: agentToolIntroPending,
     armed: !isLoading,
     eligible: agentToolAnnouncementEligible({
@@ -2363,6 +2678,9 @@ const ReviewApp: React.FC = () => {
           (!aiCapabilitiesSettled || askSessionEligibleNow)),
     }),
   });
+  const agentToolIntroVisible = useFirstRunAnnouncementWindow(
+    getFirstRunAnnouncementWindowOptions()
+  );
   // Read from the host alone: once "Turn it on" succeeds the setting is on,
   // and the open offer must stay to say so.
   const agentToolOfferHost = agentToolOfferHostOf(agentTool.setting);
@@ -2400,7 +2718,7 @@ const ReviewApp: React.FC = () => {
   const handleTokenHoverSelectLocation = useCallback(
     (location: { filePath: string; line: number; column: number }) => {
       closeTokenHover();
-      if (!hoveredTokenSymbol) {
+      if (!hasText(hoveredTokenSymbol)) {
         return;
       }
       // Same References flow Cmd+click opens, but described from the CLICKED
@@ -2450,72 +2768,71 @@ const ReviewApp: React.FC = () => {
       filePath: string,
       question: string,
       selection?: FileAnnotationSelection
-    ) => {
+    ): Promise<boolean | undefined> | undefined => {
       const selected = selection?.range ?? pendingSelection;
-      if (!selected) {
-        return;
-      }
       const file = selection?.file ?? focusedOrFirstFile(filePath);
-      if (!file) {
-        return;
-      }
-      const range = annotationRange(file.patch, selected);
-      const lineStart = Math.min(range.start, range.end);
-      const lineEnd = Math.max(range.start, range.end);
-      const side = range.side === "additions" ? "new" : "old";
-      const selectedCode = extractLinesFromPatch(
-        file.patch,
-        lineStart,
-        lineEnd,
-        side
-      );
+      let discussion: Promise<boolean | undefined> | undefined;
+      if (selected && file) {
+        const range = annotationRange(file.patch, selected);
+        const lineStart = Math.min(range.start, range.end);
+        const lineEnd = Math.max(range.start, range.end);
+        const side = range.side === "additions" ? "new" : "old";
+        const selectedCode = extractLinesFromPatch(
+          file.patch,
+          lineStart,
+          lineEnd,
+          side
+        );
 
-      if (discussionsSupported) {
-        const {
-          id: _id,
-          type: _type,
-          createdAt: _createdAt,
-          ...anchor
-        } = withPRContext(
-          {
-            id: "",
-            type: "comment",
-            createdAt: 0,
+        if (discussionsSupported) {
+          const {
+            id: _id,
+            type: _type,
+            createdAt: _createdAt,
+            ...anchor
+          } = withPRContext(
+            {
+              id: "",
+              type: "comment",
+              createdAt: 0,
+              filePath,
+              lineStart,
+              lineEnd,
+              side,
+              scope: "line",
+            },
+            file
+          );
+          const wholeFile = selection?.contents?.[side];
+          const fromFile =
+            hasText(wholeFile) &&
+            !isLineRangeInPatch(file.patch, lineStart, lineEnd, side)
+              ? selectedFileContext(wholeFile, anchor)
+              : "";
+          const code =
+            fromFile || selectedDiffContext(file.patch, anchor) || selectedCode;
+          const fileOccurrence =
+            selection?.fileOccurrence ?? fileOccurrences(files).get(file);
+          discussion = createDiscussion(
+            anchor,
+            question,
+            code || undefined,
+            selection?.guideContext,
+            undefined,
+            fileOccurrence
+          );
+        } else {
+          void askAI({
+            prompt: question,
             filePath,
             lineStart,
             lineEnd,
             side,
-            scope: "line",
-          },
-          file
-        );
-        const wholeFile = selection?.contents?.[side];
-        const fromFile =
-          wholeFile && !isLineRangeInPatch(file.patch, lineStart, lineEnd, side)
-            ? selectedFileContext(wholeFile, anchor)
-            : "";
-        const code =
-          fromFile || selectedDiffContext(file.patch, anchor) || selectedCode;
-        const fileOccurrence =
-          selection?.fileOccurrence ?? fileOccurrences(files).get(file);
-        return createDiscussion(
-          anchor,
-          question,
-          code || undefined,
-          selection?.guideContext,
-          undefined,
-          fileOccurrence
-        );
+            ...(selectedCode ? { selectedCode } : {}),
+          });
+        }
       }
-
-      askAI({
-        prompt: question,
-        filePath,
-        lineStart,
-        lineEnd,
-        side,
-        ...(selectedCode ? { selectedCode } : {}),
-      });
+      return discussion;
     },
     [
       askAI,
@@ -2530,12 +2847,9 @@ const ReviewApp: React.FC = () => {
 
   // Single-file surface: the focused file IS files[activeFileIndex].
   const handleAskAI = useCallback(
-    (question: string) => {
+    (question: string): Promise<boolean | undefined> | undefined => {
       const file = files[activeFileIndex];
-      if (!file) {
-        return;
-      }
-      return handleAskAIForFile(file.path, question);
+      return file ? handleAskAIForFile(file.path, question) : undefined;
     },
     [activeFileIndex, files, handleAskAIForFile]
   );
@@ -2553,20 +2867,31 @@ const ReviewApp: React.FC = () => {
     [prMetadata, activeWorktreePath]
   );
 
-  useEffect(() => {
-    if (
-      guideOpen &&
-      (activeGuideJobId ||
-        agentJobs.jobs.some(
-          (job) =>
-            job.provider === "guide" &&
-            job.status === "done" &&
-            jobMatchesCurrentContext(job)
-        ))
-    ) {
-      setGuideVisited(true);
+  useOnChange(
+    useMemo(
+      () => [
+        guideOpen,
+        activeGuideJobId,
+        agentJobs.jobs,
+        jobMatchesCurrentContext,
+      ],
+      [guideOpen, activeGuideJobId, agentJobs.jobs, jobMatchesCurrentContext]
+    ),
+    () => {
+      if (
+        guideOpen &&
+        (hasText(activeGuideJobId) ||
+          agentJobs.jobs.some(
+            (job) =>
+              job.provider === "guide" &&
+              job.status === "done" &&
+              jobMatchesCurrentContext(job)
+          ))
+      ) {
+        setGuideVisited(true);
+      }
     }
-  }, [guideOpen, activeGuideJobId, agentJobs.jobs, jobMatchesCurrentContext]);
+  );
 
   // A `saved:{id}` guide has no AgentJobInfo, so GuideScreen's context match
   // passes trivially (unknown ids are tolerated by design, for the demo path).
@@ -2575,31 +2900,45 @@ const ReviewApp: React.FC = () => {
   // Clear it on any review-context switch — simplest and predictable; the
   // user can reopen it from the Previous guides list. Live job ids are left
   // alone: GuideScreen's own matchesContext already handles them.
-  useEffect(() => {
-    setActiveGuideJobId((prev) => (prev?.startsWith("saved:") ? null : prev));
-  }, [prMetadata?.url, activeWorktreePath]);
+  useOnChange(
+    useMemo(
+      () => [prMetadata?.url, activeWorktreePath],
+      [prMetadata?.url, activeWorktreePath]
+    ),
+    () => {
+      setActiveGuideJobId((prev) =>
+        prev?.startsWith("saved:") === true ? null : prev
+      );
+    }
+  );
 
   // Auto-open tour dialog when a tour job completes — scoped to the current
   // review context, same rule and same deferred-open semantics as the guide
   // effect below (an away-context tour stays unmarked so it opens when the
   // reviewer returns to its context).
   const tourAutoOpenRef = useRef(new Set<string>());
-  useEffect(() => {
-    for (const job of agentJobs.jobs) {
-      if (
-        job.provider !== "tour" ||
-        job.status !== "done" ||
-        tourAutoOpenRef.current.has(job.id)
-      ) {
-        continue;
+  useOnChange(
+    useMemo(
+      () => [agentJobs.jobs, jobMatchesCurrentContext],
+      [agentJobs.jobs, jobMatchesCurrentContext]
+    ),
+    () => {
+      for (const job of agentJobs.jobs) {
+        if (
+          job.provider !== "tour" ||
+          job.status !== "done" ||
+          tourAutoOpenRef.current.has(job.id)
+        ) {
+          continue;
+        }
+        if (!jobMatchesCurrentContext(job)) {
+          continue;
+        }
+        tourAutoOpenRef.current.add(job.id);
+        setTourDialogJobId(job.id);
       }
-      if (!jobMatchesCurrentContext(job)) {
-        continue;
-      }
-      tourAutoOpenRef.current.add(job.id);
-      setTourDialogJobId(job.id);
     }
-  }, [agentJobs.jobs, jobMatchesCurrentContext]);
+  );
 
   // Auto-switch to the guide takeover when a guide job completes — mirrors the
   // tour dialog's auto-open above, including the same caveat: on an SSE
@@ -2620,42 +2959,54 @@ const ReviewApp: React.FC = () => {
     }
     guideWasOpenRef.current = guideOpen;
   }, [guideOpen, agentJobs.jobs, jobMatchesCurrentContext]);
-  useEffect(() => {
-    for (const job of agentJobs.jobs) {
-      if (
-        job.provider !== "guide" ||
-        job.status !== "done" ||
-        guideAutoOpenRef.current.has(job.id)
-      ) {
-        continue;
+  useOnChange(
+    useMemo(
+      () => [agentJobs.jobs, jobMatchesCurrentContext],
+      [agentJobs.jobs, jobMatchesCurrentContext]
+    ),
+    () => {
+      for (const job of agentJobs.jobs) {
+        if (
+          job.provider !== "guide" ||
+          job.status !== "done" ||
+          guideAutoOpenRef.current.has(job.id)
+        ) {
+          continue;
+        }
+        if (!jobMatchesCurrentContext(job)) {
+          // Deliberately left OUT of guideAutoOpenRef: marking it here would
+          // permanently suppress the auto-open. Leaving it unmarked means that
+          // if the reviewer later returns to THIS job's context (switches back
+          // to that PR, or back to local-diff mode), this same effect re-runs,
+          // still sees it as "not yet seen", and auto-opens it then — the
+          // desired "your guide finished while you were elsewhere" behavior.
+          continue;
+        }
+        guideAutoOpenRef.current.add(job.id);
+        // same-batch clear — see handleOpenGuide
+        setGuideRevealFile(null);
+        setActiveGuideJobId(job.id);
+        setGuideOpen(true);
       }
-      if (!jobMatchesCurrentContext(job)) {
-        // Deliberately left OUT of guideAutoOpenRef: marking it here would
-        // permanently suppress the auto-open. Leaving it unmarked means that
-        // if the reviewer later returns to THIS job's context (switches back
-        // to that PR, or back to local-diff mode), this same effect re-runs,
-        // still sees it as "not yet seen", and auto-opens it then — the
-        // desired "your guide finished while you were elsewhere" behavior.
-        continue;
-      }
-      guideAutoOpenRef.current.add(job.id);
-      // same-batch clear — see handleOpenGuide
-      setGuideRevealFile(null);
-      setActiveGuideJobId(job.id);
-      setGuideOpen(true);
     }
-  }, [agentJobs.jobs, jobMatchesCurrentContext]);
+  );
 
   // Standalone/demo mode (no origin ⇒ no real agent-jobs backend): opening the
   // guide takeover shows the demo fixture so the UI can be iterated on without
   // a live agent run, same spirit as the dev-only demo tour toggle below.
-  useEffect(() => {
-    if (import.meta.env.DEV && guideOpen && !origin && !activeGuideJobId) {
-      // same-batch clear — see handleOpenGuide
-      setGuideRevealFile(null);
-      setActiveGuideJobId(DEMO_GUIDE_ID);
+  useOnChange(
+    useMemo(
+      () => [guideOpen, origin, activeGuideJobId],
+      [guideOpen, origin, activeGuideJobId]
+    ),
+    () => {
+      if (isDevelopment && guideOpen && !origin && !hasText(activeGuideJobId)) {
+        // same-batch clear — see handleOpenGuide
+        setGuideRevealFile(null);
+        setActiveGuideJobId(DEMO_GUIDE_ID);
+      }
     }
-  }, [guideOpen, origin, activeGuideJobId]);
+  );
 
   // Open the combined PR overview (summary + checks + comments) as a center dock panel
   const openPROverviewPanel = useCallback(() => {
@@ -2794,7 +3145,7 @@ const ReviewApp: React.FC = () => {
       if (!semanticDiff) {
         return;
       }
-      const available = semanticDiff.available === true;
+      const { available } = semanticDiff;
       setSemanticDiffAvailable(available);
       if (!available) {
         semanticDiffAutoFallbackPending.current = false;
@@ -2822,15 +3173,14 @@ const ReviewApp: React.FC = () => {
     if (!response.ok) {
       throw new Error("Analysis capabilities could not be refreshed.");
     }
-    const data = (await response.json()) as {
-      semanticDiff?: SemanticDiffAdvert;
-      callFlow?: CallFlowAdvert;
-      superseded?: boolean;
-    };
-    if (data.superseded) {
+    const data = await readResponse(response, isAdverts);
+    if (data.superseded === true) {
       throw new Error("The review changed while capabilities were refreshed.");
     }
-    if (data.callFlow?.state === "unavailable" && data.callFlow.installable) {
+    if (
+      data.callFlow?.state === "unavailable" &&
+      data.callFlow.installable === true
+    ) {
       throw new Error(
         data.callFlow.message ?? "The Call flow install is not visible yet."
       );
@@ -2851,16 +3201,18 @@ const ReviewApp: React.FC = () => {
     callFlowAdvert,
     callFlowInstall
   );
-  const callFlowSetupPending =
+  const resolveCallFlowSetupPending = () =>
     callFlowEnabled &&
     callFlowAdvert.installable === true &&
     callFlowAdvert.installPlan !== undefined &&
     callFlowInstall.status.state !== "error";
-  const callFlowNavLoading =
+  const callFlowSetupPending = resolveCallFlowSetupPending();
+  const resolveCallFlowNavLoading = () =>
     callFlowAnalysis.status !== "ready" &&
     (callFlowAnalysis.status === "loading" ||
       callFlowInstall.status.state === "running" ||
       callFlowSetupPending);
+  const callFlowNavLoading = resolveCallFlowNavLoading();
   const callFlowNavError = callFlowInstall.status.state === "error";
 
   useEffect(() => {
@@ -2903,7 +3255,7 @@ const ReviewApp: React.FC = () => {
   // enabling either layer can take effect without reloading the current review.
   useEffect(() => {
     if (isLoading || !apiModeRef.current) {
-      return;
+      return noop;
     }
     if (!analysisSettingsInitialized.current) {
       analysisSettingsInitialized.current = true;
@@ -2911,10 +3263,10 @@ const ReviewApp: React.FC = () => {
         semanticDiff: semanticDiffEnabled,
         callFlow: callFlowEnabled,
       };
-      return;
+      return noop;
     }
-    if (lifecycle.review?.frozen) {
-      return;
+    if (lifecycle.review?.frozen === true) {
+      return noop;
     }
     const previous = confirmedAnalysisSettings.current;
     const requested = {
@@ -2922,52 +3274,48 @@ const ReviewApp: React.FC = () => {
       callFlow: callFlowEnabled,
     };
     const controller = new AbortController();
-    fetch("/api/review-analysis", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        semanticDiff: semanticDiffEnabled,
-        callFlow: callFlowEnabled,
-      }),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
+    consume(
+      fetch("/api/review-analysis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          semanticDiff: semanticDiffEnabled,
+          callFlow: callFlowEnabled,
+        }),
+        signal: controller.signal,
+      }).then(async (response) => {
         if (!response.ok) {
           throw new Error("Analysis settings could not be applied.");
         }
-        return await (response.json() as Promise<{
-          semanticDiff?: SemanticDiffAdvert;
-          callFlow?: CallFlowAdvert;
-          superseded?: boolean;
-        }>);
-      })
-      .then((data) => {
+        return await readResponse(response, isAdverts);
+      }),
+      (data) => {
         if (controller.signal.aborted) {
           return;
         }
-        if (data.superseded) {
+        if (data.superseded === true) {
           return;
         }
         confirmedAnalysisSettings.current = requested;
         applySemanticDiffAdvert(data.semanticDiff);
         applyCallFlowAdvert(data.callFlow);
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (configStore.get("semanticDiffEnabled") !== previous.semanticDiff) {
-          configStore.set("semanticDiffEnabled", previous.semanticDiff);
-        }
-        if (configStore.get("callFlowEnabled") !== previous.callFlow) {
-          configStore.set("callFlowEnabled", previous.callFlow);
-        }
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Analysis settings could not be applied."
-        );
-      });
+      }
+    ).catch((error_: unknown) => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (configStore.get("semanticDiffEnabled") !== previous.semanticDiff) {
+        configStore.set("semanticDiffEnabled", previous.semanticDiff);
+      }
+      if (configStore.get("callFlowEnabled") !== previous.callFlow) {
+        configStore.set("callFlowEnabled", previous.callFlow);
+      }
+      toast.error(
+        error_ instanceof Error
+          ? error_.message
+          : "Analysis settings could not be applied."
+      );
+    });
     return () => {
       controller.abort();
     };
@@ -3046,47 +3394,52 @@ const ReviewApp: React.FC = () => {
       }
 
       // Escape closes modals or clears search
-      if (e.key === "Escape") {
-        if (showDestinationMenu) {
-          setShowDestinationMenu(false);
-        } else if (showExportModal) {
-          setShowExportModal(false);
-        } else if (isCompactTouchLayout && isCompactNavigatorOpen) {
-          setIsCompactNavigatorOpen(false);
-        } else if (isCompactTouchLayout && isReviewSidebarOpen) {
-          closeReviewSidebar();
-        } else if (isSearchOpen) {
-          if (searchQuery) {
+      const dismissOverlays = () => {
+        if (e.key === "Escape") {
+          if (showDestinationMenu) {
+            setShowDestinationMenu(false);
+          } else if (showExportModal) {
+            setShowExportModal(false);
+          } else if (isCompactTouchLayout && isCompactNavigatorOpen) {
+            setIsCompactNavigatorOpen(false);
+          } else if (isCompactTouchLayout && isReviewSidebarOpen) {
+            closeReviewSidebar();
+          } else if (isSearchOpen) {
+            if (searchQuery) {
+              clearSearch();
+            } else {
+              closeSearch();
+            }
+          } else if (searchQuery) {
             clearSearch();
-          } else {
-            closeSearch();
           }
-        } else if (searchQuery) {
-          clearSearch();
         }
-      }
-      // Cmd/Ctrl+B to toggle file tree
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        !e.shiftKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === "b" &&
-        !isTypingTarget(e.target)
-      ) {
-        e.preventDefault();
-        toggleNavigator();
-      }
+        // Cmd/Ctrl+B to toggle file tree
+        if (
+          (e.metaKey || e.ctrlKey) &&
+          !e.shiftKey &&
+          !e.altKey &&
+          e.key.toLowerCase() === "b" &&
+          !isTypingTarget(e.target)
+        ) {
+          e.preventDefault();
+          toggleNavigator();
+        }
+      };
+      dismissOverlays();
       // Cmd/Ctrl+Shift+G to toggle the guided review takeover — gated on the
       // same hasSearchableFiles condition as the header badge so the shortcut
       // and badge agree on availability.
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        e.shiftKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === "g" &&
-        !isTypingTarget(e.target)
-      ) {
-        if (aiUIEnabled && hasSearchableFiles) {
+      const handleViewShortcuts = () => {
+        if (
+          (e.metaKey || e.ctrlKey) &&
+          e.shiftKey &&
+          !e.altKey &&
+          e.key.toLowerCase() === "g" &&
+          !isTypingTarget(e.target) &&
+          aiUIEnabled &&
+          hasSearchableFiles
+        ) {
           e.preventDefault();
           if (isCompactTouchLayout && !guideOpen) {
             setIsCompactNavigatorOpen(false);
@@ -3094,20 +3447,21 @@ const ReviewApp: React.FC = () => {
           }
           setGuideOpen((prev) => !prev);
         }
-      }
-      // Cmd/Ctrl+. to toggle sidebar
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        e.key === "." &&
-        !isTypingTarget(e.target)
-      ) {
-        e.preventDefault();
-        if (isReviewSidebarOpen) {
-          closeReviewSidebar();
-        } else {
-          openReviewSidebar();
+        // Cmd/Ctrl+. to toggle sidebar
+        if (
+          (e.metaKey || e.ctrlKey) &&
+          e.key === "." &&
+          !isTypingTarget(e.target)
+        ) {
+          e.preventDefault();
+          if (isReviewSidebarOpen) {
+            closeReviewSidebar();
+          } else {
+            openReviewSidebar();
+          }
         }
-      }
+      };
+      handleViewShortcuts();
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -3146,82 +3500,41 @@ const ReviewApp: React.FC = () => {
     updateCheckSetting,
     updatePRSession,
   });
-  initialDiffLoadRef.current = {
-    agentTool,
-    applySnapshot,
-    lifecycle,
-    updateCheckSetting,
-    updatePRSession,
-  };
+  useLayoutEffect(() => {
+    initialDiffLoadRef.current = {
+      agentTool,
+      applySnapshot,
+      lifecycle,
+      updateCheckSetting,
+      updatePRSession,
+    };
+  });
   useEffect(() => {
-    fetch("/api/diff")
-      .then((res) => {
+    void consume(
+      fetch("/api/diff").then(async (res) => {
         if (!res.ok) {
           throw new Error("Not in API mode");
         }
-        return res.json();
-      })
-      .then(
-        async (
-          data: ReviewSnapshotResponse & {
-            aiEnabled?: boolean;
-            origin?: Origin;
-            mode?: string;
-            diffType?: string;
-            base?: string;
-            gitContext?: GitContext;
-            diffOptions?: DiffOption[];
-            agentCwd?: string | null;
-            markdownExtensions?: string[];
-            sharingEnabled?: boolean;
-            serverSession?: string;
-            reviewLifecycle?: ReviewLifecycle;
-            sourceKind?: ReviewSourceKind;
-            repoInfo?: { display: string; branch?: string };
-            prMetadata?: PRMetadata;
-            prStackInfo?: PRStackInfo | null;
-            prStackTree?: PRStackTree | null;
-            prDiffScope?: PRDiffScope;
-            prDiffScopeOptions?: PRDiffScopeOption[];
-            prPatchIncomplete?: boolean;
-            prPatchUpgradeAvailable?: boolean;
-            platformUser?: string;
-            viewedFiles?: string[];
-            error?: string;
-            isWSL?: boolean;
-            openStatePinned?: boolean;
-            serverConfig?: Record<string, unknown> & {
-              displayName?: string;
-              gitUser?: string;
-              autoUpdate?: boolean;
-              autoUpdateEnv?: boolean;
-              updateCheck?: boolean;
-              updateCheckEnv?: boolean;
-            };
-            autoUpdateNotice?: unknown;
-            updateAvailable?: unknown;
-            autoUpdateSupported?: boolean;
-            autoUpdateActive?: boolean;
-          }
-        ) => {
-          const initialLoad = initialDiffLoadRef.current;
-          adoptServerSession(data.serverSession);
-          await initialLoad.lifecycle.load(data.reviewLifecycle);
-          apiModeRef.current = true;
-          // Initialize config store with server-provided values (config file > cookie > default)
+        return await readResponse(res, isInitialReview);
+      }),
+      async (data: InitialReview) => {
+        const initialLoad = initialDiffLoadRef.current;
+        adoptServerSession(data.serverSession);
+        await initialLoad.lifecycle.load(data.reviewLifecycle);
+        apiModeRef.current = true;
+        // Initialize config store with server-provided values (config file > cookie > default)
+        const applyServerSettings = () => {
           configStore.init(data.serverConfig);
           // gitUser drives the "Use git name" button in Settings; stays undefined (button hidden) when unavailable
           setGitUser(data.serverConfig?.gitUser);
           // Only the compiled CLI running the installer-managed binary offers the
           // toggle; OpenCode, Pi and dev runs send no autoUpdateSupported.
+          const env = data.serverConfig?.autoUpdateEnv;
+          const setting = env === undefined ? {} : { env };
           setAutoUpdateSetting(
             data.autoUpdateSupported === true &&
               typeof data.serverConfig?.autoUpdate === "boolean"
-              ? {
-                  ...(data.serverConfig.autoUpdateEnv === undefined
-                    ? {}
-                    : { env: data.serverConfig.autoUpdateEnv }),
-                }
+              ? setting
               : undefined
           );
           initialLoad.agentTool.adopt(data.serverConfig);
@@ -3230,7 +3543,10 @@ const ReviewApp: React.FC = () => {
           setUpdateAdvert(parseUpdateAdvert(data.updateAvailable));
           initialLoad.updateCheckSetting.adopt(data.serverConfig);
           setAiEnabled(data.aiEnabled !== false);
-          initialLoad.applySnapshot(data);
+        };
+        applyServerSettings();
+        initialLoad.applySnapshot(data);
+        const applyInitialWorkspace = () => {
           setReviewMode(data.mode ?? null);
           setWorkspaceDiffOptions(
             data.mode === "workspace" ? (data.diffOptions ?? []) : null
@@ -3238,7 +3554,7 @@ const ReviewApp: React.FC = () => {
           if (data.origin) {
             setOrigin(data.origin);
           }
-          if (data.diffType) {
+          if (hasText(data.diffType)) {
             setDiffType(data.diffType);
           }
           if (data.gitContext) {
@@ -3247,9 +3563,8 @@ const ReviewApp: React.FC = () => {
             // over the detected default, so the picker rehydrates to what the
             // server is actually using.
             const initial =
-              data.base ||
-              data.gitContext.defaultBranch ||
-              data.gitContext.compareTarget?.fallback ||
+              textOr(data.base, data.gitContext.defaultBranch) ||
+              textOr(data.gitContext.compareTarget?.fallback, "") ||
               null;
             setSelectedBase(initial);
             setCommittedBase(initial);
@@ -3257,20 +3572,23 @@ const ReviewApp: React.FC = () => {
           if (data.agentCwd !== undefined) {
             setAgentCwd(data.agentCwd);
           }
-          // `markdownExtensions` in config.json: extra extensions the Markdown
-          // preview (and local-link detection) treat as Markdown.
-          setExtraMarkdownExtensions(data.markdownExtensions);
-          if (data.sharingEnabled !== undefined) {
-            setSharingEnabled(data.sharingEnabled);
-          }
-          // Stale-tab guard: every decision echoes this server's nonce.
-          adoptServerSession(data.serverSession);
-          // Session-constant: a static patch session has no diff-type switch to
-          // re-advertise it on, so `/api/diff` is the only place it can arrive.
-          setSourceKind(data.sourceKind === "patch" ? "patch" : "vcs");
-          if (data.repoInfo) {
-            setRepoInfo(data.repoInfo);
-          }
+        };
+        applyInitialWorkspace();
+        // `markdownExtensions` in config.json: extra extensions the Markdown
+        // preview (and local-link detection) treat as Markdown.
+        setExtraMarkdownExtensions(data.markdownExtensions);
+        if (data.sharingEnabled !== undefined) {
+          setSharingEnabled(data.sharingEnabled);
+        }
+        // Stale-tab guard: every decision echoes this server's nonce.
+        adoptServerSession(data.serverSession);
+        // Session-constant: a static patch session has no diff-type switch to
+        // re-advertise it on, so `/api/diff` is the only place it can arrive.
+        setSourceKind(data.sourceKind === "patch" ? "patch" : "vcs");
+        if (data.repoInfo) {
+          setRepoInfo(data.repoInfo);
+        }
+        const updateInitialPRSession = () => {
           initialLoad.updatePRSession({
             ...(data.prMetadata && { prMetadata: data.prMetadata }),
             ...(data.prStackInfo !== undefined && {
@@ -3288,29 +3606,30 @@ const ReviewApp: React.FC = () => {
               prPatchUpgradeAvailable: data.prPatchUpgradeAvailable === true,
             }),
           });
-          if (data.platformUser) {
-            setPlatformUser(data.platformUser);
-          }
-          // Initialize viewed files from GitHub's state (set before draft restore so draft takes precedence)
-          if (data.viewedFiles && data.viewedFiles.length > 0) {
-            setViewedFiles(new Set(data.viewedFiles));
-          }
-          if (data.error) {
-            setDiffError(data.error);
-          }
-          if (data.isWSL) {
-            setIsWSL(true);
-          }
-          setSemanticDiffAvailable(data.semanticDiff?.available === true);
-          if (data.callFlow) {
-            setCallFlowAdvert(data.callFlow);
-          }
-          setOpenStatePinned(
-            data.openStatePinned === true ||
-              data.reviewLifecycle?.frozen === true
-          );
+        };
+        updateInitialPRSession();
+        if (hasText(data.platformUser)) {
+          setPlatformUser(data.platformUser);
         }
-      )
+        // Initialize viewed files from GitHub's state (set before draft restore so draft takes precedence)
+        if (data.viewedFiles && data.viewedFiles.length > 0) {
+          setViewedFiles(new Set(data.viewedFiles));
+        }
+        if (hasText(data.error)) {
+          setDiffError(data.error);
+        }
+        if (data.isWSL === true) {
+          setIsWSL(true);
+        }
+        setSemanticDiffAvailable(data.semanticDiff?.available === true);
+        if (data.callFlow) {
+          setCallFlowAdvert(data.callFlow);
+        }
+        setOpenStatePinned(
+          data.openStatePinned === true || data.reviewLifecycle?.frozen === true
+        );
+      }
+    )
       .catch(() => {
         // Not in API mode - use demo content
         setAiEnabled(true);
@@ -3663,7 +3982,9 @@ const ReviewApp: React.FC = () => {
         lineEnd: 1,
         side: "new",
         text: trimmed,
-        ...(comment.images?.length ? { images: comment.images } : {}),
+        ...(hasNumber(comment.images?.length)
+          ? { images: comment.images }
+          : {}),
         markdownPreview: comment.anchor,
         createdAt: Date.now(),
         author: identity,
@@ -3677,7 +3998,7 @@ const ReviewApp: React.FC = () => {
   // ask, labelled with the file, like the PR description's).
   const handleAskAIForMarkdownPreview = useCallback<CommentAskAIHandler>(
     (question, context) => {
-      askAI({
+      void askAI({
         prompt: question,
         scope: {
           kind: "selection",
@@ -3700,7 +4021,7 @@ const ReviewApp: React.FC = () => {
       decorations?: ConventionalDecoration[]
     ) => {
       const ann = allAnnotationsRef.current.find((a) => a.id === id);
-      if (ann?.source) {
+      if (hasText(ann?.source)) {
         reviewHistory.clear();
       }
       const updates: Partial<CodeAnnotation> = {
@@ -3713,7 +4034,10 @@ const ReviewApp: React.FC = () => {
           : {}),
         ...(decorations !== undefined && { decorations }),
       };
-      if (ann?.source && externalAnnotations.some((e) => e.id === id)) {
+      if (
+        hasText(ann?.source) &&
+        externalAnnotations.some((e) => e.id === id)
+      ) {
         updateExternalAnnotation(id, updates);
         return;
       }
@@ -3754,10 +4078,10 @@ const ReviewApp: React.FC = () => {
   const handleDeleteAnnotation = useCallback(
     (id: string) => {
       const ann = allAnnotationsRef.current.find((a) => a.id === id);
-      if (ann?.source) {
+      if (hasText(ann?.source)) {
         reviewHistory.clear();
       }
-      const external = ann?.source
+      const external = hasText(ann?.source)
         ? externalAnnotations.find((e) => e.id === id)
         : undefined;
       if (external) {
@@ -3863,8 +4187,7 @@ const ReviewApp: React.FC = () => {
 
   // Best-effort GitHub viewed sync, shared by the manual toggle and the
   // batched auto-view marks (`/api/pr-viewed` already takes an array).
-  const platformViewedSyncAvailable =
-    !!prMetadata && getPRPlatformCapabilities(prMetadata).viewedSync;
+
   const syncPlatformViewed = useCallback(
     (filePaths: string[], viewed: boolean) => {
       if (
@@ -4014,7 +4337,7 @@ const ReviewApp: React.FC = () => {
   ]);
   // The update toast waits behind the guide takeover and every first-run
   // dialog of this load (useUpdateToast).
-  useUpdateToast({
+  const getUpdateToastOptions = (): Parameters<typeof useUpdateToast>[0] => ({
     advert: updateAdvert,
     blocked:
       isLoading ||
@@ -4029,17 +4352,15 @@ const ReviewApp: React.FC = () => {
     autoUpdateActive,
     position: "top-right",
   });
-  const {
-    handleReadingFileChange: handleAutoViewReadingFile,
-    handleFileScrolledPast,
-  } = useAutoViewed({
+  useUpdateToast(getUpdateToastOptions());
+  const getAutoViewedOptions = (): Parameters<typeof useAutoViewed>[0] => ({
     enabled: autoViewedEnabled,
     // Rule 4 — only the review target. The guide takeover CSS-hides the dock
     // (so its files are not what the reviewer is reading), and a commit diff
     // is a documented session-only detour, not the change under review.
     suspended:
       guideOpen ||
-      !!commitShaFromMode(activeDiffBase) ||
+      hasText(commitShaFromMode(activeDiffBase)) ||
       reviewProgressStatus === "loading",
     viewedFiles,
     suppressedFiles: autoViewSuppressed,
@@ -4057,6 +4378,10 @@ const ReviewApp: React.FC = () => {
       : null,
     snapshotKey: `${snapshotId ?? ""}:${activeDiffBase}`,
   });
+  const {
+    handleReadingFileChange: handleAutoViewReadingFile,
+    handleFileScrolledPast,
+  } = useAutoViewed(getAutoViewedOptions());
   const handleAllFilesVisibleFileChange = useCallback(
     (filePath: string | null, info?: { collapsed: boolean }) => {
       setAllFilesVisibleFile(filePath);
@@ -4065,36 +4390,63 @@ const ReviewApp: React.FC = () => {
     [handleAutoViewReadingFile]
   );
 
-  // The three-stack sections panel exists only for the since-base composite
-  // view in a plain git session (PR/workspace keep the classic tree).
-  const sectionsAvailable =
-    !!sections &&
-    activeDiffBase === "since-base" &&
-    !prMetadata &&
-    reviewMode !== "workspace";
-  // The sections view IS the since-base comparison — a repo that supports it
-  // shows the view toggle even while an advanced (tree) mode is active, and
-  // toggling back to Sections switches the diff back to since-base.
-  const sectionsCapable =
-    !prMetadata &&
-    reviewMode !== "workspace" &&
-    !!gitContext?.diffOptions?.some((option) => option.id === "since-base");
-  const activeCommitSha = commitShaFromMode(activeDiffBase) ?? null;
+  const filePanel = useMemo(() => {
+    // The three-stack sections panel exists only for the since-base composite
+    // view in a plain git session (PR/workspace keep the classic tree).
+    const sectionsAvailable =
+      !!sections &&
+      activeDiffBase === "since-base" &&
+      !prMetadata &&
+      reviewMode !== "workspace";
 
-  // The view actually RENDERED for the current selection — a latent
-  // 'sections'/'commits' selection the session can't offer resolves to the
-  // tree, so the toggle highlights the panel on screen. Surfaces that render
-  // by view must read this, never the raw panelView.
-  const effectivePanelView = resolvePanelView(panelView, {
-    sectionsAvailable,
+    // The sections view IS the since-base comparison — a repo that supports it
+    // shows the view toggle even while an advanced (tree) mode is active, and
+    // toggling back to Sections switches the diff back to since-base.
+    const sectionsCapable =
+      !prMetadata &&
+      reviewMode !== "workspace" &&
+      gitContext?.diffOptions?.some((option) => option.id === "since-base") ===
+        true;
+
+    const activeCommitSha = commitShaFromMode(activeDiffBase) ?? null;
+
+    // The view actually RENDERED for the current selection — a latent
+    // 'sections'/'commits' selection the session can't offer resolves to the
+    // tree, so the toggle highlights the panel on screen. Surfaces that render
+    // by view must read this, never the raw panelView.
+    const effectivePanelView = resolvePanelView(panelView, {
+      sectionsAvailable,
+      commitsCapable,
+    });
+
+    // The all-files surface mirrors whichever left panel is showing: sections
+    // order when the sections view is active, tree order otherwise.
+    const allFilesOrder: "tree" | "list" =
+      effectivePanelView === "sections" ? "list" : "tree";
+
+    return {
+      sectionsAvailable,
+      sectionsCapable,
+      activeCommitSha,
+      effectivePanelView,
+      allFilesOrder,
+    };
+  }, [
+    sections,
+    activeDiffBase,
+    prMetadata,
+    reviewMode,
+    gitContext,
+    panelView,
     commitsCapable,
-  });
-
-  // The all-files surface mirrors whichever left panel is showing: sections
-  // order when the sections view is active, tree order otherwise.
-  const allFilesOrder: "tree" | "list" =
-    effectivePanelView === "sections" ? "list" : "tree";
-
+  ]);
+  const {
+    sectionsAvailable,
+    sectionsCapable,
+    activeCommitSha,
+    effectivePanelView,
+    allFilesOrder,
+  } = filePanel;
   // Git add/staging logic
   const handleFileViewedFromStage = useCallback(
     (path: string) => {
@@ -4140,10 +4492,13 @@ const ReviewApp: React.FC = () => {
     sidecarStaged,
   });
   // Staging is never available in PR review mode — the server rejects it and the UI shouldn't offer it.
-  const canStageInWorkspace =
+  const resolveCanStageInWorkspace = () =>
     reviewMode !== "workspace" ||
     workspaceDiffOptions?.some((option) => option.id === "workspace-staged");
-  const canStageFiles = canStageRaw && !prMetadata && canStageInWorkspace;
+  const canStageInWorkspace = resolveCanStageInWorkspace();
+  const resolveCanStageFiles = () =>
+    canStageRaw && !prMetadata && canStageInWorkspace;
+  const canStageFiles = resolveCanStageFiles();
   // Per-file staging gate. In since-base mode only working-tree files
   // (changes/untracked) are stageable; committed files — or files with no
   // sidecar entry — are not: `git add` on them is a confusing no-op that would
@@ -4153,7 +4508,7 @@ const ReviewApp: React.FC = () => {
   // shortcut on the focused file, and the All-files surface).
   const isPathStageable = useCallback(
     (path: string | null | undefined): boolean => {
-      if (!canStageFiles || !path) {
+      if (canStageFiles !== true || !hasText(path)) {
         return false;
       }
       if (activeDiffBase === "since-base") {
@@ -4186,7 +4541,7 @@ const ReviewApp: React.FC = () => {
         return;
       }
       const filePath = files[activeFileIndex]?.path;
-      if (!filePath) {
+      if (!hasText(filePath)) {
         return;
       }
 
@@ -4195,7 +4550,7 @@ const ReviewApp: React.FC = () => {
         handleToggleViewed(filePath);
       } else if (e.key === "a" && isPathStageable(filePath)) {
         e.preventDefault();
-        stageFile(filePath);
+        void stageFile(filePath);
       }
     };
     window.addEventListener("keydown", handler);
@@ -4219,17 +4574,28 @@ const ReviewApp: React.FC = () => {
     () => markdownPreview?.resolveViewTarget() ?? null,
     [markdownPreview]
   );
-  useMarkdownPreviewKeys({
+  const getMarkdownPreviewKeysOptions = (): Parameters<
+    typeof useMarkdownPreviewKeys
+  >[0] => ({
     controller: markdownPreview,
-    targetPath: isDiffPanelActive
-      ? (files[activeFileIndex]?.path ?? null)
-      : isAllFilesActive
-        ? resolveAllFilesViewTarget
-        : null,
+    targetPath: (() => {
+      if (isDiffPanelActive) {
+        return files[activeFileIndex]?.path ?? null;
+      }
+
+      if (isAllFilesActive) {
+        return resolveAllFilesViewTarget;
+      }
+
+      return null;
+    })(),
     files,
     enabled: !guideOpen && (isDiffPanelActive || isAllFilesActive),
-    onLocked: (reason) => toast(reason, { id: "markdown-view-locked" }),
+    onLocked: (reason) => {
+      toast(reason, { id: "markdown-view-locked" });
+    },
   });
+  useMarkdownPreviewKeys(getMarkdownPreviewKeysOptions());
 
   // Shared function: apply a PR response (used by both initial load and PR switch)
   const applyPRResponse = (
@@ -4256,7 +4622,7 @@ const ReviewApp: React.FC = () => {
       const preserved = currentFile
         ? nextFiles.findIndex((f) => f.path === currentFile.path)
         : -1;
-      setActiveFileIndex(preserved >= 0 ? preserved : 0);
+      setActiveFileIndex(Math.max(preserved, 0));
     }
     clearPendingSelection();
     updatePRSession({
@@ -4278,7 +4644,7 @@ const ReviewApp: React.FC = () => {
     if (data.prMetadata) {
       setViewedFiles(data.viewedFiles ? new Set(data.viewedFiles) : new Set());
     }
-    setDiffError(data.error || null);
+    setDiffError(hasText(data.error) ? data.error : null);
     applySemanticDiffAdvert(data.semanticDiff);
     applyCallFlowAdvert(data.callFlow);
     // The PR's local checkout changes on switch (and warms in later). Use the
@@ -4293,13 +4659,15 @@ const ReviewApp: React.FC = () => {
     resetStagedFiles();
   };
 
-  prStackCallbacksRef.current = {
-    applyPRResponse,
-    onError: (message) => {
-      setDiffError(message);
-    },
-    beforeSwitch: flushReviewProgress,
-  };
+  useLayoutEffect(() => {
+    prStackCallbacksRef.current = {
+      applyPRResponse,
+      onError: (message) => {
+        setDiffError(message);
+      },
+      beforeSwitch: flushReviewProgress,
+    };
+  });
 
   // Shared helper: fetch a diff switch and update state.
   // Returns true on success, false on failure — callers that optimistically
@@ -4323,200 +4691,200 @@ const ReviewApp: React.FC = () => {
       }
     ): Promise<boolean> => {
       setIsLoadingDiff(true);
-      try {
-        await flushReviewProgress();
-        const res = await fetch("/api/diff/switch", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(currentServerSession() && {
-              "X-Plannotator-Session": currentServerSession()!,
-            }),
-          },
-          body: JSON.stringify({
-            diffType: fullDiffType,
-            // Server ignores base for modes that don't use it (uncommitted/staged/etc),
-            // so forwarding unconditionally is safe and keeps the request shape uniform.
-            ...((baseOverride ?? selectedBase) && {
-              base: baseOverride ?? selectedBase,
-            }),
-            hideWhitespace: diffHideWhitespace,
-            // True only when the base came from the picker THIS request — the
-            // server then honors it verbatim (no origin/* canonicalization).
-            // Echoed bases (diff-type switches, refreshes) stay canonicalizable
-            // so an early-loaded client can't revert the startup base upgrade.
-            ...(options?.explicitBase && { explicitBase: true }),
-          }),
-        });
+      return await withCleanup(
+        async () => {
+          try {
+            await flushReviewProgress();
+            const res = await fetch("/api/diff/switch", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(hasText(currentServerSession()) && {
+                  "X-Plannotator-Session": defined(currentServerSession()),
+                }),
+              },
+              body: JSON.stringify({
+                diffType: fullDiffType,
+                // Server ignores base for modes that don't use it (uncommitted/staged/etc),
+                // so forwarding unconditionally is safe and keeps the request shape uniform.
+                ...(hasText(baseOverride ?? selectedBase) && {
+                  base: baseOverride ?? selectedBase,
+                }),
+                hideWhitespace: diffHideWhitespace,
+                // True only when the base came from the picker THIS request — the
+                // server then honors it verbatim (no origin/* canonicalization).
+                // Echoed bases (diff-type switches, refreshes) stay canonicalizable
+                // so an early-loaded client can't revert the startup base upgrade.
+                ...(options?.explicitBase === true && { explicitBase: true }),
+              }),
+            });
 
-        if (!res.ok) {
-          throw new Error("Failed to switch diff");
-        }
-
-        const data = (await res.json()) as ReviewSnapshotResponse & {
-          diffType: string;
-          base?: string;
-          gitContext?: GitContext;
-          diffOptions?: DiffOption[];
-          error?: string;
-          superseded?: boolean;
-        };
-
-        // A newer switch superseded this one server-side — ignore this stale
-        // body so it can't overwrite the newer result (last-response-wins).
-        if (data.superseded) {
-          return true;
-        }
-        // Leave-Commits restore memo: any APPLIED switch to a non-commit diff
-        // (the restore itself, the Git-status since-base reset, a manual
-        // DiffTypePicker escape, a worktree switch) ends the commit family, so
-        // the memo it would restore is spent. The superseded early-return above
-        // never reaches this clear, so a stale response can't drop a memo a
-        // newer commit switch still needs — correct by construction. Failed
-        // switches never get here either, keeping the memo for a later retry.
-        if (!isCommitDiffType(data.diffType)) {
-          preCommitDiffRef.current = null;
-        }
-        const nextFiles = applySnapshot(data);
-        // Durable progress reconciles every new snapshot independently of the
-        // auto-view setting. Keep the legacy in-memory rule only for surfaces
-        // without a stable persistence identity (e.g. piped patches).
-        const unviewed = resolveDiffSwitchUnviews({
-          enabled: autoViewedEnabled && reviewProgressStatus !== "ready",
-          contentRefresh: options?.contentRefresh === true,
-          requestedDiffType: fullDiffType,
-          activeDiffType: diffType,
-          requestedBase: baseOverride ?? selectedBase,
-          activeBase: selectedBase,
-          appliedDiffType: data.diffType,
-          isCommitDiffType,
-          previousFiles: files,
-          nextFiles,
-          viewedFiles: viewedFilesRef.current,
-        });
-        if (unviewed.length > 0) {
-          setViewedFiles((prev) => {
-            const next = new Set(prev);
-            for (const path of unviewed) {
-              next.delete(path);
+            if (!res.ok) {
+              failReview("Failed to switch diff");
             }
-            return next;
-          });
-        }
-        applySemanticDiffAdvert(data.semanticDiff);
-        applyCallFlowAdvert(data.callFlow);
 
-        if (options?.preserveFile) {
-          // Whitespace toggle: update patch in-place, keep the active file.
-          // If the current file was removed (whitespace-only), retarget the
-          // dock panel to the first remaining file.
-          // A jj revision rewritten since it was opened (editing `@`) comes back
-          // as its successor's jj-commit id: adopt it, or the next refresh would
-          // ask for the frozen id again and the rail could not mark the row.
-          if (
-            isCommitDiffType(data.diffType) &&
-            data.diffType !== fullDiffType
-          ) {
-            setDiffType(data.diffType);
-          }
-          if (data.diffOptions) {
-            setWorkspaceDiffOptions(data.diffOptions);
-          }
-          // Adopt the server's base even on in-place refreshes: the staleness
-          // Refresh and post-Fetch paths both preserveFile, and they're exactly
-          // when the server may canonicalize the base (main -> origin/main after
-          // the startup upgrade). Keeping the old name would send /api/file-content
-          // and Ask AI context requests against the wrong base.
-          if (data.base) {
-            setSelectedBase(data.base);
-            setCommittedBase(data.base);
-          }
-          const currentPath = files[activeFileIndex]?.path;
-          const nextIdx = currentPath
-            ? nextFiles.findIndex((f) => f.path === currentPath)
-            : -1;
-          if (nextIdx !== -1) {
-            setActiveFileIndex(nextIdx);
-          } else if (nextFiles[0]) {
-            setActiveFileIndex(0);
-            openDiffFile(nextFiles[0].path);
-          }
-          // Line numbers can shift when whitespace handling changes, so a
-          // selection anchored to the old patch is stale — clear it (the
-          // non-preserve branch below already does).
-          clearPendingSelection();
-          // The refetched sidecar already reflects this session's staging;
-          // stale overrides would fight the fresh snapshot.
-          resetStagedFiles();
-        } else {
-          dockApi?.getPanel(REVIEW_DIFF_PANEL_ID)?.api.close();
-          needsInitialDiffPanel.current = true;
-          setDiffType(data.diffType);
-          if (data.diffOptions) {
-            setWorkspaceDiffOptions(data.diffOptions);
-          }
-          if (data.base) {
-            setSelectedBase(data.base);
-            setCommittedBase(data.base);
-          }
-          setActiveFileIndex(0);
-          clearPendingSelection();
-          resetStagedFiles();
-        }
-        // Merge only the refreshable/per-cwd fields. This runs for in-place
-        // staleness refreshes too: GitButler stacks and branches can change while
-        // the visible patch stays identical, so preserving the active file must
-        // not preserve a stale picker. Keep the original `worktrees`,
-        // `availableBranches`, and `currentBranch`: the latter labels the launch
-        // cwd in WorktreePicker rather than the currently-selected worktree.
-        if (data.gitContext) {
-          const incomingGitContext = data.gitContext;
-          setGitContext((prev) => {
-            if (!prev) {
-              return incomingGitContext;
+            const data = await readObject(res);
+
+            // A newer switch superseded this one server-side — ignore this stale
+            // body so it can't overwrite the newer result (last-response-wins).
+            if (data.superseded === true) {
+              return true;
             }
-            const {
-              compareTarget: _prevCompareTarget,
-              diffAvailability: _prevDiffAvailability,
-              diffFallback: _prevDiffFallback,
-              jjEvologs: _prevJjEvologs,
-              recentCommits: _prevRecentCommits,
-              ...prevRest
-            } = prev;
-            return {
-              ...prevRest,
-              defaultBranch: incomingGitContext.defaultBranch,
-              diffOptions: incomingGitContext.diffOptions,
-              ...(incomingGitContext.compareTarget === undefined
-                ? {}
-                : { compareTarget: incomingGitContext.compareTarget }),
-              ...(incomingGitContext.diffAvailability === undefined
-                ? {}
-                : { diffAvailability: incomingGitContext.diffAvailability }),
-              ...(incomingGitContext.diffFallback === undefined
-                ? {}
-                : { diffFallback: incomingGitContext.diffFallback }),
-              ...(incomingGitContext.jjEvologs === undefined
-                ? {}
-                : { jjEvologs: incomingGitContext.jjEvologs }),
-              // HEAD differs per worktree, so refresh the commit-baseline picker.
-              ...(incomingGitContext.recentCommits === undefined
-                ? {}
-                : { recentCommits: incomingGitContext.recentCommits }),
+            // Leave-Commits restore memo: any APPLIED switch to a non-commit diff
+            // (the restore itself, the Git-status since-base reset, a manual
+            // DiffTypePicker escape, a worktree switch) ends the commit family, so
+            // the memo it would restore is spent. The superseded early-return above
+            // never reaches this clear, so a stale response can't drop a memo a
+            // newer commit switch still needs — correct by construction. Failed
+            // switches never get here either, keeping the memo for a later retry.
+            if (!isDiffSwitch(data)) {
+              failReview("Invalid diff switch response");
+            }
+            if (!isCommitDiffType(data.diffType)) {
+              preCommitDiffRef.current = null;
+            }
+            const nextFiles = applySnapshot(data);
+            // Durable progress reconciles every new snapshot independently of the
+            // auto-view setting. Keep the legacy in-memory rule only for surfaces
+            // without a stable persistence identity (e.g. piped patches).
+            const unviewed = resolveDiffSwitchUnviews({
+              enabled: autoViewedEnabled && reviewProgressStatus !== "ready",
+              contentRefresh: options?.contentRefresh === true,
+              requestedDiffType: fullDiffType,
+              activeDiffType: diffType,
+              requestedBase: baseOverride ?? selectedBase,
+              activeBase: selectedBase,
+              appliedDiffType: data.diffType,
+              isCommitDiffType,
+              previousFiles: files,
+              nextFiles,
+              viewedFiles: viewedFilesRef.current,
+            });
+            if (unviewed.length > 0) {
+              setViewedFiles((prev) => {
+                const next = new Set(prev);
+                for (const path of unviewed) {
+                  next.delete(path);
+                }
+                return next;
+              });
+            }
+            applySemanticDiffAdvert(data.semanticDiff);
+            applyCallFlowAdvert(data.callFlow);
+
+            const updateFileSelection = () => {
+              if (options?.preserveFile === true) {
+                // Whitespace toggle: update patch in-place, keep the active file.
+                // If the current file was removed (whitespace-only), retarget the
+                // dock panel to the first remaining file.
+                // A jj revision rewritten since it was opened (editing `@`) comes back
+                // as its successor's jj-commit id: adopt it, or the next refresh would
+                // ask for the frozen id again and the rail could not mark the row.
+                if (
+                  isCommitDiffType(data.diffType) &&
+                  data.diffType !== fullDiffType
+                ) {
+                  setDiffType(data.diffType);
+                }
+                if (data.diffOptions) {
+                  setWorkspaceDiffOptions(data.diffOptions);
+                }
+                // Adopt the server's base even on in-place refreshes: the staleness
+                // Refresh and post-Fetch paths both preserveFile, and they're exactly
+                // when the server may canonicalize the base (main -> origin/main after
+                // the startup upgrade). Keeping the old name would send /api/file-content
+                // and Ask AI context requests against the wrong base.
+                if (hasText(data.base)) {
+                  setSelectedBase(data.base);
+                  setCommittedBase(data.base);
+                }
+                const currentPath = files[activeFileIndex]?.path;
+                const nextIdx = hasText(currentPath)
+                  ? nextFiles.findIndex((f) => f.path === currentPath)
+                  : -1;
+                if (nextIdx !== -1) {
+                  setActiveFileIndex(nextIdx);
+                } else if (nextFiles[0]) {
+                  setActiveFileIndex(0);
+                  openDiffFile(nextFiles[0].path);
+                }
+              } else {
+                dockApi?.getPanel(REVIEW_DIFF_PANEL_ID)?.api.close();
+                needsInitialDiffPanel.current = true;
+                setDiffType(data.diffType);
+                if (data.diffOptions) {
+                  setWorkspaceDiffOptions(data.diffOptions);
+                }
+                if (hasText(data.base)) {
+                  setSelectedBase(data.base);
+                  setCommittedBase(data.base);
+                }
+                setActiveFileIndex(0);
+              }
             };
-          });
+            updateFileSelection();
+            // Line numbers can shift on refresh, and the fresh sidecar already reflects staging.
+            clearPendingSelection();
+            resetStagedFiles();
+            // Merge only the refreshable/per-cwd fields. This runs for in-place
+            // staleness refreshes too: GitButler stacks and branches can change while
+            // the visible patch stays identical, so preserving the active file must
+            // not preserve a stale picker. Keep the original `worktrees`,
+            // `availableBranches`, and `currentBranch`: the latter labels the launch
+            // cwd in WorktreePicker rather than the currently-selected worktree.
+            if (data.gitContext) {
+              const incomingGitContext = data.gitContext;
+              setGitContext((prev) => {
+                if (!prev) {
+                  return incomingGitContext;
+                }
+                const {
+                  compareTarget: _prevCompareTarget,
+                  diffAvailability: _prevDiffAvailability,
+                  diffFallback: _prevDiffFallback,
+                  jjEvologs: _prevJjEvologs,
+                  recentCommits: _prevRecentCommits,
+                  ...prevRest
+                } = prev;
+                return {
+                  ...prevRest,
+                  defaultBranch: incomingGitContext.defaultBranch,
+                  diffOptions: incomingGitContext.diffOptions,
+                  ...(incomingGitContext.compareTarget === undefined
+                    ? {}
+                    : { compareTarget: incomingGitContext.compareTarget }),
+                  ...(incomingGitContext.diffAvailability === undefined
+                    ? {}
+                    : {
+                        diffAvailability: incomingGitContext.diffAvailability,
+                      }),
+                  ...(incomingGitContext.diffFallback === undefined
+                    ? {}
+                    : { diffFallback: incomingGitContext.diffFallback }),
+                  ...(incomingGitContext.jjEvologs === undefined
+                    ? {}
+                    : { jjEvologs: incomingGitContext.jjEvologs }),
+                  // HEAD differs per worktree, so refresh the commit-baseline picker.
+                  ...(incomingGitContext.recentCommits === undefined
+                    ? {}
+                    : { recentCommits: incomingGitContext.recentCommits }),
+                };
+              });
+            }
+            setDiffError(hasText(data.error) ? data.error : null);
+            return true;
+          } catch (error) {
+            console.error("Failed to switch diff:", error);
+            setDiffError(
+              error instanceof Error ? error.message : "Failed to switch diff"
+            );
+            return false;
+          }
+        },
+        () => {
+          setIsLoadingDiff(false);
         }
-        setDiffError(data.error || null);
-        return true;
-      } catch (error) {
-        console.error("Failed to switch diff:", error);
-        setDiffError(
-          error instanceof Error ? error.message : "Failed to switch diff"
-        );
-        return false;
-      } finally {
-        setIsLoadingDiff(false);
-      }
+      );
     },
     [
       dockApi,
@@ -4569,7 +4937,7 @@ const ReviewApp: React.FC = () => {
   // Switch diff type (uncommitted, last-commit, branch) — composes worktree prefix if active
   const handleDiffSwitch = useCallback(
     async (baseDiffType: string) => {
-      const fullDiffType = activeWorktreePath
+      const fullDiffType = hasText(activeWorktreePath)
         ? `worktree:${activeWorktreePath}:${baseDiffType}`
         : baseDiffType;
       if (fullDiffType === diffType) {
@@ -4586,12 +4954,17 @@ const ReviewApp: React.FC = () => {
         !enteringEvolog &&
         activeDiffBase === "jj-evolog" &&
         gitContext?.defaultBranch;
-      const baseOverride = enteringEvolog
-        ? evologSecond.commitId
-        : leavingEvolog
-          ? gitContext.defaultBranch
+      const resolveBaseOverride = () => {
+        if (enteringEvolog) {
+          return evologSecond.commitId;
+        }
+
+        return typeof leavingEvolog === "string" && leavingEvolog !== ""
+          ? leavingEvolog
           : undefined;
-      if (baseOverride) {
+      };
+      const baseOverride = resolveBaseOverride();
+      if (hasText(baseOverride)) {
         setSelectedBase(baseOverride);
       }
       await fetchDiffSwitch(fullDiffType, baseOverride);
@@ -4696,12 +5069,18 @@ const ReviewApp: React.FC = () => {
       // its evolog base handling never applies to commit diffs).
       // A jj session opens the jj family (the git provider owns `commit:`, and
       // a pure jj repo has no git work tree to run it in); jj has no worktrees.
-      const fullDiffType =
-        commitsVcs === "jj"
-          ? `jj-commit:${sha}`
-          : activeWorktreePath
-            ? `worktree:${activeWorktreePath}:commit:${sha}`
-            : `commit:${sha}`;
+      const resolveFullDiffType = () => {
+        if (commitsVcs === "jj") {
+          return `jj-commit:${sha}`;
+        }
+
+        if (hasText(activeWorktreePath)) {
+          return `worktree:${activeWorktreePath}:commit:${sha}`;
+        }
+
+        return `commit:${sha}`;
+      };
+      const fullDiffType = resolveFullDiffType();
       if (fullDiffType === diffType) {
         openAllFilesPanel();
         return;
@@ -4733,7 +5112,7 @@ const ReviewApp: React.FC = () => {
   // veil) lives in the hook so its invariants stay in one file; App supplies
   // the pieces it owns — visibility, the active commit, switch state, and the
   // open-a-commit path (the SAME one user clicks take).
-  const commitsView = useCommitsView({
+  const getCommitsViewOptions = (): Parameters<typeof useCommitsView>[0] => ({
     enabled: showCommitsPanel && !!origin,
     // Worktree and base changes re-anchor the history/divider; commit clicks
     // deliberately don't (paging state survives them).
@@ -4743,6 +5122,7 @@ const ReviewApp: React.FC = () => {
     diffError,
     onOpenCommit: handleSelectCommit,
   });
+  const commitsView = useCommitsView(getCommitsViewOptions());
 
   // Reload un-trap: the server keeps ONE session-global diff, so a page
   // loaded while a commit:<sha> diff is active is served that commit — but
@@ -4759,41 +5139,57 @@ const ReviewApp: React.FC = () => {
   // diff on load. If v1.1 ever adds commit:<sha> to the accepted open states,
   // this snap-back would clobber the flag — re-gate it then.
   const snappedCommitDiffOnLoad = useRef(false);
-  useEffect(() => {
-    if (snappedCommitDiffOnLoad.current || isLoading || !diffData) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [
+        isLoading,
+        diffData,
+        diffType,
+        activeDiffBase,
+        panelView,
+        gitContext,
+        activeWorktreePath,
+        fetchDiffSwitch,
+      ],
+      [
+        isLoading,
+        diffData,
+        diffType,
+        activeDiffBase,
+        panelView,
+        gitContext,
+        activeWorktreePath,
+        fetchDiffSwitch,
+      ]
+    ),
+    () => {
+      if (snappedCommitDiffOnLoad.current || isLoading || !diffData) {
+        return;
+      }
+      snappedCommitDiffOnLoad.current = true;
+      if (!isCommitDiffType(diffType)) {
+        return;
+      }
+      // Named snapshot scopes have a marked picker option and an ordinary exit path.
+      if (
+        gitContext?.diffOptions.some(
+          (option) => option.id === activeDiffBase
+        ) === true
+      ) {
+        return;
+      }
+      if (panelView === "commits") {
+        return;
+        // defensive: unreachable on load
+      }
+      const target = resolveCommitExitDiff(null, {
+        preferredDefault: configStore.get("defaultDiffType"),
+        diffOptions: gitContext?.diffOptions ?? [],
+        activeWorktreePath,
+      });
+      void fetchDiffSwitch(target.diffType);
     }
-    snappedCommitDiffOnLoad.current = true;
-    if (!isCommitDiffType(diffType)) {
-      return;
-    }
-    // Named snapshot scopes have a marked picker option and an ordinary exit path.
-    if (
-      gitContext?.diffOptions.some((option) => option.id === activeDiffBase)
-    ) {
-      return;
-    }
-    if (panelView === "commits") {
-      return;
-      // defensive: unreachable on load
-    }
-    const target = resolveCommitExitDiff(null, {
-      preferredDefault: configStore.get("defaultDiffType"),
-      diffOptions: gitContext?.diffOptions ?? [],
-      activeWorktreePath,
-    });
-    void fetchDiffSwitch(target.diffType);
-  }, [
-    isLoading,
-    diffData,
-    diffType,
-    activeDiffBase,
-    panelView,
-    gitContext,
-    activeWorktreePath,
-    fetchDiffSwitch,
-  ]);
-
+  );
   // Self-heal a conflicted persisted pair: reviewPanelView=sections with a
   // non-since-base defaultDiffType. Every UI writer enforces the coupling
   // (sections ⟺ since-base), but configStore.init() applies config.json over
@@ -4808,41 +5204,55 @@ const ReviewApp: React.FC = () => {
   // file actually PERSISTED conflicted gets healed — a reviewer who never
   // chose a view has no persisted value and is never touched.
   const healedPanelPairOnLoad = useRef(false);
-  useEffect(() => {
-    if (healedPanelPairOnLoad.current || isLoading || !diffData) {
-      return;
-    }
-    // shouldRepairPanelPair bails ENTIRELY for a caller-pinned session (not
-    // just the diff-switch leg): the repair's other half is a config.json
-    // write, and a flagged session must not cause a settings write it would
-    // not otherwise cause.
-    if (
-      !shouldRepairPanelPair({
-        openStatePinned,
+  useOnChange(
+    useMemo(
+      () => [
+        isLoading,
+        diffData,
         sectionsCapable,
         persistedPanelView,
-        defaultDiffType: configStore.get("defaultDiffType"),
-      })
-    ) {
-      return;
+        activeDiffBase,
+        handleDiffSwitch,
+        openStatePinned,
+      ],
+      [
+        isLoading,
+        diffData,
+        sectionsCapable,
+        persistedPanelView,
+        activeDiffBase,
+        handleDiffSwitch,
+        openStatePinned,
+      ]
+    ),
+    () => {
+      if (healedPanelPairOnLoad.current || isLoading || !diffData) {
+        return;
+      }
+      // shouldRepairPanelPair bails ENTIRELY for a caller-pinned session (not
+      // just the diff-switch leg): the repair's other half is a config.json
+      // write, and a flagged session must not cause a settings write it would
+      // not otherwise cause.
+      if (
+        !shouldRepairPanelPair({
+          openStatePinned,
+          sectionsCapable,
+          persistedPanelView,
+          defaultDiffType: configStore.get("defaultDiffType"),
+        })
+      ) {
+        return;
+      }
+      healedPanelPairOnLoad.current = true;
+      // Re-assert the pair through the coupled setter (repairs cookie +
+      // config.json), then bring the live session along. This is a repair,
+      // not a user choice — it must not overwrite the last-used memo.
+      setReviewPanelView("sections", { recordLastUsed: false });
+      if (activeDiffBase !== "since-base") {
+        void handleDiffSwitch("since-base");
+      }
     }
-    healedPanelPairOnLoad.current = true;
-    // Re-assert the pair through the coupled setter (repairs cookie +
-    // config.json), then bring the live session along. This is a repair,
-    // not a user choice — it must not overwrite the last-used memo.
-    setReviewPanelView("sections", { recordLastUsed: false });
-    if (activeDiffBase !== "since-base") {
-      void handleDiffSwitch("since-base");
-    }
-  }, [
-    isLoading,
-    diffData,
-    sectionsCapable,
-    persistedPanelView,
-    activeDiffBase,
-    handleDiffSwitch,
-    openStatePinned,
-  ]);
+  );
 
   // Switch worktree context (or back to main repo). Preserves the current
   // diff mode across the switch — if the reviewer was looking at "PR Diff"
@@ -4860,14 +5270,14 @@ const ReviewApp: React.FC = () => {
         return;
       }
       let carriedBase = activeDiffBase;
-      if (commitShaFromMode(activeDiffBase)) {
+      if (hasText(commitShaFromMode(activeDiffBase))) {
         const preferred = configStore.get("defaultDiffType");
         const options = gitContext?.diffOptions ?? [];
         carriedBase = options.some((o) => o.id === preferred)
           ? preferred
           : (options[0]?.id ?? "uncommitted");
       }
-      const fullDiffType = worktreePath
+      const fullDiffType = hasText(worktreePath)
         ? `worktree:${worktreePath}:${carriedBase}`
         : carriedBase;
       await fetchDiffSwitch(fullDiffType);
@@ -4883,12 +5293,14 @@ const ReviewApp: React.FC = () => {
     gitContext,
     selectedBase,
   });
-  hideWhitespaceSyncRef.current = {
-    diffType,
-    fetchDiffSwitch,
-    gitContext,
-    selectedBase,
-  };
+  useLayoutEffect(() => {
+    hideWhitespaceSyncRef.current = {
+      diffType,
+      fetchDiffSwitch,
+      gitContext,
+      selectedBase,
+    };
+  });
   const hideWhitespaceInitialized = useRef(false);
   useEffect(() => {
     const { current } = hideWhitespaceSyncRef;
@@ -4903,7 +5315,7 @@ const ReviewApp: React.FC = () => {
       hideWhitespaceInitialized.current = true;
       return;
     }
-    current.fetchDiffSwitch(
+    void current.fetchDiffSwitch(
       current.diffType,
       current.selectedBase ?? undefined,
       {
@@ -4918,22 +5330,27 @@ const ReviewApp: React.FC = () => {
   // cheap fingerprint check; the toolbar shows a non-blocking notice and the
   // user refreshes when THEY are ready — never automatically (annotations are
   // line-anchored; rug-pulling the diff under them is worse than staleness).
-  const diffFreshness = useDiffFreshness({
+  const getDiffFreshnessOptions = (): Parameters<
+    typeof useDiffFreshness
+  >[0] => ({
     // Static patch: the bytes are the session. Nothing can go stale, so the
     // probe would only poll an endpoint with no fingerprint to compare.
-    enabled: !!origin && !isStaticPatch && !lifecycle.review?.frozen,
+    enabled: !!origin && !isStaticPatch && lifecycle.review?.frozen !== true,
     resetKey: diffData?.rawPatch ?? "",
     ...(snapshotId === undefined ? {} : { snapshotId }),
     onAgentCwd: setAgentCwd,
     onBaseBehindRemote: setBaseBehindRemote,
   });
+  const diffFreshness = useDiffFreshness(getDiffFreshnessOptions());
 
   // "Baseline is behind GitHub · Fetch" — fetch the remote default branch,
   // then recompute the current diff in place (preserving the active file).
   // Live diff selection for async completions that must detect "the user
   // moved on" (see handleFetchBase). Updated every render.
   const liveSelectionRef = useRef({ diffType, selectedBase });
-  liveSelectionRef.current = { diffType, selectedBase };
+  useLayoutEffect(() => {
+    liveSelectionRef.current = { diffType, selectedBase };
+  });
 
   const handleFetchBase = useCallback(async () => {
     // Captured at click time; compared against the live ref when the fetch
@@ -4943,32 +5360,34 @@ const ReviewApp: React.FC = () => {
     // epoch and silently yank them back to the old view.
     const captured = { diffType, selectedBase };
     setIsFetchingBase(true);
-    try {
-      const res = await fetch("/api/fetch-base", { method: "POST" });
-      if (!res.ok) {
-        return;
+    await withCleanup(
+      async () => {
+        try {
+          const res = await fetch("/api/fetch-base", { method: "POST" });
+          if (!res.ok) {
+            return;
+          }
+          const data = await readObject(res);
+          setBaseBehindRemote(data.baseBehindRemote === true);
+          const now = liveSelectionRef.current;
+          if (
+            now.diffType === captured.diffType &&
+            now.selectedBase === captured.selectedBase
+          ) {
+            await fetchDiffSwitch(
+              captured.diffType,
+              captured.selectedBase ?? undefined,
+              { preserveFile: true, contentRefresh: true }
+            );
+          }
+        } catch {
+          // Best-effort: the banner stays and the user can retry.
+        }
+      },
+      () => {
+        setIsFetchingBase(false);
       }
-      const data = (await res.json()) as {
-        ok?: boolean;
-        baseBehindRemote?: boolean;
-      };
-      setBaseBehindRemote(data.baseBehindRemote === true);
-      const now = liveSelectionRef.current;
-      if (
-        now.diffType === captured.diffType &&
-        now.selectedBase === captured.selectedBase
-      ) {
-        await fetchDiffSwitch(
-          captured.diffType,
-          captured.selectedBase ?? undefined,
-          { preserveFile: true, contentRefresh: true }
-        );
-      }
-    } catch {
-      // Best-effort: the banner stays and the user can retry.
-    } finally {
-      setIsFetchingBase(false);
-    }
+    );
   }, [diffType, selectedBase, fetchDiffSwitch, setBaseBehindRemote]);
 
   const refreshCommitsView = commitsView.refresh;
@@ -5030,7 +5449,7 @@ const ReviewApp: React.FC = () => {
     // so a later remount (Refresh / base switch) doesn't re-scroll back to it.
     setScrollTargetAnnotation(null);
     setSelectedAnnotationId((prev) => {
-      const next = !id || prev === id ? null : id;
+      const next = !hasText(id) || prev === id ? null : id;
       selectedAnnotationIdRef.current = next;
       return next;
     });
@@ -5065,17 +5484,17 @@ const ReviewApp: React.FC = () => {
         afterSelection: ann.id,
       });
     },
-    [prMetadata?.url, reviewHistory]
+    [prMetadata, reviewHistory]
   );
 
   const handleSelectDescriptionAnnotation = useCallback(
     (id: string | null) => {
       setSelectedDescriptionAnnotationId((prev) => {
-        const next = !id || prev === id ? null : id;
+        const next = !hasText(id) || prev === id ? null : id;
         selectedDescriptionAnnotationIdRef.current = next;
         return next;
       });
-      if (!id) {
+      if (!hasText(id)) {
         return;
       }
       const ann = descriptionAnnotations.find((a) => a.id === id);
@@ -5117,7 +5536,7 @@ const ReviewApp: React.FC = () => {
   // the HTML viewer uses). The popover passes the label + selected text.
   const handleAskAIForDescription = useCallback<CommentAskAIHandler>(
     (question, context) => {
-      askAI({
+      void askAI({
         prompt: question,
         scope: {
           kind: "selection",
@@ -5166,17 +5585,17 @@ const ReviewApp: React.FC = () => {
         afterSelection: ann.id,
       });
     },
-    [prMetadata?.url, reviewHistory]
+    [prMetadata, reviewHistory]
   );
 
   const handleSelectCommentAnnotation = useCallback(
     (id: string | null) => {
       setSelectedCommentAnnotationId((prev) => {
-        const next = !id || prev === id ? null : id;
+        const next = !hasText(id) || prev === id ? null : id;
         selectedCommentAnnotationIdRef.current = next;
         return next;
       });
-      if (!id) {
+      if (!hasText(id)) {
         return;
       }
       // Reveal the source comment: open the PR Overview panel and signal
@@ -5225,7 +5644,7 @@ const ReviewApp: React.FC = () => {
 
   const handleAskAIForComment = useCallback<CommentAskAIHandler>(
     (question, context) => {
-      askAI({
+      void askAI({
         prompt: question,
         scope: {
           kind: "selection",
@@ -5262,7 +5681,7 @@ const ReviewApp: React.FC = () => {
   // owning file first so the scroll target exists.
   const handleNavigateToAnnotation = useCallback(
     (id: string | null) => {
-      if (!id) {
+      if (!hasText(id)) {
         setSelectedAnnotationId(null);
         return;
       }
@@ -5365,7 +5784,9 @@ const ReviewApp: React.FC = () => {
         ? undefined
         : {
             mode: activeDiffBase,
-            ...(committedBase == null ? {} : { base: committedBase }),
+            ...(committedBase === null || committedBase === undefined
+              ? {}
+              : { base: committedBase }),
             worktreePath: activeWorktreePath,
             ...(activeCommitContext?.subject === undefined
               ? {}
@@ -5385,9 +5806,9 @@ const ReviewApp: React.FC = () => {
     ]
   );
 
-  const prReviewScopeLabel = useMemo(() => {
+  const prReviewScopeLabel = useMemo((): string | undefined => {
     if (!prMetadata || !prStackInfo) {
-      return;
+      return undefined;
     }
     if (prDiffScope === "full-stack") {
       return `Diff vs \`${prMetadata.defaultBranch ?? "default branch"}\``;
@@ -5396,8 +5817,8 @@ const ReviewApp: React.FC = () => {
   }, [prMetadata, prStackInfo, prDiffScope]);
 
   // Build ReviewState value for dock panel context
-  const reviewStateValue = useMemo<ReviewState>(
-    () => ({
+  const reviewStateValue = useMemo<ReviewState>(() => {
+    const getDisplayOptions = () => ({
       files,
       rawPatch: diffData?.rawPatch ?? "",
       focusedFileIndex: activeFileIndex,
@@ -5433,6 +5854,9 @@ const ReviewApp: React.FC = () => {
           ? (committedBase ?? undefined)
           : undefined,
       activeDiffBase,
+    });
+    return {
+      ...getDisplayOptions(),
       ...(feedbackDiffContext === undefined ? {} : { feedbackDiffContext }),
       prReviewScope: prReviewScopeLabel,
       prDiffScope,
@@ -5494,7 +5918,7 @@ const ReviewApp: React.FC = () => {
       showStageControls: reviewShowStageControls ?? true,
       stagedFiles,
       stagingFile,
-      onStage: stageFile,
+      onStage: runAsync(stageFile),
       canStageFiles: Boolean(canStageFiles),
       canStagePath: isPathStageable,
       currentWorktreePath: activeWorktreePath,
@@ -5527,7 +5951,7 @@ const ReviewApp: React.FC = () => {
       prArtifacts,
       isPRContextLoading,
       prContextError,
-      fetchPRContext,
+      fetchPRContext: runAsync(fetchPRContext),
       platformUser,
       openDiffFile,
       onAllFilesVisibleFileChange: handleAllFilesVisibleFileChange,
@@ -5564,146 +5988,145 @@ const ReviewApp: React.FC = () => {
       codeNavResult: codeNav.result,
       codeNavIsLoading: codeNav.isLoading,
       codeNavActiveSymbol: codeNav.activeSymbol,
-    }),
-    [
-      files,
-      diffData?.rawPatch,
-      activeFileIndex,
-      guideOpen,
-      effectiveDiffStyle,
-      handleDiffStyleChange,
-      isCompactTouchLayout,
-      diffOverflow,
-      diffIndicators,
-      diffLineDiffType,
-      diffShowLineNumbers,
-      diffShowBackground,
-      diffExpandUnchanged,
-      diffFontFamily,
-      diffFontSize,
-      activeDiffBase,
-      committedBase,
-      feedbackDiffContext,
-      prReviewScopeLabel,
-      prDiffScope,
-      agentCwd,
-      canUseLiveWorkspaceActions,
-      referencesAvailable,
-      sourceKind,
-      isStaticPatch,
-      imagePreviewSupported,
-      snapshotId,
-      markdownPreview,
-      handleAddMarkdownPreviewComment,
-      handleAskAIForMarkdownPreview,
-      diffAnnotations,
-      externalAnnotations,
-      visibleDescriptionAnnotations,
-      selectedDescriptionAnnotationId,
-      handleAddDescriptionAnnotation,
-      handleSelectDescriptionAnnotation,
-      handleDeleteDescriptionAnnotation,
-      handleAskAIForDescription,
-      visibleCommentAnnotations,
-      selectedCommentAnnotationId,
-      handleAddCommentAnnotation,
-      handleSelectCommentAnnotation,
-      handleDeleteCommentAnnotation,
-      handleAskAIForComment,
-      commentScrollTarget,
-      selectedAnnotationId,
-      scrollTargetAnnotation,
-      pendingSelection,
-      handleLineSelection,
-      handleRequestLineAnnotation,
-      handleAddCallFlowAnnotation,
-      handleAddAnnotation,
-      handleAddFileComment,
-      handleAddFileCommentForFile,
-      handleEditAnnotation,
-      handleSelectAnnotation,
-      handleNavigateToAnnotation,
-      handleDeleteAnnotation,
-      viewedFiles,
-      generatedFiles,
-      expandedGeneratedFiles,
-      handleGeneratedFileCollapsedChange,
-      handleToggleViewed,
-      reviewShowViewedControls,
-      reviewShowStageControls,
-      stagedFiles,
-      stagingFile,
-      stageFile,
-      canStageFiles,
-      isPathStageable,
-      activeWorktreePath,
-      guideRevealFile,
-      handleGuideRevealFile,
-      stageError,
-      isSearchPending,
-      debouncedSearchQuery,
-      activeFileSearchMatches,
-      activeSearchMatchId,
-      activeSearchMatch,
-      searchMatches,
-      aiAvailable,
-      aiMessages,
-      aiIsCreatingSession,
-      aiIsStreaming,
-      discussions.supported,
-      handleAskAI,
-      handleAskAIForFile,
-      handleViewAIResponse,
-      handleClickAIMarker,
-      aiHistoryForSelection,
-      getAIHistoryForFile,
-      agentJobs.jobs,
-      prMetadata,
-      prContext,
-      prArtifacts,
-      isPRContextLoading,
-      prContextError,
-      fetchPRContext,
-      platformUser,
-      openDiffFile,
-      handleAllFilesVisibleFileChange,
-      handleFileScrolledPast,
-      handleOpenTour,
-      handleOpenGuide,
-      isAllFilesActive,
-      allFilesOrder,
-      allFilesAllCollapsed,
-      onToggleAllFilesCollapsed,
-      registerAllFilesCollapseToggle,
-      commitInfo,
-      isSemanticDiffActive,
-      semanticDiffUsable,
-      handleSemanticDiffUnavailable,
-      handleSemanticDiffLoadError,
-      handleSemanticDiffLoadSuccess,
-      handleAddAnnotationForFile,
-      callFlowAvailable,
-      callFlowAdvert,
-      callFlowAnalysis,
-      retryCallFlowAnalysis,
-      isCallFlowNodeInPatch,
-      isCallFlowActive,
-      openCallFlowPanel,
-      callFlowInstall,
-      editSuggestionsEnabled,
-      handleAddSuggestionsForFile,
-      handleAddEditorCommentForFile,
-      handleCodeNavRequest,
-      codeNav.target,
-      codeNav.select,
-      codeNav.result,
-      codeNav.isLoading,
-      codeNav.activeSymbol,
-      tokenHoverEnabled,
-      handleTokenHoverEnter,
-      tokenHover.onTokenHoverLeave,
-    ]
-  );
+    };
+  }, [
+    files,
+    diffData?.rawPatch,
+    activeFileIndex,
+    guideOpen,
+    effectiveDiffStyle,
+    handleDiffStyleChange,
+    isCompactTouchLayout,
+    diffOverflow,
+    diffIndicators,
+    diffLineDiffType,
+    diffShowLineNumbers,
+    diffShowBackground,
+    diffExpandUnchanged,
+    diffFontFamily,
+    diffFontSize,
+    activeDiffBase,
+    committedBase,
+    feedbackDiffContext,
+    prReviewScopeLabel,
+    prDiffScope,
+    agentCwd,
+    canUseLiveWorkspaceActions,
+    referencesAvailable,
+    sourceKind,
+    isStaticPatch,
+    imagePreviewSupported,
+    snapshotId,
+    markdownPreview,
+    handleAddMarkdownPreviewComment,
+    handleAskAIForMarkdownPreview,
+    diffAnnotations,
+    externalAnnotations,
+    visibleDescriptionAnnotations,
+    selectedDescriptionAnnotationId,
+    handleAddDescriptionAnnotation,
+    handleSelectDescriptionAnnotation,
+    handleDeleteDescriptionAnnotation,
+    handleAskAIForDescription,
+    visibleCommentAnnotations,
+    selectedCommentAnnotationId,
+    handleAddCommentAnnotation,
+    handleSelectCommentAnnotation,
+    handleDeleteCommentAnnotation,
+    handleAskAIForComment,
+    commentScrollTarget,
+    selectedAnnotationId,
+    scrollTargetAnnotation,
+    pendingSelection,
+    handleLineSelection,
+    handleRequestLineAnnotation,
+    handleAddCallFlowAnnotation,
+    handleAddAnnotation,
+    handleAddFileComment,
+    handleAddFileCommentForFile,
+    handleEditAnnotation,
+    handleSelectAnnotation,
+    handleNavigateToAnnotation,
+    handleDeleteAnnotation,
+    viewedFiles,
+    generatedFiles,
+    expandedGeneratedFiles,
+    handleGeneratedFileCollapsedChange,
+    handleToggleViewed,
+    reviewShowViewedControls,
+    reviewShowStageControls,
+    stagedFiles,
+    stagingFile,
+    stageFile,
+    canStageFiles,
+    isPathStageable,
+    activeWorktreePath,
+    guideRevealFile,
+    handleGuideRevealFile,
+    stageError,
+    isSearchPending,
+    debouncedSearchQuery,
+    activeFileSearchMatches,
+    activeSearchMatchId,
+    activeSearchMatch,
+    searchMatches,
+    aiAvailable,
+    aiMessages,
+    aiIsCreatingSession,
+    aiIsStreaming,
+    discussions.supported,
+    handleAskAI,
+    handleAskAIForFile,
+    handleViewAIResponse,
+    handleClickAIMarker,
+    aiHistoryForSelection,
+    getAIHistoryForFile,
+    agentJobs.jobs,
+    prMetadata,
+    prContext,
+    prArtifacts,
+    isPRContextLoading,
+    prContextError,
+    fetchPRContext,
+    platformUser,
+    openDiffFile,
+    handleAllFilesVisibleFileChange,
+    handleFileScrolledPast,
+    handleOpenTour,
+    handleOpenGuide,
+    isAllFilesActive,
+    allFilesOrder,
+    allFilesAllCollapsed,
+    onToggleAllFilesCollapsed,
+    registerAllFilesCollapseToggle,
+    commitInfo,
+    isSemanticDiffActive,
+    semanticDiffUsable,
+    handleSemanticDiffUnavailable,
+    handleSemanticDiffLoadError,
+    handleSemanticDiffLoadSuccess,
+    handleAddAnnotationForFile,
+    callFlowAvailable,
+    callFlowAdvert,
+    callFlowAnalysis,
+    retryCallFlowAnalysis,
+    isCallFlowNodeInPatch,
+    isCallFlowActive,
+    openCallFlowPanel,
+    callFlowInstall,
+    editSuggestionsEnabled,
+    handleAddSuggestionsForFile,
+    handleAddEditorCommentForFile,
+    handleCodeNavRequest,
+    codeNav.target,
+    codeNav.select,
+    codeNav.result,
+    codeNav.isLoading,
+    codeNav.activeSymbol,
+    tokenHoverEnabled,
+    handleTokenHoverEnter,
+    tokenHover.onTokenHoverLeave,
+  ]);
 
   // Separate context for high-frequency job logs — prevents re-rendering all panels on every SSE event
   const jobLogsValue = useMemo(
@@ -5718,16 +6141,13 @@ const ReviewApp: React.FC = () => {
     }
     if (await copyTextToClipboard(diffData.rawPatch)) {
       setCopyRawDiffStatus("success");
-      setTimeout(() => {
-        setCopyRawDiffStatus("idle");
-      }, 2000);
     } else {
       console.error("Failed to copy");
       setCopyRawDiffStatus("error");
-      setTimeout(() => {
-        setCopyRawDiffStatus("idle");
-      }, 2000);
     }
+    setTimeout(() => {
+      setCopyRawDiffStatus("idle");
+    }, 2000);
   }, [diffData]);
 
   const handleToggleReviewViewedControls = useCallback(() => {
@@ -5842,7 +6262,7 @@ const ReviewApp: React.FC = () => {
             approved: false,
             feedback: feedbackMarkdown,
             annotations: allAnnotations,
-            ...(effectiveAgent && { agentSwitch: effectiveAgent }),
+            ...(hasText(effectiveAgent) && { agentSwitch: effectiveAgent }),
           })
         ),
       });
@@ -5854,7 +6274,7 @@ const ReviewApp: React.FC = () => {
         setSubmitted("feedback");
         return true;
       }
-      throw new Error("Failed to send");
+      return failReview("Failed to send");
     } catch (error) {
       console.error("Failed to send feedback:", error);
       setCopyFeedback("Failed to send");
@@ -5889,7 +6309,7 @@ const ReviewApp: React.FC = () => {
       if (res.ok) {
         setSubmitted("exited");
       } else {
-        throw new Error("Failed to exit");
+        failReview("Failed to exit");
       }
     } catch (error) {
       console.error("Failed to exit review:", error);
@@ -5931,7 +6351,7 @@ const ReviewApp: React.FC = () => {
         if (res.ok) {
           setSubmitted("approved");
         } else {
-          throw new Error("Failed to send");
+          failReview("Failed to send");
         }
       } catch (error) {
         console.error("Failed to approve:", error);
@@ -5949,7 +6369,14 @@ const ReviewApp: React.FC = () => {
   // One primary, one callback: the header's left segment, the global
   // Mod+Enter handler, and the compact primary row all call this. Platform
   // (PR) mode keeps its own row until PR6.
-  const busyWithDecision = isSendingFeedback || isApproving || isExiting;
+  const getDecisionState = () => {
+    const busyWithDecision = isSendingFeedback || isApproving || isExiting;
+    return {
+      busyWithDecision,
+      busyWithPlatformDecision: busyWithDecision || isPlatformActioning,
+    };
+  };
+  const { busyWithDecision, busyWithPlatformDecision } = getDecisionState();
 
   const noteDispatchInFlightRef = useRef(false);
   const dispatchPendingNote = useCallback(() => {
@@ -5958,20 +6385,23 @@ const ReviewApp: React.FC = () => {
     }
     noteDispatchInFlightRef.current = true;
     void (async () => {
-      try {
-        const ok = await handleSendFeedback();
-        if (ok) {
-          setPendingNoteSubmit(null);
-          // L3: cleared only on success
+      await withCleanup(
+        async () => {
+          const ok = await handleSendFeedback();
+          if (ok) {
+            setPendingNoteSubmit(null);
+            // L3: cleared only on success
+          }
+        },
+        () => {
+          noteDispatchInFlightRef.current = false;
         }
-      } finally {
-        noteDispatchInFlightRef.current = false;
-      }
+      );
     })();
   }, [handleSendFeedback]);
 
   const submitPrimaryDecision = useCallback(() => {
-    if (submitted || busyWithDecision || isPlatformActioning) {
+    if (submitted !== false || busyWithDecision || isPlatformActioning) {
       return;
     }
     if (pendingNoteSubmit) {
@@ -6027,7 +6457,7 @@ const ReviewApp: React.FC = () => {
       // POST would append an annotation the captured body never carries — the
       // server then deletes the draft and the comment vanishes from wire and
       // archive alike.
-      if (submitted || busyWithDecision) {
+      if (submitted !== false || busyWithDecision) {
         return;
       }
       const note = createGeneralReviewComment(text, identity);
@@ -6044,23 +6474,29 @@ const ReviewApp: React.FC = () => {
   // Submit from an effect once the note is actually in state. One automatic
   // dispatch per arming; after a failure the armed decision waits for the
   // next primary invocation (L3).
-  useEffect(() => {
-    const pending = pendingNoteSubmit;
-    if (!pending) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [allAnnotations, dispatchPendingNote, pendingNoteSubmit],
+      [allAnnotations, dispatchPendingNote, pendingNoteSubmit]
+    ),
+    () => {
+      const pending = pendingNoteSubmit;
+      if (!pending) {
+        return;
+      }
+      if (!allAnnotations.some((a) => a.id === pending.noteId)) {
+        // The note left state (sidebar delete, draft restore): the captured
+        // decision lost its note — disarm rather than posting without it.
+        setPendingNoteSubmit(null);
+        return;
+      }
+      if (pending.dispatched) {
+        return;
+      }
+      setPendingNoteSubmit({ ...pending, dispatched: true });
+      dispatchPendingNote();
     }
-    if (!allAnnotations.some((a) => a.id === pending.noteId)) {
-      // The note left state (sidebar delete, draft restore): the captured
-      // decision lost its note — disarm rather than posting without it.
-      setPendingNoteSubmit(null);
-      return;
-    }
-    if (pending.dispatched) {
-      return;
-    }
-    setPendingNoteSubmit({ ...pending, dispatched: true });
-    dispatchPendingNote();
-  }, [allAnnotations, dispatchPendingNote, pendingNoteSubmit]);
+  );
 
   const runReviewDecisionAction = useCallback(
     (id: DecisionActionId, note?: string) => {
@@ -6071,11 +6507,11 @@ const ReviewApp: React.FC = () => {
           return;
         }
         case "note": {
-          if (submitted || busyWithDecision) {
+          if (submitted !== false || busyWithDecision) {
             return;
           }
           const noteId = commitReviewNote(note ?? "");
-          if (!noteId) {
+          if (!hasText(noteId)) {
             return;
             // the control never submits an empty note
           }
@@ -6087,7 +6523,7 @@ const ReviewApp: React.FC = () => {
           // the bare approve posts `feedback: '', annotations: []`. Same
           // in-flight guard as the sibling routes: a confirm left open across
           // an in-flight decision POST must not produce a second decision.
-          if (submitted || busyWithDecision) {
+          if (submitted !== false || busyWithDecision) {
             return;
           }
           void handleApprove();
@@ -6099,14 +6535,17 @@ const ReviewApp: React.FC = () => {
           // approve-time feedback these carry. "Approve with notes" ships the
           // live annotations + their export; "Approve with a note…" ships the
           // composer note alone.
-          if (submitted || busyWithDecision) {
+          if (submitted !== false || busyWithDecision) {
             return;
           }
           void handleApprove({
             ...(note === undefined ? {} : { note }),
             withAnnotations: action.withAnnotations,
           });
-          return;
+          break;
+        }
+        default: {
+          break;
         }
       }
     },
@@ -6163,31 +6602,46 @@ const ReviewApp: React.FC = () => {
   // L2: the compact dialogs render from the LIVE spec; if the item behind an
   // open dialog left the spec (annotation deleted, state flipped), the dialog
   // closes instead of acting on a stale capture.
-  const compactComposerItem =
+  const resolveCompactComposerItem = () =>
     compactDecisionComposer === null
       ? null
       : (reviewDecisionSpec.items.find(
-          (item) => item.id === compactDecisionComposer && item.composer
+          (item) =>
+            item.id === compactDecisionComposer && item.composer !== undefined
         ) ?? null);
-  const compactConfirmItem =
+  const compactComposerItem = resolveCompactComposerItem();
+  const resolveCompactConfirmItem = () =>
     compactDecisionConfirm === null
       ? null
       : (reviewDecisionSpec.items.find(
-          (item) => item.id === compactDecisionConfirm && item.confirm
+          (item) =>
+            item.id === compactDecisionConfirm && item.confirm !== undefined
         ) ?? null);
-  useEffect(() => {
-    if (compactDecisionComposer !== null && !compactComposerItem) {
-      setCompactDecisionComposer(null);
+  const compactConfirmItem = resolveCompactConfirmItem();
+  useOnChange(
+    useMemo(
+      () => [
+        compactComposerItem,
+        compactConfirmItem,
+        compactDecisionComposer,
+        compactDecisionConfirm,
+      ],
+      [
+        compactComposerItem,
+        compactConfirmItem,
+        compactDecisionComposer,
+        compactDecisionConfirm,
+      ]
+    ),
+    () => {
+      if (compactDecisionComposer !== null && !compactComposerItem) {
+        setCompactDecisionComposer(null);
+      }
+      if (compactDecisionConfirm !== null && !compactConfirmItem) {
+        setCompactDecisionConfirm(null);
+      }
     }
-    if (compactDecisionConfirm !== null && !compactConfirmItem) {
-      setCompactDecisionConfirm(null);
-    }
-  }, [
-    compactComposerItem,
-    compactConfirmItem,
-    compactDecisionComposer,
-    compactDecisionConfirm,
-  ]);
+  );
 
   // Submit reviews to one or more PRs via /api/pr-action
   const handlePlatformAction = useCallback(
@@ -6202,142 +6656,157 @@ const ReviewApp: React.FC = () => {
       setIsPlatformActioning(true);
       setPlatformActionError(null);
 
-      try {
-        if (!prMetadata) {
-          throw new Error("PR metadata unavailable");
-        }
-        if (plan.targets.some((target) => target.status === "blocked")) {
-          throw new Error(
-            `Automatic retry is blocked until the ${mrLabel} is inspected.`
-          );
-        }
+      await withCleanup(
+        async () => {
+          try {
+            if (!prMetadata) {
+              failReview("PR metadata unavailable");
+            }
+            if (plan.targets.some((target) => target.status === "blocked")) {
+              failReview(
+                `Automatic retry is blocked until the ${mrLabel} is inspected.`
+              );
+            }
 
-        const bodyForTarget = (target: SubmissionTarget) =>
-          buildPlatformReviewBody(
-            action,
-            prMetadata.platform,
-            generalComment,
-            target
-          );
+            const bodyForTarget = (target: SubmissionTarget) =>
+              buildPlatformReviewBody(
+                action,
+                prMetadata.platform,
+                generalComment,
+                target
+              );
 
-        // For approve, only post to the currently viewed PR.
-        // For comment with no targets but a general comment, create a minimal target.
-        let { targets } = plan;
-        if (
-          action === "approve" ||
-          (targets.length === 0 && generalComment?.trim())
-        ) {
-          const currentTarget = plan.targets.find(
-            (t) => t.prUrl === prMetadata?.url
-          );
-          targets = currentTarget
-            ? [currentTarget]
-            : [
-                {
-                  prUrl: prMetadata?.url ?? "",
-                  prNumber: prMetadata ? getPRNumber(prMetadata) : 0,
-                  prTitle: prMetadata?.title ?? "",
-                  prRepo: prMetadata ? getDisplayRepo(prMetadata) : "",
-                  fileComments: [],
-                  fileLevelComments: [],
-                  fileScopedBody: "",
-                  fileCount: 0,
-                  annotationCount: 0,
-                  status: "pending" as const,
-                },
-              ];
-        }
+            // For approve, only post to the currently viewed PR.
+            // For comment with no targets but a general comment, create a minimal target.
+            let { targets } = plan;
+            if (
+              action === "approve" ||
+              (targets.length === 0 && hasText(generalComment?.trim()))
+            ) {
+              const currentTarget = plan.targets.find(
+                (t) => t.prUrl === prMetadata.url
+              );
+              targets = currentTarget
+                ? [currentTarget]
+                : [
+                    {
+                      prUrl: prMetadata.url ?? "",
+                      prNumber: getPRNumber(prMetadata),
+                      prTitle: prMetadata.title ?? "",
+                      prRepo: getDisplayRepo(prMetadata),
+                      fileComments: [],
+                      fileLevelComments: [],
+                      fileScopedBody: "",
+                      fileCount: 0,
+                      annotationCount: 0,
+                      status: "pending" as const,
+                    },
+                  ];
+            }
 
-        const attempt = await submitPlatformReviewTargets({
-          targets,
-          action,
-          generalComment: generalComment ?? "",
-          bodyForTarget,
-        });
-        const updatedTargets = attempt.targets;
-        const allOk = attempt.allComplete;
-        const { recovery } = attempt;
-        const { openUrls } = attempt;
-        setPlatformReviewRecovery(
-          recovery ? { rootPrUrl: prMetadata.url, recovery } : null
-        );
-        const recoveryStorage = getReviewRecoveryStorage();
-        const persistsRefresh = recoveryStorage
-          ? saveReviewSubmissionRecovery(
-              recoveryStorage,
-              prMetadata.url,
-              recovery
-            )
-          : false;
-        setPlatformRecoveryPersistsRefresh(
-          recovery !== null && persistsRefresh
-        );
+            const attempt = await submitPlatformReviewTargets({
+              targets,
+              action,
+              generalComment: generalComment ?? "",
+              bodyForTarget,
+            });
+            const updatedTargets = attempt.targets;
+            const allOk = attempt.allComplete;
+            const { recovery } = attempt;
+            const { openUrls } = attempt;
+            setPlatformReviewRecovery(
+              recovery ? { rootPrUrl: prMetadata.url, recovery } : null
+            );
+            const recoveryStorage = getReviewRecoveryStorage();
+            const persistsRefresh = recoveryStorage
+              ? saveReviewSubmissionRecovery(
+                  recoveryStorage,
+                  prMetadata.url,
+                  recovery
+                )
+              : false;
+            setPlatformRecoveryPersistsRefresh(
+              recovery !== null && persistsRefresh
+            );
 
-        if (!allOk) {
-          closePendingTab(pendingTab);
-          setPlatformCommentDialog((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  plan: { ...plan, targets: updatedTargets },
-                }
-              : null
-          );
-          return;
-        }
+            if (!allOk) {
+              closePendingTab(pendingTab);
+              setPlatformCommentDialog((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      plan: { ...plan, targets: updatedTargets },
+                    }
+                  : null
+              );
+              return;
+            }
 
-        setPlatformCommentDialog(null);
-        setPlatformPostedUrls(openUrls);
-        setSubmitted(action === "approve" ? "approved" : "feedback");
+            setPlatformCommentDialog(null);
+            setPlatformPostedUrls(openUrls);
+            setSubmitted(action === "approve" ? "approved" : "feedback");
 
-        if (platformOpenPR) {
-          settlePendingTab(pendingTab, openUrls, window);
-        } else {
-          closePendingTab(pendingTab);
-        }
+            if (platformOpenPR) {
+              settlePendingTab(pendingTab, openUrls, window);
+            } else {
+              closePendingTab(pendingTab);
+            }
 
-        const agentSwitchSettings = getAgentSwitchSettings("review");
-        const effectiveAgent = getEffectiveAgentName(agentSwitchSettings);
-        const prLinks = openUrls.join(", ");
-        const statusMessage =
-          action === "approve"
-            ? `${mrLabel === "MR" ? "Merge request" : "Pull request"} approved on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`
-            : action === "request_changes" &&
+            const agentSwitchSettings = getAgentSwitchSettings("review");
+            const effectiveAgent = getEffectiveAgentName(agentSwitchSettings);
+            const prLinks = openUrls.join(", ");
+            const resolveStatusMessage = () => {
+              if (action === "approve") {
+                return `${mrLabel === "MR" ? "Merge request" : "Pull request"} approved on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`;
+              }
+
+              if (
+                action === "request_changes" &&
                 getPRPlatformCapabilities(prMetadata).requestChanges
-              ? `Changes requested on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`
-              : `${mrLabel === "MR" ? "Merge request" : "Pull request"} reviewed on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`;
-        await flushReviewProgress();
-        fetch("/api/feedback", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true,
-          body: JSON.stringify(
-            withServerSession({
-              // Tombstones the draft (and its PR target key) at this generation,
-              // like the agent-path decisions, so no late autosave revives it.
-              draftGeneration: getDraftGeneration(),
-              approved: false,
-              feedback: statusMessage,
-              annotations: [],
-              // Marks this as the platform status post: the Claude Code mod logs
-              // it instead of starting a turn, and OpenCode, Pi and the CLI output
-              // deliver the status line verbatim, without the request-changes
-              // suffix. Never inferred from the empty annotations: agent-path
-              // feedback can be all PR description / PR comment / editor
-              // comments, which ride only in `feedback`.
-              platform: true,
-              ...(effectiveAgent && { agentSwitch: effectiveAgent }),
-            })
-          ),
-        }).catch(() => {});
-      } catch (error) {
-        closePendingTab(pendingTab);
-        setPlatformActionError(
-          error instanceof Error ? error.message : "Failed to submit review"
-        );
-      } finally {
-        setIsPlatformActioning(false);
-      }
+              ) {
+                return `Changes requested on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`;
+              }
+
+              return `${mrLabel === "MR" ? "Merge request" : "Pull request"} reviewed on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`;
+            };
+            const statusMessage = resolveStatusMessage();
+            await flushReviewProgress();
+            fetch("/api/feedback", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              keepalive: true,
+              body: JSON.stringify(
+                withServerSession({
+                  // Tombstones the draft (and its PR target key) at this generation,
+                  // like the agent-path decisions, so no late autosave revives it.
+                  draftGeneration: getDraftGeneration(),
+                  approved: false,
+                  feedback: statusMessage,
+                  annotations: [],
+                  // Marks this as the platform status post: the Claude Code mod logs
+                  // it instead of starting a turn, and OpenCode, Pi and the CLI output
+                  // deliver the status line verbatim, without the request-changes
+                  // suffix. Never inferred from the empty annotations: agent-path
+                  // feedback can be all PR description / PR comment / editor
+                  // comments, which ride only in `feedback`.
+                  platform: true,
+                  ...(hasText(effectiveAgent) && {
+                    agentSwitch: effectiveAgent,
+                  }),
+                })
+              ),
+            }).catch(noop);
+          } catch (error) {
+            closePendingTab(pendingTab);
+            setPlatformActionError(
+              error instanceof Error ? error.message : "Failed to submit review"
+            );
+          }
+        },
+        () => {
+          setIsPlatformActioning(false);
+        }
+      );
     },
     [
       platformOpenPR,
@@ -6396,12 +6865,12 @@ const ReviewApp: React.FC = () => {
       );
       const rootPrUrl = prMetadata?.url;
       const inMemoryRecovery =
-        rootPrUrl && platformReviewRecovery?.rootPrUrl === rootPrUrl
+        hasText(rootPrUrl) && platformReviewRecovery?.rootPrUrl === rootPrUrl
           ? platformReviewRecovery.recovery
           : null;
       const recoveryStorage = getReviewRecoveryStorage();
       const storedRecovery =
-        rootPrUrl && recoveryStorage
+        hasText(rootPrUrl) && recoveryStorage
           ? loadReviewSubmissionRecovery(recoveryStorage, rootPrUrl)
           : null;
       const recovery = inMemoryRecovery ?? storedRecovery;
@@ -6446,7 +6915,6 @@ const ReviewApp: React.FC = () => {
   // only on self-authorship, muted rather than removed. On GitHub, Request
   // changes… mutes on your own PR too (#1611) and a live "Comment…" row takes
   // its place, so no state is a dead end.
-  const busyWithPlatformDecision = busyWithDecision || isPlatformActioning;
 
   const platformDecisionSpec = useMemo(
     () =>
@@ -6475,13 +6943,13 @@ const ReviewApp: React.FC = () => {
 
   const runPlatformDecisionAction = useCallback(
     (id: DecisionActionId) => {
-      if (submitted || busyWithPlatformDecision) {
+      if (submitted !== false || busyWithPlatformDecision) {
         return;
       }
       // Muted primary (self-authored, empty state): click, Mod+Enter, and the
       // compact row are all no-ops — the spec records the mute; the menu's
       // Request changes… remains the live path.
-      if (id === "primary" && platformDecisionSpec.primary.muted) {
+      if (id === "primary" && platformDecisionSpec.primary.muted === true) {
         return;
       }
       // Structural defense for the muted approve items: the DOM disables them,
@@ -6489,7 +6957,9 @@ const ReviewApp: React.FC = () => {
       // any future caller included) — resolve the mute from the live spec, not
       // from whichever surface fired.
       if (
-        platformDecisionSpec.items.some((item) => item.id === id && item.muted)
+        platformDecisionSpec.items.some(
+          (item) => item.id === id && item.muted === true
+        )
       ) {
         return;
       }
@@ -6532,7 +7002,7 @@ const ReviewApp: React.FC = () => {
         runPlatformDecisionAction("approve-with-notes");
       },
       // the platform arm never emits it
-      "discard-and-finish": () => {},
+      "discard-and-finish": noop,
     }),
     [runPlatformDecisionAction]
   );
@@ -6540,20 +7010,10 @@ const ReviewApp: React.FC = () => {
   // Double-tap Option/Alt to toggle review destination (PR mode only)
   useEffect(() => {
     if (!prMetadata) {
-      return;
+      return noop;
     }
     let lastAltUp = 0;
     const DOUBLE_TAP_WINDOW = 300;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Alt" || e.repeat) {
-        return;
-      }
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") {
-        return;
-      }
-    };
 
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.key !== "Alt") {
@@ -6580,10 +7040,8 @@ const ReviewApp: React.FC = () => {
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
   }, [prMetadata, showDestSpotlight, dismissDestSpotlight]);
@@ -6594,7 +7052,7 @@ const ReviewApp: React.FC = () => {
         return false;
       }
       if (
-        submitted ||
+        submitted !== false ||
         isSendingFeedback ||
         isApproving ||
         isExiting ||
@@ -6603,31 +7061,34 @@ const ReviewApp: React.FC = () => {
       ) {
         return false;
       }
-      if (
-        guideOpen ||
-        openSettingsMenu ||
-        showDestinationMenu ||
-        platformCommentDialog ||
-        showExportModal ||
-        showWorktreeDialog ||
-        showNoAnnotationsDialog ||
-        showExitWarning
-      ) {
-        return false;
-      }
-      if (
-        showLookAndFeel ||
-        showGuideIntro ||
-        editModeIntroVisible ||
-        tokenHoverIntroVisible ||
-        terminalToolsIntroVisible ||
-        askSessionIntroVisible ||
-        agentToolIntroVisible ||
-        tourDialogJobId
-      ) {
-        return false;
-      }
-      return !hasActiveHistoryOverlay(document);
+      const handleHistoryKey = () => {
+        if (
+          guideOpen ||
+          openSettingsMenu ||
+          showDestinationMenu ||
+          platformCommentDialog ||
+          showExportModal ||
+          showWorktreeDialog ||
+          showNoAnnotationsDialog ||
+          showExitWarning
+        ) {
+          return false;
+        }
+        if (
+          showLookAndFeel ||
+          showGuideIntro ||
+          editModeIntroVisible ||
+          tokenHoverIntroVisible ||
+          terminalToolsIntroVisible ||
+          askSessionIntroVisible ||
+          agentToolIntroVisible ||
+          hasText(tourDialogJobId)
+        ) {
+          return false;
+        }
+        return !hasActiveHistoryOverlay(document);
+      };
+      return handleHistoryKey();
     },
     [
       guideOpen,
@@ -6693,29 +7154,34 @@ const ReviewApp: React.FC = () => {
 
       // If the platform post dialog is open, Cmd+Enter submits it
       if (platformCommentDialog) {
-        if (submitted || isPlatformActioning) {
-          return;
-        }
-        const isApproveAction = platformCommentDialog.action === "approve";
-        const hasTargets = platformCommentDialog.plan.targets.length > 0;
-        const retryBlocked = platformCommentDialog.plan.targets.some(
-          (target) => target.status === "blocked"
-        );
-        const canSubmit =
-          isApproveAction || hasTargets || platformGeneralComment.trim();
-        if (!canSubmit || retryBlocked) {
-          return;
-        }
-        e.preventDefault();
-        submitPlatformDialog(
-          platformCommentDialog.action,
-          platformCommentDialog.plan,
-          platformGeneralComment
-        );
+        const submitComment = () => {
+          if (submitted !== false || isPlatformActioning) {
+            return;
+          }
+          const isApproveAction = platformCommentDialog.action === "approve";
+          const hasTargets = platformCommentDialog.plan.targets.length > 0;
+          const retryBlocked = platformCommentDialog.plan.targets.some(
+            (target) => target.status === "blocked"
+          );
+          const canSubmit =
+            isApproveAction ||
+            hasTargets ||
+            platformGeneralComment.trim().length > 0;
+          if (!canSubmit || retryBlocked) {
+            return;
+          }
+          e.preventDefault();
+          submitPlatformDialog(
+            platformCommentDialog.action,
+            platformCommentDialog.plan,
+            platformGeneralComment
+          );
+        };
+        submitComment();
         return;
       }
 
-      const tag = (e.target as HTMLElement)?.tagName;
+      const tag = instanceOrNull(e.target, HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") {
         return;
       }
@@ -6723,7 +7189,7 @@ const ReviewApp: React.FC = () => {
         return;
       }
       if (
-        submitted ||
+        submitted !== false ||
         isSendingFeedback ||
         isApproving ||
         isExiting ||
@@ -6796,7 +7262,7 @@ const ReviewApp: React.FC = () => {
       }
 
       e.preventDefault();
-      handleCopyFeedback();
+      void handleCopyFeedback();
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -6818,7 +7284,7 @@ const ReviewApp: React.FC = () => {
     }
   };
 
-  const compactNavigatorContext =
+  const renderCompactNavigatorContext = () =>
     isCompactTouchLayout && prMetadata ? (
       <StackedPRLabel
         metadata={prMetadata}
@@ -6829,10 +7295,14 @@ const ReviewApp: React.FC = () => {
         scopeOptions={prDiffScopeOptions}
         isSwitchingScope={isSwitchingPRScope}
         onSelectScope={(scope) => {
-          completeNavigatorSelection(() => handlePRDiffScopeSelect(scope));
+          completeNavigatorSelection(async () => {
+            await handlePRDiffScopeSelect(scope);
+          });
         }}
         onNavigatePR={(url) => {
-          completeNavigatorSelection(() => handlePRSwitch(url));
+          completeNavigatorSelection(async () => {
+            await handlePRSwitch(url);
+          });
         }}
       />
     ) : undefined;
@@ -6850,7 +7320,9 @@ const ReviewApp: React.FC = () => {
     />
   );
 
-  const compactReviewDestination: CompactReviewDestination | undefined =
+  const resolveCompactReviewDestination = ():
+    | CompactReviewDestination
+    | undefined =>
     isCompactTouchLayout && origin && prMetadata
       ? {
           value: reviewDestination,
@@ -6866,26 +7338,40 @@ const ReviewApp: React.FC = () => {
           },
         }
       : undefined;
+  const compactReviewDestination: CompactReviewDestination | undefined =
+    resolveCompactReviewDestination();
 
-  const compactActionBusy =
-    isSendingFeedback || isApproving || isExiting || isPlatformActioning;
+  const compactActionBusy = busyWithPlatformDecision;
   const showsLocalVsRemoteEmptyState = activeDiffBase === "local-vs-remote";
   // Static patch header identity: the patch path the caller passed (or
   // "stdin patch"), which the server echoes as gitRef. Never a branch or repo.
-  const staticPatchSource = (diffData?.gitRef ?? "").trim();
-  const staticPatchLabel = staticPatchSource
-    ? staticPatchSource.split(/[\\/]/u).pop() || staticPatchSource
-    : "Patch";
-  // Distinguishes "valid patch, nothing in it" from "these bytes are not a
-  // unified diff" for the empty state. The server already refuses a
-  // whitespace-only patch at startup, so anything reaching here has content.
-  const patchHasDiffHeaders = /^(diff --git |--- |\+\+\+ |@@ |Index: )/mu.test(
-    diffData?.rawPatch ?? ""
-  );
-  const compactReviewActions: CompactReviewAction[] = isCompactTouchLayout
-    ? origin
-      ? platformMode
-        ? [
+  const getStaticPatchInfo = () => {
+    const staticPatchSource = (diffData?.gitRef ?? "").trim();
+
+    const staticPatchLabel = staticPatchSource
+      ? textOr(staticPatchSource.split(/[\\/]/u).pop(), staticPatchSource)
+      : "Patch";
+    // Distinguishes "valid patch, nothing in it" from "these bytes are not a
+    // unified diff" for the empty state. The server already refuses a
+    // whitespace-only patch at startup, so anything reaching here has content.
+    const patchHasDiffHeaders =
+      /^(?<header>diff --git |--- |\+\+\+ |@@ |Index: )/mu.test(
+        diffData?.rawPatch ?? ""
+      );
+
+    return { staticPatchSource, staticPatchLabel, patchHasDiffHeaders };
+  };
+  const { staticPatchSource, staticPatchLabel, patchHasDiffHeaders } =
+    getStaticPatchInfo();
+  const resolveCompactReviewActions = (): CompactReviewAction[] => {
+    if (isCompactTouchLayout) {
+      if (origin) {
+        if (platformMode) {
+          const getDecisionHint = () =>
+            totalAnnotationCount > 0
+              ? `${totalAnnotationCount} annotation${totalAnnotationCount === 1 ? "" : "s"}`
+              : undefined;
+          return [
             // Platform mode (PR6): spec-driven rows, same generation as agent
             // mode below — never a composer or confirm (every row opens the
             // submission dialog); muted approve rows disable with the
@@ -6893,10 +7379,13 @@ const ReviewApp: React.FC = () => {
             {
               id: "exit",
               label: "Exit review",
-              onSelect: () =>
-                totalAnnotationCount > 0
-                  ? setShowExitWarning(true)
-                  : handleExit(),
+              onSelect: () => {
+                if (totalAnnotationCount > 0) {
+                  setShowExitWarning(true);
+                } else {
+                  void handleExit();
+                }
+              },
               disabled: compactActionBusy,
             },
             {
@@ -6906,16 +7395,16 @@ const ReviewApp: React.FC = () => {
               label:
                 platformDecisionSpec.primary.mobileLabel ??
                 platformDecisionSpec.primary.label,
-              subtitle: platformDecisionSpec.primary.muted
-                ? platformDecisionSpec.primary.title
-                : totalAnnotationCount > 0
-                  ? `${totalAnnotationCount} annotation${totalAnnotationCount === 1 ? "" : "s"}`
-                  : undefined,
+              subtitle:
+                platformDecisionSpec.primary.muted === true
+                  ? platformDecisionSpec.primary.title
+                  : getDecisionHint(),
               onSelect: () => {
                 runPlatformDecisionAction("primary");
               },
               disabled:
-                compactActionBusy || !!platformDecisionSpec.primary.muted,
+                compactActionBusy ||
+                !(platformDecisionSpec.primary.muted !== true),
             },
             ...platformDecisionSpec.items.map((item) => ({
               id: compactRowIdForPlatformDecisionItem(item.id),
@@ -6924,2153 +7413,2320 @@ const ReviewApp: React.FC = () => {
               onSelect: () => {
                 runPlatformDecisionAction(item.id);
               },
-              disabled: compactActionBusy || !!item.muted,
+              disabled: compactActionBusy || !(item.muted !== true),
             })),
-          ]
-        : [
-            // Agent mode: spec-driven decision rows — a visible positive
-            // decision exists in EVERY compact state (touch has no Mod+Enter;
-            // spec §3.2 / E16-review).
-            {
-              id: "exit",
-              label: "Exit review",
-              onSelect: () =>
-                totalAnnotationCount > 0
-                  ? setShowExitWarning(true)
-                  : handleExit(),
-              disabled: compactActionBusy,
-            },
-            {
-              id: compactPrimaryIdForReviewDecision(reviewDecisionSpec.primary),
-              label:
-                reviewDecisionSpec.primary.mobileLabel ??
-                reviewDecisionSpec.primary.label,
-              subtitle:
-                totalAnnotationCount > 0
-                  ? `${totalAnnotationCount} annotation${totalAnnotationCount === 1 ? "" : "s"}`
-                  : undefined,
-              onSelect: submitPrimaryDecision,
-              disabled: compactActionBusy,
-            },
-            ...reviewDecisionSpec.items.map((item) => ({
-              id: compactRowIdForReviewDecisionItem(item.id),
-              label: item.label,
-              subtitle: item.subtitle,
-              onSelect: () => {
-                if (item.composer) {
-                  setCompactDecisionComposer(item.id);
-                  return;
-                }
-                if (item.confirm) {
-                  setCompactDecisionConfirm(item.id);
-                  return;
-                }
-                runReviewDecisionAction(item.id);
-              },
-              disabled: compactActionBusy,
-            })),
-          ]
-      : [
-          {
-            id: "copy",
-            label:
-              copyFeedback === "Feedback copied!"
-                ? "Feedback copied"
-                : "Copy feedback",
-            onSelect: handleCopyFeedback,
-          },
-        ]
-    : [];
+          ];
+        }
 
-  if (
+        return [
+          // Agent mode: spec-driven decision rows — a visible positive
+          // decision exists in EVERY compact state (touch has no Mod+Enter;
+          // spec §3.2 / E16-review).
+          {
+            id: "exit",
+            label: "Exit review",
+            onSelect: () => {
+              if (totalAnnotationCount > 0) {
+                setShowExitWarning(true);
+              } else {
+                void handleExit();
+              }
+            },
+            disabled: compactActionBusy,
+          },
+          {
+            id: compactPrimaryIdForReviewDecision(reviewDecisionSpec.primary),
+            label:
+              reviewDecisionSpec.primary.mobileLabel ??
+              reviewDecisionSpec.primary.label,
+            subtitle:
+              totalAnnotationCount > 0
+                ? `${totalAnnotationCount} annotation${totalAnnotationCount === 1 ? "" : "s"}`
+                : undefined,
+            onSelect: submitPrimaryDecision,
+            disabled: compactActionBusy,
+          },
+          ...reviewDecisionSpec.items.map((item) => ({
+            id: compactRowIdForReviewDecisionItem(item.id),
+            label: item.label,
+            subtitle: item.subtitle,
+            onSelect: () => {
+              if (item.composer) {
+                setCompactDecisionComposer(item.id);
+                return;
+              }
+              if (item.confirm) {
+                setCompactDecisionConfirm(item.id);
+                return;
+              }
+              runReviewDecisionAction(item.id);
+            },
+            disabled: compactActionBusy,
+          })),
+        ];
+      }
+
+      return [
+        {
+          id: "copy",
+          label:
+            copyFeedback === "Feedback copied!"
+              ? "Feedback copied"
+              : "Copy feedback",
+          onSelect: runAsync(handleCopyFeedback),
+        },
+      ];
+    }
+
+    return [];
+  };
+  const compactReviewActions: CompactReviewAction[] =
+    resolveCompactReviewActions();
+
+  const isReviewPending = () =>
     isLoading ||
     (lifecycle.review &&
       (!lifecycle.ready || !initialDraftChecked) &&
-      !lifecycle.recovery)
-  ) {
-    return (
-      <ThemeProvider defaultTheme="dark" manageFavicon>
-        <div className="pn-app-viewport bg-background flex items-center justify-center">
-          <div className="text-muted-foreground text-sm">
-            {lifecycle.error ?? "Loading diff..."}
-            {lifecycle.error && (
-              <button
-                type="button"
-                className="ml-3 underline"
-                onClick={() => {
-                  location.reload();
-                }}
-              >
-                Reload
-              </button>
-            )}
-          </div>
-        </div>
-      </ThemeProvider>
-    );
+      !lifecycle.recovery);
+  if (isReviewPending() === true) {
+    return <ReviewLoading error={lifecycle.error} />;
   }
 
-  return (
-    <ThemeProvider defaultTheme="dark" manageFavicon>
-      <TooltipProvider delayDuration={200} skipDelayDuration={100}>
-        <ReviewDiscussionsProvider
-          value={{
-            ...discussions,
-            conversionReady: initialDraftChecked && !draftBanner,
-            conversionUnavailableReason: draftBanner
-              ? "Restore or dismiss your saved draft before requesting changes."
-              : "Wait for saved comments to load. If they could not be loaded, reload before requesting changes.",
+  const renderFrozenReviewBanner = () =>
+    lifecycle.review?.frozen === true && (
+      <output className="border-border bg-card flex items-center justify-between gap-3 border-b px-4 py-2 text-sm">
+        <span>
+          Resumed saved snapshot. Your comments and discussions are preserved.
+        </span>
+        <button
+          type="button"
+          className="whitespace-nowrap underline"
+          disabled={lifecycle.refreshing || isStaticPatch}
+          onClick={() => {
+            void lifecycle.refresh(
+              async () =>
+                await fetchDiffSwitch(diffType, selectedBase ?? undefined, {
+                  preserveFile: true,
+                  contentRefresh: true,
+                })
+            );
           }}
         >
-          <ReviewStateProvider value={reviewStateValue}>
-            <JobLogsProvider value={jobLogsValue}>
-              {isSwitchingPRScope && <PRSwitchOverlay />}
-              <div
-                className="pn-app-viewport bg-background flex flex-col overflow-hidden"
-                data-pn-compact-touch-layout={
-                  isCompactTouchLayout ? "true" : undefined
-                }
-                data-pn-compact-review-shell={isCompactTouchLayout || undefined}
-                data-pn-browser-canvas="background"
+          {lifecycle.refreshing ? "Refreshing…" : "Refresh snapshot"}
+        </button>
+      </output>
+    );
+  const renderReviewNavigation = () => (
+    <div
+      className={
+        isCompactTouchLayout
+          ? "contents"
+          : "flex min-w-0 flex-1 items-center gap-2 lg:gap-3"
+      }
+    >
+      {isCompactTouchLayout && guideVisible ? (
+        <button
+          type="button"
+          data-pn-touch-target
+          data-pn-touch-target-icon
+          onClick={closeGuide}
+          className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-11 w-11 shrink-0 items-center justify-center rounded-md"
+          title="Back to the diff workspace"
+          aria-label="Back to the diff workspace"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+      ) : (
+        shouldShowFileTree && (
+          <>
+            <button
+              type="button"
+              data-pn-touch-target={isCompactTouchLayout || undefined}
+              data-pn-touch-target-icon={isCompactTouchLayout || undefined}
+              onClick={toggleNavigator}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all focus-visible:outline-none ${
+                isNavigatorOpen
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
+              }`}
+              title={
+                isNavigatorOpen
+                  ? "Close review navigation"
+                  : "Open review navigation"
+              }
+              aria-label={
+                isNavigatorOpen
+                  ? "Close review navigation"
+                  : "Open review navigation"
+              }
+              aria-expanded={isNavigatorOpen}
+            >
+              <FolderTree className="h-3.5 w-3.5" />
+            </button>
+            <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
+          </>
+        )
+      )}
+      {isCompactTouchLayout && !guideVisible && !shouldShowFileTree && (
+        <span aria-hidden />
+      )}
+      {!isCompactTouchLayout && aiUIEnabled && hasSearchableFiles && (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              if (guideHintActive) {
+                markGuideHintSeen();
+                setGuideHintActive(false);
+              }
+              setGuideOpen((prev) => !prev);
+            }}
+            className={`relative flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
+              guideOpen
+                ? "bg-primary/15 text-primary"
+                : "bg-muted hover:bg-muted/80"
+            }`}
+            title={
+              guideOpen ? "Back to the diff workspace" : "Open guided review"
+            }
+          >
+            {(() => {
+              if (guideHintActive && !guideOpen) {
+                return (
+                  <>
+                    <TextShimmer>Guide</TextShimmer>
+                    <span className="bg-primary absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-pulse rounded-full" />
+                  </>
+                );
+              }
+
+              if (guideOpen) {
+                return "Go back";
+              }
+
+              return "Guide";
+            })()}
+          </button>
+          <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
+        </>
+      )}
+      {(() => {
+        if (prMetadata) {
+          return (
+            <div
+              className={
+                isCompactTouchLayout
+                  ? "flex min-w-0 items-center justify-center overflow-hidden px-1"
+                  : "flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:gap-3"
+              }
+            >
+              <span
+                className="text-muted-foreground/60 hidden max-w-[160px] min-w-0 items-center gap-1 text-xs sm:inline-flex xl:max-w-[240px]"
+                title={displayRepo}
               >
-                {lifecycle.review?.frozen && (
-                  <div
-                    role="status"
-                    className="border-border bg-card flex items-center justify-between gap-3 border-b px-4 py-2 text-sm"
-                  >
-                    <span>
-                      Resumed saved snapshot. Your comments and discussions are
-                      preserved.
-                    </span>
-                    <button
-                      type="button"
-                      className="whitespace-nowrap underline"
-                      disabled={lifecycle.refreshing || isStaticPatch}
-                      onClick={() =>
-                        void lifecycle.refresh(() =>
-                          fetchDiffSwitch(diffType, selectedBase ?? undefined, {
-                            preserveFile: true,
-                            contentRefresh: true,
-                          })
-                        )
-                      }
-                    >
-                      {lifecycle.refreshing
-                        ? "Refreshing…"
-                        : "Refresh snapshot"}
-                    </button>
-                  </div>
-                )}
-                {lifecycle.error && (
-                  <div
-                    role="alert"
-                    className="border-border text-destructive border-b px-4 py-2 text-sm"
-                  >
-                    {lifecycle.error}
-                  </div>
-                )}
-                <ConfirmDialog
-                  isOpen={!!lifecycle.recovery}
-                  onClose={() => {
-                    lifecycle.recover(false);
-                  }}
-                  onConfirm={() => {
-                    lifecycle.recover(true);
-                  }}
-                  title="Unfinished drafts differ"
-                  message="This browser has unsaved edits to drafts changed in another tab or device. Restore this browser's edits, or use the server drafts. Other saved drafts are preserved."
-                  showCancel
-                  confirmText="Restore browser edits"
-                  cancelText="Use server drafts"
+                <RepoIcon className="h-3 w-3 flex-shrink-0" />
+                <span className="truncate">{displayRepo}</span>
+              </span>
+              <PRSelector
+                mrNumberLabel={mrNumberLabel}
+                prTitle={prMetadata.title}
+                currentNumber={getPRNumber(prMetadata)}
+                onSelect={runAsync(handlePRSwitch)}
+                disabled={isSwitchingPRScope}
+              />
+              {!isCompactTouchLayout && (
+                <StackedPRLabel
+                  metadata={prMetadata}
+                  mrNumberLabel={mrNumberLabel}
+                  stackInfo={prStackInfo}
+                  stackTree={prStackTree}
+                  scope={prDiffScope}
+                  scopeOptions={prDiffScopeOptions}
+                  isSwitchingScope={isSwitchingPRScope}
+                  onSelectScope={runAsync(handlePRDiffScopeSelect)}
+                  onNavigatePR={runAsync(handlePRSwitch)}
                 />
-                {/* Header */}
-                <header
-                  className={
-                    isCompactTouchLayout
-                      ? "border-border/50 bg-card/50 z-50 grid min-h-[52px] grid-cols-[44px_minmax(0,1fr)_44px] items-center border-b backdrop-blur-xl"
-                      : "border-border/50 bg-card/50 z-50 flex flex-col items-stretch gap-1 border-b px-2 py-1 backdrop-blur-xl min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-0 lg:px-4"
-                  }
+              )}
+            </div>
+          );
+        }
+
+        if (repoInfo) {
+          return (
+            <div
+              className={
+                isCompactTouchLayout
+                  ? "flex min-w-0 items-center justify-center overflow-hidden px-1"
+                  : "flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:gap-3"
+              }
+            >
+              {hasText(repoInfo.branch) && (
+                <span
+                  className="text-foreground truncate font-mono text-xs"
+                  title={repoInfo.branch}
                 >
-                  <div
-                    className={
-                      isCompactTouchLayout
-                        ? "contents"
-                        : "flex min-w-0 flex-1 items-center gap-2 lg:gap-3"
-                    }
-                  >
-                    {isCompactTouchLayout && guideVisible ? (
-                      <button
-                        type="button"
-                        data-pn-touch-target
-                        data-pn-touch-target-icon
-                        onClick={closeGuide}
-                        className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-11 w-11 shrink-0 items-center justify-center rounded-md"
-                        title="Back to the diff workspace"
-                        aria-label="Back to the diff workspace"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                    ) : (
-                      shouldShowFileTree && (
-                        <>
-                          <button
-                            data-pn-touch-target={
-                              isCompactTouchLayout || undefined
-                            }
-                            data-pn-touch-target-icon={
-                              isCompactTouchLayout || undefined
-                            }
-                            onClick={toggleNavigator}
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all focus-visible:outline-none ${
-                              isNavigatorOpen
-                                ? "text-primary"
-                                : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                            }`}
-                            title={
-                              isNavigatorOpen
-                                ? "Close review navigation"
-                                : "Open review navigation"
-                            }
-                            aria-label={
-                              isNavigatorOpen
-                                ? "Close review navigation"
-                                : "Open review navigation"
-                            }
-                            aria-expanded={isNavigatorOpen}
-                          >
-                            <FolderTree className="h-3.5 w-3.5" />
-                          </button>
-                          <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
-                        </>
-                      )
-                    )}
-                    {isCompactTouchLayout &&
-                      !guideVisible &&
-                      !shouldShowFileTree && <span aria-hidden />}
-                    {!isCompactTouchLayout &&
-                      aiUIEnabled &&
-                      hasSearchableFiles && (
-                        <>
-                          <button
-                            onClick={() => {
-                              if (guideHintActive) {
-                                markGuideHintSeen();
-                                setGuideHintActive(false);
-                              }
-                              setGuideOpen((prev) => !prev);
-                            }}
-                            className={`relative flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
-                              guideOpen
-                                ? "bg-primary/15 text-primary"
-                                : "bg-muted hover:bg-muted/80"
-                            }`}
-                            title={
-                              guideOpen
-                                ? "Back to the diff workspace"
-                                : "Open guided review"
-                            }
-                          >
-                            {guideHintActive && !guideOpen ? (
-                              <>
-                                <TextShimmer>Guide</TextShimmer>
-                                <span className="bg-primary absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-pulse rounded-full" />
-                              </>
-                            ) : guideOpen ? (
-                              "Go back"
-                            ) : (
-                              "Guide"
-                            )}
-                          </button>
-                          <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
-                        </>
-                      )}
-                    {prMetadata ? (
-                      <div
-                        className={
-                          isCompactTouchLayout
-                            ? "flex min-w-0 items-center justify-center overflow-hidden px-1"
-                            : "flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:gap-3"
-                        }
-                      >
-                        <span
-                          className="text-muted-foreground/60 hidden max-w-[160px] min-w-0 items-center gap-1 text-xs sm:inline-flex xl:max-w-[240px]"
-                          title={displayRepo}
-                        >
-                          <RepoIcon className="h-3 w-3 flex-shrink-0" />
-                          <span className="truncate">{displayRepo}</span>
-                        </span>
-                        <PRSelector
-                          mrNumberLabel={mrNumberLabel}
-                          prTitle={prMetadata.title}
-                          currentNumber={getPRNumber(prMetadata)}
-                          onSelect={handlePRSwitch}
-                          disabled={isSwitchingPRScope}
-                        />
-                        {!isCompactTouchLayout && (
-                          <StackedPRLabel
-                            metadata={prMetadata}
-                            mrNumberLabel={mrNumberLabel}
-                            stackInfo={prStackInfo}
-                            stackTree={prStackTree}
-                            scope={prDiffScope}
-                            scopeOptions={prDiffScopeOptions}
-                            isSwitchingScope={isSwitchingPRScope}
-                            onSelectScope={handlePRDiffScopeSelect}
-                            onNavigatePR={handlePRSwitch}
-                          />
-                        )}
-                      </div>
-                    ) : repoInfo ? (
-                      <div
-                        className={
-                          isCompactTouchLayout
-                            ? "flex min-w-0 items-center justify-center overflow-hidden px-1"
-                            : "flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:gap-3"
-                        }
-                      >
-                        {repoInfo.branch && (
-                          <span
-                            className="text-foreground truncate font-mono text-xs"
-                            title={repoInfo.branch}
-                          >
-                            {repoInfo.branch}
-                          </span>
-                        )}
-                        <span
-                          className="text-muted-foreground/60 inline-flex max-w-[220px] items-center gap-1 truncate text-xs"
-                          title={repoInfo.display}
-                        >
-                          <RepoIcon className="h-3 w-3 flex-shrink-0" />
-                          {repoInfo.display}
-                        </span>
-                      </div>
-                    ) : isStaticPatch ? (
-                      // Honest label for a repo-less session: name the patch that IS
-                      // the review, never a branch or repo this process happens to
-                      // sit in.
-                      <div
-                        className={
-                          isCompactTouchLayout
-                            ? "flex min-w-0 items-center justify-center overflow-hidden px-1"
-                            : "flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
-                        }
-                      >
-                        <span
-                          className="text-foreground max-w-[220px] truncate font-mono text-xs"
-                          title={staticPatchSource || "Static patch review"}
-                          data-testid="static-patch-label"
-                        >
-                          {staticPatchLabel}
-                        </span>
-                        <span className="text-muted-foreground/60 hidden text-xs sm:inline">
-                          Patch
-                        </span>
-                      </div>
-                    ) : (
-                      <span
-                        className={
-                          isCompactTouchLayout
-                            ? "text-muted-foreground/70 min-w-0 text-center text-xs"
-                            : "text-muted-foreground/70 text-xs"
-                        }
-                      >
-                        Review
-                      </span>
-                    )}
-                  </div>
+                  {repoInfo.branch}
+                </span>
+              )}
+              <span
+                className="text-muted-foreground/60 inline-flex max-w-[220px] items-center gap-1 truncate text-xs"
+                title={repoInfo.display}
+              >
+                <RepoIcon className="h-3 w-3 flex-shrink-0" />
+                {repoInfo.display}
+              </span>
+            </div>
+          );
+        }
 
-                  <div
-                    className={
-                      isCompactTouchLayout
-                        ? "contents"
-                        : "flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1 min-[480px]:w-auto min-[480px]:flex-nowrap lg:gap-2"
-                    }
-                  >
-                    {/* Split/Unified toggle + diff options moved to the dock tab strip
+        if (isStaticPatch) {
+          return (
+            // Honest label for a repo-less session: name the patch that IS
+            // the review, never a branch or repo this process happens to
+            // sit in.
+            <div
+              className={
+                isCompactTouchLayout
+                  ? "flex min-w-0 items-center justify-center overflow-hidden px-1"
+                  : "flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
+              }
+            >
+              <span
+                className="text-foreground max-w-[220px] truncate font-mono text-xs"
+                title={staticPatchSource || "Static patch review"}
+                data-testid="static-patch-label"
+              >
+                {staticPatchLabel}
+              </span>
+              <span className="text-muted-foreground/60 hidden text-xs sm:inline">
+                Patch
+              </span>
+            </div>
+          );
+        }
+
+        return (
+          <span
+            className={
+              isCompactTouchLayout
+                ? "text-muted-foreground/70 min-w-0 text-center text-xs"
+                : "text-muted-foreground/70 text-xs"
+            }
+          >
+            Review
+          </span>
+        );
+      })()}
+    </div>
+  );
+  const renderPullRequestActions = () =>
+    prMetadata && (
+      <div className="relative">
+        <button
+          type="button"
+          data-pn-touch-target={isCompactTouchLayout || undefined}
+          data-pn-touch-target-icon={isCompactTouchLayout || undefined}
+          ref={destToggleRef}
+          onClick={() => {
+            // Opening the menu is discovery — the spotlight has
+            // nothing left to teach.
+            if (showDestSpotlight) {
+              dismissDestSpotlight();
+            }
+            setShowDestinationMenu((prev) => !prev);
+          }}
+          className="bg-muted hover:bg-muted/80 flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
+          title={
+            reviewDestination === "platform"
+              ? `Posting to ${platformLabel} ${mrLabel}`
+              : "Sending to agent session"
+          }
+        >
+          {reviewDestination === "platform" ? (
+            <>
+              <PRPlatformIcon
+                platform={prMetadata?.platform ?? "github"}
+                className="h-3.5 w-3.5"
+              />
+              <span className="hidden lg:inline">{platformLabel}</span>
+            </>
+          ) : (
+            "Agent"
+          )}
+          <svg
+            className="h-3 w-3 opacity-60"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M19 9l-7 7-7-7"
+            />
+          </svg>
+        </button>
+        {showDestinationMenu && (
+          <>
+            <button
+              type="button"
+              aria-label="Close menu"
+              className="fixed inset-0 z-40"
+              onClick={() => {
+                setShowDestinationMenu(false);
+              }}
+            />
+            <div className="bg-popover border-border absolute top-full right-0 z-50 mt-1 min-w-[160px] rounded-lg border py-1 shadow-xl">
+              <button
+                type="button"
+                data-pn-touch-target={isCompactTouchLayout || undefined}
+                onClick={() => {
+                  setReviewDestination("platform");
+                  storage.setItem("plannotator-review-dest", "platform");
+                  setShowDestinationMenu(false);
+                  setPlatformActionError(null);
+                }}
+                className={`w-full px-3 py-1.5 text-left text-xs transition-colors ${
+                  reviewDestination === "platform"
+                    ? "text-foreground bg-muted/50"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+                }`}
+              >
+                <div className="font-medium">{platformLabel}</div>
+                <div className="text-muted-foreground/60">
+                  Post to {mrLabel}
+                </div>
+              </button>
+              <button
+                type="button"
+                data-pn-touch-target={isCompactTouchLayout || undefined}
+                onClick={() => {
+                  setReviewDestination("agent");
+                  storage.setItem("plannotator-review-dest", "agent");
+                  setShowDestinationMenu(false);
+                  setPlatformActionError(null);
+                }}
+                className={`w-full px-3 py-1.5 text-left text-xs transition-colors ${
+                  reviewDestination === "agent"
+                    ? "text-foreground bg-muted/50"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+                }`}
+              >
+                <div className="font-medium">Agent</div>
+                <div className="text-muted-foreground/60">Send to session</div>
+              </button>
+              {!isCompactTouchLayout && (
+                <div className="border-border/50 mt-1 border-t px-3 py-1 pt-1">
+                  <span className="text-muted-foreground/40 text-[10px]">
+                    <kbd className="bg-muted border-border/60 text-foreground/60 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
+                      {altKey}
+                    </kbd>
+                    <kbd className="bg-muted border-border/60 text-foreground/60 ml-0.5 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
+                      {altKey}
+                    </kbd>
+                    <span className="ml-1.5">to toggle</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  const renderIsCompactTouchLayout = () =>
+    !isCompactTouchLayout && (
+      <button
+        type="button"
+        data-pn-touch-target={isCompactTouchLayout || undefined}
+        data-pn-touch-target-icon={isCompactTouchLayout || undefined}
+        onClick={() => {
+          reviewSidebar.toggleTab("annotations");
+        }}
+        className={`relative rounded-md p-1.5 transition-all ${
+          reviewSidebar.isOpen && reviewSidebar.activeTab === "annotations"
+            ? "bg-primary/15 text-primary"
+            : "text-muted-foreground hover:text-foreground hover:bg-muted"
+        }`}
+        title="Annotations"
+      >
+        <svg
+          className="h-4 w-4"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
+          />
+        </svg>
+        {totalAnnotationCount > 0 && (
+          <span className="bg-primary text-primary-foreground absolute -top-1 -right-1 flex h-[14px] min-w-[14px] items-center justify-center rounded-full px-0.5 text-[8px] font-bold">
+            {totalAnnotationCount > 99 ? "99+" : totalAnnotationCount}
+          </span>
+        )}
+      </button>
+    );
+  const renderAskAIButton = () =>
+    !isCompactTouchLayout &&
+    !discussions.supported &&
+    aiAvailable && (
+      <button
+        type="button"
+        onClick={() => {
+          reviewSidebar.toggleTab("ai");
+        }}
+        className={`relative rounded-md p-1.5 transition-all ${
+          reviewSidebar.isOpen && reviewSidebar.activeTab === "ai"
+            ? "bg-primary/15 text-primary"
+            : "text-muted-foreground hover:text-foreground hover:bg-muted"
+        }`}
+        title="AI Chat"
+      >
+        <SparklesIcon className="h-4 w-4" />
+        {aiMessages.length > 0 &&
+          !(reviewSidebar.isOpen && reviewSidebar.activeTab === "ai") && (
+            <span className="bg-primary absolute top-0 right-0 h-1.5 w-1.5 rounded-full" />
+          )}
+      </button>
+    );
+  const renderAgentControls = () =>
+    !isCompactTouchLayout &&
+    agentJobs.capabilities?.available === true && (
+      <button
+        type="button"
+        onClick={() => {
+          reviewSidebar.toggleTab("agents");
+        }}
+        className={`relative rounded-md p-1.5 transition-all ${
+          reviewSidebar.isOpen && reviewSidebar.activeTab === "agents"
+            ? "bg-primary/15 text-primary"
+            : "text-muted-foreground hover:text-foreground hover:bg-muted"
+        }`}
+        title="Review Agents"
+      >
+        <ReviewAgentsIcon className="h-4 w-4" />
+        {agentJobs.jobs.some(
+          (j) => j.status === "running" || j.status === "starting"
+        ) &&
+          !(reviewSidebar.isOpen && reviewSidebar.activeTab === "agents") && (
+            <span className="bg-primary absolute top-0 right-0 h-1.5 w-1.5 animate-pulse rounded-full" />
+          )}
+      </button>
+    );
+  const renderReviewHeaderMenu = () => (
+    <ReviewHeaderMenu
+      onOpenSettings={() => {
+        setOpenSettingsMenu(true);
+      }}
+      onOpenExport={() => {
+        setShowExportModal(true);
+      }}
+      onCopyAgentInstructions={runAsync(handleCopyAgentInstructions)}
+      onToggleFileTree={toggleNavigator}
+      onToggleSidebar={() => {
+        if (reviewSidebar.isOpen) {
+          reviewSidebar.close();
+        } else {
+          reviewSidebar.open();
+        }
+      }}
+      onOpenGuide={
+        isCompactTouchLayout && aiUIEnabled && hasSearchableFiles
+          ? () => {
+              if (guideHintActive) {
+                markGuideHintSeen();
+                setGuideHintActive(false);
+              }
+              reviewSidebar.close();
+              setIsCompactNavigatorOpen(false);
+              setGuideOpen(true);
+            }
+          : undefined
+      }
+      onOpenAnnotations={
+        isCompactTouchLayout
+          ? () => {
+              reviewSidebar.open("annotations");
+            }
+          : undefined
+      }
+      onOpenAI={
+        isCompactTouchLayout && !discussions.supported && aiAvailable
+          ? () => {
+              reviewSidebar.open("ai");
+            }
+          : undefined
+      }
+      onOpenAgents={
+        isCompactTouchLayout && agentJobs.capabilities?.available === true
+          ? () => {
+              reviewSidebar.open("agents");
+            }
+          : undefined
+      }
+      compactDestination={compactReviewDestination}
+      compactActions={compactReviewActions}
+      isFileTreeOpen={isNavigatorOpen}
+      isSidebarOpen={reviewSidebar.isOpen}
+      compactTouchLayout={isCompactTouchLayout}
+      agentInstructionsEnabled={!!origin}
+      appVersion={appVersion}
+      updateInfo={updateInfo}
+      origin={origin}
+      isWSL={isWSL}
+    />
+  );
+  const renderDiffFallbackNotice = () =>
+    gitContext?.diffFallback && (
+      <div className="border-warning/20 bg-warning/10 text-warning shrink-0 border-b px-3 py-2 text-xs">
+        <div>{gitContext.diffFallback.message}</div>
+        {hasNumber(gitContext.diffFallback.candidates?.length) && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {gitContext.diffFallback.candidates.map((candidate) => (
+              <button
+                key={candidate.revision}
+                type="button"
+                className="border-warning/30 bg-background/50 hover:bg-background rounded border px-2 py-1 text-left"
+                title={candidate.subject || candidate.revision}
+                onClick={() => {
+                  setSelectedBase(candidate.revision);
+                  void fetchDiffSwitch(
+                    defined(gitContext.diffFallback).requestedDiffType,
+                    candidate.revision,
+                    { explicitBase: true }
+                  );
+                }}
+              >
+                {candidate.labels[0] ?? candidate.revision.slice(0, 8)}
+                {candidate.subject && (
+                  <span className="text-muted-foreground ml-1">
+                    · {candidate.subject}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  const renderActiveFileIndex = () =>
+    isAllFilesActive ||
+    isSemanticDiffActive ||
+    isCallFlowActive ||
+    isPROverviewActive
+      ? -1
+      : activeFileIndex;
+  const renderDetectedBase = () =>
+    hasText(gitContext?.defaultBranch)
+      ? gitContext?.defaultBranch
+      : gitContext?.compareTarget?.fallback;
+  const renderReviewNavigatorContainer = () =>
+    !guideOpen &&
+    shouldShowFileTree &&
+    isNavigatorOpen &&
+    showCommitsPanel && (
+      <ReviewNavigatorContainer
+        isCompactTouchLayout={isCompactTouchLayout}
+        onClose={() => {
+          setIsCompactNavigatorOpen(false);
+        }}
+        resizeHandle={fileTreeResizeHandle}
+      >
+        <CommitsPanel
+          width={fileTreeResize.width}
+          commits={commitsView.commits}
+          base={commitsView.base}
+          hasMore={commitsView.hasMore}
+          isLoading={commitsView.isLoading}
+          isLoadingMore={commitsView.isLoadingMore}
+          error={commitsView.error}
+          activeCommitSha={activeCommitSha}
+          onSelectCommit={(sha) => {
+            completeNavigatorSelection(() => {
+              handleSelectCommit(sha);
+            });
+          }}
+          {...{ onShowMore: commitsView.showMore }}
+          {...{ onRetry: commitsView.refresh }}
+          onSelectPanelView={handlePanelViewSelect}
+          showSectionsOption={sectionsCapable}
+          headLabel={commitsVcs === "jj" ? "@" : "HEAD"}
+        />
+      </ReviewNavigatorContainer>
+    );
+  const renderDetectedEvoBase = () =>
+    prMetadata ? undefined : gitContext?.jjEvologs?.[1]?.commitId;
+  const renderRepoRoot = () =>
+    prMetadata
+      ? null
+      : (activeWorktreePath ?? agentCwd ?? gitContext?.cwd ?? null);
+  const renderGuideScreen = () =>
+    aiUIEnabled &&
+    (guideVisible || guideVisited) && (
+      <div
+        className={`min-w-0 flex-1 overflow-y-auto ${guideVisible ? "" : "hidden"}`}
+        inert={!guideVisible || isCompactTransientSurfaceOpen || undefined}
+        aria-hidden={
+          !guideVisible || isCompactTransientSurfaceOpen || undefined
+        }
+      >
+        <GuideScreen
+          active={guideVisible}
+          activeGuideJobId={activeGuideJobId}
+          jobs={agentJobs.jobs}
+          capabilities={agentJobs.capabilities}
+          launchJob={agentJobs.launchJob}
+          killJob={agentJobs.killJob}
+          onClose={closeGuide}
+          onOpenFixedGuide={handleOpenGuide}
+          onOpenSavedGuide={handleOpenGuide}
+        />
+      </div>
+    );
+  const renderActiveDiffBase = () =>
+    activeDiffBase === "merge-base" &&
+    `No changes vs ${textOr(selectedBase, textOr(gitContext?.defaultBranch, "")) || "main"}${hasText(activeWorktreePath) ? " in this worktree" : ""}.`;
+  const renderReviewSidebar = () =>
+    reviewSidebar.isOpen && (
+      <div className="group/sidebar contents">
+        {!isCompactTouchLayout && (
+          <ResizeHandle
+            {...panelResize.handleProps}
+            className="z-10"
+            side="right"
+            hideHoverTrack
+            tooltip={RESIZE_HANDLE_TOOLTIP}
+            onCollapse={() => {
+              reviewSidebar.close();
+            }}
+          />
+        )}
+        <ReviewSidebar
+          isOpen
+          {...{ onClose: reviewSidebar.close }}
+          presentation={isCompactTouchLayout ? "overlay" : "panel"}
+          activeTab={reviewSidebar.activeTab}
+          annotations={allAnnotations}
+          files={files}
+          selectedAnnotationId={selectedAnnotationId}
+          onSelectAnnotation={handleSelectAnnotation}
+          onNavigateToAnnotation={handleNavigateToAnnotation}
+          onDeleteAnnotation={handleDeleteAnnotation}
+          onEditAnnotationText={handleEditAnnotation}
+          onAddGeneralComment={handleAddGeneralComment}
+          feedbackMarkdown={feedbackMarkdown}
+          width={isCompactTouchLayout ? undefined : panelResize.width}
+          editorAnnotations={visibleEditorAnnotations}
+          onDeleteEditorAnnotation={deleteEditorAnnotation}
+          descriptionAnnotations={visibleDescriptionAnnotations}
+          selectedDescriptionAnnotationId={selectedDescriptionAnnotationId}
+          onSelectDescriptionAnnotation={handleSelectDescriptionAnnotation}
+          onDeleteDescriptionAnnotation={handleDeleteDescriptionAnnotation}
+          commentAnnotations={visibleCommentAnnotations}
+          selectedCommentAnnotationId={selectedCommentAnnotationId}
+          onSelectCommentAnnotation={handleSelectCommentAnnotation}
+          onDeleteCommentAnnotation={handleDeleteCommentAnnotation}
+          prMetadata={prMetadata}
+          aiAvailable={aiAvailable}
+          aiMessages={aiMessages}
+          isAICreatingSession={aiIsCreatingSession}
+          isAIStreaming={aiIsStreaming}
+          onAIStop={abortAI}
+          onScrollToAILines={handleScrollToAILines}
+          activeFilePath={files[activeFileIndex]?.path}
+          scrollToQuestionId={scrollToQuestionId}
+          onAskGeneral={handleAskGeneral}
+          aiPermissionRequests={aiPermissionRequests}
+          onRespondToPermission={respondToAIPermission}
+          aiProviders={aiProviders}
+          aiConfig={aiConfig}
+          onAIConfigChange={handleAIConfigChange}
+          hasAISession={hasText(aiSessionId)}
+          {...(hasSessionBridge && {
+            onSessionAskAction: handleSessionAskAction,
+          })}
+          askSessionSetupHint={askSessionSetupHint(origin, aiProviders)}
+          agentJobs={agentJobs.jobs}
+          agentCapabilities={agentJobs.capabilities}
+          {...{ onAgentLaunch: agentJobs.launchJob }}
+          {...{ onAgentKillJob: runAsync(agentJobs.killJob) }}
+          {...{ onAgentKillAll: runAsync(agentJobs.killAll) }}
+          externalAnnotations={externalAnnotations}
+          onOpenJobDetail={handleOpenJobDetail}
+          onOpenGuide={handleOpenGuide}
+          guideLaunchable={aiUIEnabled && hasSearchableFiles}
+          canOpenGuideJob={jobMatchesCurrentContext}
+        />
+      </div>
+    );
+  const renderSettings = () => (
+    <div className="hidden" aria-hidden="true">
+      <Settings
+        taterMode={false}
+        onTaterModeChange={noop}
+        onIdentityChange={handleIdentityChange}
+        origin={origin}
+        mode="review"
+        aiProviders={aiProviders}
+        gitUser={gitUser}
+        autoUpdateSetting={autoUpdateSetting}
+        updateCheckSetting={updateCheckSetting.setting}
+        agentToolSetting={agentTool.setting}
+        {...{ onAgentToolChange: agentTool.save }}
+        externalOpen={openSettingsMenu}
+        onExternalClose={() => {
+          setOpenSettingsMenu(false);
+        }}
+        // Local git session where since-base isn't offered (base ref
+        // unresolvable): the Git tab notes that the Git-status preference
+        // can't take effect in THIS repo. PR/workspace/jj sessions say
+        // nothing — the preference isn't about them.
+        sinceBaseUnavailable={
+          !!gitContext &&
+          gitContext.vcsType === "git" &&
+          !prMetadata &&
+          reviewMode !== "workspace" &&
+          !sectionsCapable
+        }
+        // The compact shell renders a session-only unified diff, so the
+        // Display tab hides the Split/Unified control rather than writing
+        // the desktop preference from a phone.
+        isCompactTouchLayout={isCompactTouchLayout}
+      />
+    </div>
+  );
+  const renderConfirmDialog = () =>
+    Boolean(hasText(gitContext?.cwd) ? gitContext?.cwd : hasText(agentCwd)) &&
+    prMetadata && (
+      <ConfirmDialog
+        isOpen={showWorktreeDialog}
+        onClose={() => {
+          setShowWorktreeDialog(false);
+        }}
+        title="Local Worktree"
+        wide
+        message={
+          <div className="space-y-3">
+            <p>
+              This PR is checked out locally so review agents have full file
+              access.
+            </p>
+            <div>
+              <span className="text-muted-foreground/60 text-[10px] font-semibold tracking-wider uppercase">
+                Path
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void copyTextToClipboard(
+                    defined(hasText(agentCwd) ? agentCwd : gitContext?.cwd)
+                  );
+                }}
+                className="bg-muted/50 border-border/50 text-foreground hover:bg-muted mt-1 w-full cursor-pointer rounded-md border px-3 py-2 text-left font-mono text-xs break-all transition-colors"
+                title="Click to copy"
+              >
+                {hasText(agentCwd) ? agentCwd : gitContext?.cwd}
+              </button>
+            </div>
+            <p className="text-muted-foreground/60 text-xs">
+              Automatically removed when this review session ends.
+            </p>
+          </div>
+        }
+        variant="info"
+      />
+    );
+  const renderDestinationSpotlight = () =>
+    showDestSpotlight &&
+    !isCompactTouchLayout &&
+    !!prMetadata &&
+    !isLoading &&
+    !showLookAndFeel &&
+    !guideIntroVisible &&
+    !editModeIntroVisible &&
+    !tokenHoverIntroVisible &&
+    !terminalToolsIntroVisible &&
+    !askSessionIntroVisible &&
+    !agentToolIntroVisible && (
+      <DestinationSpotlight
+        targetRef={destToggleRef}
+        platformLabel={platformLabel}
+        mrLabel={mrLabel}
+        compactTouchLayout={isCompactTouchLayout}
+        onDismiss={dismissDestSpotlight}
+      />
+    );
+  const renderReviewSubmissionDialog = () => (
+    <ReviewSubmissionDialog
+      isOpen={!!platformCommentDialog}
+      action={platformCommentDialog?.action ?? "comment"}
+      onActionChange={
+        platformCommentDialog?.chooseEvent === true
+          ? (next) => {
+              setPlatformCommentDialog((prev) =>
+                prev ? { ...prev, action: next } : prev
+              );
+            }
+          : undefined
+      }
+      requestChangesUnavailableReason={requestChangesUnavailableReason}
+      submission={platformCommentDialog?.plan ?? { targets: [], orphans: [] }}
+      generalComment={platformGeneralComment}
+      onGeneralCommentChange={setPlatformGeneralComment}
+      platformOpenPR={platformOpenPR}
+      onPlatformOpenPRChange={(checked) => {
+        setPlatformOpenPR(checked);
+        storage.setItem("plannotator-platform-open-pr", String(checked));
+      }}
+      onConfirm={() => {
+        if (!platformCommentDialog) {
+          return;
+        }
+        submitPlatformDialog(
+          platformCommentDialog.action,
+          platformCommentDialog.plan,
+          platformGeneralComment
+        );
+      }}
+      onCancel={() => {
+        setPlatformCommentDialog(null);
+      }}
+      isSubmitting={isPlatformActioning}
+      recoveryPersistsRefresh={platformRecoveryPersistsRefresh}
+      mrLabel={mrLabel}
+      platformLabel={platformLabel}
+    />
+  );
+  const getDiscussionContext = () => ({
+    ...discussions,
+    conversionReady: initialDraftChecked && !draftBanner,
+    conversionUnavailableReason: draftBanner
+      ? "Restore or dismiss your saved draft before requesting changes."
+      : "Wait for saved comments to load. If they could not be loaded, reload before requesting changes.",
+  });
+  const getSectionSearchProps = (): Pick<
+    React.ComponentProps<typeof SectionsPanel>,
+    | "searchGroups"
+    | "searchMatches"
+    | "activeSearchMatchId"
+    | "onSelectSearchMatch"
+    | "onStepSearchMatch"
+  > => ({
+    searchGroups: hasSearchableFiles ? searchGroups : [],
+    searchMatches: hasSearchableFiles ? searchMatches : [],
+    activeSearchMatchId: hasSearchableFiles ? activeSearchMatchId : null,
+    onSelectSearchMatch: hasSearchableFiles
+      ? (match) => {
+          completeNavigatorSelection(() => {
+            handleSelectSearchMatch(match);
+          });
+        }
+      : undefined,
+    onStepSearchMatch: hasSearchableFiles ? stepSearchMatch : undefined,
+  });
+  const getSectionsPanelProps = (): Pick<
+    React.ComponentProps<typeof SectionsPanel>,
+    | "files"
+    | "sections"
+    | "width"
+    | "activeFileIndex"
+    | "scrollHighlightIndex"
+    | "onSelectFile"
+    | "onDoubleClickFile"
+    | "enableKeyboardNav"
+    | "annotations"
+    | "viewedFiles"
+    | "onToggleViewed"
+    | "hideViewedFiles"
+    | "onToggleHideViewed"
+    | "showViewedControls"
+    | "onToggleShowViewedControls"
+    | "stagedFiles"
+    | "stagingFile"
+    | "canStage"
+    | "onStageFile"
+    | "showStageControls"
+    | "onToggleShowStageControls"
+    | "autoViewed"
+    | "onToggleAutoViewed"
+    | "isLoadingDiff"
+    | "availableBranches"
+    | "selectedBase"
+    | "detectedBase"
+    | "onSelectBase"
+    | "compareTarget"
+    | "recentCommits"
+    | "onSelectPanelView"
+    | "showCommitsOption"
+    | "onSelectAllFiles"
+    | "isAllFilesActive"
+    | "onSelectSemanticDiff"
+    | "isSemanticDiffActive"
+    | "semanticDiffAvailable"
+    | "onSelectCallFlow"
+    | "isCallFlowActive"
+    | "callFlowEnabled"
+    | "callFlowCount"
+    | "callFlowLoading"
+    | "callFlowError"
+    | "onCopyRawDiff"
+    | "canCopyRawDiff"
+    | "copyRawDiffStatus"
+    | "searchQuery"
+    | "isSearchOpen"
+    | "isSearchPending"
+    | "searchInputRef"
+    | "onOpenSearch"
+    | "onSearchChange"
+    | "onSearchClear"
+    | "onSearchClose"
+  > => ({
+    files,
+    sections: defined(sections),
+    width: fileTreeResize.width,
+    activeFileIndex: renderActiveFileIndex(),
+    scrollHighlightIndex:
+      isAllFilesActive && hasText(allFilesVisibleFile)
+        ? files.findIndex((f) => f.path === allFilesVisibleFile)
+        : undefined,
+    onSelectFile: (index) => {
+      completeNavigatorSelection(() => {
+        handleFilePreview(index);
+      });
+    },
+    onDoubleClickFile: (index) => {
+      completeNavigatorSelection(() => {
+        handleFilePinned(index);
+      });
+    },
+    enableKeyboardNav: !showExportModal && hasSearchableFiles,
+    annotations: allAnnotations,
+    viewedFiles,
+    onToggleViewed: handleToggleViewed,
+    hideViewedFiles,
+    onToggleHideViewed: () => {
+      setHideViewedFiles((prev) => !prev);
+    },
+    showViewedControls: reviewShowViewedControls,
+    onToggleShowViewedControls: handleToggleReviewViewedControls,
+    stagedFiles,
+    stagingFile,
+    canStage: canStageFiles,
+    onStageFile: runAsync(stageFile),
+    showStageControls: reviewShowStageControls,
+    onToggleShowStageControls: handleToggleReviewStageControls,
+    autoViewed: autoViewedEnabled,
+    onToggleAutoViewed: handleToggleAutoViewed,
+    isLoadingDiff,
+    availableBranches: gitContext?.availableBranches,
+    selectedBase: selectedBase ?? undefined,
+    detectedBase: renderDetectedBase(),
+    onSelectBase: (base) => {
+      completeNavigatorSelection(async () => {
+        await handleBaseSelect(base);
+      });
+    },
+    compareTarget: gitContext?.compareTarget,
+    recentCommits: gitContext?.recentCommits,
+    onSelectPanelView: handlePanelViewSelect,
+    showCommitsOption: commitsCapable,
+    onSelectAllFiles: () => {
+      completeNavigatorSelection(openAllFilesPanel);
+    },
+    isAllFilesActive,
+    onSelectSemanticDiff: () => {
+      completeNavigatorSelection(openSemanticDiffPanel);
+    },
+    isSemanticDiffActive,
+    semanticDiffAvailable: semanticDiffUsable,
+    onSelectCallFlow: () => {
+      completeNavigatorSelection(openCallFlowPanel);
+    },
+    isCallFlowActive,
+    callFlowEnabled,
+    callFlowCount:
+      callFlowAnalysis.status === "ready"
+        ? callFlowAnalysis.data.summary.changedNodes
+        : undefined,
+    callFlowLoading: callFlowNavLoading,
+    callFlowError: callFlowNavError,
+    onCopyRawDiff: runAsync(handleCopyDiff),
+    canCopyRawDiff: hasText(diffData?.rawPatch),
+    copyRawDiffStatus,
+    searchQuery: hasSearchableFiles ? searchQuery : "",
+    isSearchOpen: hasSearchableFiles ? isSearchOpen : false,
+    isSearchPending,
+    searchInputRef: hasSearchableFiles ? searchInputRef : undefined,
+    onOpenSearch: hasSearchableFiles ? openSearch : undefined,
+    onSearchChange: hasSearchableFiles ? handleSearchInputChange : undefined,
+    onSearchClear: hasSearchableFiles ? clearSearch : undefined,
+    onSearchClose: hasSearchableFiles ? closeSearch : undefined,
+  });
+  const getFileTreeSearchProps = (): Pick<
+    React.ComponentProps<typeof FileTree>,
+    | "onSearchChange"
+    | "onSearchClear"
+    | "onSearchClose"
+    | "searchGroups"
+    | "searchMatches"
+    | "activeSearchMatchId"
+    | "onSelectSearchMatch"
+    | "onStepSearchMatch"
+    | "repoRoot"
+    | "panelView"
+    | "onSwitchToSections"
+    | "onSwitchToCommits"
+    | "onSwitchToTree"
+    | "sinceBaseSections"
+    | "onStageFile"
+    | "stagingFile"
+  > => ({
+    onSearchChange: hasSearchableFiles ? handleSearchInputChange : undefined,
+    onSearchClear: hasSearchableFiles ? clearSearch : undefined,
+    onSearchClose: hasSearchableFiles ? closeSearch : undefined,
+    searchGroups: hasSearchableFiles ? searchGroups : [],
+    searchMatches: hasSearchableFiles ? searchMatches : [],
+    activeSearchMatchId: hasSearchableFiles ? activeSearchMatchId : null,
+    onSelectSearchMatch: hasSearchableFiles
+      ? (match) => {
+          completeNavigatorSelection(() => {
+            handleSelectSearchMatch(match);
+          });
+        }
+      : undefined,
+    onStepSearchMatch: hasSearchableFiles ? stepSearchMatch : undefined,
+    repoRoot: renderRepoRoot(),
+    panelView: effectivePanelView,
+    onSwitchToSections: sectionsCapable ? handleSwitchToSections : undefined,
+    onSwitchToCommits: commitsCapable
+      ? () => {
+          handlePanelViewSelect("commits");
+        }
+      : undefined,
+    onSwitchToTree: () => {
+      handlePanelViewSelect("tree");
+    },
+    sinceBaseSections: activeDiffBase === "since-base" ? sections : null,
+    onStageFile: canStageFiles === true ? runAsync(stageFile) : undefined,
+    stagingFile,
+  });
+  const getFileTreeBranchProps = (): Pick<
+    React.ComponentProps<typeof FileTree>,
+    | "currentBranch"
+    | "availableBranches"
+    | "selectedBase"
+    | "detectedBase"
+    | "onSelectBase"
+    | "compareTarget"
+    | "recentCommits"
+    | "jjEvologs"
+    | "detectedEvoBase"
+    | "stagedFiles"
+    | "showStageControls"
+    | "onToggleShowStageControls"
+    | "autoViewed"
+    | "onToggleAutoViewed"
+    | "onCopyRawDiff"
+    | "canCopyRawDiff"
+    | "copyRawDiffStatus"
+    | "searchQuery"
+    | "isSearchOpen"
+    | "isSearchPending"
+    | "searchInputRef"
+    | "onOpenSearch"
+  > => ({
+    currentBranch: gitContext?.currentBranch,
+    availableBranches: prMetadata ? undefined : gitContext?.availableBranches,
+    selectedBase: prMetadata ? undefined : (selectedBase ?? undefined),
+    detectedBase: prMetadata ? undefined : renderDetectedBase(),
+    onSelectBase: prMetadata
+      ? undefined
+      : (base) => {
+          completeNavigatorSelection(async () => {
+            await handleBaseSelect(base);
+          });
+        },
+    compareTarget: gitContext?.compareTarget,
+    recentCommits: prMetadata ? undefined : gitContext?.recentCommits,
+    jjEvologs: prMetadata ? undefined : gitContext?.jjEvologs,
+    detectedEvoBase: renderDetectedEvoBase(),
+    stagedFiles,
+    showStageControls: reviewShowStageControls,
+    onToggleShowStageControls: handleToggleReviewStageControls,
+    autoViewed: autoViewedEnabled,
+    onToggleAutoViewed: handleToggleAutoViewed,
+    onCopyRawDiff: runAsync(handleCopyDiff),
+    canCopyRawDiff: hasText(diffData?.rawPatch),
+    copyRawDiffStatus,
+    searchQuery: hasSearchableFiles ? searchQuery : "",
+    isSearchOpen: hasSearchableFiles ? isSearchOpen : false,
+    isSearchPending,
+    searchInputRef: hasSearchableFiles ? searchInputRef : undefined,
+    onOpenSearch: hasSearchableFiles ? openSearch : undefined,
+  });
+  const getFileTreeNavigationProps = (): Pick<
+    React.ComponentProps<typeof FileTree>,
+    | "markdownPreviewedPaths"
+    | "files"
+    | "activeFileIndex"
+    | "onSelectPROverview"
+    | "isPROverviewActive"
+    | "prOverviewNumber"
+    | "prOverviewPlatform"
+    | "prOverviewTitle"
+    | "onSelectPRArtifacts"
+    | "isPRArtifactsActive"
+    | "prArtifactCount"
+    | "onSelectSemanticDiff"
+    | "isSemanticDiffActive"
+    | "semanticDiffAvailable"
+    | "onSelectCallFlow"
+    | "isCallFlowActive"
+    | "callFlowEnabled"
+    | "callFlowCount"
+    | "callFlowLoading"
+    | "callFlowError"
+    | "onSelectAllFiles"
+    | "isAllFilesActive"
+    | "scrollHighlightIndex"
+    | "onSelectFile"
+    | "onDoubleClickFile"
+    | "annotations"
+    | "viewedFiles"
+    | "onToggleViewed"
+    | "hideViewedFiles"
+    | "onToggleHideViewed"
+    | "showViewedControls"
+    | "onToggleShowViewedControls"
+    | "enableKeyboardNav"
+    | "diffOptions"
+    | "activeDiffType"
+    | "onSelectDiff"
+    | "isLoadingDiff"
+    | "width"
+    | "worktrees"
+    | "activeWorktreePath"
+    | "onSelectWorktree"
+  > => ({
+    markdownPreviewedPaths: markdownPreview?.previewedPaths,
+    files,
+    activeFileIndex,
+    onSelectPROverview: () => {
+      completeNavigatorSelection(openPROverviewPanel);
+    },
+    isPROverviewActive,
+    prOverviewNumber: prMetadata ? mrNumberLabel : undefined,
+    prOverviewPlatform: prMetadata?.platform,
+    prOverviewTitle: prMetadata?.title,
+    onSelectPRArtifacts:
+      prCapabilities?.artifacts === true
+        ? () => {
+            completeNavigatorSelection(openPRArtifactsPanel);
+          }
+        : undefined,
+    isPRArtifactsActive,
+    prArtifactCount:
+      prCapabilities?.artifacts === true ? prArtifacts.length : undefined,
+    onSelectSemanticDiff: () => {
+      completeNavigatorSelection(openSemanticDiffPanel);
+    },
+    isSemanticDiffActive,
+    semanticDiffAvailable: semanticDiffUsable,
+    onSelectCallFlow: () => {
+      completeNavigatorSelection(openCallFlowPanel);
+    },
+    isCallFlowActive,
+    callFlowEnabled,
+    callFlowCount:
+      callFlowAnalysis.status === "ready"
+        ? callFlowAnalysis.data.summary.changedNodes
+        : undefined,
+    callFlowLoading: callFlowNavLoading,
+    callFlowError: callFlowNavError,
+    onSelectAllFiles: () => {
+      completeNavigatorSelection(openAllFilesPanel);
+    },
+    isAllFilesActive,
+    scrollHighlightIndex:
+      isAllFilesActive && hasText(allFilesVisibleFile)
+        ? files.findIndex((f) => f.path === allFilesVisibleFile)
+        : undefined,
+    onSelectFile: (index) => {
+      completeNavigatorSelection(() => {
+        handleFilePreview(index);
+      });
+    },
+    onDoubleClickFile: (index) => {
+      completeNavigatorSelection(() => {
+        handleFilePinned(index);
+      });
+    },
+    annotations: allAnnotations,
+    viewedFiles,
+    onToggleViewed: handleToggleViewed,
+    hideViewedFiles,
+    onToggleHideViewed: () => {
+      setHideViewedFiles((prev) => !prev);
+    },
+    showViewedControls: reviewShowViewedControls,
+    onToggleShowViewedControls: handleToggleReviewViewedControls,
+    enableKeyboardNav: !showExportModal && hasSearchableFiles,
+    diffOptions:
+      reviewMode === "workspace"
+        ? (workspaceDiffOptions ?? undefined)
+        : gitContext?.diffOptions,
+    activeDiffType: activeDiffBase,
+    onSelectDiff: (selectedType) => {
+      completeNavigatorSelection(async () => {
+        await handleDiffSwitch(selectedType);
+      });
+    },
+    isLoadingDiff,
+    width: fileTreeResize.width,
+    worktrees: gitContext?.worktrees,
+    activeWorktreePath,
+    onSelectWorktree: (path) => {
+      completeNavigatorSelection(async () => {
+        await handleWorktreeSwitch(path);
+      });
+    },
+  });
+  const renderGitEmptyMessage = () => (
+    <>
+      {activeDiffBase === "since-base" &&
+        `No changes since ${textOr(selectedBase, textOr(gitContext?.defaultBranch, "")) || "main"}${hasText(activeWorktreePath) ? " in this worktree" : ""} — committed, uncommitted, or untracked.`}
+      {showsLocalVsRemoteEmptyState &&
+        `Your local branch matches its remote-tracking branch${hasText(activeWorktreePath) ? " in this worktree" : ""}.`}
+      {hasText(commitShaFromMode(activeDiffBase)) &&
+        "This commit has no changes."}
+      {activeDiffBase === "uncommitted" &&
+        `No uncommitted changes${hasText(activeWorktreePath) ? " in this worktree" : " to review"}.`}
+      {activeDiffBase === "staged" &&
+        "No staged changes. Stage some files with git add."}
+      {activeDiffBase === "unstaged" &&
+        "No unstaged changes. All changes are staged."}
+      {activeDiffBase === "last-commit" &&
+        `No changes in the last commit${hasText(activeWorktreePath) ? " in this worktree" : ""}.`}
+    </>
+  );
+  const renderWorkspaceEmptyMessage = () => (
+    <>
+      {activeDiffBase === "jj-current" &&
+        "No changes in the current jj change."}
+      {activeDiffBase === "jj-last" && "No changes in the last jj change."}
+      {activeDiffBase === "workspace-current" &&
+        "No current changes in the workspace repositories."}
+      {activeDiffBase === "workspace-staged" &&
+        "No staged changes in the workspace repositories."}
+      {activeDiffBase === "workspace-unstaged" &&
+        "No unstaged changes in the workspace repositories."}
+      {activeDiffBase === "workspace-last" &&
+        "No changes in the last change across workspace repositories."}
+      {activeDiffBase === "jj-line" &&
+        `No changes in your line of work vs ${textOr(selectedBase, textOr(gitContext?.defaultBranch, "")) || "@-"}.`}
+      {activeDiffBase === "jj-evolog" &&
+        `No changes since evolution ${hasText(selectedBase) ? selectedBase.slice(0, 8) : "previous"} — the change looks the same as before.`}
+      {activeDiffBase === "jj-all" && "No files at the current jj change."}
+      {activeDiffBase === "gitbutler:workspace" &&
+        "No applied GitButler workspace changes."}
+      {activeDiffBase.startsWith("gitbutler:stack:") &&
+        "No committed changes in this GitButler stack."}
+    </>
+  );
+  const renderPatchEmptyMessage = () => (
+    <>
+      {activeDiffBase.startsWith("gitbutler:branch:") &&
+        "No committed changes in this GitButler branch."}
+      {activeDiffBase === "branch" &&
+        `No changes vs ${textOr(selectedBase, textOr(gitContext?.defaultBranch, "")) || "main"}${hasText(activeWorktreePath) ? " in this worktree" : ""}.`}
+      {renderActiveDiffBase()}
+      {activeDiffBase === "all" &&
+        `No tracked files${hasText(activeWorktreePath) ? " in this worktree" : " in this repository"}.`}
+      {isStaticPatch &&
+        (patchHasDiffHeaders
+          ? "The patch contains no changes."
+          : "The patch could not be parsed as a unified diff.")}
+    </>
+  );
+  const renderIncompletePatchNotice = () =>
+    !isCompactTouchLayout &&
+    prPatchIncomplete &&
+    prDiffScope === "layer" &&
+    !isSwitchingPRScope && (
+      <div className="flex items-center gap-2 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+        <span
+          className="hidden md:inline"
+          title={`${platformLabel} omitted diff content for some files because this PR is too large`}
+        >
+          Partial diff
+        </span>
+        <span className="md:hidden">Partial</span>
+        {(() => {
+          if (prPatchUpgradeAvailable) {
+            return isLoadingFullDiff ? (
+              <span
+                className="flex items-center gap-1.5 font-medium"
+                title="Recomputing the full diff from the local checkout — waiting for the background clone if it's still running. You can keep reviewing."
+              >
+                <span
+                  className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
+                  aria-hidden
+                />
+                Loading full diff…
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={runAsync(handleLoadFullDiff)}
+                className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
+                title="Recompute the full diff from the local checkout (may wait for the background clone to finish — you can keep reviewing meanwhile)"
+              >
+                Load full diff
+              </button>
+            );
+          }
+
+          return (
+            // Partiality without a local checkout: informational
+            // only — never offer a button that cannot work. The
+            // visible text stays runtime-neutral (--local is a CLI
+            // remedy that not every runtime supports).
+            <span
+              className="hidden text-amber-700/70 sm:inline dark:text-amber-300/70"
+              title="The platform omitted diff content for some files and this session has no local checkout to recompute from. CLI sessions can re-run the review with --local."
+            >
+              (no local checkout — full diff unavailable)
+            </span>
+          );
+        })()}
+      </div>
+    );
+  const renderRefreshPrompt = () =>
+    !isCompactTouchLayout &&
+    diffFreshness.isStale &&
+    !isLoadingDiff && (
+      <div className="flex items-center gap-2 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+        <span className="hidden md:inline">Diff out of date</span>
+        <span className="md:hidden">Stale</span>
+        <button
+          type="button"
+          onClick={handleRefreshStaleDiff}
+          className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
+          title="Re-run the diff with the current settings"
+        >
+          Refresh
+        </button>
+        <button
+          type="button"
+          {...{ onClick: diffFreshness.dismiss }}
+          className="leading-none text-amber-700/60 transition-colors hover:text-amber-900 dark:text-amber-300/60 dark:hover:text-amber-100"
+          title="Dismiss"
+          aria-label="Dismiss stale diff notice"
+        >
+          ×
+        </button>
+      </div>
+    );
+  const renderFetchPrompt = () =>
+    !isCompactTouchLayout &&
+    baseBehindRemote &&
+    !prMetadata &&
+    !isLoadingDiff && (
+      <div className="flex items-center gap-2 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+        <span className="hidden md:inline">Baseline is behind GitHub</span>
+        <span className="md:hidden">Base behind</span>
+        {isFetchingBase ? (
+          <span className="flex items-center gap-1.5 font-medium">
+            <span
+              className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
+              aria-hidden
+            />
+            Fetching…
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              void handleFetchBase();
+            }}
+            className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
+            title="git fetch the default branch and recompute the diff"
+          >
+            Fetch
+          </button>
+        )}
+      </div>
+    );
+  const renderSectionsNavigator = () =>
+    !guideOpen &&
+    shouldShowFileTree &&
+    isNavigatorOpen &&
+    sectionsAvailable &&
+    panelView === "sections" && (
+      <ReviewNavigatorContainer
+        isCompactTouchLayout={isCompactTouchLayout}
+        onClose={() => {
+          setIsCompactNavigatorOpen(false);
+        }}
+        context={renderCompactNavigatorContext()}
+        resizeHandle={fileTreeResizeHandle}
+      >
+        <SectionsPanel
+          {...getSectionsPanelProps()}
+          {...getSectionSearchProps()}
+        />
+      </ReviewNavigatorContainer>
+    );
+  const renderFileNavigator = () =>
+    !guideOpen &&
+    shouldShowFileTree &&
+    isNavigatorOpen &&
+    !(sectionsAvailable && panelView === "sections") &&
+    !showCommitsPanel && (
+      <ReviewNavigatorContainer
+        isCompactTouchLayout={isCompactTouchLayout}
+        onClose={() => {
+          setIsCompactNavigatorOpen(false);
+        }}
+        context={renderCompactNavigatorContext()}
+        resizeHandle={fileTreeResizeHandle}
+      >
+        <FileTree
+          {...getFileTreeNavigationProps()}
+          {...getFileTreeBranchProps()}
+          {...getFileTreeSearchProps()}
+        />
+      </ReviewNavigatorContainer>
+    );
+  const renderDiffWorkspace = () =>
+    files.length > 0 ? (
+      <DockviewReact
+        className={`h-full ${resolvedMode === "light" ? "dockview-theme-light" : "dockview-theme-dark"}`}
+        components={reviewPanelComponents}
+        defaultTabComponent={ReviewDockTabRenderer}
+        rightHeaderActionsComponent={ReviewDockRightActions}
+        onReady={handleDockReady}
+        disableFloatingGroups
+      />
+    ) : (
+      <div className="flex h-full items-center justify-center">
+        <div className="max-w-md space-y-3 px-8 text-center">
+          <div
+            className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${hasText(diffError) ? "bg-destructive/10" : "bg-muted/50"}`}
+          >
+            {hasText(diffError) ? (
+              <svg
+                className="text-destructive h-6 w-6"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.5}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+                />
+              </svg>
+            ) : (
+              <svg
+                className="text-muted-foreground h-6 w-6"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.5}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
+                />
+              </svg>
+            )}
+          </div>
+          <div>
+            {hasText(diffError) ? (
+              <>
+                <h3 className="text-destructive text-sm font-medium">
+                  Failed to load diff
+                </h3>
+                <p className="text-muted-foreground mt-1 line-clamp-3 max-w-sm text-xs break-words">
+                  {diffError}
+                </p>
+              </>
+            ) : (
+              <>
+                <h3 className="text-foreground text-sm font-medium">
+                  No changes
+                </h3>
+                <p className="text-muted-foreground mt-1 text-xs">
+                  {renderGitEmptyMessage()}
+                  {renderWorkspaceEmptyMessage()}
+                  {renderPatchEmptyMessage()}
+                </p>
+              </>
+            )}
+          </div>
+          {((reviewMode === "workspace"
+            ? workspaceDiffOptions
+            : gitContext?.diffOptions
+          )?.length ?? 0) > 1 && (
+            <p className="text-muted-foreground/60 text-xs">
+              Try selecting a different view from the dropdown.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  const renderExportDialog = () =>
+    showExportModal && (
+      <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div className="bg-card border-border flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border shadow-2xl">
+          <div className="border-border flex items-center justify-between border-b p-4">
+            <h3 className="text-sm font-semibold">Export Review Feedback</h3>
+            <button
+              aria-label="Close export"
+              type="button"
+              onClick={() => {
+                setShowExportModal(false);
+              }}
+              className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
+            >
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          </div>
+          <div className="flex-1 overflow-auto p-4">
+            <div className="text-muted-foreground mb-2 text-xs">
+              {allAnnotations.length} annotation
+              {allAnnotations.length === 1 ? "" : "s"}
+            </div>
+            <pre className="export-code-block whitespace-pre-wrap">
+              {feedbackMarkdown}
+            </pre>
+          </div>
+          <div className="border-border flex justify-end gap-2 border-t p-4">
+            <button
+              type="button"
+              onClick={() => {
+                void copyTextToClipboard(feedbackMarkdown);
+              }}
+              className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+            >
+              Copy to Clipboard
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  const renderDecisionComposer = () =>
+    compactComposerItem?.composer && (
+      <DecisionNoteDialog
+        isOpen
+        onClose={() => {
+          setCompactDecisionComposer(null);
+        }}
+        composer={compactComposerItem.composer}
+        draftKey={`decision-dialog:${compactComposerItem.id}`}
+        subtitle={compactComposerItem.subtitle}
+        disabled={busyWithDecision || submitted !== false}
+        onSubmit={(note) => {
+          const item = compactComposerItem;
+          setCompactDecisionComposer(null);
+          runReviewDecisionAction(item.id, note);
+        }}
+      />
+    );
+  const renderDecisionConfirmation = () =>
+    compactConfirmItem?.confirm && (
+      <ConfirmDialog
+        isOpen
+        onClose={() => {
+          setCompactDecisionConfirm(null);
+        }}
+        onConfirm={() => {
+          const item = compactConfirmItem;
+          setCompactDecisionConfirm(null);
+          runReviewDecisionAction(item.id);
+        }}
+        title={compactConfirmItem.confirm.title}
+        message={compactConfirmItem.confirm.message}
+        confirmText={compactConfirmItem.confirm.confirmText}
+        cancelText="Cancel"
+        variant="warning"
+        showCancel
+      />
+    );
+  const renderLineComposer = () =>
+    lineAnnotationComposeRequest &&
+    (() => {
+      const targetFile = files.find(
+        (file) => file.path === lineAnnotationComposeRequest.filePath
+      );
+      if (!targetFile) {
+        return null;
+      }
+      return (
+        <ExternalLineAnnotationComposer
+          key={lineAnnotationComposeRequest.id}
+          request={lineAnnotationComposeRequest}
+          file={targetFile}
+          onLineSelection={handleLineSelection}
+          onAddAnnotationForFile={handleAddAnnotationForFile}
+          onEditAnnotation={handleEditAnnotation}
+          aiAvailable={aiAvailable}
+          onAskAIForFile={handleAskAIForFile}
+          isAILoading={aiIsCreatingSession || aiIsStreaming}
+          onViewAIResponse={handleViewAIResponse}
+          aiHistoryMessages={getAIHistoryForFile(targetFile.path)}
+        />
+      );
+    })();
+  const renderDemoToggle = () =>
+    isDevelopment && (
+      <button
+        type="button"
+        onClick={() => {
+          setTourDialogJobId(
+            tourDialogJobId === DEMO_TOUR_ID ? null : DEMO_TOUR_ID
+          );
+        }}
+        title="Open the demo tour (dev only). Cmd+Shift+T also works."
+        className="bg-foreground/80 text-background hover:bg-foreground fixed right-3 bottom-3 z-[60] rounded-md px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase shadow-lg transition-colors"
+      >
+        {tourDialogJobId === DEMO_TOUR_ID ? "Close tour" : "Demo tour"}
+      </button>
+    );
+  const renderTokenHover = () =>
+    tokenHoverEnabled &&
+    tokenHover.hover && (
+      <TokenHoverCard
+        hover={tokenHover.hover}
+        {...{ onPointerEnter: tokenHover.onCardEnter }}
+        {...{ onPointerLeave: tokenHover.onCardLeave }}
+        onSelectLocation={handleTokenHoverSelectLocation}
+      />
+    );
+  const renderReviewHeader = () => (
+    <header
+      className={
+        isCompactTouchLayout
+          ? "border-border/50 bg-card/50 z-50 grid min-h-[52px] grid-cols-[44px_minmax(0,1fr)_44px] items-center border-b backdrop-blur-xl"
+          : "border-border/50 bg-card/50 z-50 flex flex-col items-stretch gap-1 border-b px-2 py-1 backdrop-blur-xl min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-0 lg:px-4"
+      }
+    >
+      {renderReviewNavigation()}
+
+      <div
+        className={
+          isCompactTouchLayout
+            ? "contents"
+            : "flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1 min-[480px]:w-auto min-[480px]:flex-nowrap lg:gap-2"
+        }
+      >
+        {/* Split/Unified toggle + diff options moved to the dock tab strip
                 (rightHeaderActionsComponent → ReviewDockRightActions). */}
-                    {!isCompactTouchLayout &&
-                      (origin ? (
-                        <>
-                          {/* Destination dropdown (PR mode only) */}
-                          {prMetadata && (
-                            <div className="relative">
-                              <button
-                                data-pn-touch-target={
-                                  isCompactTouchLayout || undefined
-                                }
-                                data-pn-touch-target-icon={
-                                  isCompactTouchLayout || undefined
-                                }
-                                ref={destToggleRef}
-                                onClick={() => {
-                                  // Opening the menu is discovery — the spotlight has
-                                  // nothing left to teach.
-                                  if (showDestSpotlight) {
-                                    dismissDestSpotlight();
-                                  }
-                                  setShowDestinationMenu((prev) => !prev);
-                                }}
-                                className="bg-muted hover:bg-muted/80 flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
-                                title={
-                                  reviewDestination === "platform"
-                                    ? `Posting to ${platformLabel} ${mrLabel}`
-                                    : "Sending to agent session"
-                                }
-                              >
-                                {reviewDestination === "platform" ? (
-                                  <>
-                                    <PRPlatformIcon
-                                      platform={
-                                        prMetadata?.platform ?? "github"
-                                      }
-                                      className="h-3.5 w-3.5"
-                                    />
-                                    <span className="hidden lg:inline">
-                                      {platformLabel}
-                                    </span>
-                                  </>
-                                ) : (
-                                  "Agent"
-                                )}
-                                <svg
-                                  className="h-3 w-3 opacity-60"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  stroke="currentColor"
-                                  strokeWidth={2}
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M19 9l-7 7-7-7"
-                                  />
-                                </svg>
-                              </button>
-                              {showDestinationMenu && (
-                                <>
-                                  <div
-                                    className="fixed inset-0 z-40"
-                                    onClick={() => {
-                                      setShowDestinationMenu(false);
-                                    }}
-                                  />
-                                  <div className="bg-popover border-border absolute top-full right-0 z-50 mt-1 min-w-[160px] rounded-lg border py-1 shadow-xl">
-                                    <button
-                                      data-pn-touch-target={
-                                        isCompactTouchLayout || undefined
-                                      }
-                                      onClick={() => {
-                                        setReviewDestination("platform");
-                                        storage.setItem(
-                                          "plannotator-review-dest",
-                                          "platform"
-                                        );
-                                        setShowDestinationMenu(false);
-                                        setPlatformActionError(null);
-                                      }}
-                                      className={`w-full px-3 py-1.5 text-left text-xs transition-colors ${
-                                        reviewDestination === "platform"
-                                          ? "text-foreground bg-muted/50"
-                                          : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
-                                      }`}
-                                    >
-                                      <div className="font-medium">
-                                        {platformLabel}
-                                      </div>
-                                      <div className="text-muted-foreground/60">
-                                        Post to {mrLabel}
-                                      </div>
-                                    </button>
-                                    <button
-                                      data-pn-touch-target={
-                                        isCompactTouchLayout || undefined
-                                      }
-                                      onClick={() => {
-                                        setReviewDestination("agent");
-                                        storage.setItem(
-                                          "plannotator-review-dest",
-                                          "agent"
-                                        );
-                                        setShowDestinationMenu(false);
-                                        setPlatformActionError(null);
-                                      }}
-                                      className={`w-full px-3 py-1.5 text-left text-xs transition-colors ${
-                                        reviewDestination === "agent"
-                                          ? "text-foreground bg-muted/50"
-                                          : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
-                                      }`}
-                                    >
-                                      <div className="font-medium">Agent</div>
-                                      <div className="text-muted-foreground/60">
-                                        Send to session
-                                      </div>
-                                    </button>
-                                    {!isCompactTouchLayout && (
-                                      <div className="border-border/50 mt-1 border-t px-3 py-1 pt-1">
-                                        <span className="text-muted-foreground/40 text-[10px]">
-                                          <kbd className="bg-muted border-border/60 text-foreground/60 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
-                                            {altKey}
-                                          </kbd>
-                                          <kbd className="bg-muted border-border/60 text-foreground/60 ml-0.5 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
-                                            {altKey}
-                                          </kbd>
-                                          <span className="ml-1.5">
-                                            to toggle
-                                          </span>
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          )}
+        {!isCompactTouchLayout &&
+          (origin ? (
+            <>
+              {/* Destination dropdown (PR mode only) */}
+              {renderPullRequestActions()}
 
-                          {/* GitHub error message */}
-                          {!isCompactTouchLayout && platformActionError && (
-                            <div
-                              className="text-destructive bg-destructive/10 border-destructive/20 max-w-[200px] truncate rounded border px-2 py-1 text-xs"
-                              title={platformActionError}
-                            >
-                              {platformActionError}
-                            </div>
-                          )}
+              {/* GitHub error message */}
+              {!isCompactTouchLayout && hasText(platformActionError) && (
+                <div
+                  className="text-destructive bg-destructive/10 border-destructive/20 max-w-[200px] truncate rounded border px-2 py-1 text-xs"
+                  title={platformActionError}
+                >
+                  {platformActionError}
+                </div>
+              )}
 
-                          {!isCompactTouchLayout &&
-                            reviewMode === "workspace" &&
-                            diffError && (
-                              <div
-                                className="max-w-[240px] truncate rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300"
-                                title={diffError}
-                              >
-                                {files.length > 0
-                                  ? "Some workspace changes could not be loaded"
-                                  : "Workspace changes could not be loaded"}
-                              </div>
-                            )}
+              {!isCompactTouchLayout &&
+                reviewMode === "workspace" &&
+                hasText(diffError) && (
+                  <div
+                    className="max-w-[240px] truncate rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300"
+                    title={diffError}
+                  >
+                    {files.length > 0
+                      ? "Some workspace changes could not be loaded"
+                      : "Workspace changes could not be loaded"}
+                  </div>
+                )}
 
-                          {/* Partial PR diff notice — the platform withheld per-file
+              {/* Partial PR diff notice — the platform withheld per-file
                     content (PR too large). "Load full diff" re-requests the
                     layer scope; the server recomputes the exact diff from the
                     local checkout (waiting out the warmup if needed). The
                     request is non-blocking on purpose: it can park for
                     minutes behind a cold clone, and the reviewer keeps
                     working with the partial diff meanwhile. */}
-                          {!isCompactTouchLayout &&
-                            prPatchIncomplete &&
-                            prDiffScope === "layer" &&
-                            !isSwitchingPRScope && (
-                              <div className="flex items-center gap-2 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-                                <span
-                                  className="hidden md:inline"
-                                  title={`${platformLabel} omitted diff content for some files because this PR is too large`}
-                                >
-                                  Partial diff
-                                </span>
-                                <span className="md:hidden">Partial</span>
-                                {prPatchUpgradeAvailable ? (
-                                  isLoadingFullDiff ? (
-                                    <span
-                                      className="flex items-center gap-1.5 font-medium"
-                                      title="Recomputing the full diff from the local checkout — waiting for the background clone if it's still running. You can keep reviewing."
-                                    >
-                                      <span
-                                        className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
-                                        aria-hidden
-                                      />
-                                      Loading full diff…
-                                    </span>
-                                  ) : (
-                                    <button
-                                      onClick={handleLoadFullDiff}
-                                      className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
-                                      title="Recompute the full diff from the local checkout (may wait for the background clone to finish — you can keep reviewing meanwhile)"
-                                    >
-                                      Load full diff
-                                    </button>
-                                  )
-                                ) : (
-                                  // Partiality without a local checkout: informational
-                                  // only — never offer a button that cannot work. The
-                                  // visible text stays runtime-neutral (--local is a CLI
-                                  // remedy that not every runtime supports).
-                                  <span
-                                    className="hidden text-amber-700/70 sm:inline dark:text-amber-300/70"
-                                    title="The platform omitted diff content for some files and this session has no local checkout to recompute from. CLI sessions can re-run the review with --local."
-                                  >
-                                    (no local checkout — full diff unavailable)
-                                  </span>
-                                )}
-                              </div>
-                            )}
+              {renderIncompletePatchNotice()}
 
-                          {/* Diff staleness notice — files changed since this snapshot
+              {/* Diff staleness notice — files changed since this snapshot
                     was computed (agent editing mid-review). Non-blocking; the
                     user refreshes when ready. */}
-                          {!isCompactTouchLayout &&
-                            diffFreshness.isStale &&
-                            !isLoadingDiff && (
-                              <div className="flex items-center gap-2 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-                                <span className="hidden md:inline">
-                                  Diff out of date
-                                </span>
-                                <span className="md:hidden">Stale</span>
-                                <button
-                                  onClick={handleRefreshStaleDiff}
-                                  className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
-                                  title="Re-run the diff with the current settings"
-                                >
-                                  Refresh
-                                </button>
-                                <button
-                                  onClick={diffFreshness.dismiss}
-                                  className="leading-none text-amber-700/60 transition-colors hover:text-amber-900 dark:text-amber-300/60 dark:hover:text-amber-100"
-                                  title="Dismiss"
-                                  aria-label="Dismiss stale diff notice"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            )}
+              {renderRefreshPrompt()}
 
-                          {/* Baseline staleness — origin/<default> is behind the actual
+              {/* Baseline staleness — origin/<default> is behind the actual
                     remote, so the "since main" comparison is against stale
                     GitHub state. Fetch catches the tracking ref up and
                     recomputes the diff in place. */}
-                          {!isCompactTouchLayout &&
-                            baseBehindRemote &&
-                            !prMetadata &&
-                            !isLoadingDiff && (
-                              <div className="flex items-center gap-2 rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-                                <span className="hidden md:inline">
-                                  Baseline is behind GitHub
-                                </span>
-                                <span className="md:hidden">Base behind</span>
-                                {isFetchingBase ? (
-                                  <span className="flex items-center gap-1.5 font-medium">
-                                    <span
-                                      className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
-                                      aria-hidden
-                                    />
-                                    Fetching…
-                                  </span>
-                                ) : (
-                                  <button
-                                    onClick={handleFetchBase}
-                                    className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
-                                    title="git fetch the default branch and recompute the diff"
-                                  >
-                                    Fetch
-                                  </button>
-                                )}
-                              </div>
-                            )}
+              {renderFetchPrompt()}
 
-                          {/* Agent mode: ghost-X Close + the adaptive decision control
+              {/* Agent mode: ghost-X Close + the adaptive decision control
                     (Approve at zero, Send Feedback · n otherwise; the caret
                     carries the alternates and the note composer). */}
-                          {platformMode ? (
-                            <>
-                              {/* Platform mode (PR6, §3.4): the same ghost-X + decision
+              {platformMode ? (
+                <>
+                  {/* Platform mode (PR6, §3.4): the same ghost-X + decision
                         control shape. No composer on this side, ever — every
                         action opens the existing ReviewSubmissionDialog, whose
                         general-comment field is the only note field here. The
                         muted primary carries the self-approval reason via the
                         shared Tooltip + aria-describedby (native title dropped
                         when muted, pinned by test). */}
-                              <ExitButton
-                                appearance="ghost"
-                                labelBreakpoint="lg"
-                                onClick={() =>
-                                  totalAnnotationCount > 0
-                                    ? setShowExitWarning(true)
-                                    : handleExit()
-                                }
-                                disabled={busyWithPlatformDecision}
-                                isLoading={isExiting}
-                                title="Close review without feedback"
-                              />
-                              <DecisionControl
-                                spec={platformDecisionSpec}
-                                handlers={platformDecisionHandlers}
-                                busy={busyWithPlatformDecision}
-                                isLoading={isPlatformActioning}
-                                labelBreakpoint="lg"
-                              />
-                            </>
-                          ) : (
-                            <>
-                              <ExitButton
-                                appearance="ghost"
-                                labelBreakpoint="lg"
-                                onClick={() =>
-                                  totalAnnotationCount > 0
-                                    ? setShowExitWarning(true)
-                                    : handleExit()
-                                }
-                                disabled={busyWithDecision}
-                                isLoading={isExiting}
-                                title="Close review without feedback"
-                              />
-                              <DecisionControl
-                                spec={reviewDecisionSpec}
-                                handlers={reviewDecisionHandlers}
-                                busy={busyWithDecision}
-                                isLoading={isSendingFeedback || isApproving}
-                                labelBreakpoint="lg"
-                              />
-                            </>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          data-pn-touch-target={
-                            isCompactTouchLayout || undefined
-                          }
-                          data-pn-touch-target-icon={
-                            isCompactTouchLayout || undefined
-                          }
-                          onClick={handleCopyFeedback}
-                          className="bg-muted hover:bg-muted/80 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors md:px-2.5"
-                          title="Copy feedback for LLM"
-                        >
-                          {copyFeedback === "Feedback copied!" ? (
-                            <>
-                              <svg
-                                className="text-success h-3.5 w-3.5"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M5 13l4 4L19 7"
-                                />
-                              </svg>
-                              <span className="hidden md:inline">Copied!</span>
-                            </>
-                          ) : (
-                            <>
-                              <svg
-                                className="h-3.5 w-3.5"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                />
-                              </svg>
-                              <span className="hidden md:inline">
-                                Copy Feedback
-                              </span>
-                            </>
-                          )}
-                        </button>
-                      ))}
-
-                    <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
-
-                    {/* Sidebar tab toggles */}
-                    {!isCompactTouchLayout && (
-                      <button
-                        data-pn-touch-target={isCompactTouchLayout || undefined}
-                        data-pn-touch-target-icon={
-                          isCompactTouchLayout || undefined
-                        }
-                        onClick={() => {
-                          reviewSidebar.toggleTab("annotations");
-                        }}
-                        className={`relative rounded-md p-1.5 transition-all ${
-                          reviewSidebar.isOpen &&
-                          reviewSidebar.activeTab === "annotations"
-                            ? "bg-primary/15 text-primary"
-                            : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                        }`}
-                        title="Annotations"
-                      >
-                        <svg
-                          className="h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
-                          />
-                        </svg>
-                        {totalAnnotationCount > 0 && (
-                          <span className="bg-primary text-primary-foreground absolute -top-1 -right-1 flex h-[14px] min-w-[14px] items-center justify-center rounded-full px-0.5 text-[8px] font-bold">
-                            {totalAnnotationCount > 99
-                              ? "99+"
-                              : totalAnnotationCount}
-                          </span>
-                        )}
-                      </button>
-                    )}
-                    {!isCompactTouchLayout &&
-                      !discussions.supported &&
-                      aiAvailable && (
-                        <button
-                          onClick={() => {
-                            reviewSidebar.toggleTab("ai");
-                          }}
-                          className={`relative rounded-md p-1.5 transition-all ${
-                            reviewSidebar.isOpen &&
-                            reviewSidebar.activeTab === "ai"
-                              ? "bg-primary/15 text-primary"
-                              : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                          }`}
-                          title="AI Chat"
-                        >
-                          <SparklesIcon className="h-4 w-4" />
-                          {aiMessages.length > 0 &&
-                            !(
-                              reviewSidebar.isOpen &&
-                              reviewSidebar.activeTab === "ai"
-                            ) && (
-                              <span className="bg-primary absolute top-0 right-0 h-1.5 w-1.5 rounded-full" />
-                            )}
-                        </button>
-                      )}
-                    {!isCompactTouchLayout &&
-                      agentJobs.capabilities?.available && (
-                        <button
-                          onClick={() => {
-                            reviewSidebar.toggleTab("agents");
-                          }}
-                          className={`relative rounded-md p-1.5 transition-all ${
-                            reviewSidebar.isOpen &&
-                            reviewSidebar.activeTab === "agents"
-                              ? "bg-primary/15 text-primary"
-                              : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                          }`}
-                          title="Review Agents"
-                        >
-                          <ReviewAgentsIcon className="h-4 w-4" />
-                          {agentJobs.jobs.some(
-                            (j) =>
-                              j.status === "running" || j.status === "starting"
-                          ) &&
-                            !(
-                              reviewSidebar.isOpen &&
-                              reviewSidebar.activeTab === "agents"
-                            ) && (
-                              <span className="bg-primary absolute top-0 right-0 h-1.5 w-1.5 animate-pulse rounded-full" />
-                            )}
-                        </button>
-                      )}
-
-                    <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
-
-                    <ReviewHeaderMenu
-                      onOpenSettings={() => {
-                        setOpenSettingsMenu(true);
-                      }}
-                      onOpenExport={() => {
-                        setShowExportModal(true);
-                      }}
-                      onCopyAgentInstructions={handleCopyAgentInstructions}
-                      onToggleFileTree={toggleNavigator}
-                      onToggleSidebar={() => {
-                        reviewSidebar.isOpen
-                          ? reviewSidebar.close()
-                          : reviewSidebar.open();
-                      }}
-                      onOpenGuide={
-                        isCompactTouchLayout &&
-                        aiUIEnabled &&
-                        hasSearchableFiles
-                          ? () => {
-                              if (guideHintActive) {
-                                markGuideHintSeen();
-                                setGuideHintActive(false);
-                              }
-                              reviewSidebar.close();
-                              setIsCompactNavigatorOpen(false);
-                              setGuideOpen(true);
-                            }
-                          : undefined
+                  <ExitButton
+                    appearance="ghost"
+                    labelBreakpoint="lg"
+                    onClick={() => {
+                      if (totalAnnotationCount > 0) {
+                        setShowExitWarning(true);
+                      } else {
+                        void handleExit();
                       }
-                      onOpenAnnotations={
-                        isCompactTouchLayout
-                          ? () => {
-                              reviewSidebar.open("annotations");
-                            }
-                          : undefined
+                    }}
+                    disabled={busyWithPlatformDecision}
+                    isLoading={isExiting}
+                    title="Close review without feedback"
+                  />
+                  <DecisionControl
+                    spec={platformDecisionSpec}
+                    handlers={platformDecisionHandlers}
+                    busy={busyWithPlatformDecision}
+                    isLoading={isPlatformActioning}
+                    labelBreakpoint="lg"
+                  />
+                </>
+              ) : (
+                <>
+                  <ExitButton
+                    appearance="ghost"
+                    labelBreakpoint="lg"
+                    onClick={() => {
+                      if (totalAnnotationCount > 0) {
+                        setShowExitWarning(true);
+                      } else {
+                        void handleExit();
                       }
-                      onOpenAI={
-                        isCompactTouchLayout &&
-                        !discussions.supported &&
-                        aiAvailable
-                          ? () => {
-                              reviewSidebar.open("ai");
-                            }
-                          : undefined
-                      }
-                      onOpenAgents={
-                        isCompactTouchLayout &&
-                        agentJobs.capabilities?.available
-                          ? () => {
-                              reviewSidebar.open("agents");
-                            }
-                          : undefined
-                      }
-                      compactDestination={compactReviewDestination}
-                      compactActions={compactReviewActions}
-                      isFileTreeOpen={isNavigatorOpen}
-                      isSidebarOpen={reviewSidebar.isOpen}
-                      compactTouchLayout={isCompactTouchLayout}
-                      agentInstructionsEnabled={!!origin}
-                      appVersion={appVersion}
-                      updateInfo={updateInfo}
-                      origin={origin}
-                      isWSL={isWSL}
+                    }}
+                    disabled={busyWithDecision}
+                    isLoading={isExiting}
+                    title="Close review without feedback"
+                  />
+                  <DecisionControl
+                    spec={reviewDecisionSpec}
+                    handlers={reviewDecisionHandlers}
+                    busy={busyWithDecision}
+                    isLoading={isSendingFeedback || isApproving}
+                    labelBreakpoint="lg"
+                  />
+                </>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              data-pn-touch-target={isCompactTouchLayout || undefined}
+              data-pn-touch-target-icon={isCompactTouchLayout || undefined}
+              onClick={runAsync(handleCopyFeedback)}
+              className="bg-muted hover:bg-muted/80 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors md:px-2.5"
+              title="Copy feedback for LLM"
+            >
+              {copyFeedback === "Feedback copied!" ? (
+                <>
+                  <svg
+                    className="text-success h-3.5 w-3.5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M5 13l4 4L19 7"
                     />
-                  </div>
-                </header>
+                  </svg>
+                  <span className="hidden md:inline">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <svg
+                    className="h-3.5 w-3.5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                  <span className="hidden md:inline">Copy Feedback</span>
+                </>
+              )}
+            </button>
+          ))}
 
-                {isCompactTouchLayout &&
-                  (platformActionError ? (
-                    <div className="border-destructive/20 bg-destructive/10 text-destructive shrink-0 border-b px-3 py-2 text-xs">
-                      {platformActionError}
-                    </div>
-                  ) : reviewMode === "workspace" && diffError ? (
-                    <div className="border-warning/20 bg-warning/10 text-warning shrink-0 border-b px-3 py-2 text-xs">
-                      {files.length > 0
-                        ? "Some workspace changes could not be loaded."
-                        : "Workspace changes could not be loaded."}
-                    </div>
-                  ) : prPatchIncomplete &&
-                    prDiffScope === "layer" &&
-                    !isSwitchingPRScope ? (
-                    <div className="border-warning/20 bg-warning/10 text-warning flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs">
-                      <span className="min-w-0 truncate">
-                        The platform omitted part of this diff.
-                      </span>
-                      {prPatchUpgradeAvailable && (
-                        <button
-                          data-pn-touch-target
-                          type="button"
-                          onClick={handleLoadFullDiff}
-                          disabled={isLoadingFullDiff}
-                          className="shrink-0 font-medium underline underline-offset-2 disabled:opacity-60"
-                        >
-                          {isLoadingFullDiff ? "Loading…" : "Load full diff"}
-                        </button>
-                      )}
-                    </div>
-                  ) : diffFreshness.isStale && !isLoadingDiff ? (
-                    <div className="border-warning/20 bg-warning/10 text-warning flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs">
-                      <span>Diff out of date</span>
-                      <button
-                        data-pn-touch-target
-                        type="button"
-                        onClick={handleRefreshStaleDiff}
-                        className="font-medium underline underline-offset-2"
-                      >
-                        Refresh
-                      </button>
-                    </div>
-                  ) : baseBehindRemote && !prMetadata && !isLoadingDiff ? (
-                    <div className="border-warning/20 bg-warning/10 text-warning flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs">
-                      <span>Baseline is behind the remote.</span>
-                      <button
-                        data-pn-touch-target
-                        type="button"
-                        onClick={handleFetchBase}
-                        disabled={isFetchingBase}
-                        className="font-medium underline underline-offset-2 disabled:opacity-60"
-                      >
-                        {isFetchingBase ? "Fetching…" : "Fetch"}
-                      </button>
-                    </div>
-                  ) : null)}
+        <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
 
-                {gitContext?.diffFallback && (
-                  <div className="border-warning/20 bg-warning/10 text-warning shrink-0 border-b px-3 py-2 text-xs">
-                    <div>{gitContext.diffFallback.message}</div>
-                    {!!gitContext.diffFallback.candidates?.length && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {gitContext.diffFallback.candidates.map((candidate) => (
-                          <button
-                            key={candidate.revision}
-                            type="button"
-                            className="border-warning/30 bg-background/50 hover:bg-background rounded border px-2 py-1 text-left"
-                            title={candidate.subject || candidate.revision}
-                            onClick={() => {
-                              setSelectedBase(candidate.revision);
-                              void fetchDiffSwitch(
-                                gitContext.diffFallback!.requestedDiffType,
-                                candidate.revision,
-                                { explicitBase: true }
-                              );
-                            }}
-                          >
-                            {candidate.labels[0] ??
-                              candidate.revision.slice(0, 8)}
-                            {candidate.subject && (
-                              <span className="text-muted-foreground ml-1">
-                                · {candidate.subject}
-                              </span>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+        {/* Sidebar tab toggles */}
+        {renderIsCompactTouchLayout()}
+        {renderAskAIButton()}
+        {renderAgentControls()}
 
-                {/* Main content */}
-                <div
-                  className={`relative flex flex-1 overflow-hidden ${isResizing ? "select-none" : ""}`}
-                >
-                  {!guideOpen &&
-                    shouldShowFileTree &&
-                    isNavigatorOpen &&
-                    sectionsAvailable &&
-                    panelView === "sections" && (
-                      <ReviewNavigatorContainer
-                        isCompactTouchLayout={isCompactTouchLayout}
-                        onClose={() => {
-                          setIsCompactNavigatorOpen(false);
-                        }}
-                        context={compactNavigatorContext}
-                        resizeHandle={fileTreeResizeHandle}
-                      >
-                        <SectionsPanel
-                          files={files}
-                          sections={sections}
-                          width={fileTreeResize.width}
-                          activeFileIndex={
-                            isAllFilesActive ||
-                            isSemanticDiffActive ||
-                            isCallFlowActive ||
-                            isPROverviewActive
-                              ? -1
-                              : activeFileIndex
-                          }
-                          scrollHighlightIndex={
-                            isAllFilesActive && allFilesVisibleFile
-                              ? files.findIndex(
-                                  (f) => f.path === allFilesVisibleFile
-                                )
-                              : undefined
-                          }
-                          onSelectFile={(index) => {
-                            completeNavigatorSelection(() => {
-                              handleFilePreview(index);
-                            });
-                          }}
-                          onDoubleClickFile={(index) => {
-                            completeNavigatorSelection(() => {
-                              handleFilePinned(index);
-                            });
-                          }}
-                          enableKeyboardNav={
-                            !showExportModal && hasSearchableFiles
-                          }
-                          annotations={allAnnotations}
-                          viewedFiles={viewedFiles}
-                          onToggleViewed={handleToggleViewed}
-                          hideViewedFiles={hideViewedFiles}
-                          onToggleHideViewed={() => {
-                            setHideViewedFiles((prev) => !prev);
-                          }}
-                          showViewedControls={reviewShowViewedControls}
-                          onToggleShowViewedControls={
-                            handleToggleReviewViewedControls
-                          }
-                          stagedFiles={stagedFiles}
-                          stagingFile={stagingFile}
-                          canStage={canStageFiles}
-                          onStageFile={stageFile}
-                          showStageControls={reviewShowStageControls}
-                          onToggleShowStageControls={
-                            handleToggleReviewStageControls
-                          }
-                          autoViewed={autoViewedEnabled}
-                          onToggleAutoViewed={handleToggleAutoViewed}
-                          isLoadingDiff={isLoadingDiff}
-                          availableBranches={gitContext?.availableBranches}
-                          selectedBase={selectedBase ?? undefined}
-                          detectedBase={
-                            gitContext?.defaultBranch ||
-                            gitContext?.compareTarget?.fallback
-                          }
-                          onSelectBase={(base) => {
-                            completeNavigatorSelection(() =>
-                              handleBaseSelect(base)
-                            );
-                          }}
-                          compareTarget={gitContext?.compareTarget}
-                          recentCommits={gitContext?.recentCommits}
-                          onSelectPanelView={handlePanelViewSelect}
-                          showCommitsOption={commitsCapable}
-                          onSelectAllFiles={() => {
-                            completeNavigatorSelection(openAllFilesPanel);
-                          }}
-                          isAllFilesActive={isAllFilesActive}
-                          onSelectSemanticDiff={() => {
-                            completeNavigatorSelection(openSemanticDiffPanel);
-                          }}
-                          isSemanticDiffActive={isSemanticDiffActive}
-                          semanticDiffAvailable={semanticDiffUsable}
-                          onSelectCallFlow={() => {
-                            completeNavigatorSelection(openCallFlowPanel);
-                          }}
-                          isCallFlowActive={isCallFlowActive}
-                          callFlowEnabled={callFlowEnabled}
-                          callFlowCount={
-                            callFlowAnalysis.status === "ready"
-                              ? callFlowAnalysis.data.summary.changedNodes
-                              : undefined
-                          }
-                          callFlowLoading={callFlowNavLoading}
-                          callFlowError={callFlowNavError}
-                          onCopyRawDiff={handleCopyDiff}
-                          canCopyRawDiff={!!diffData?.rawPatch}
-                          copyRawDiffStatus={copyRawDiffStatus}
-                          searchQuery={hasSearchableFiles ? searchQuery : ""}
-                          isSearchOpen={
-                            hasSearchableFiles ? isSearchOpen : false
-                          }
-                          isSearchPending={isSearchPending}
-                          searchInputRef={
-                            hasSearchableFiles ? searchInputRef : undefined
-                          }
-                          onOpenSearch={
-                            hasSearchableFiles ? openSearch : undefined
-                          }
-                          onSearchChange={
-                            hasSearchableFiles
-                              ? handleSearchInputChange
-                              : undefined
-                          }
-                          onSearchClear={
-                            hasSearchableFiles ? clearSearch : undefined
-                          }
-                          onSearchClose={
-                            hasSearchableFiles ? closeSearch : undefined
-                          }
-                          searchGroups={hasSearchableFiles ? searchGroups : []}
-                          searchMatches={
-                            hasSearchableFiles ? searchMatches : []
-                          }
-                          activeSearchMatchId={
-                            hasSearchableFiles ? activeSearchMatchId : null
-                          }
-                          onSelectSearchMatch={
-                            hasSearchableFiles
-                              ? (match) => {
-                                  completeNavigatorSelection(() => {
-                                    handleSelectSearchMatch(match);
-                                  });
-                                }
-                              : undefined
-                          }
-                          onStepSearchMatch={
-                            hasSearchableFiles ? stepSearchMatch : undefined
-                          }
-                        />
-                      </ReviewNavigatorContainer>
-                    )}
-                  {!guideOpen &&
-                    shouldShowFileTree &&
-                    isNavigatorOpen &&
-                    showCommitsPanel && (
-                      <ReviewNavigatorContainer
-                        isCompactTouchLayout={isCompactTouchLayout}
-                        onClose={() => {
-                          setIsCompactNavigatorOpen(false);
-                        }}
-                        resizeHandle={fileTreeResizeHandle}
-                      >
-                        <CommitsPanel
-                          width={fileTreeResize.width}
-                          commits={commitsView.commits}
-                          base={commitsView.base}
-                          hasMore={commitsView.hasMore}
-                          isLoading={commitsView.isLoading}
-                          isLoadingMore={commitsView.isLoadingMore}
-                          error={commitsView.error}
-                          activeCommitSha={activeCommitSha}
-                          onSelectCommit={(sha) => {
-                            completeNavigatorSelection(() => {
-                              handleSelectCommit(sha);
-                            });
-                          }}
-                          onShowMore={commitsView.showMore}
-                          onRetry={commitsView.refresh}
-                          onSelectPanelView={handlePanelViewSelect}
-                          showSectionsOption={sectionsCapable}
-                          headLabel={commitsVcs === "jj" ? "@" : "HEAD"}
-                        />
-                      </ReviewNavigatorContainer>
-                    )}
-                  {!guideOpen &&
-                    shouldShowFileTree &&
-                    isNavigatorOpen &&
-                    !(sectionsAvailable && panelView === "sections") &&
-                    !showCommitsPanel && (
-                      <ReviewNavigatorContainer
-                        isCompactTouchLayout={isCompactTouchLayout}
-                        onClose={() => {
-                          setIsCompactNavigatorOpen(false);
-                        }}
-                        context={compactNavigatorContext}
-                        resizeHandle={fileTreeResizeHandle}
-                      >
-                        <FileTree
-                          markdownPreviewedPaths={
-                            markdownPreview?.previewedPaths
-                          }
-                          files={files}
-                          activeFileIndex={activeFileIndex}
-                          onSelectPROverview={() => {
-                            completeNavigatorSelection(openPROverviewPanel);
-                          }}
-                          isPROverviewActive={isPROverviewActive}
-                          prOverviewNumber={
-                            prMetadata ? mrNumberLabel : undefined
-                          }
-                          prOverviewPlatform={prMetadata?.platform}
-                          prOverviewTitle={prMetadata?.title}
-                          onSelectPRArtifacts={
-                            prCapabilities?.artifacts
-                              ? () => {
-                                  completeNavigatorSelection(
-                                    openPRArtifactsPanel
-                                  );
-                                }
-                              : undefined
-                          }
-                          isPRArtifactsActive={isPRArtifactsActive}
-                          prArtifactCount={
-                            prCapabilities?.artifacts
-                              ? prArtifacts.length
-                              : undefined
-                          }
-                          onSelectSemanticDiff={() => {
-                            completeNavigatorSelection(openSemanticDiffPanel);
-                          }}
-                          isSemanticDiffActive={isSemanticDiffActive}
-                          semanticDiffAvailable={semanticDiffUsable}
-                          onSelectCallFlow={() => {
-                            completeNavigatorSelection(openCallFlowPanel);
-                          }}
-                          isCallFlowActive={isCallFlowActive}
-                          callFlowEnabled={callFlowEnabled}
-                          callFlowCount={
-                            callFlowAnalysis.status === "ready"
-                              ? callFlowAnalysis.data.summary.changedNodes
-                              : undefined
-                          }
-                          callFlowLoading={callFlowNavLoading}
-                          callFlowError={callFlowNavError}
-                          onSelectAllFiles={() => {
-                            completeNavigatorSelection(openAllFilesPanel);
-                          }}
-                          isAllFilesActive={isAllFilesActive}
-                          scrollHighlightIndex={
-                            isAllFilesActive && allFilesVisibleFile
-                              ? files.findIndex(
-                                  (f) => f.path === allFilesVisibleFile
-                                )
-                              : undefined
-                          }
-                          onSelectFile={(index) => {
-                            completeNavigatorSelection(() => {
-                              handleFilePreview(index);
-                            });
-                          }}
-                          onDoubleClickFile={(index) => {
-                            completeNavigatorSelection(() => {
-                              handleFilePinned(index);
-                            });
-                          }}
-                          annotations={allAnnotations}
-                          viewedFiles={viewedFiles}
-                          onToggleViewed={handleToggleViewed}
-                          hideViewedFiles={hideViewedFiles}
-                          onToggleHideViewed={() => {
-                            setHideViewedFiles((prev) => !prev);
-                          }}
-                          showViewedControls={reviewShowViewedControls}
-                          onToggleShowViewedControls={
-                            handleToggleReviewViewedControls
-                          }
-                          enableKeyboardNav={
-                            !showExportModal && hasSearchableFiles
-                          }
-                          diffOptions={
-                            reviewMode === "workspace"
-                              ? (workspaceDiffOptions ?? undefined)
-                              : gitContext?.diffOptions
-                          }
-                          activeDiffType={activeDiffBase}
-                          onSelectDiff={(diffType) => {
-                            completeNavigatorSelection(() =>
-                              handleDiffSwitch(diffType)
-                            );
-                          }}
-                          isLoadingDiff={isLoadingDiff}
-                          width={fileTreeResize.width}
-                          worktrees={gitContext?.worktrees}
-                          activeWorktreePath={activeWorktreePath}
-                          onSelectWorktree={(path) => {
-                            completeNavigatorSelection(() =>
-                              handleWorktreeSwitch(path)
-                            );
-                          }}
-                          currentBranch={gitContext?.currentBranch}
-                          availableBranches={
-                            prMetadata
-                              ? undefined
-                              : gitContext?.availableBranches
-                          }
-                          selectedBase={
-                            prMetadata ? undefined : (selectedBase ?? undefined)
-                          }
-                          detectedBase={
-                            prMetadata
-                              ? undefined
-                              : gitContext?.defaultBranch ||
-                                gitContext?.compareTarget?.fallback
-                          }
-                          onSelectBase={
-                            prMetadata
-                              ? undefined
-                              : (base) => {
-                                  completeNavigatorSelection(() =>
-                                    handleBaseSelect(base)
-                                  );
-                                }
-                          }
-                          compareTarget={gitContext?.compareTarget}
-                          recentCommits={
-                            prMetadata ? undefined : gitContext?.recentCommits
-                          }
-                          jjEvologs={
-                            prMetadata ? undefined : gitContext?.jjEvologs
-                          }
-                          detectedEvoBase={
-                            prMetadata
-                              ? undefined
-                              : gitContext?.jjEvologs?.[1]?.commitId
-                          }
-                          stagedFiles={stagedFiles}
-                          showStageControls={reviewShowStageControls}
-                          onToggleShowStageControls={
-                            handleToggleReviewStageControls
-                          }
-                          autoViewed={autoViewedEnabled}
-                          onToggleAutoViewed={handleToggleAutoViewed}
-                          onCopyRawDiff={handleCopyDiff}
-                          canCopyRawDiff={!!diffData?.rawPatch}
-                          copyRawDiffStatus={copyRawDiffStatus}
-                          searchQuery={hasSearchableFiles ? searchQuery : ""}
-                          isSearchOpen={
-                            hasSearchableFiles ? isSearchOpen : false
-                          }
-                          isSearchPending={isSearchPending}
-                          searchInputRef={
-                            hasSearchableFiles ? searchInputRef : undefined
-                          }
-                          onOpenSearch={
-                            hasSearchableFiles ? openSearch : undefined
-                          }
-                          onSearchChange={
-                            hasSearchableFiles
-                              ? handleSearchInputChange
-                              : undefined
-                          }
-                          onSearchClear={
-                            hasSearchableFiles ? clearSearch : undefined
-                          }
-                          onSearchClose={
-                            hasSearchableFiles ? closeSearch : undefined
-                          }
-                          searchGroups={hasSearchableFiles ? searchGroups : []}
-                          searchMatches={
-                            hasSearchableFiles ? searchMatches : []
-                          }
-                          activeSearchMatchId={
-                            hasSearchableFiles ? activeSearchMatchId : null
-                          }
-                          onSelectSearchMatch={
-                            hasSearchableFiles
-                              ? (match) => {
-                                  completeNavigatorSelection(() => {
-                                    handleSelectSearchMatch(match);
-                                  });
-                                }
-                              : undefined
-                          }
-                          onStepSearchMatch={
-                            hasSearchableFiles ? stepSearchMatch : undefined
-                          }
-                          repoRoot={
-                            prMetadata
-                              ? null
-                              : (activeWorktreePath ??
-                                agentCwd ??
-                                gitContext?.cwd ??
-                                null)
-                          }
-                          panelView={effectivePanelView}
-                          onSwitchToSections={
-                            sectionsCapable ? handleSwitchToSections : undefined
-                          }
-                          onSwitchToCommits={
-                            commitsCapable
-                              ? () => {
-                                  handlePanelViewSelect("commits");
-                                }
-                              : undefined
-                          }
-                          onSwitchToTree={() => {
-                            handlePanelViewSelect("tree");
-                          }}
-                          sinceBaseSections={
-                            activeDiffBase === "since-base" ? sections : null
-                          }
-                          onStageFile={canStageFiles ? stageFile : undefined}
-                          stagingFile={stagingFile}
-                        />
-                      </ReviewNavigatorContainer>
-                    )}
+        <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
 
-                  {/* Guide takeover — peer of the file tree / center dock, not a
+        {renderReviewHeaderMenu()}
+      </div>
+    </header>
+  );
+  const renderWorkspace = () => (
+    <div
+      className={`relative flex flex-1 overflow-hidden ${isResizing ? "select-none" : ""}`}
+    >
+      {renderSectionsNavigator()}
+      {renderReviewNavigatorContainer()}
+      {renderFileNavigator()}
+
+      {/* Guide takeover — peer of the file tree / center dock, not a
               replacement for either in the tree: the dock below stays
               mounted (just CSS-hidden) so its layout/scroll state survives
               toggling the guide open and closed. The visited guide also stays
               mounted so reference detours preserve its position and blocks. */}
-                  {aiUIEnabled && (guideVisible || guideVisited) && (
-                    <div
-                      className={`min-w-0 flex-1 overflow-y-auto ${guideVisible ? "" : "hidden"}`}
-                      inert={
-                        !guideVisible ||
-                        isCompactTransientSurfaceOpen ||
-                        undefined
-                      }
-                      aria-hidden={
-                        !guideVisible ||
-                        isCompactTransientSurfaceOpen ||
-                        undefined
-                      }
-                    >
-                      <GuideScreen
-                        active={guideVisible}
-                        activeGuideJobId={activeGuideJobId}
-                        jobs={agentJobs.jobs}
-                        capabilities={agentJobs.capabilities}
-                        launchJob={agentJobs.launchJob}
-                        killJob={agentJobs.killJob}
-                        onClose={closeGuide}
-                        onOpenFixedGuide={handleOpenGuide}
-                        onOpenSavedGuide={handleOpenGuide}
-                      />
-                    </div>
-                  )}
+      {renderGuideScreen()}
 
-                  {/* Center dock area */}
-                  <div
-                    className={`relative min-w-0 flex-1 overflow-hidden ${guideVisible ? "hidden" : ""}`}
-                    inert={isCompactTransientSurfaceOpen || undefined}
-                    aria-hidden={isCompactTransientSurfaceOpen || undefined}
-                  >
-                    {/* Commit navigation veil: while a commit switch is in flight (or
+      {/* Center dock area */}
+      <div
+        className={`relative min-w-0 flex-1 overflow-hidden ${guideVisible ? "hidden" : ""}`}
+        inert={isCompactTransientSurfaceOpen || undefined}
+        aria-hidden={isCompactTransientSurfaceOpen || undefined}
+      >
+        {/* Commit navigation veil: while a commit switch is in flight (or
                 the view was just entered and HEAD auto-select hasn't landed),
                 cover the stale previous diff instead of letting it sit there
                 and then jump — the rail click reads as immediate. All terminal
                 states (switch error, log error, empty history) drop the veil —
                 see useCommitsView's veilActive. */}
-                    {commitsView.veilActive && (
-                      <div className="bg-background/95 absolute inset-0 z-20 flex items-center justify-center">
-                        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-                          <svg
-                            className="h-3.5 w-3.5 animate-spin"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                          >
-                            <circle
-                              className="opacity-25"
-                              cx="12"
-                              cy="12"
-                              r="10"
-                              stroke="currentColor"
-                              strokeWidth="4"
-                            />
-                            <path
-                              className="opacity-75"
-                              fill="currentColor"
-                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                            />
-                          </svg>
-                          Loading commit…
-                        </div>
-                      </div>
-                    )}
-                    <ConfirmDialog
-                      isOpen={!!draftBanner}
-                      onClose={dismissDraft}
-                      onConfirm={handleRestoreDraft}
-                      title="Draft Recovered"
-                      message={
-                        draftBanner
-                          ? (() => {
-                              const parts: string[] = [];
-                              if (draftBanner.count > 0) {
-                                parts.push(
-                                  `${draftBanner.count} annotation${draftBanner.count === 1 ? "" : "s"}`
-                                );
-                              }
-                              if (draftBanner.viewedCount > 0) {
-                                parts.push(
-                                  `${draftBanner.viewedCount} viewed file${draftBanner.viewedCount === 1 ? "" : "s"}`
-                                );
-                              }
-                              return `Found ${parts.join(" and ")} from ${draftBanner.timeAgo}. Would you like to restore them?`;
-                            })()
-                          : ""
-                      }
-                      confirmText="Restore"
-                      cancelText="Dismiss"
-                      showCancel
-                    />
-                    {files.length > 0 ? (
-                      <DockviewReact
-                        className={`h-full ${resolvedMode === "light" ? "dockview-theme-light" : "dockview-theme-dark"}`}
-                        components={reviewPanelComponents}
-                        defaultTabComponent={ReviewDockTabRenderer}
-                        rightHeaderActionsComponent={ReviewDockRightActions}
-                        onReady={handleDockReady}
-                        disableFloatingGroups
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center">
-                        <div className="max-w-md space-y-3 px-8 text-center">
-                          <div
-                            className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${diffError ? "bg-destructive/10" : "bg-muted/50"}`}
-                          >
-                            {diffError ? (
-                              <svg
-                                className="text-destructive h-6 w-6"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={1.5}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
-                                />
-                              </svg>
-                            ) : (
-                              <svg
-                                className="text-muted-foreground h-6 w-6"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={1.5}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
-                                />
-                              </svg>
-                            )}
-                          </div>
-                          <div>
-                            {diffError ? (
-                              <>
-                                <h3 className="text-destructive text-sm font-medium">
-                                  Failed to load diff
-                                </h3>
-                                <p className="text-muted-foreground mt-1 line-clamp-3 max-w-sm text-xs break-words">
-                                  {diffError}
-                                </p>
-                              </>
-                            ) : (
-                              <>
-                                <h3 className="text-foreground text-sm font-medium">
-                                  No changes
-                                </h3>
-                                <p className="text-muted-foreground mt-1 text-xs">
-                                  {activeDiffBase === "since-base" &&
-                                    `No changes since ${selectedBase || gitContext?.defaultBranch || "main"}${activeWorktreePath ? " in this worktree" : ""} — committed, uncommitted, or untracked.`}
-                                  {showsLocalVsRemoteEmptyState &&
-                                    `Your local branch matches its remote-tracking branch${activeWorktreePath ? " in this worktree" : ""}.`}
-                                  {commitShaFromMode(activeDiffBase) &&
-                                    "This commit has no changes."}
-                                  {activeDiffBase === "uncommitted" &&
-                                    `No uncommitted changes${activeWorktreePath ? " in this worktree" : " to review"}.`}
-                                  {activeDiffBase === "staged" &&
-                                    "No staged changes. Stage some files with git add."}
-                                  {activeDiffBase === "unstaged" &&
-                                    "No unstaged changes. All changes are staged."}
-                                  {activeDiffBase === "last-commit" &&
-                                    `No changes in the last commit${activeWorktreePath ? " in this worktree" : ""}.`}
-                                  {activeDiffBase === "jj-current" &&
-                                    "No changes in the current jj change."}
-                                  {activeDiffBase === "jj-last" &&
-                                    "No changes in the last jj change."}
-                                  {activeDiffBase === "workspace-current" &&
-                                    "No current changes in the workspace repositories."}
-                                  {activeDiffBase === "workspace-staged" &&
-                                    "No staged changes in the workspace repositories."}
-                                  {activeDiffBase === "workspace-unstaged" &&
-                                    "No unstaged changes in the workspace repositories."}
-                                  {activeDiffBase === "workspace-last" &&
-                                    "No changes in the last change across workspace repositories."}
-                                  {activeDiffBase === "jj-line" &&
-                                    `No changes in your line of work vs ${selectedBase || gitContext?.defaultBranch || "@-"}.`}
-                                  {activeDiffBase === "jj-evolog" &&
-                                    `No changes since evolution ${selectedBase ? selectedBase.slice(0, 8) : "previous"} — the change looks the same as before.`}
-                                  {activeDiffBase === "jj-all" &&
-                                    "No files at the current jj change."}
-                                  {activeDiffBase === "gitbutler:workspace" &&
-                                    "No applied GitButler workspace changes."}
-                                  {activeDiffBase.startsWith(
-                                    "gitbutler:stack:"
-                                  ) &&
-                                    "No committed changes in this GitButler stack."}
-                                  {activeDiffBase.startsWith(
-                                    "gitbutler:branch:"
-                                  ) &&
-                                    "No committed changes in this GitButler branch."}
-                                  {activeDiffBase === "branch" &&
-                                    `No changes vs ${selectedBase || gitContext?.defaultBranch || "main"}${activeWorktreePath ? " in this worktree" : ""}.`}
-                                  {activeDiffBase === "merge-base" &&
-                                    `No changes vs ${selectedBase || gitContext?.defaultBranch || "main"}${activeWorktreePath ? " in this worktree" : ""}.`}
-                                  {activeDiffBase === "all" &&
-                                    `No tracked files${activeWorktreePath ? " in this worktree" : " in this repository"}.`}
-                                  {isStaticPatch &&
-                                    (patchHasDiffHeaders
-                                      ? "The patch contains no changes."
-                                      : "The patch could not be parsed as a unified diff.")}
-                                </p>
-                              </>
-                            )}
-                          </div>
-                          {((reviewMode === "workspace"
-                            ? workspaceDiffOptions
-                            : gitContext?.diffOptions
-                          )?.length ?? 0) > 1 && (
-                            <p className="text-muted-foreground/60 text-xs">
-                              Try selecting a different view from the dropdown.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Resize Handle + Sidebar */}
-                  {reviewSidebar.isOpen && (
-                    <div className="group/sidebar contents">
-                      {!isCompactTouchLayout && (
-                        <ResizeHandle
-                          {...panelResize.handleProps}
-                          className="z-10"
-                          side="right"
-                          hideHoverTrack
-                          tooltip={RESIZE_HANDLE_TOOLTIP}
-                          onCollapse={() => {
-                            reviewSidebar.close();
-                          }}
-                        />
-                      )}
-                      <ReviewSidebar
-                        isOpen
-                        onClose={reviewSidebar.close}
-                        presentation={
-                          isCompactTouchLayout ? "overlay" : "panel"
-                        }
-                        activeTab={reviewSidebar.activeTab}
-                        annotations={allAnnotations}
-                        files={files}
-                        selectedAnnotationId={selectedAnnotationId}
-                        onSelectAnnotation={handleSelectAnnotation}
-                        onNavigateToAnnotation={handleNavigateToAnnotation}
-                        onDeleteAnnotation={handleDeleteAnnotation}
-                        onEditAnnotationText={handleEditAnnotation}
-                        onAddGeneralComment={handleAddGeneralComment}
-                        feedbackMarkdown={feedbackMarkdown}
-                        width={
-                          isCompactTouchLayout ? undefined : panelResize.width
-                        }
-                        editorAnnotations={visibleEditorAnnotations}
-                        onDeleteEditorAnnotation={deleteEditorAnnotation}
-                        descriptionAnnotations={visibleDescriptionAnnotations}
-                        selectedDescriptionAnnotationId={
-                          selectedDescriptionAnnotationId
-                        }
-                        onSelectDescriptionAnnotation={
-                          handleSelectDescriptionAnnotation
-                        }
-                        onDeleteDescriptionAnnotation={
-                          handleDeleteDescriptionAnnotation
-                        }
-                        commentAnnotations={visibleCommentAnnotations}
-                        selectedCommentAnnotationId={
-                          selectedCommentAnnotationId
-                        }
-                        onSelectCommentAnnotation={
-                          handleSelectCommentAnnotation
-                        }
-                        onDeleteCommentAnnotation={
-                          handleDeleteCommentAnnotation
-                        }
-                        prMetadata={prMetadata}
-                        aiAvailable={aiAvailable}
-                        aiMessages={aiMessages}
-                        isAICreatingSession={aiIsCreatingSession}
-                        isAIStreaming={aiIsStreaming}
-                        onAIStop={abortAI}
-                        onScrollToAILines={handleScrollToAILines}
-                        activeFilePath={files[activeFileIndex]?.path}
-                        scrollToQuestionId={scrollToQuestionId}
-                        onAskGeneral={handleAskGeneral}
-                        aiPermissionRequests={aiPermissionRequests}
-                        onRespondToPermission={respondToAIPermission}
-                        aiProviders={aiProviders}
-                        aiConfig={aiConfig}
-                        onAIConfigChange={handleAIConfigChange}
-                        hasAISession={!!aiSessionId}
-                        {...(hasSessionBridge && {
-                          onSessionAskAction: handleSessionAskAction,
-                        })}
-                        askSessionSetupHint={askSessionSetupHint(
-                          origin,
-                          aiProviders
-                        )}
-                        agentJobs={agentJobs.jobs}
-                        agentCapabilities={agentJobs.capabilities}
-                        onAgentLaunch={agentJobs.launchJob}
-                        onAgentKillJob={agentJobs.killJob}
-                        onAgentKillAll={agentJobs.killAll}
-                        externalAnnotations={externalAnnotations}
-                        onOpenJobDetail={handleOpenJobDetail}
-                        onOpenGuide={handleOpenGuide}
-                        guideLaunchable={aiUIEnabled && hasSearchableFiles}
-                        canOpenGuideJob={jobMatchesCurrentContext}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Export Modal */}
-                {showExportModal && (
-                  <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-                    <div className="bg-card border-border flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border shadow-2xl">
-                      <div className="border-border flex items-center justify-between border-b p-4">
-                        <h3 className="text-sm font-semibold">
-                          Export Review Feedback
-                        </h3>
-                        <button
-                          onClick={() => {
-                            setShowExportModal(false);
-                          }}
-                          className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
-                        >
-                          <svg
-                            className="h-4 w-4"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M6 18L18 6M6 6l12 12"
-                            />
-                          </svg>
-                        </button>
-                      </div>
-                      <div className="flex-1 overflow-auto p-4">
-                        <div className="text-muted-foreground mb-2 text-xs">
-                          {allAnnotations.length} annotation
-                          {allAnnotations.length === 1 ? "" : "s"}
-                        </div>
-                        <pre className="export-code-block whitespace-pre-wrap">
-                          {feedbackMarkdown}
-                        </pre>
-                      </div>
-                      <div className="border-border flex justify-end gap-2 border-t p-4">
-                        <button
-                          onClick={() => {
-                            void copyTextToClipboard(feedbackMarkdown);
-                          }}
-                          className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
-                        >
-                          Copy to Clipboard
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="hidden" aria-hidden="true">
-                  <Settings
-                    taterMode={false}
-                    onTaterModeChange={() => {}}
-                    onIdentityChange={handleIdentityChange}
-                    origin={origin}
-                    mode="review"
-                    aiProviders={aiProviders}
-                    gitUser={gitUser}
-                    autoUpdateSetting={autoUpdateSetting}
-                    updateCheckSetting={updateCheckSetting.setting}
-                    agentToolSetting={agentTool.setting}
-                    onAgentToolChange={agentTool.save}
-                    externalOpen={openSettingsMenu}
-                    onExternalClose={() => {
-                      setOpenSettingsMenu(false);
-                    }}
-                    // Local git session where since-base isn't offered (base ref
-                    // unresolvable): the Git tab notes that the Git-status preference
-                    // can't take effect in THIS repo. PR/workspace/jj sessions say
-                    // nothing — the preference isn't about them.
-                    sinceBaseUnavailable={
-                      !!gitContext &&
-                      gitContext.vcsType === "git" &&
-                      !prMetadata &&
-                      reviewMode !== "workspace" &&
-                      !sectionsCapable
-                    }
-                    // The compact shell renders a session-only unified diff, so the
-                    // Display tab hides the Split/Unified control rather than writing
-                    // the desktop preference from a phone.
-                    isCompactTouchLayout={isCompactTouchLayout}
-                  />
-                </div>
-
-                {/* Worktree info dialog */}
-                {(gitContext?.cwd || agentCwd) && prMetadata && (
-                  <ConfirmDialog
-                    isOpen={showWorktreeDialog}
-                    onClose={() => {
-                      setShowWorktreeDialog(false);
-                    }}
-                    title="Local Worktree"
-                    wide
-                    message={
-                      <div className="space-y-3">
-                        <p>
-                          This PR is checked out locally so review agents have
-                          full file access.
-                        </p>
-                        <div>
-                          <span className="text-muted-foreground/60 text-[10px] font-semibold tracking-wider uppercase">
-                            Path
-                          </span>
-                          <button
-                            onClick={() => {
-                              void copyTextToClipboard(
-                                (agentCwd || gitContext?.cwd)!
-                              );
-                            }}
-                            className="bg-muted/50 border-border/50 text-foreground hover:bg-muted mt-1 w-full cursor-pointer rounded-md border px-3 py-2 text-left font-mono text-xs break-all transition-colors"
-                            title="Click to copy"
-                          >
-                            {agentCwd || gitContext?.cwd}
-                          </button>
-                        </div>
-                        <p className="text-muted-foreground/60 text-xs">
-                          Automatically removed when this review session ends.
-                        </p>
-                      </div>
-                    }
-                    variant="info"
-                  />
-                )}
-
-                {/* No annotations dialog */}
-                <ConfirmDialog
-                  isOpen={showNoAnnotationsDialog}
-                  onClose={() => {
-                    setShowNoAnnotationsDialog(false);
-                  }}
-                  title="No Annotations"
-                  message="You haven't made any annotations yet. There's nothing to copy."
-                  variant="info"
+        {commitsView.veilActive && (
+          <div className="bg-background/95 absolute inset-0 z-20 flex items-center justify-center">
+            <div className="text-muted-foreground flex items-center gap-2 text-xs">
+              <svg
+                className="h-3.5 w-3.5 animate-spin"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
                 />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                />
+              </svg>
+              Loading commit…
+            </div>
+          </div>
+        )}
+        <ConfirmDialog
+          isOpen={!!draftBanner}
+          onClose={dismissDraft}
+          onConfirm={handleRestoreDraft}
+          title="Draft Recovered"
+          message={
+            draftBanner
+              ? (() => {
+                  const parts: string[] = [];
+                  if (draftBanner.count > 0) {
+                    parts.push(
+                      `${draftBanner.count} annotation${draftBanner.count === 1 ? "" : "s"}`
+                    );
+                  }
+                  if (draftBanner.viewedCount > 0) {
+                    parts.push(
+                      `${draftBanner.viewedCount} viewed file${draftBanner.viewedCount === 1 ? "" : "s"}`
+                    );
+                  }
+                  return `Found ${parts.join(" and ")} from ${draftBanner.timeAgo}. Would you like to restore them?`;
+                })()
+              : ""
+          }
+          confirmText="Restore"
+          cancelText="Dismiss"
+          showCancel
+        />
+        {renderDiffWorkspace()}
+      </div>
 
-                {/* Compact/touch decision surfaces: the note composer is a dialog
+      {/* Resize Handle + Sidebar */}
+      {renderReviewSidebar()}
+    </div>
+  );
+  const renderShell = () => (
+    <div
+      className="pn-app-viewport bg-background flex flex-col overflow-hidden"
+      data-pn-compact-touch-layout={isCompactTouchLayout ? "true" : undefined}
+      data-pn-compact-review-shell={isCompactTouchLayout || undefined}
+      data-pn-browser-canvas="background"
+    >
+      {renderFrozenReviewBanner()}
+      {hasText(lifecycle.error) && (
+        <div
+          role="alert"
+          className="border-border text-destructive border-b px-4 py-2 text-sm"
+        >
+          {lifecycle.error}
+        </div>
+      )}
+      <ConfirmDialog
+        isOpen={!!lifecycle.recovery}
+        onClose={() => {
+          lifecycle.recover(false);
+        }}
+        onConfirm={() => {
+          lifecycle.recover(true);
+        }}
+        title="Unfinished drafts differ"
+        message="This browser has unsaved edits to drafts changed in another tab or device. Restore this browser's edits, or use the server drafts. Other saved drafts are preserved."
+        showCancel
+        confirmText="Restore browser edits"
+        cancelText="Use server drafts"
+      />
+      {/* Header */}
+      {renderReviewHeader()}
+
+      {isCompactTouchLayout &&
+        (() => {
+          if (hasText(platformActionError)) {
+            return (
+              <div className="border-destructive/20 bg-destructive/10 text-destructive shrink-0 border-b px-3 py-2 text-xs">
+                {platformActionError}
+              </div>
+            );
+          }
+
+          if (reviewMode === "workspace" && hasText(diffError)) {
+            return (
+              <div className="border-warning/20 bg-warning/10 text-warning shrink-0 border-b px-3 py-2 text-xs">
+                {files.length > 0
+                  ? "Some workspace changes could not be loaded."
+                  : "Workspace changes could not be loaded."}
+              </div>
+            );
+          }
+
+          if (
+            prPatchIncomplete &&
+            prDiffScope === "layer" &&
+            !isSwitchingPRScope
+          ) {
+            return (
+              <div className="border-warning/20 bg-warning/10 text-warning flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs">
+                <span className="min-w-0 truncate">
+                  The platform omitted part of this diff.
+                </span>
+                {prPatchUpgradeAvailable && (
+                  <button
+                    data-pn-touch-target
+                    type="button"
+                    onClick={runAsync(handleLoadFullDiff)}
+                    disabled={isLoadingFullDiff}
+                    className="shrink-0 font-medium underline underline-offset-2 disabled:opacity-60"
+                  >
+                    {isLoadingFullDiff ? "Loading…" : "Load full diff"}
+                  </button>
+                )}
+              </div>
+            );
+          }
+
+          if (diffFreshness.isStale && !isLoadingDiff) {
+            return (
+              <div className="border-warning/20 bg-warning/10 text-warning flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs">
+                <span>Diff out of date</span>
+                <button
+                  data-pn-touch-target
+                  type="button"
+                  onClick={handleRefreshStaleDiff}
+                  className="font-medium underline underline-offset-2"
+                >
+                  Refresh
+                </button>
+              </div>
+            );
+          }
+
+          if (baseBehindRemote && !prMetadata && !isLoadingDiff) {
+            return (
+              <div className="border-warning/20 bg-warning/10 text-warning flex shrink-0 items-center justify-between gap-3 border-b px-3 py-1.5 text-xs">
+                <span>Baseline is behind the remote.</span>
+                <button
+                  data-pn-touch-target
+                  type="button"
+                  onClick={() => {
+                    void handleFetchBase();
+                  }}
+                  disabled={isFetchingBase}
+                  className="font-medium underline underline-offset-2 disabled:opacity-60"
+                >
+                  {isFetchingBase ? "Fetching…" : "Fetch"}
+                </button>
+              </div>
+            );
+          }
+
+          return null;
+        })()}
+
+      {renderDiffFallbackNotice()}
+
+      {/* Main content */}
+      {renderWorkspace()}
+
+      {/* Export Modal */}
+      {renderExportDialog()}
+
+      {renderSettings()}
+
+      {/* Worktree info dialog */}
+      {renderConfirmDialog()}
+
+      {/* No annotations dialog */}
+      <ConfirmDialog
+        isOpen={showNoAnnotationsDialog}
+        onClose={() => {
+          setShowNoAnnotationsDialog(false);
+        }}
+        title="No Annotations"
+        message="You haven't made any annotations yet. There's nothing to copy."
+        variant="info"
+      />
+
+      {/* Compact/touch decision surfaces: the note composer is a dialog
             (never a textarea inside the scrolling header menu popup), the
             discard confirm is the same ConfirmDialog the desktop control
             raises. Desktop popover state lives inside DecisionControl. */}
-                {compactComposerItem?.composer && (
-                  <DecisionNoteDialog
-                    isOpen
-                    onClose={() => {
-                      setCompactDecisionComposer(null);
-                    }}
-                    composer={compactComposerItem.composer}
-                    draftKey={`decision-dialog:${compactComposerItem.id}`}
-                    subtitle={compactComposerItem.subtitle}
-                    disabled={busyWithDecision || !!submitted}
-                    onSubmit={(note) => {
-                      const item = compactComposerItem;
-                      setCompactDecisionComposer(null);
-                      runReviewDecisionAction(item.id, note);
-                    }}
-                  />
-                )}
-                {compactConfirmItem?.confirm && (
-                  <ConfirmDialog
-                    isOpen
-                    onClose={() => {
-                      setCompactDecisionConfirm(null);
-                    }}
-                    onConfirm={() => {
-                      const item = compactConfirmItem;
-                      setCompactDecisionConfirm(null);
-                      runReviewDecisionAction(item.id);
-                    }}
-                    title={compactConfirmItem.confirm.title}
-                    message={compactConfirmItem.confirm.message}
-                    confirmText={compactConfirmItem.confirm.confirmText}
-                    cancelText="Cancel"
-                    variant="warning"
-                    showCancel
-                  />
-                )}
+      {renderDecisionComposer()}
+      {renderDecisionConfirmation()}
 
-                <ConfirmDialog
-                  isOpen={showExitWarning}
-                  onClose={() => {
-                    setShowExitWarning(false);
-                  }}
-                  onConfirm={() => {
-                    setShowExitWarning(false);
-                    handleExit();
-                  }}
-                  title="Annotations Won't Be Sent"
-                  message={
-                    <>
-                      You have {totalAnnotationCount} annotation
-                      {totalAnnotationCount === 1 ? "" : "s"} that will be lost
-                      if you close.
-                    </>
-                  }
-                  subMessage="To send your feedback, use Send Feedback instead."
-                  confirmText="Close Anyway"
-                  cancelText="Cancel"
-                  variant="warning"
-                  showCancel
-                />
+      <ConfirmDialog
+        isOpen={showExitWarning}
+        onClose={() => {
+          setShowExitWarning(false);
+        }}
+        onConfirm={() => {
+          setShowExitWarning(false);
+          void handleExit();
+        }}
+        title="Annotations Won't Be Sent"
+        message={
+          <>
+            You have {totalAnnotationCount} annotation
+            {totalAnnotationCount === 1 ? "" : "s"} that will be lost if you
+            close.
+          </>
+        }
+        subMessage="To send your feedback, use Send Feedback instead."
+        confirmText="Close Anyway"
+        cancelText="Cancel"
+        variant="warning"
+        showCancel
+      />
 
-                {/* First-use Grid/Clean choice. Its explicit-choice marker is shared
+      {/* First-use Grid/Clean choice. Its explicit-choice marker is shared
             with the plan editor, so resolving it in either app suppresses it everywhere.
             Second in the dialog chain (guide intro → look-and-feel → review
             setup → edit mode) — the chain dialogs never stack. */}
-                <LookAndFeelAnnouncementDialog
-                  isOpen={showLookAndFeel && !guideIntroVisible}
-                  gridEnabled={gridEnabled}
-                  onToggleGrid={(v) => {
-                    configStore.set("gridEnabled", v);
-                  }}
-                  onDismiss={dismissLookAndFeel}
-                />
+      <LookAndFeelAnnouncementDialog
+        isOpen={showLookAndFeel && !guideIntroVisible}
+        gridEnabled={gridEnabled}
+        onToggleGrid={(v) => {
+          configStore.set("gridEnabled", v);
+        }}
+        onDismiss={dismissLookAndFeel}
+      />
 
-                {/* One-time guided-review intro. First in the dialog chain, ahead of
+      {/* One-time guided-review intro. First in the dialog chain, ahead of
             the look-and-feel chooser, review setup, and edit-mode
             announcement — the chain dialogs never stack. */}
-                {guideIntroVisible && (
-                  <GuideIntroDialog
-                    isOpen
-                    onDismiss={() => {
-                      markGuideIntroSeen();
-                      setShowGuideIntro(false);
-                    }}
-                  />
-                )}
+      {guideIntroVisible && (
+        <GuideIntroDialog
+          isOpen
+          onDismiss={() => {
+            markGuideIntroSeen();
+            setShowGuideIntro(false);
+          }}
+        />
+      )}
 
-                {/* One-time Edit Mode (edit-to-suggest) announcement. LAST in the
+      {/* One-time Edit Mode (edit-to-suggest) announcement. LAST in the
             dialog chain (guide intro → look-and-feel → edit mode) —
             editModeAnnouncementCanShow gates on every earlier dialog, so the
             chain dialogs never stack. */}
-                {editModeIntroVisible && (
-                  <EditModeAnnouncementDialog
-                    isOpen
-                    onEnable={enableEditModeIntro}
-                    onDismiss={dismissEditModeIntro}
-                  />
-                )}
+      {editModeIntroVisible && (
+        <EditModeAnnouncementDialog
+          isOpen
+          onEnable={enableEditModeIntro}
+          onDismiss={dismissEditModeIntro}
+        />
+      )}
 
-                {/* One-time token hover card announcement. Fourth in the dialog chain
+      {/* One-time token hover card announcement. Fourth in the dialog chain
             (guide intro → look-and-feel → edit mode → token hover → terminal
             tools) — tokenHoverAnnouncementCanShow gates on every earlier
             dialog, so the chain dialogs never stack. */}
-                {tokenHoverIntroVisible && (
-                  <TokenHoverAnnouncementDialog
-                    isOpen
-                    onDismiss={dismissTokenHoverIntro}
-                  />
-                )}
+      {tokenHoverIntroVisible && (
+        <TokenHoverAnnouncementDialog
+          isOpen
+          onDismiss={dismissTokenHoverIntro}
+        />
+      )}
 
-                {/* One-time Plannotator TUI + Herdr Annotate announcement. LAST in the
+      {/* One-time Plannotator TUI + Herdr Annotate announcement. LAST in the
             dialog chain (guide intro → look-and-feel → edit mode → token hover
             → terminal tools) — terminalToolsAnnouncementCanShow gates on every
             earlier dialog, so the chain dialogs never stack. */}
-                {terminalToolsIntroVisible && (
-                  <TerminalToolsAnnouncementDialog
-                    isOpen
-                    onDismiss={dismissTerminalToolsIntro}
-                  />
-                )}
+      {terminalToolsIntroVisible && (
+        <TerminalToolsAnnouncementDialog
+          isOpen
+          onDismiss={dismissTerminalToolsIntro}
+        />
+      )}
 
-                {/* One-time "Ask this session" announcement. LAST in the dialog chain,
+      {/* One-time "Ask this session" announcement. LAST in the dialog chain,
             and never on the same load as the terminal-tools one
             (askSessionAnnouncementPendingThisLoad). */}
-                {askSessionIntroVisible && askSessionAgent && (
-                  <AskSessionAnnouncementDialog
-                    isOpen
-                    agent={askSessionAgent}
-                    onDismiss={dismissAskSessionIntro}
-                  />
-                )}
+      {askSessionIntroVisible && askSessionAgent && (
+        <AskSessionAnnouncementDialog
+          isOpen
+          agent={askSessionAgent}
+          onDismiss={dismissAskSessionIntro}
+        />
+      )}
 
-                {/* One-time offer to turn the agent tool on (Pi, OpenCode 2). LAST in
+      {/* One-time offer to turn the agent tool on (Pi, OpenCode 2). LAST in
             the dialog chain, never on the same load as another announcement. */}
-                {agentToolIntroVisible && agentToolOfferHost && (
-                  <AgentToolAnnouncementDialog
-                    isOpen
-                    host={agentToolOfferHost}
-                    onTurnOn={turnOnAgentTool}
-                    onDismiss={dismissAgentToolIntro}
-                  />
-                )}
+      {agentToolIntroVisible && agentToolOfferHost && (
+        <AgentToolAnnouncementDialog
+          isOpen
+          host={agentToolOfferHost}
+          onTurnOn={turnOnAgentTool}
+          onDismiss={dismissAgentToolIntro}
+        />
+      )}
 
-                {/* One-time PR feedback-destination spotlight. Strictly AFTER the
+      {/* One-time PR feedback-destination spotlight. Strictly AFTER the
             first-run dialog chain (guide intro → look-and-feel → edit mode →
             token hover → terminal tools → Ask this session → agent tool offer): it
             only mounts once none of the seven is showing, so it never stacks with them. PR mode only — the
             switcher it points at doesn't render otherwise. */}
-                {showDestSpotlight &&
-                  !isCompactTouchLayout &&
-                  !!prMetadata &&
-                  !isLoading &&
-                  !showLookAndFeel &&
-                  !guideIntroVisible &&
-                  !editModeIntroVisible &&
-                  !tokenHoverIntroVisible &&
-                  !terminalToolsIntroVisible &&
-                  !askSessionIntroVisible &&
-                  !agentToolIntroVisible && (
-                    <DestinationSpotlight
-                      targetRef={destToggleRef}
-                      platformLabel={platformLabel}
-                      mrLabel={mrLabel}
-                      compactTouchLayout={isCompactTouchLayout}
-                      onDismiss={dismissDestSpotlight}
-                    />
-                  )}
+      {renderDestinationSpotlight()}
 
-                {/* Completion overlay - shown after approve/feedback/exit */}
-                <CompletionOverlay
-                  submitted={submitted}
-                  title={
-                    submitted === "approved"
-                      ? "Changes Approved"
-                      : submitted === "exited" && agentClosed
-                        ? AGENT_CLOSED_TITLE
-                        : submitted === "exited"
-                          ? "Session Closed"
-                          : "Feedback Sent"
-                  }
-                  subtitle={
-                    submitted === "exited" && agentClosed
-                      ? agentClosedSubtitle(
-                          agentClosed.unsentAnnotations,
-                          "changes"
-                        )
-                      : submitted === "exited"
-                        ? "Review session closed without feedback."
-                        : platformMode
-                          ? submitted === "approved"
-                            ? `Your approval was submitted to ${platformLabel}.`
-                            : `Your feedback was submitted to ${platformLabel}.`
-                          : submitted === "approved"
-                            ? `${getAgentName(origin)} will proceed with the changes.`
-                            : `${getAgentName(origin)} will address your review feedback.`
-                  }
-                  agentLabel={getAgentName(origin)}
-                  {...(platformMode && submitted !== "exited"
-                    ? {
-                        links: platformPostedUrls.map((href) => ({
-                          href,
-                          label:
-                            platformPostedUrls.length > 1
-                              ? `View ${href.replace(/^https?:\/\//u, "")}`
-                              : `View on ${platformLabel}`,
-                        })),
-                      }
-                    : {})}
-                />
+      {/* Completion overlay - shown after approve/feedback/exit */}
+      <CompletionOverlay
+        submitted={submitted}
+        title={(() => {
+          if (submitted === "approved") {
+            return "Changes Approved";
+          }
 
-                {/* GitHub general comment dialog */}
-                <ReviewSubmissionDialog
-                  isOpen={!!platformCommentDialog}
-                  action={platformCommentDialog?.action ?? "comment"}
-                  onActionChange={
-                    platformCommentDialog?.chooseEvent
-                      ? (next) => {
-                          setPlatformCommentDialog((prev) =>
-                            prev ? { ...prev, action: next } : prev
-                          );
-                        }
-                      : undefined
-                  }
-                  requestChangesUnavailableReason={
-                    requestChangesUnavailableReason
-                  }
-                  submission={
-                    platformCommentDialog?.plan ?? { targets: [], orphans: [] }
-                  }
-                  generalComment={platformGeneralComment}
-                  onGeneralCommentChange={setPlatformGeneralComment}
-                  platformOpenPR={platformOpenPR}
-                  onPlatformOpenPRChange={(checked) => {
-                    setPlatformOpenPR(checked);
-                    storage.setItem(
-                      "plannotator-platform-open-pr",
-                      String(checked)
-                    );
-                  }}
-                  onConfirm={() => {
-                    if (!platformCommentDialog) {
-                      return;
-                    }
-                    submitPlatformDialog(
-                      platformCommentDialog.action,
-                      platformCommentDialog.plan,
-                      platformGeneralComment
-                    );
-                  }}
-                  onCancel={() => {
-                    setPlatformCommentDialog(null);
-                  }}
-                  isSubmitting={isPlatformActioning}
-                  recoveryPersistsRefresh={platformRecoveryPersistsRefresh}
-                  mrLabel={mrLabel}
-                  platformLabel={platformLabel}
-                />
-              </div>
+          if (submitted === "exited" && agentClosed) {
+            return AGENT_CLOSED_TITLE;
+          }
+
+          if (submitted === "exited") {
+            return "Session Closed";
+          }
+
+          return "Feedback Sent";
+        })()}
+        subtitle={(() => {
+          if (submitted === "exited" && agentClosed) {
+            return agentClosedSubtitle(
+              agentClosed.unsentAnnotations,
+              "changes"
+            );
+          }
+
+          if (submitted === "exited") {
+            return "Review session closed without feedback.";
+          }
+
+          if (platformMode) {
+            if (submitted === "approved") {
+              return `Your approval was submitted to ${platformLabel}.`;
+            }
+
+            return `Your feedback was submitted to ${platformLabel}.`;
+          }
+
+          if (submitted === "approved") {
+            return `${getAgentName(origin)} will proceed with the changes.`;
+          }
+
+          return `${getAgentName(origin)} will address your review feedback.`;
+        })()}
+        agentLabel={getAgentName(origin)}
+        {...(platformMode && submitted !== "exited"
+          ? {
+              links: platformPostedUrls.map((href) => ({
+                href,
+                label:
+                  platformPostedUrls.length > 1
+                    ? `View ${href.replace(/^https?:\/\//u, "")}`
+                    : `View on ${platformLabel}`,
+              })),
+            }
+          : {})}
+      />
+
+      {/* GitHub general comment dialog */}
+      {renderReviewSubmissionDialog()}
+    </div>
+  );
+  return (
+    <ThemeProvider defaultTheme="dark" manageFavicon>
+      <TooltipProvider delayDuration={200} skipDelayDuration={100}>
+        <ReviewDiscussionsProvider value={getDiscussionContext()}>
+          <ReviewStateProvider value={reviewStateValue}>
+            <JobLogsProvider value={jobLogsValue}>
+              {isSwitchingPRScope && <PRSwitchOverlay />}
+              {renderShell()}
 
               {/* Tour dialog overlay */}
               <TourDialog
@@ -9080,60 +9736,15 @@ const ReviewApp: React.FC = () => {
                 }}
               />
 
-              {lineAnnotationComposeRequest &&
-                (() => {
-                  const targetFile = files.find(
-                    (file) =>
-                      file.path === lineAnnotationComposeRequest.filePath
-                  );
-                  if (!targetFile) {
-                    return null;
-                  }
-                  return (
-                    <ExternalLineAnnotationComposer
-                      key={lineAnnotationComposeRequest.id}
-                      request={lineAnnotationComposeRequest}
-                      file={targetFile}
-                      onLineSelection={handleLineSelection}
-                      onAddAnnotationForFile={handleAddAnnotationForFile}
-                      onEditAnnotation={handleEditAnnotation}
-                      aiAvailable={aiAvailable}
-                      onAskAIForFile={handleAskAIForFile}
-                      isAILoading={aiIsCreatingSession || aiIsStreaming}
-                      onViewAIResponse={handleViewAIResponse}
-                      aiHistoryMessages={getAIHistoryForFile(targetFile.path)}
-                    />
-                  );
-                })()}
+              {renderLineComposer()}
 
               {/* Dev-only: open a fully-formed demo tour without running the agent.
           Stripped from production builds via import.meta.env.DEV. */}
-              {import.meta.env.DEV && (
-                <button
-                  onClick={() => {
-                    setTourDialogJobId(
-                      tourDialogJobId === DEMO_TOUR_ID ? null : DEMO_TOUR_ID
-                    );
-                  }}
-                  title="Open the demo tour (dev only). Cmd+Shift+T also works."
-                  className="bg-foreground/80 text-background hover:bg-foreground fixed right-3 bottom-3 z-[60] rounded-md px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase shadow-lg transition-colors"
-                >
-                  {tourDialogJobId === DEMO_TOUR_ID
-                    ? "Close tour"
-                    : "Demo tour"}
-                </button>
-              )}
+              {renderDemoToggle()}
 
               {/* One instance for the whole app, portaled to <body> so it escapes the
         Dockview panels' overflow and stacking context. */}
-              {tokenHoverEnabled && tokenHover.hover && (
-                <TokenHoverCard
-                  hover={tokenHover.hover}
-                  onPointerEnter={tokenHover.onCardEnter}
-                  onPointerLeave={tokenHover.onCardLeave}
-                  onSelectLocation={handleTokenHoverSelectLocation}
-                />
-              )}
+              {renderTokenHover()}
 
               <ReviewEndedBanner />
               <ServerSessionReplacedBanner />
@@ -9144,11 +9755,11 @@ const ReviewApp: React.FC = () => {
                   // Sonner aborts a swipe-to-dismiss once any text is selected, so a
                   // mouse drag across selectable toast text never dismisses it.
                   className: "select-none",
-                  style: {
+                  style: customStyle({
                     "--normal-bg": "var(--card)",
                     "--normal-border": "var(--border)",
                     "--normal-text": "var(--foreground)",
-                  } as React.CSSProperties,
+                  }),
                 }}
               />
             </JobLogsProvider>

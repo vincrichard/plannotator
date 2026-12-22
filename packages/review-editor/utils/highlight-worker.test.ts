@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
-import type { WorkerRequest, WorkerResponse } from "@pierre/diffs/worker";
+import type { WorkerRequest } from "@pierre/diffs/worker";
 
+import { expectRecord } from "../testing/helpers";
 import { ReviewHighlightWorker } from "./highlight-worker";
 
 const fixture = () => {
@@ -13,8 +14,7 @@ const fixture = () => {
     () => {
       const messages: WorkerRequest[] = [];
       const index = sent.push(messages) - 1;
-      const worker = {
-        onmessage: undefined as ((event: MessageEvent) => void) | undefined,
+      const worker = Object.assign(new EventTarget(), {
         terminate() {
           stopped.push(index);
         },
@@ -28,8 +28,8 @@ const fixture = () => {
           ) {
             return;
           }
-          queueMicrotask(() =>
-            worker.onmessage?.(
+          queueMicrotask(() => {
+            worker.dispatchEvent(
               new MessageEvent("message", {
                 data: {
                   id: request.id,
@@ -37,34 +37,44 @@ const fixture = () => {
                   requestType: request.type,
                 },
               })
-            )
-          );
+            );
+          });
         },
-      };
-      return worker as unknown as Worker;
+      });
+      return worker;
     },
     () => parked,
     15,
     50
   );
   pool.addEventListener("message", (event) => {
-    const { data } = event as MessageEvent<WorkerResponse>;
-    replies.push(`${data.type}-${data.id}`);
+    if (!(event instanceof MessageEvent)) {
+      throw new TypeError("Expected message");
+    }
+    const data = expectRecord(event.data);
+    replies.push(`${String(data.type)}-${String(data.id)}`);
   });
-  const send = (request: WorkerRequest) =>
-    new Promise<void>((resolve) => {
-      function receive(event: Event) {
-        if ((event as MessageEvent<WorkerResponse>).data.id !== request.id) {
-          return;
-        }
-        pool.removeEventListener("message", receive);
-        resolve();
+  const send = async (request: WorkerRequest) => {
+    const { promise, resolve: accept } = Promise.withResolvers<undefined>();
+    const resolve = () => {
+      accept(undefined);
+    };
+    const receive = (event: Event) => {
+      if (
+        !(event instanceof MessageEvent) ||
+        expectRecord(event.data).id !== request.id
+      ) {
+        return;
       }
-      pool.addEventListener("message", receive);
-      pool.postMessage(request);
-    });
-  const start = () =>
-    send({
+      pool.removeEventListener("message", receive);
+      resolve();
+    };
+    pool.addEventListener("message", receive);
+    pool.postMessage(request, []);
+    await promise;
+  };
+  const start = async () => {
+    await send({
       type: "initialize",
       id: "init",
       resolvedThemes: [],
@@ -77,6 +87,7 @@ const fixture = () => {
         tokenizeMaxLineLength: 1000,
       },
     });
+  };
   return {
     pool,
     sent,

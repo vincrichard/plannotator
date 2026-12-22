@@ -1,7 +1,10 @@
 import type { CodeGuideData } from "@plannotator/shared/guide";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 
 import { DEMO_GUIDE, DEMO_GUIDE_ID } from "../../demo-guide";
+import { readResponse } from "../../utils/api-responses";
+import { consume, noop } from "../../utils/values";
+import { useOnChange } from "../use-on-change";
 
 export type {
   GuideDiffRef,
@@ -26,12 +29,12 @@ const normalizeReviewed = (
   reviewed: boolean[] | undefined,
   sectionCount: number
 ): boolean[] => {
-  const next = new Array(sectionCount).fill(false);
+  const next = Array.from({ length: sectionCount }, () => false);
   if (!reviewed) {
     return next;
   }
   for (let i = 0; i < sectionCount; i += 1) {
-    next[i] = !!reviewed[i];
+    next[i] = reviewed[i] === true;
   }
   return next;
 };
@@ -61,9 +64,9 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
   // could still clobber state after a later retry resolves first.
   const [refreshNonce, setRefreshNonce] = useState(0);
 
-  const fetchGuide = useCallback((): (() => void) | void => {
+  const fetchGuide = useCallback((): (() => void) | undefined => {
     if (!jobId) {
-      return;
+      return noop;
     }
     setLoading(true);
     setError(null);
@@ -76,7 +79,7 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
         normalizeReviewed(DEMO_GUIDE.reviewed, DEMO_GUIDE.sections.length)
       );
       setLoading(false);
-      return;
+      return noop;
     }
 
     // Out-of-order guard: jobId can change (switching to a different completed
@@ -86,16 +89,20 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
     // returned cleanup whenever jobId changes (or on unmount).
     let cancelled = false;
 
-    fetch(`/api/guide/${jobId}`)
-      .then((res) => {
+    consume(
+      fetch(`/api/guide/${jobId}`).then(async (res) => {
         if (!res.ok) {
           throw new Error(
             res.status === 404 ? "Guide not found" : `HTTP ${res.status}`
           );
         }
-        return res.json();
-      })
-      .then((data: CodeGuideData) => {
+        return await readResponse(
+          res,
+          (value): value is Record<string, unknown> & CodeGuideData =>
+            Array.isArray(value.sections) && Array.isArray(value.reviewed)
+        );
+      }),
+      (data: CodeGuideData) => {
         if (cancelled) {
           return;
         }
@@ -103,27 +110,23 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
         skipNextSaveRef.current = true;
         setReviewed(normalizeReviewed(data.reviewed, data.sections.length));
         setLoading(false);
-      })
-      .catch((error_) => {
-        if (cancelled) {
-          return;
-        }
-        setError(error_ instanceof Error ? error_.message : String(error_));
-        setLoading(false);
-      });
+      }
+    ).catch((error_: unknown) => {
+      if (cancelled) {
+        return;
+      }
+      setError(error_ instanceof Error ? error_.message : String(error_));
+      setLoading(false);
+    });
 
     return () => {
       cancelled = true;
     };
   }, [jobId]);
 
-  useEffect(
-    () => fetchGuide(),
-    // refreshNonce has no bearing on WHAT is fetched (fetchGuide already
-    // captures jobId) — it exists purely to force this effect to re-run on
-    // retry(), so the cancellation guard below is owned by the same effect
-    // instance for every fetch, manual retries included.
-    [fetchGuide, refreshNonce]
+  useOnChange(
+    useMemo(() => [fetchGuide, refreshNonce], [fetchGuide, refreshNonce]),
+    () => fetchGuide()
   );
 
   const saveReviewed = useCallback(
@@ -146,7 +149,7 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reviewed: payload }),
-        }).catch(() => {});
+        }).catch(noop);
       }, 500);
     },
     [jobId]
@@ -159,7 +162,7 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
     skipNextSaveRef.current = false;
     setReviewed((prev) => {
       const next = [...prev];
-      next[index] = !next[index];
+      next[index] = next[index] !== true;
       return next;
     });
   }, []);
@@ -193,7 +196,7 @@ export const useGuideData = (jobId: string): UseGuideDataReturn => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reviewed: payload }),
         keepalive: true,
-      }).catch(() => {});
+      }).catch(noop);
     },
     [jobId]
   );

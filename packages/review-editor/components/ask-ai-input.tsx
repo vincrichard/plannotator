@@ -5,12 +5,13 @@ import React, { useState } from "react";
 import type { AIChatEntry } from "../hooks/use-ai-chat";
 import { useReviewDiscussions } from "../hooks/use-review-discussions";
 import { formatLineRange } from "../utils/format-line-range";
+import { runAsync } from "../utils/values";
 import { QuestionMarkIcon } from "./question-mark-icon";
 
 interface AskAIInputProps {
   lineStart: number;
   lineEnd: number;
-  onSubmit: (question: string) => void | Promise<boolean | void>;
+  onSubmit: (question: string) => undefined | Promise<boolean | undefined>;
   onCancel: () => void;
   isLoading: boolean;
   /** Pre-filled text from the comment textarea */
@@ -41,8 +42,9 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
   dragHandleProps,
 }) => {
   const discussions = useReviewDiscussions();
-  const AskIcon = discussions?.supported ? QuestionMarkIcon : SparklesIcon;
-  const askLabel = discussions?.supported ? "Ask agent" : "Ask AI";
+  const AskIcon =
+    discussions?.supported === true ? QuestionMarkIcon : SparklesIcon;
+  const askLabel = discussions?.supported === true ? "Ask agent" : "Ask AI";
   const [localQuestion, setLocalQuestion] = useState(initialText);
   const question = onQuestionChange ? initialText : localQuestion;
   const setQuestion = onQuestionChange ?? setLocalQuestion;
@@ -68,6 +70,8 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
           {askLabel} · {formatLineRange(lineStart, lineEnd)}
         </span>
         <button
+          aria-label="Close"
+          type="button"
           onClick={onCancel}
           className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
           title="Close"
@@ -106,7 +110,7 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
             (e.metaKey || e.ctrlKey) &&
             !e.nativeEvent.isComposing
           ) {
-            handleSubmit();
+            void handleSubmit();
           }
         }}
       />
@@ -115,6 +119,7 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
         {/* Comment toggle — left side, mirrors Ask AI position in comment mode */}
         {onSwitchToComment && (
           <button
+            type="button"
             onClick={onSwitchToComment}
             className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs transition-colors"
           >
@@ -137,7 +142,8 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
 
         {/* Ask button — right side */}
         <button
-          onClick={handleSubmit}
+          type="button"
+          onClick={runAsync(handleSubmit)}
           disabled={!question.trim() || isLoading}
           className="review-toolbar-btn primary ml-auto flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50"
           title={`Ask (${submitHint})`}
@@ -161,6 +167,7 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
         <div className="border-border/30 mt-2 max-h-40 space-y-1.5 overflow-y-auto border-t pt-2">
           {aiHistory.map(({ question: q, response: r }) => (
             <button
+              type="button"
               key={q.id}
               onClick={() => onViewResponse?.(q.id)}
               className="border-border/50 hover:border-primary/30 hover:bg-primary/5 w-full rounded border p-1.5 text-left transition-colors"

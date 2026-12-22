@@ -6,6 +6,7 @@ import { isCurrentUser } from "@plannotator/ui/utils/identity";
 import React from "react";
 
 import { formatRelativeTime } from "../utils/format-relative-time";
+import { hasText } from "../utils/values";
 import { ConventionalLabelBadge } from "./conventional-label-picker";
 
 interface CommentMetaProps {
@@ -40,22 +41,32 @@ export const CommentMeta: React.FC<CommentMetaProps> = ({
   <div className="review-comment-header">
     <div className="flex min-w-0 items-center gap-1.5">
       {leading}
-      {conventionalLabel && (
+      {hasText(conventionalLabel) && (
         <ConventionalLabelBadge
           label={conventionalLabel}
           decorations={decorations}
         />
       )}
-      {reviewProfileLabel ? (
-        <span className="bg-accent/10 text-accent/90 max-w-[140px] truncate rounded px-1.5 py-0.5 text-[9px] tracking-wider uppercase">
-          {reviewProfileLabel}
-        </span>
-      ) : source ? (
-        <span className="bg-muted text-muted-foreground/80 max-w-[140px] truncate rounded px-1.5 py-0.5 text-[9px] tracking-wider uppercase">
-          {source}
-        </span>
-      ) : null}
-      {author && (
+      {(() => {
+        if (hasText(reviewProfileLabel)) {
+          return (
+            <span className="bg-accent/10 text-accent/90 max-w-[140px] truncate rounded px-1.5 py-0.5 text-[9px] tracking-wider uppercase">
+              {reviewProfileLabel}
+            </span>
+          );
+        }
+
+        if (hasText(source)) {
+          return (
+            <span className="bg-muted text-muted-foreground/80 max-w-[140px] truncate rounded px-1.5 py-0.5 text-[9px] tracking-wider uppercase">
+              {source}
+            </span>
+          );
+        }
+
+        return null;
+      })()}
+      {hasText(author) && (
         <span
           className={`max-w-[120px] truncate text-[10px] ${
             isCurrentUser(author)
@@ -68,7 +79,7 @@ export const CommentMeta: React.FC<CommentMetaProps> = ({
         </span>
       )}
     </div>
-    {createdAt != null && (
+    {createdAt !== null && createdAt !== undefined && (
       <span className="text-muted-foreground/50 ml-auto flex-none text-[10px]">
         {formatRelativeTime(createdAt)}
       </span>

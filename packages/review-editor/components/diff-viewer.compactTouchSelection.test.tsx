@@ -23,11 +23,11 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import type { SelectedLineRange } from "@plannotator/ui/types";
-import React, { act, useCallback, useImperativeHandle, useState } from "react";
+import React, { useCallback, useImperativeHandle, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import { stubFetchFn, must, act } from "../testing/helpers";
 import { getSideFromNode } from "../utils/diff-selection";
 
 interface CapturedFileDiffProps {
@@ -47,16 +47,15 @@ let toolbarSelections: (SelectedLineRange | null)[] = [];
 // afterAll restore would silently re-install this file's stub as itself. Same
 // idiom (and the same reason) as all-files-code-view.lifecycle.test.tsx.
 const realPierreDiffsReact = { ...(await import("@pierre/diffs/react")) };
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
@@ -64,15 +63,15 @@ mock.module("../hooks/use-pierre-theme", () => ({
 
 // Only FileDiff is replaced; everything else the review-editor graph imports
 // from this specifier stays real.
-mock.module("@pierre/diffs/react", () => ({
+void mock.module("@pierre/diffs/react", () => ({
   ...realPierreDiffsReact,
-  FileDiff: function MockFileDiff(props: CapturedFileDiffProps) {
+  FileDiff: (props: CapturedFileDiffProps) => {
     lastFileDiffProps = props;
     return null;
   },
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: (range: SelectedLineRange | null) => {
@@ -144,58 +143,60 @@ const Harness = ({
   );
 };
 
+const pierre = () => {
+  if (lastFileDiffProps === null || lastFileDiffProps === undefined) {
+    throw new Error("FileDiff never rendered");
+  }
+  return lastFileDiffProps;
+};
+
 describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   test("native text selections distinguish old and new rows in unified diffs", () => {
     const code = document.createElement("code");
     code.innerHTML =
       '<div data-line-type="change-deletion"><span>old code</span></div><div data-line-type="change-addition"><span>new code</span></div>';
     expect(
-      getSideFromNode(code.firstElementChild!.firstChild!.firstChild)
+      getSideFromNode(must(must(code.firstElementChild).firstChild).firstChild)
     ).toBe("deletions");
-    expect(getSideFromNode(code.lastElementChild!.firstChild!.firstChild)).toBe(
-      "additions"
-    );
+    expect(
+      getSideFromNode(must(must(code.lastElementChild).firstChild).firstChild)
+    ).toBe("additions");
   });
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
   const originalFetch = globalThis.fetch;
 
   const mount = async (compactTouchLayout: boolean) => {
-    globalThis.fetch = stubFetchFn(
-      async () =>
-        new Response(JSON.stringify({ oldContent: null, newContent: null }), {
+    globalThis.fetch = stubFetchFn(() =>
+      Response.json(
+        { oldContent: null, newContent: null },
+        {
           headers: { "content-type": "application/json" },
-        })
+        }
+      )
     );
     const selections: (SelectedLineRange | null)[] = [];
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(
+      must(root).render(
         <Harness
           compactTouchLayout={compactTouchLayout}
-          onSelection={(range) => selections.push(range)}
+          onSelection={(range) => {
+            selections.push(range);
+          }}
         />
       );
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
+      await Bun.sleep(25);
     });
     return selections;
   };
 
-  const pierre = () => {
-    if (lastFileDiffProps == null) {
-      throw new Error("FileDiff never rendered");
-    }
-    return lastFileDiffProps;
-  };
-
   afterEach(async () => {
     if (root) {
-      await act(async () => {
-        root!.unmount();
+      await act(() => {
+        must(root).unmount();
       });
       root = null;
     }
@@ -207,13 +208,13 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   });
 
   afterAll(() => {
-    mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
+    void mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
   });
 
   test("a drag preserves the range instead of opening the composer", async () => {
     const selections = await mount(true);
 
-    await act(async () => {
+    await act(() => {
       pierre().options.onLineSelectionEnd?.(FIRST_DRAG);
     });
 
@@ -227,7 +228,7 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   test("a second drag repaints while the first range is still preserved", async () => {
     await mount(true);
 
-    await act(async () => {
+    await act(() => {
       pierre().options.onLineSelectionEnd?.(FIRST_DRAG);
     });
     expect(pierre().selectedLines).toEqual(FIRST_DRAG);
@@ -236,7 +237,7 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
     // onLineSelectionChange and repaint nothing on their own.
     const onChange = pierre().options.onLineSelectionChange;
     expect(onChange).toBeDefined();
-    await act(async () => {
+    await act(() => {
       onChange?.(SECOND_DRAG);
     });
 
@@ -247,7 +248,7 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   test("the gutter comment action opens the composer for the preserved range", async () => {
     await mount(true);
 
-    await act(async () => {
+    await act(() => {
       pierre().options.onLineSelectionEnd?.(FIRST_DRAG);
       pierre().options.onGutterUtilityClick?.(FIRST_DRAG);
     });
@@ -258,10 +259,10 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   test("a cleared selection still reaches the toolbar host so an open composer closes", async () => {
     await mount(true);
 
-    await act(async () => {
+    await act(() => {
       pierre().options.onLineSelectionEnd?.(FIRST_DRAG);
     });
-    await act(async () => {
+    await act(() => {
       pierre().options.onLineSelectionEnd?.(null);
     });
 
@@ -274,7 +275,7 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   test("desktop keeps handing completed drags straight to the composer", async () => {
     await mount(false);
 
-    await act(async () => {
+    await act(() => {
       pierre().options.onLineSelectionEnd?.(FIRST_DRAG);
     });
 

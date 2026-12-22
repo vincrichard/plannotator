@@ -12,9 +12,11 @@ import { sanitizeInlineHtml } from "@plannotator/ui/utils/sanitize-html";
  * (PR descriptions, PR comments, commit messages). No annotation
  * infrastructure — the full document surface is Viewer/BlockRenderer.
  */
-import React, { useMemo, useRef, useEffect } from "react";
+import React, { useMemo } from "react";
 
 import { renderInlineMarkdown } from "../utils/render-inline-markdown";
+import { textOr } from "../utils/values";
+import { ReviewVideo } from "./review-video";
 
 /** Check if content contains HTML tags that should be rendered natively. */
 const HTML_TAG_RE = /<[a-z][a-z0-9]*[\s/>]/iu;
@@ -28,20 +30,25 @@ const SafeHtml = ({
   html: string;
   as?: "div" | "span";
 }) => {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!ref.current) {
-      return;
-    }
-    const imgs = ref.current.querySelectorAll("img");
-    imgs.forEach((img) => {
-      img.onerror = () => {
-        img.style.display = "none";
-        img.onerror = null;
-      };
-    });
-  }, [html]);
-  return <Tag ref={ref as any} dangerouslySetInnerHTML={{ __html: html }} />;
+  const ref = React.useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) {
+        return;
+      }
+      element.innerHTML = html;
+      for (const img of element.querySelectorAll("img")) {
+        img.addEventListener(
+          "error",
+          () => {
+            img.style.display = "none";
+          },
+          { once: true }
+        );
+      }
+    },
+    [html]
+  );
+  return <Tag ref={ref} />;
 };
 
 /**
@@ -56,16 +63,17 @@ const renderContent = (content: string): React.ReactNode => {
 };
 
 /** Video file links (GitHub can't inline-play these either, but we can). */
-const VIDEO_EXT_RE = /\.(webm|mp4|mov|m4v|ogg)(\?[^\s)]*)?$/iu;
+const VIDEO_EXT_RE =
+  /\.(?<extension>webm|mp4|mov|m4v|ogg)(?<query>\?[^\s)]*)?$/iu;
 
 /** A paragraph that is exactly one markdown link (or bare URL) to a video file. */
 const parseLoneVideoLink = (
   content: string
 ): { url: string; label: string } | null => {
   const t = content.trim();
-  const md = /^\[([^\]]*)\]\(([^)\s]+)\)$/u.exec(t);
+  const md = /^\[(?<label>[^\]]*)\]\((?<href>[^)\s]+)\)$/u.exec(t);
   if (md && md[2] !== undefined && VIDEO_EXT_RE.test(md[2])) {
-    return { url: md[2], label: md[1] || md[2] };
+    return { url: md[2], label: textOr(md[1], md[2]) };
   }
   if (/^https?:\/\/\S+$/u.test(t) && VIDEO_EXT_RE.test(t)) {
     return { url: t, label: t };
@@ -104,9 +112,42 @@ const quoteBlocks = (content: string, depth: number): Block[] | null => {
   return isProseQuote(inner) ? null : inner;
 };
 
+const renderParagraph = (block: Block) => {
+  if (!block.content) {
+    return null;
+  }
+  // A paragraph that is just a link to a video file → inline player
+  const video = parseLoneVideoLink(block.content);
+  if (video) {
+    return (
+      <div key={block.id} className="my-1">
+        <ReviewVideo
+          aria-label={video.label}
+          controls
+          preload="metadata"
+          src={video.url}
+          className="border-border max-w-full rounded-md border bg-black"
+        />
+        <a
+          href={video.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-muted-foreground hover:text-foreground mt-1 block truncate text-[11px]"
+        >
+          {video.label}
+        </a>
+      </div>
+    );
+  }
+  // If the entire paragraph is HTML, sanitize and render
+  if (containsHtml(block.content)) {
+    return <SafeHtml key={block.id} html={sanitizeInlineHtml(block.content)} />;
+  }
+  return <p key={block.id}>{renderInlineMarkdown(block.content)}</p>;
+};
 /** `depth`: the number of quotes around these blocks. */
-function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
-  return blocks.map((block) => {
+const renderBlocks = (blocks: Block[], depth = 0): React.ReactNode[] =>
+  blocks.map((block) => {
     switch (block.type) {
       case "heading": {
         const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
@@ -144,7 +185,17 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
             style={{ paddingLeft: (block.level ?? 0) * 12 }}
           >
             <span className="text-muted-foreground shrink-0">
-              {block.checked === undefined ? "•" : block.checked ? "☑" : "☐"}
+              {(() => {
+                if (block.checked === undefined) {
+                  return "•";
+                }
+
+                if (block.checked) {
+                  return "☑";
+                }
+
+                return "☐";
+              })()}
             </span>
             <span>{renderContent(block.content)}</span>
           </div>
@@ -207,40 +258,14 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
           </div>
         );
       }
+      case "directive":
+      case "html":
+      case "math":
+      case "paragraph": {
+        return renderParagraph(block);
+      }
       default: {
-        if (!block.content) {
-          return null;
-        }
-        // A paragraph that is just a link to a video file → inline player
-        const video = parseLoneVideoLink(block.content);
-        if (video) {
-          return (
-            <div key={block.id} className="my-1">
-              <video
-                controls
-                preload="metadata"
-                src={video.url}
-                className="border-border max-w-full rounded-md border bg-black"
-              />
-              <a
-                href={video.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-muted-foreground hover:text-foreground mt-1 block truncate text-[11px]"
-              >
-                {video.label}
-              </a>
-            </div>
-          );
-        }
-        // If the entire paragraph is HTML, sanitize and render
-        if (containsHtml(block.content)) {
-          return (
-            <SafeHtml key={block.id} html={sanitizeInlineHtml(block.content)} />
-          );
-        }
-        return <p key={block.id}>{renderInlineMarkdown(block.content)}</p>;
+        return null;
       }
     }
   });
-}

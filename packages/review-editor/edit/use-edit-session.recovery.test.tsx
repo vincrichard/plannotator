@@ -15,13 +15,14 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import type { CodeViewItem, FileDiffMetadata } from "@pierre/diffs";
-import type { CodeViewHandle } from "@pierre/diffs/react";
+import { getSingularPatch } from "@pierre/diffs";
+import type { CodeViewItem } from "@pierre/diffs";
 import type { DiffAnnotationMetadata } from "@plannotator/ui/types";
-import React, { useRef, act } from "react";
+import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { repeatWhile, must, act } from "../testing/helpers";
 import type { DiffFile } from "../types";
 import type { SuggestionHunk } from "./derive-suggestions";
 import { recoverDirtySessionHunks, useEditSession } from "./use-edit-session";
@@ -100,8 +101,8 @@ describe.if(hasDom)(
 
     afterEach(async () => {
       if (root) {
-        await act(async () => {
-          root!.unmount();
+        await act(() => {
+          must(root).unmount();
         });
         root = null;
       }
@@ -120,22 +121,20 @@ describe.if(hasDom)(
     }
 
     const mountHarness = async (): Promise<Harness> => {
-      const fileDiff = {
-        name: "src/calc.ts",
-        isPartial: false,
-        additionLines: PRE_EDIT.split(/(?<=\n)/u),
-        hunks: [],
-      } as unknown as FileDiffMetadata;
-      const item = {
+      const fileDiff = getSingularPatch(
+        "diff --git a/src/calc.ts b/src/calc.ts\n--- a/src/calc.ts\n+++ b/src/calc.ts\n@@ -1 +1,3 @@\n-before\n+line one\n+line two\n+line three\n"
+      );
+      fileDiff.isPartial = false;
+      const item: CodeViewItem<DiffAnnotationMetadata> = {
         id: "item-1",
         type: "diff",
         fileDiff,
         version: 0,
-      } as unknown as CodeViewItem<DiffAnnotationMetadata>;
+      };
       const handle = {
         getItem: (id: string) => (id === item.id ? item : undefined),
-        updateItem: () => {},
-      } as unknown as CodeViewHandle<DiffAnnotationMetadata>;
+        updateItem: () => true,
+      };
       const file: DiffFile = {
         path: "src/calc.ts",
         status: "modified",
@@ -149,9 +148,7 @@ describe.if(hasDom)(
       let api: EditSessionApi | null = null;
 
       const HookHost = () => {
-        const viewerRef = useRef<CodeViewHandle<DiffAnnotationMetadata> | null>(
-          handle
-        );
+        const viewerRef = useRef<typeof handle | null>(handle);
         const itemIdToFileRef = useRef(new Map([[item.id, file]]));
         const reviewBaseRef = useRef<string | undefined>(undefined);
         const reviewSnapshotIdRef = useRef<string | undefined>(undefined);
@@ -164,8 +161,9 @@ describe.if(hasDom)(
           reviewBaseRef,
           reviewSnapshotIdRef,
           annotationsRef,
-          onAddSuggestions: (filePath, hunks) =>
-            added.push({ filePath, hunks }),
+          onAddSuggestions: (filePath, hunks) => {
+            added.push({ filePath, hunks });
+          },
           refreshItem: () => {},
         });
         return null;
@@ -174,27 +172,25 @@ describe.if(hasDom)(
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
-        root!.render(<HookHost />);
+      await act(() => {
+        must(root).render(<HookHost />);
       });
 
       // startEdit loads the (real) editor chunk before flipping edit on.
-      await act(async () => {
-        api!.startEdit(item.id);
+      await act(() => {
+        must<EditSessionApi>(api).startEdit(item.id);
       });
-      for (
-        let i = 0;
-        i < 20 && api!.editingItemIdRef.current !== item.id;
-        i += 1
-      ) {
-        await act(async () => {
-          await new Promise((resolve) => {
-            setTimeout(resolve, 5);
+      await repeatWhile(
+        20,
+        () => must<EditSessionApi>(api).editingItemIdRef.current !== item.id,
+        async () => {
+          await act(async () => {
+            await Bun.sleep(5);
           });
-        });
-      }
-      expect(api!.editingItemIdRef.current).toBe(item.id);
-      return { api: api!, item, fileSetKeyRef, added };
+        }
+      );
+      expect(must<EditSessionApi>(api).editingItemIdRef.current).toBe(item.id);
+      return { api: must<EditSessionApi>(api), item, fileSetKeyRef, added };
     };
 
     test("dirty session prompts and keeps recovered edits as suggestions on confirm", async () => {
@@ -205,14 +201,14 @@ describe.if(hasDom)(
         return true;
       };
 
-      await act(async () => {
+      await act(() => {
         api.onItemEditChange(item, {
           contents: "line one\nline 2 edited\nline three\n",
         });
       });
       // sort-order flip, diff switch, etc.
       fileSetKeyRef.current = "gen-2";
-      await act(async () => {
+      await act(() => {
         api.handleFileSetChange();
       });
 
@@ -242,11 +238,11 @@ describe.if(hasDom)(
         return false;
       };
 
-      await act(async () => {
+      await act(() => {
         api.onItemEditChange(item, { contents: "changed\n" });
       });
       fileSetKeyRef.current = "gen-2";
-      await act(async () => {
+      await act(() => {
         api.handleFileSetChange();
       });
 
@@ -264,7 +260,7 @@ describe.if(hasDom)(
       };
 
       fileSetKeyRef.current = "gen-2";
-      await act(async () => {
+      await act(() => {
         api.handleFileSetChange();
       });
 
@@ -281,11 +277,11 @@ describe.if(hasDom)(
         return true;
       };
 
-      await act(async () => {
+      await act(() => {
         api.onItemEditChange(item, { contents: PRE_EDIT });
       });
       fileSetKeyRef.current = "gen-2";
-      await act(async () => {
+      await act(() => {
         api.handleFileSetChange();
       });
 

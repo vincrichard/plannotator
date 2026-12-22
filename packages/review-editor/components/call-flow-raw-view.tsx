@@ -14,6 +14,7 @@ import React, {
 
 import { useCallFlowFindShortcut } from "../hooks/use-call-flow-find-shortcut";
 import type { CallFlowFindShortcutSurface } from "../hooks/use-call-flow-find-shortcut";
+import { useOnLayoutChange, useOnChange } from "../hooks/use-on-change";
 import {
   annotationTargetForCallFlowRawLine,
   findCallFlowRawMatches,
@@ -23,6 +24,7 @@ import type {
   CallFlowRawAnnotationTarget,
   CallFlowRawLine,
 } from "../utils/call-flow-presentation";
+import { hasText } from "../utils/values";
 import { CallFlowSearchControls } from "./call-flow-search-controls";
 
 /** One canonical raw CallDiff slice and its position in the complete response. */
@@ -68,10 +70,11 @@ export const CallFlowRawView = ({
         section.raw,
         section.rawLineStart
       );
-      const lines = sectionLines.map((line) => ({
+      const lines = sectionLines.map((line, index) => ({
         line,
-        lineIndex: lineIndex++,
+        lineIndex: lineIndex + index,
       }));
+      lineIndex += sectionLines.length;
       return { ...section, lines };
     });
   }, [sections]);
@@ -113,9 +116,14 @@ export const CallFlowRawView = ({
     () => new Set(draftTargets.map((target) => target.treePath)),
     [draftTargets]
   );
-  const anchorEl = draftTargets[0]
-    ? targetElements.current.get(draftTargets[0].treePath)
-    : undefined;
+  const [anchorEl, setAnchorEl] = useState<HTMLElement>();
+  useOnLayoutChange(draftTargets, () => {
+    setAnchorEl(
+      draftTargets[0]
+        ? targetElements.current.get(draftTargets[0].treePath)
+        : undefined
+    );
+  });
   const matches = useMemo(
     () => findCallFlowRawMatches(lines, query),
     [lines, query]
@@ -125,11 +133,11 @@ export const CallFlowRawView = ({
       number,
       ((typeof matches)[number] & { index: number })[]
     >();
-    matches.forEach((match, index) => {
+    for (const [index, match] of matches.entries()) {
       const lineMatches = byLine.get(match.lineIndex) ?? [];
       lineMatches.push({ ...match, index });
       byLine.set(match.lineIndex, lineMatches);
-    });
+    }
     return byLine;
   }, [matches]);
 
@@ -187,9 +195,9 @@ export const CallFlowRawView = ({
     match?.scrollIntoView?.({ block: "nearest" });
   }, [currentMatchIndex, matches]);
 
-  useEffect(() => {
+  useOnChange(copyValue, () => {
     setActiveLineIndex(0);
-  }, [copyValue]);
+  });
 
   const replaceDraft = (next: CallFlowRawAnnotationTarget[]) => {
     const wasActive = draftTargets.length > 0;
@@ -283,9 +291,9 @@ export const CallFlowRawView = ({
       content.push(line.content);
     } else {
       let cursor = 0;
-      lineMatches.forEach((match) => {
-        content.push(line.content.slice(cursor, match.start));
+      for (const match of lineMatches) {
         content.push(
+          line.content.slice(cursor, match.start),
           <mark
             className={
               match.index === currentMatchIndex
@@ -299,7 +307,7 @@ export const CallFlowRawView = ({
           </mark>
         );
         cursor = match.end;
-      });
+      }
       content.push(line.content.slice(cursor));
     }
     const target = annotationTargets[lineIndex];
@@ -325,16 +333,24 @@ export const CallFlowRawView = ({
           setActiveLineIndex(lineIndex);
         }}
         onKeyDown={(event) => {
-          const nextIndex =
-            event.key === "ArrowDown"
-              ? lineIndex + 1
-              : event.key === "ArrowUp"
-                ? lineIndex - 1
-                : event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? annotationTargets.length - 1
-                    : undefined;
+          const resolveNextIndex = () => {
+            if (event.key === "ArrowDown") {
+              return lineIndex + 1;
+            }
+
+            if (event.key === "ArrowUp") {
+              return lineIndex - 1;
+            }
+
+            if (event.key === "Home") {
+              return 0;
+            }
+
+            return event.key === "End"
+              ? annotationTargets.length - 1
+              : undefined;
+          };
+          const nextIndex = resolveNextIndex();
           if (nextIndex === undefined) {
             return;
           }
@@ -389,7 +405,9 @@ export const CallFlowRawView = ({
         )}
         <button
           type="button"
-          onClick={() => void copyRaw()}
+          onClick={() => {
+            void copyRaw();
+          }}
           aria-label="Copy raw call diff"
         >
           {copyState === "copied" ? (
@@ -398,17 +416,23 @@ export const CallFlowRawView = ({
             <Copy aria-hidden="true" size={14} />
           )}
           {!compact &&
-            (copyState === "copied"
-              ? "Copied"
-              : copyState === "error"
-                ? "Copy failed"
-                : "Copy")}
+            (() => {
+              if (copyState === "copied") {
+                return "Copied";
+              }
+
+              if (copyState === "error") {
+                return "Copy failed";
+              }
+
+              return "Copy";
+            })()}
         </button>
       </div>
       <div ref={rawPreRef} className="call-flow-raw-sections">
         {indexedSections.map((section) => (
           <section className="call-flow-raw-section" key={section.key}>
-            {section.label && (
+            {hasText(section.label) && (
               <div className="call-flow-raw-section-title">{section.label}</div>
             )}
             <pre>

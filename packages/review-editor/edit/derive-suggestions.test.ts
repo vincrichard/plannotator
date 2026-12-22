@@ -23,7 +23,7 @@ const splitContentLines = (content: string): string[] => {
     return [];
   }
   const lines = content.split("\n");
-  if (lines[lines.length - 1] === "") {
+  if (lines.at(-1) === "") {
     lines.pop();
   }
   return lines;
@@ -61,6 +61,82 @@ const FILE = [
   "  return a - b;",
   "}",
 ].join("\n");
+
+const POOL = ["alpha", "bravo", "charlie", "delta", "echo"] as const;
+const pickWord = (rand: () => number): string =>
+  POOL[Math.floor(rand() * POOL.length)] ?? "alpha";
+const terminate = (lines: string[]) =>
+  lines.length > 0 ? `${lines.join("\n")}\n` : "";
+
+const generateCase = (
+  rand: () => number
+): {
+  before: string;
+  after: string;
+} => {
+  // 0..8 lines
+  const lineCountBefore = Math.floor(rand() * 9);
+  const beforeLines: string[] = [];
+  for (let i = 0; i < lineCountBefore; i += 1) {
+    beforeLines.push(pickWord(rand));
+  }
+  const afterLines: string[] = [];
+  const maybeInsert = () => {
+    // Insertions between every position (including file start and end)
+    // are what produce adjacent expanding regions.
+    while (rand() < 0.25) {
+      afterLines.push(pickWord(rand));
+    }
+  };
+  maybeInsert();
+  for (const line of beforeLines) {
+    const roll = rand();
+    if (roll < 0.25) {
+      // delete the line
+    } else if (roll < 0.45) {
+      // replace
+      afterLines.push(pickWord(rand));
+    } else {
+      // keep
+      afterLines.push(line);
+    }
+    maybeInsert();
+  }
+
+  return { before: terminate(beforeLines), after: terminate(afterLines) };
+};
+
+const mulberry32 = (seed: number): (() => number) => {
+  const state = Uint32Array.of(seed);
+  const bits = Uint32Array.of(0);
+  const combine = (value: number, mask: number, op: typeof Atomics.or) => {
+    bits[0] = value;
+    op(bits, 0, mask);
+    return Atomics.load(bits, 0);
+  };
+  const shift = (value: number, n: number) => {
+    bits[0] = value;
+    return Math.floor(Atomics.load(bits, 0) / 2 ** n);
+  };
+  return () => {
+    state[0] = Atomics.load(state, 0) + 0x6d_2b_79_f5;
+    const a = Atomics.load(state, 0);
+    const t = Math.imul(
+      combine(a, shift(a, 15), Atomics.xor),
+      combine(a, 1, Atomics.or)
+    );
+    const mixed = combine(
+      t +
+        Math.imul(
+          combine(t, shift(t, 7), Atomics.xor),
+          combine(t, 61, Atomics.or)
+        ),
+      t,
+      Atomics.xor
+    );
+    return combine(mixed, shift(mixed, 14), Atomics.xor) / 4_294_967_296;
+  };
+};
 
 describe("deriveSuggestionHunks", () => {
   test("no-op edit produces no hunks", () => {
@@ -288,59 +364,6 @@ describe("deriveSuggestionHunks", () => {
 
   describe("fuzz: derived hunks never overlap and reconstruct the edit", () => {
     // Deterministic seeded PRNG (mulberry32) so failures are reproducible.
-    const mulberry32 = (seed: number): (() => number) => {
-      let a = seed >>> 0;
-      return () => {
-        a |= 0;
-        a = (a + 0x6d_2b_79_f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-      };
-    };
-
-    const POOL = ["alpha", "bravo", "charlie", "delta", "echo"] as const;
-    const pickWord = (rand: () => number): string =>
-      POOL[Math.floor(rand() * POOL.length)] ?? "alpha";
-
-    const generateCase = (
-      rand: () => number
-    ): {
-      before: string;
-      after: string;
-    } => {
-      // 0..8 lines
-      const lineCountBefore = Math.floor(rand() * 9);
-      const beforeLines: string[] = [];
-      for (let i = 0; i < lineCountBefore; i += 1) {
-        beforeLines.push(pickWord(rand));
-      }
-      const afterLines: string[] = [];
-      const maybeInsert = () => {
-        // Insertions between every position (including file start and end)
-        // are what produce adjacent expanding regions.
-        while (rand() < 0.25) {
-          afterLines.push(pickWord(rand));
-        }
-      };
-      maybeInsert();
-      for (const line of beforeLines) {
-        const roll = rand();
-        if (roll < 0.25) {
-          // delete the line
-        } else if (roll < 0.45) {
-          // replace
-          afterLines.push(pickWord(rand));
-        } else {
-          // keep
-          afterLines.push(line);
-        }
-        maybeInsert();
-      }
-      const terminate = (lines: string[]) =>
-        lines.length > 0 ? `${lines.join("\n")}\n` : "";
-      return { before: terminate(beforeLines), after: terminate(afterLines) };
-    };
 
     test("5000 seeded multi-region edits: zero overlaps, all round-trip", () => {
       const rand = mulberry32(0x5e_ed);

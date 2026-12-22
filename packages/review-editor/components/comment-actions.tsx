@@ -1,5 +1,6 @@
 import React from "react";
 
+import { hasText } from "../utils/values";
 import { CopyButton } from "./copy-button";
 
 interface CommentActionsProps {
@@ -25,11 +26,12 @@ export const CommentActions: React.FC<CommentActionsProps> = ({
   copyText,
   onDelete,
 }) => {
-  if (!onEdit && !copyText && !onDelete) {
+  if (!onEdit && !hasText(copyText) && !onDelete) {
     return null;
   }
   return (
     <div
+      role="presentation"
       className="review-comment-actions mt-1.5 flex items-center justify-end gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
       onClick={(e) => {
         e.stopPropagation();
@@ -37,6 +39,7 @@ export const CommentActions: React.FC<CommentActionsProps> = ({
     >
       {onEdit && (
         <button
+          aria-label="Edit"
           type="button"
           onClick={(e) => {
             e.stopPropagation();
@@ -60,9 +63,10 @@ export const CommentActions: React.FC<CommentActionsProps> = ({
           </svg>
         </button>
       )}
-      {copyText && <CopyButton text={copyText} variant="inline" />}
+      {hasText(copyText) && <CopyButton text={copyText} variant="inline" />}
       {onDelete && (
         <button
+          aria-label="Delete"
           type="button"
           onClick={(e) => {
             e.stopPropagation();

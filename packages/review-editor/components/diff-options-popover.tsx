@@ -21,6 +21,7 @@ const CompactSegmented = <T extends string>({
   <div className="bg-muted/60 flex items-center gap-px rounded-md p-px">
     {options.map((opt) => (
       <button
+        type="button"
         key={opt.value}
         onClick={() => {
           onChange(opt.value);
@@ -56,6 +57,7 @@ const CompactStepper = ({
       <span className="text-muted-foreground text-[11px]">{label}</span>
       <div className="bg-muted/60 flex items-center gap-px rounded-md p-px">
         <button
+          type="button"
           onClick={() => {
             onChange(clamp(value - 1));
           }}
@@ -69,6 +71,7 @@ const CompactStepper = ({
           {value}
         </span>
         <button
+          type="button"
           onClick={() => {
             onChange(clamp(value + 1));
           }}
@@ -93,6 +96,7 @@ const CompactToggle = ({
   label: string;
 }) => (
   <button
+    type="button"
     role="switch"
     aria-checked={checked}
     onClick={() => {
@@ -143,8 +147,11 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
   return (
     <Popover.Root>
       <Popover.Trigger
+        aria-label="Diff options"
         render={
           <button
+            aria-label="Diff display options"
+            type="button"
             data-pn-touch-target
             data-pn-touch-target-icon
             className="text-muted-foreground hover:text-foreground data-popup-open:bg-background data-popup-open:text-foreground flex items-center rounded-md px-2 py-1 transition-colors data-popup-open:shadow-sm"

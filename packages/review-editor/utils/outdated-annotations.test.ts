@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import type { CodeAnnotation } from "@plannotator/ui/types";
 
 import { buildReviewSubmission } from "../components/review-submission-dialog";
+import { must } from "../testing/helpers";
 import {
   exportReviewFeedback,
   OUTDATED_ANNOTATION_LABEL,
@@ -111,8 +112,8 @@ describe("hosted PR review submission", () => {
       undefined,
       new Map([[PR_URL, "now"]])
     );
-    const other = submission.targets.find((t) => t.prUrl === OTHER)!;
-    const here = submission.targets.find((t) => t.prUrl === PR_URL)!;
+    const other = must(submission.targets.find((t) => t.prUrl === OTHER));
+    const here = must(submission.targets.find((t) => t.prUrl === PR_URL));
     expect(other.fileComments.map((c) => c.line)).toEqual([12]);
     expect(other.fileScopedBody).not.toContain(OUTDATED_ANNOTATION_LABEL);
     expect(here.fileComments.map((c) => c.line)).toEqual([20]);

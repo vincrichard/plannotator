@@ -11,10 +11,12 @@ import type {
   CallFlowAdvert,
   CallFlowInstallStatus,
 } from "@plannotator/shared/call-flow-types";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../../testing/helpers";
+import { reviewState } from "../../testing/review-state";
 import { ReviewStateProvider } from "../review-state-context";
 import type { ReviewState } from "../review-state-context";
 import { ReviewCallFlowPanel } from "./review-call-flow-panel";
@@ -36,18 +38,24 @@ const advert = (
     state: "unavailable",
     provider: "calldiff",
     installable: true,
-    ...(hasExplicitInstallPlan
-      ? installPlan === undefined
-        ? {}
-        : { installPlan }
-      : {
-          installPlan: {
-            languageIds: ["javascript-typescript"],
-            labels: ["JavaScript and TypeScript"],
-            changedFiles: 1,
-            installSizeBytes: 32 * 1024 * 1024,
-          },
-        }),
+    ...(() => {
+      if (hasExplicitInstallPlan) {
+        if (installPlan === undefined) {
+          return {};
+        }
+
+        return { installPlan };
+      }
+
+      return {
+        installPlan: {
+          languageIds: ["javascript-typescript"],
+          labels: ["JavaScript and TypeScript"],
+          changedFiles: 1,
+          installSizeBytes: 32 * 1024 * 1024,
+        },
+      };
+    })(),
     ...rest,
   };
 };
@@ -59,7 +67,7 @@ const stateWith = (
 ): ReviewState =>
   // The panel's pre-analysis branches only touch these fields; the partial
   // cast keeps the harness honest about what the funnel depends on.
-  ({
+  reviewState({
     callFlowAdvert,
     callFlowAvailable: callFlowAdvert.available,
     callFlowAnalysis: { status: "idle" },
@@ -72,23 +80,23 @@ const stateWith = (
     onLineSelection: () => {},
     onRequestLineAnnotation: () => {},
     onAddCallFlowAnnotation: () => true,
-  }) as unknown as ReviewState;
+  });
 
-async function render(state: ReviewState) {
+const render = async (state: ReviewState) => {
   if (!host) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
-    root!.render(
+    must(root).render(
       <ReviewStateProvider value={state}>
         <ReviewCallFlowPanel />
       </ReviewStateProvider>
     );
     await Promise.resolve();
   });
-}
+};
 
 const installButton = (): HTMLButtonElement | null =>
   [...(host?.querySelectorAll("button") ?? [])].find((button) =>
@@ -108,12 +116,12 @@ const openLanguagesMenu = async (): Promise<HTMLElement> => {
     ".call-flow-languages-popover"
   );
   expect(popup).not.toBeNull();
-  return popup!;
+  return must(popup);
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -201,12 +209,17 @@ describe("ReviewCallFlowPanel install funnel", () => {
         })
       );
       const stages = [
-        ...(host?.querySelectorAll(".call-flow-install-stages li") ?? []),
+        ...(host?.querySelectorAll<HTMLElement>(
+          ".call-flow-install-stages li"
+        ) ?? []),
       ];
       expect(stages).toHaveLength(4);
-      expect(
-        stages.map((stage) => stage.getAttribute("data-stage-state"))
-      ).toEqual(["complete", "complete", "active", "pending"]);
+      expect(stages.map((stage) => stage.dataset.stageState)).toEqual([
+        "complete",
+        "complete",
+        "active",
+        "pending",
+      ]);
       expect(installButton()).toBeNull();
     }
   );
@@ -224,7 +237,9 @@ describe("ReviewCallFlowPanel install funnel", () => {
               "Call flow requires Node.js 22 or newer, which was not found on PATH.",
             reason: "node-unavailable",
           },
-          () => starts++
+          () => {
+            starts += 1;
+          }
         )
       );
       const text = host?.textContent ?? "";
@@ -263,7 +278,7 @@ describe("ReviewCallFlowPanel install funnel", () => {
           },
         ],
       });
-      const readyState = {
+      const readyState = reviewState({
         ...stateWith(
           callFlowAdvert,
           {
@@ -272,7 +287,9 @@ describe("ReviewCallFlowPanel install funnel", () => {
             languageIds: ["python"],
             currentLanguageId: "python",
           },
-          () => starts++
+          () => {
+            starts += 1;
+          }
         ),
         callFlowAnalysis: {
           status: "ready",
@@ -305,7 +322,7 @@ describe("ReviewCallFlowPanel install funnel", () => {
             ],
           },
         },
-      } as unknown as ReviewState;
+      });
 
       await render(readyState);
       const text = host?.textContent ?? "";
@@ -325,7 +342,12 @@ describe("ReviewCallFlowPanel install funnel", () => {
       await render({
         ...readyState,
         callFlowAdvert: { ...callFlowAdvert, installable: false },
-        callFlowInstall: { status: { state: "idle" }, start: () => starts++ },
+        callFlowInstall: {
+          status: { state: "idle" },
+          start: () => {
+            starts += 1;
+          },
+        },
       });
       expect(host?.textContent).toContain(
         "1 file skipped: Python support not installed"
@@ -381,48 +403,50 @@ describe("ReviewCallFlowPanel install funnel", () => {
         languageIds: ["python"],
         currentLanguageId: "python",
       };
-      await render({
-        ...stateWith(callFlowAdvert, installStatus, (languageIds) => {
-          starts.push([...(languageIds ?? [])]);
-        }),
-        callFlowAnalysis: {
-          status: "ready",
-          data: {
-            status: "ok",
-            snapshotId: "snapshot",
-            provider: "calldiff",
-            version: "0.4.1",
-            from: "before",
-            to: "after",
-            raw: "",
-            trees: [],
-            fileImpacts: {},
-            summary: {
-              entries: 0,
-              changedNodes: 0,
-              added: 0,
-              removed: 0,
-              impactedFiles: 0,
-              warnings: 0,
+      await render(
+        reviewState({
+          ...stateWith(callFlowAdvert, installStatus, (languageIds) => {
+            starts.push([...(languageIds ?? [])]);
+          }),
+          callFlowAnalysis: {
+            status: "ready",
+            data: {
+              status: "ok",
+              snapshotId: "snapshot",
+              provider: "calldiff",
+              version: "0.4.1",
+              from: "before",
+              to: "after",
+              raw: "",
+              trees: [],
+              fileImpacts: {},
+              summary: {
+                entries: 0,
+                changedNodes: 0,
+                added: 0,
+                removed: 0,
+                impactedFiles: 0,
+                warnings: 0,
+              },
+              diagnostics: [],
+              skippedLanguages: [
+                {
+                  id: "python",
+                  label: "Python",
+                  files: ["tool.py"],
+                  installSizeBytes: 1024 * 1024,
+                },
+                {
+                  id: "go",
+                  label: "Go",
+                  files: ["tool.go"],
+                  installSizeBytes: 1024 * 1024,
+                },
+              ],
             },
-            diagnostics: [],
-            skippedLanguages: [
-              {
-                id: "python",
-                label: "Python",
-                files: ["tool.py"],
-                installSizeBytes: 1024 * 1024,
-              },
-              {
-                id: "go",
-                label: "Go",
-                files: ["tool.go"],
-                installSizeBytes: 1024 * 1024,
-              },
-            ],
           },
-        },
-      } as unknown as ReviewState);
+        })
+      );
 
       const languageMenu = await openLanguagesMenu();
       const languageRows = [...languageMenu.querySelectorAll("li")];
@@ -474,45 +498,47 @@ describe("ReviewCallFlowPanel install funnel", () => {
           },
         ],
       });
-      await render({
-        ...stateWith(callFlowAdvert, {
-          state: "running",
-          stage: "installing-deps",
-          languageIds: ["python"],
-          currentLanguageId: "python",
-        }),
-        callFlowAnalysis: {
-          status: "ready",
-          data: {
-            status: "ok",
-            snapshotId: "snapshot",
-            provider: "calldiff",
-            version: "0.4.1",
-            from: "before",
-            to: "after",
-            raw: "",
-            trees: [],
-            fileImpacts: {},
-            summary: {
-              entries: 0,
-              changedNodes: 0,
-              added: 0,
-              removed: 0,
-              impactedFiles: 0,
-              warnings: 0,
-            },
-            diagnostics: [],
-            skippedLanguages: [
-              {
-                id: "python",
-                label: "Python",
-                files: ["tool.py"],
-                installSizeBytes: 1024 * 1024,
+      await render(
+        reviewState({
+          ...stateWith(callFlowAdvert, {
+            state: "running",
+            stage: "installing-deps",
+            languageIds: ["python"],
+            currentLanguageId: "python",
+          }),
+          callFlowAnalysis: {
+            status: "ready",
+            data: {
+              status: "ok",
+              snapshotId: "snapshot",
+              provider: "calldiff",
+              version: "0.4.1",
+              from: "before",
+              to: "after",
+              raw: "",
+              trees: [],
+              fileImpacts: {},
+              summary: {
+                entries: 0,
+                changedNodes: 0,
+                added: 0,
+                removed: 0,
+                impactedFiles: 0,
+                warnings: 0,
               },
-            ],
+              diagnostics: [],
+              skippedLanguages: [
+                {
+                  id: "python",
+                  label: "Python",
+                  files: ["tool.py"],
+                  installSizeBytes: 1024 * 1024,
+                },
+              ],
+            },
           },
-        },
-      } as unknown as ReviewState);
+        })
+      );
 
       expect(host?.textContent).toContain(
         "Installing support in the background…"

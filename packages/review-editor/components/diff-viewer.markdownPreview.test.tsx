@@ -21,28 +21,35 @@ import {
 
 import type { CodeAnnotation, SelectedLineRange } from "@plannotator/ui/types";
 import { setExtraMarkdownExtensions } from "@plannotator/ui/utils/markdown-extensions";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import {
+  setDocumentURL,
+  requestUrl,
+  stubFetchFn,
+  must,
+  act,
+  actSync,
+} from "../testing/helpers";
 import { markdownPreviewImageUrl } from "../utils/markdown-preview";
 
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef(() => null),
 }));
 
@@ -55,7 +62,7 @@ const PREVIEW = "[data-markdown-preview]";
 
 const contentLines = (content: string): string[] => {
   const lines = content.split("\n");
-  if (lines[lines.length - 1] === "") {
+  if (lines.at(-1) === "") {
     lines.pop();
   }
   return lines;
@@ -95,6 +102,103 @@ interface Contents {
 }
 type ViewProps = Partial<React.ComponentProps<typeof DiffViewer>>;
 
+const linkByText = (
+  el: HTMLElement,
+  text: string
+): HTMLAnchorElement | undefined =>
+  [...el.querySelectorAll<HTMLAnchorElement>("a")].find(
+    (a) => a.textContent?.trim() === text
+  );
+
+const click = (target: Element): MouseEvent => {
+  const event = new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+  });
+  actSync(() => {
+    target.dispatchEvent(event);
+  });
+  return event;
+};
+
+const imageUrl = (doc: string, src: string, side: "old" | "new" = "new") =>
+  markdownPreviewImageUrl({ doc, side, src, snapshot: "snap-1" });
+
+const isPreviewOn = (el: HTMLElement): boolean => {
+  const view = el.querySelector<HTMLElement>(TOGGLE)?.dataset.markdownView;
+  return view !== null && view !== undefined && view !== "source";
+};
+
+const togglePreview = async (el: HTMLElement) => {
+  const on = isPreviewOn(el);
+  await act(async () => {
+    must(el.querySelector<HTMLButtonElement>(TOGGLE)).click();
+    await Bun.sleep(20);
+  });
+  const resolveTarget = () => {
+    if (on) {
+      return "source";
+    }
+
+    if (document.querySelector('[data-markdown-view-option="changes"]')) {
+      return "changes";
+    }
+
+    return "read";
+  };
+  const target = resolveTarget();
+  await act(async () => {
+    must(
+      document.querySelector<HTMLElement>(
+        `[data-markdown-view-option="${target}"]`
+      )
+    ).click();
+    await Bun.sleep(10);
+  });
+  if (on) {
+    return;
+  }
+  const start = Date.now();
+  const waitForMount = async (): Promise<void> => {
+    if (
+      el.querySelector('[data-markdown-preview-view="pending"]') ||
+      !el.querySelector(PREVIEW)
+    ) {
+      if (Date.now() - start > 3000) {
+        throw new Error("the preview did not mount");
+      }
+      await act(async () => {
+        await Bun.sleep(20);
+      });
+      await waitForMount();
+    }
+  };
+  await waitForMount();
+  await act(async () => {
+    await Bun.sleep(20);
+  });
+};
+
+const view = (props: ViewProps) => (
+  <DiffViewer
+    patch=""
+    filePath="README.md"
+    diffStyle="unified"
+    annotations={[]}
+    selectedAnnotationId={null}
+    scrollTargetAnnotation={null}
+    pendingSelection={null}
+    onLineSelection={() => {}}
+    onAddAnnotation={() => {}}
+    onAddFileComment={() => {}}
+    onEditAnnotation={() => {}}
+    onSelectAnnotation={() => {}}
+    onDeleteAnnotation={() => {}}
+    {...props}
+  />
+);
+
 describe.if(hasDom)("Markdown preview (DOM)", () => {
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
@@ -104,162 +208,62 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
   // parse against about:blank; give the page an http origin, as the review
   // app has, so only the error events a test dispatches count. (Image loading
   // itself stays off in happy-dom.)
-  interface HappyWindow {
-    happyDOM?: { setURL?: (url: string) => void };
-  }
   let originalUrl = "";
   beforeAll(() => {
     originalUrl = window.location.href;
-    (window as unknown as HappyWindow).happyDOM?.setURL?.(
-      "http://localhost:19611/"
-    );
+    setDocumentURL("http://localhost:19611/");
   });
   afterAll(() => {
-    (window as unknown as HappyWindow).happyDOM?.setURL?.(originalUrl);
+    setDocumentURL(originalUrl);
   });
 
-  const view = (props: ViewProps) => (
-    <DiffViewer
-      patch=""
-      filePath="README.md"
-      diffStyle="unified"
-      annotations={[]}
-      selectedAnnotationId={null}
-      scrollTargetAnnotation={null}
-      pendingSelection={null}
-      onLineSelection={() => {}}
-      onAddAnnotation={() => {}}
-      onAddFileComment={() => {}}
-      onEditAnnotation={() => {}}
-      onSelectAnnotation={() => {}}
-      onDeleteAnnotation={() => {}}
-      {...props}
-    />
-  );
-
-  async function render(
+  const render = async (
     props: ViewProps,
     contents: Contents | "fail" | "stale-snapshot"
-  ) {
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      const url = String(input);
+  ) => {
+    globalThis.fetch = stubFetchFn((input: RequestInfo | URL) => {
+      const url = requestUrl(input);
       if (
         url.startsWith("/api/file-content") &&
         contents === "stale-snapshot"
       ) {
-        return new Response(
-          JSON.stringify({ error: "Diff snapshot is stale" }),
+        return Response.json(
+          { error: "Diff snapshot is stale" },
           { status: 409 }
         );
       }
       if (url.startsWith("/api/file-content") && contents !== "fail") {
-        return new Response(JSON.stringify(contents), {
+        return Response.json(contents, {
           headers: { "content-type": "application/json" },
         });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(view(props));
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
+      must(root).render(view(props));
+      await Bun.sleep(25);
     });
     return host;
-  }
+  };
 
   const rerender = async (props: ViewProps) => {
     await act(async () => {
-      root!.render(view(props));
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      must(root).render(view(props));
+      await Bun.sleep(10);
     });
-  };
-
-  const isPreviewOn = (el: HTMLElement): boolean => {
-    const view = el.querySelector(TOGGLE)?.getAttribute("data-markdown-view");
-    return view != null && view !== "source";
   };
 
   // Source <-> rendered (Changes, or Read where a file has no Changes).
   // Turning a rendered view on waits for its (lazily loaded) view to mount.
-  const togglePreview = async (el: HTMLElement) => {
-    const on = isPreviewOn(el);
-    await act(async () => {
-      el.querySelector<HTMLButtonElement>(TOGGLE)!.click();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
-    });
-    const target = on
-      ? "source"
-      : document.querySelector('[data-markdown-view-option="changes"]')
-        ? "changes"
-        : "read";
-    await act(async () => {
-      document
-        .querySelector<HTMLElement>(`[data-markdown-view-option="${target}"]`)!
-        .click();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
-    });
-    if (on) {
-      return;
-    }
-    const start = Date.now();
-    while (
-      el.querySelector('[data-markdown-preview-view="pending"]') ||
-      !el.querySelector(PREVIEW)
-    ) {
-      if (Date.now() - start > 3000) {
-        throw new Error("the preview did not mount");
-      }
-      await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 20);
-        });
-      });
-    }
-    await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
-    });
-  };
-
-  const imageUrl = (doc: string, src: string, side: "old" | "new" = "new") =>
-    markdownPreviewImageUrl({ doc, side, src, snapshot: "snap-1" });
-
-  function click(target: Element): MouseEvent {
-    const event = new MouseEvent("click", {
-      bubbles: true,
-      cancelable: true,
-      button: 0,
-    });
-    act(() => {
-      target.dispatchEvent(event);
-    });
-    return event;
-  }
-
-  const linkByText = (
-    el: HTMLElement,
-    text: string
-  ): HTMLAnchorElement | undefined =>
-    [...el.querySelectorAll<HTMLAnchorElement>("a")].find(
-      (a) => a.textContent?.trim() === text
-    );
 
   afterEach(async () => {
     if (root) {
-      await act(async () => {
-        root!.unmount();
+      await act(() => {
+        must(root).unmount();
       });
       root = null;
     }
@@ -287,7 +291,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         filePath: "docs/README.md",
         status: "added",
         reviewFilePaths: new Set(["docs/README.md", "docs/setup.md"]),
-        onOpenReviewFile: (path) => opened.push(path),
+        onOpenReviewFile: (path) => {
+          opened.push(path);
+        },
       },
       { oldContent: null, newContent: LINKS_DOC }
     );
@@ -295,7 +301,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     expect(el.querySelector(PREVIEW)).not.toBeNull();
 
     // A file in this review opens in the review; the click never navigates.
-    const setup = linkByText(el, "the setup")!;
+    const setup = must(linkByText(el, "the setup"));
     expect(click(setup).defaultPrevented).toBe(true);
     expect(opened).toEqual(["docs/setup.md"]);
 
@@ -304,23 +310,25 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       ...el.querySelectorAll('[data-local-link="unavailable"]'),
     ].find((node) => node.textContent === "outside");
     expect(outside).toBeDefined();
-    expect(outside!.getAttribute("title")).toBe("Not in this review");
+    expect(must(outside).getAttribute("title")).toBe("Not in this review");
     expect(linkByText(el, "outside")).toBeUndefined();
 
     // External links open a new tab, never this one.
-    const web = linkByText(el, "web")!;
+    const web = must(linkByText(el, "web"));
     expect(web.getAttribute("target")).toBe("_blank");
     expect(web.getAttribute("rel")).toContain("noopener");
 
     // An in-page anchor does not change the review tab's location.
-    expect(click(linkByText(el, "section")!).defaultPrevented).toBe(true);
+    expect(click(must(linkByText(el, "section"))).defaultPrevented).toBe(true);
 
     // Raw HTML links follow the same rule.
-    expect(click(linkByText(el, "raw setup")!).defaultPrevented).toBe(true);
+    expect(click(must(linkByText(el, "raw setup"))).defaultPrevented).toBe(
+      true
+    );
     expect(opened).toEqual(["docs/setup.md", "docs/setup.md"]);
-    const rawNope = [...el.querySelectorAll("a")].find(
-      (a) => a.textContent === "raw nope"
-    )!;
+    const rawNope = must(
+      [...el.querySelectorAll("a")].find((a) => a.textContent === "raw nope")
+    );
     expect(rawNope.hasAttribute("href")).toBe(false);
   });
 
@@ -332,7 +340,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         patch: addedPatch("notes.md", doc),
         filePath: "notes.md",
         status: "added",
-        onAddFileComment: (text) => comments.push(text),
+        onAddFileComment: (text) => {
+          comments.push(text);
+        },
       },
       { oldContent: null, newContent: doc }
     );
@@ -340,12 +350,12 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     expect(isPreviewOn(el)).toBe(true);
 
     await act(async () => {
-      el.querySelector<HTMLButtonElement>(
-        'button[title="Add file-scoped comment"]'
-      )!.click();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      must(
+        el.querySelector<HTMLButtonElement>(
+          'button[title="Add file-scoped comment"]'
+        )
+      ).click();
+      await Bun.sleep(10);
     });
     expect(document.body.querySelector("textarea")).not.toBeNull();
     expect(isPreviewOn(el)).toBe(true);
@@ -408,12 +418,13 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       activeSearchMatch: {
         id: "m1",
         filePath: "doc.md",
-        side: "new",
+        side: "addition",
+        snippet: "Body",
         lineNumber: 3,
         text: "Body",
         matchStart: 0,
         matchEnd: 4,
-      } as never,
+      },
     });
     expect(isPreviewOn(el)).toBe(false);
 
@@ -427,12 +438,13 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       activeSearchMatch: {
         id: "m1",
         filePath: "doc.md",
-        side: "new",
+        side: "addition",
+        snippet: "Body",
         lineNumber: 3,
         text: "Body",
         matchStart: 0,
         matchEnd: 4,
-      } as never,
+      },
       pendingSelection: range,
     });
     expect(isPreviewOn(el)).toBe(false);
@@ -448,7 +460,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         status: "added",
         isFocused: true,
         pendingSelection: { start: 1, end: 1, side: "additions" },
-        onLineSelection: (range) => selections.push(range),
+        onLineSelection: (range) => {
+          selections.push(range);
+        },
       },
       { oldContent: null, newContent: doc }
     );
@@ -493,12 +507,11 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     await togglePreview(stale);
     expect(stale.querySelector(`${PREVIEW} h1`)).toBeNull();
     expect(
-      stale
-        .querySelector("[data-markdown-preview-state]")
-        ?.getAttribute("data-markdown-preview-state")
+      stale.querySelector<HTMLElement>("[data-markdown-preview-state]")?.dataset
+        .markdownPreviewState
     ).toBe("stale");
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
     root = null;
     host?.remove();
@@ -514,12 +527,11 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     await togglePreview(failed);
     expect(failed.querySelector(`${PREVIEW} h1`)).toBeNull();
     expect(
-      failed
-        .querySelector("[data-markdown-preview-state]")
-        ?.getAttribute("data-markdown-preview-state")
+      failed.querySelector<HTMLElement>("[data-markdown-preview-state]")
+        ?.dataset.markdownPreviewState
     ).toBe("unavailable");
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
     root = null;
     host?.remove();
@@ -536,9 +548,8 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     );
     await togglePreview(staleDiff);
     expect(
-      staleDiff
-        .querySelector("[data-markdown-preview-state]")
-        ?.getAttribute("data-markdown-preview-state")
+      staleDiff.querySelector<HTMLElement>("[data-markdown-preview-state]")
+        ?.dataset.markdownPreviewState
     ).toBe("stale");
   });
 
@@ -554,19 +565,28 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       { oldContent: null, newContent: doc }
     );
     await togglePreview(el);
-    const heading = el.querySelector(`${PREVIEW} h2`)!;
+    const heading = must(el.querySelector(`${PREVIEW} h2`));
     expect(heading.id).toBe("section-two");
-    let scrolled: Element | null = null;
-    const original = Element.prototype.scrollIntoView;
+    const scrolled: Element[] = [];
+    const original = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "scrollIntoView"
+    );
     Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
-      scrolled = this;
+      scrolled.push(this);
     };
     try {
-      expect(click(linkByText(el, "part two")!).defaultPrevented).toBe(true);
+      expect(click(must(linkByText(el, "part two"))).defaultPrevented).toBe(
+        true
+      );
     } finally {
-      Element.prototype.scrollIntoView = original;
+      if (original) {
+        Object.defineProperty(Element.prototype, "scrollIntoView", original);
+      } else {
+        Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      }
     }
-    expect<Element | null>(scrolled).toBe(heading);
+    expect(scrolled.at(-1)).toBe(heading);
   });
 
   test("responsive images, <picture> sources and videos never load from the page", async () => {
@@ -593,7 +613,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       { oldContent: null, newContent: doc }
     );
     await togglePreview(el);
-    const preview = el.querySelector(PREVIEW)!;
+    const preview = must(el.querySelector(PREVIEW));
     expect(preview.querySelector("[srcset]")).toBeNull();
     expect(preview.querySelector("source")).toBeNull();
     expect(preview.querySelector("video")).toBeNull();
@@ -601,9 +621,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       preview.querySelector('img[alt="themed"]')?.getAttribute("src")
     ).toBe(imageUrl("docs/README.md", "img/light.png"));
     // Every remaining image goes through the per-revision route or is a placeholder.
-    for (const img of [...preview.querySelectorAll("img")]) {
+    for (const img of preview.querySelectorAll("img")) {
       expect(
-        img.getAttribute("src")!.startsWith("/api/review-markdown-image?")
+        must(img.getAttribute("src")).startsWith("/api/review-markdown-image?")
       ).toBe(true);
     }
     const labels = [
@@ -613,9 +633,10 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
 
     // An image the server refuses (an absolute path, say) shows the
     // placeholder instead of a broken image once it fails to load.
-    const absent =
-      preview.querySelector<HTMLImageElement>('img[alt="absent"]')!;
-    await act(async () => {
+    const absent = must(
+      preview.querySelector<HTMLImageElement>('img[alt="absent"]')
+    );
+    await act(() => {
       absent.dispatchEvent(new Event("error"));
     });
     expect(preview.querySelector('img[alt="absent"]')).toBeNull();
@@ -624,7 +645,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         (n) => n.textContent
       )
     ).toContain("absent");
-    const raw = preview.querySelector<HTMLImageElement>('img[alt="hi-dpi"]')!;
+    const raw = must(
+      preview.querySelector<HTMLImageElement>('img[alt="hi-dpi"]')
+    );
     raw.dispatchEvent(new Event("error"));
     expect(preview.querySelector('img[alt="hi-dpi"]')).toBeNull();
   });
@@ -680,7 +703,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     const placeholders = [
       ...el.querySelectorAll(`${PREVIEW} [data-image-unavailable]`),
     ].map((n) => n.textContent);
-    expect(placeholders.sort()).toEqual(["near", "raw"]);
+    expect(placeholders.toSorted()).toEqual(["near", "raw"]);
   });
 
   test("the toggle appears only where a preview can work", async () => {
@@ -695,7 +718,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       },
       { oldContent: null, newContent: doc }
     );
-    expect(el.querySelector(TOGGLE)).toBeNull();
+    expect(el.querySelector<HTMLElement>(TOGGLE)).toBeNull();
 
     // A rename away from Markdown previews nothing.
     await rerender({
@@ -704,7 +727,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       oldPath: "a.md",
       status: "renamed",
     });
-    expect(el.querySelector(TOGGLE)).toBeNull();
+    expect(el.querySelector<HTMLElement>(TOGGLE)).toBeNull();
 
     // `.markdown` is Markdown.
     await rerender({
@@ -712,7 +735,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       filePath: "a.markdown",
       status: "added",
     });
-    expect(el.querySelector(TOGGLE)).not.toBeNull();
+    expect(el.querySelector<HTMLElement>(TOGGLE)).not.toBeNull();
 
     // So is an extension listed in `markdownExtensions`.
     await rerender({
@@ -720,7 +743,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       filePath: "book.livemd",
       status: "added",
     });
-    expect(el.querySelector(TOGGLE)).toBeNull();
+    expect(el.querySelector<HTMLElement>(TOGGLE)).toBeNull();
     setExtraMarkdownExtensions([".livemd"]);
     await rerender({
       patch: addedPatch("book.livemd", doc),
@@ -728,18 +751,17 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       status: "added",
       isFocused: true,
     });
-    expect(el.querySelector(TOGGLE)).not.toBeNull();
+    expect(el.querySelector<HTMLElement>(TOGGLE)).not.toBeNull();
 
     // An added file has no Changes view: rendered means Read.
     await togglePreview(el);
-    el = host!;
-    expect(el.querySelector(TOGGLE)?.getAttribute("data-markdown-view")).toBe(
+    el = must(host);
+    expect(el.querySelector<HTMLElement>(TOGGLE)?.dataset.markdownView).toBe(
       "read"
     );
     expect(
-      el
-        .querySelector("[data-markdown-preview-view]")
-        ?.getAttribute("data-markdown-preview-view")
+      el.querySelector<HTMLElement>("[data-markdown-preview-view]")?.dataset
+        .markdownPreviewView
     ).toBe("whole");
 
     // A server that does not advertise the preview shows no switch.
@@ -749,7 +771,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       status: "added",
       markdownPreviewSupported: false,
     });
-    expect(el.querySelector(TOGGLE)).toBeNull();
+    expect(el.querySelector<HTMLElement>(TOGGLE)).toBeNull();
   });
 
   test("while All files holds the file in an edit session, its menu here is disabled and says why", async () => {
@@ -763,7 +785,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       },
       { oldContent: null, newContent: doc }
     );
-    const button = el.querySelector<HTMLButtonElement>(TOGGLE)!;
+    const button = must(el.querySelector<HTMLButtonElement>(TOGGLE));
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("title")).toBe("Finish editing first");
   });
@@ -791,15 +813,15 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       { oldContent: oldDoc, newContent: newDoc }
     );
     await togglePreview(el);
-    expect(el.querySelector("[data-markdown-preview-large]")).not.toBeNull();
+    expect(
+      el.querySelector<HTMLElement>("[data-markdown-preview-large]")
+    ).not.toBeNull();
     expect(el.querySelector(`${PREVIEW} h1`)).toBeNull();
     await act(async () => {
-      el.querySelector<HTMLButtonElement>(
-        "[data-markdown-preview-anyway]"
-      )!.click();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      must(
+        el.querySelector<HTMLButtonElement>("[data-markdown-preview-anyway]")
+      ).click();
+      await Bun.sleep(10);
     });
     // The rendered diff: the old heading struck, the new one added.
     expect(
@@ -824,17 +846,20 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       side: "new",
       text: "on the file",
       createdAt: 1,
-    } as CodeAnnotation;
+    } satisfies CodeAnnotation;
     const el = await render(
       { patch, filePath: "assets/logo.png", annotations: [fileComment] },
       { oldContent: null, newContent: null }
     );
-    const notice = el.querySelector("[data-binary-file-notice]")!;
-    const banner = el.querySelector('[data-annotation-id="file-1"]')!;
+    const notice = must(el.querySelector("[data-binary-file-notice]"));
+    const banner = must(el.querySelector('[data-annotation-id="file-1"]'));
     expect(notice).not.toBeNull();
     expect(banner).not.toBeNull();
     expect(
-      notice.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING
+      notice.compareDocumentPosition(banner) ===
+        Node.DOCUMENT_POSITION_FOLLOWING ||
+        notice.compareDocumentPosition(banner) ===
+          Node.DOCUMENT_POSITION_FOLLOWING + Node.DOCUMENT_POSITION_CONTAINED_BY
     ).toBeTruthy();
   });
 });

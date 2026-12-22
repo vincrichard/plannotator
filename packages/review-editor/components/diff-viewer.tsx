@@ -2,6 +2,11 @@ import { getSingularPatch, processFile } from "@pierre/diffs";
 import type { DiffTokenEventBaseProps } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import type { DiffLineAnnotation } from "@pierre/diffs/react";
+import {
+  isContentlessBinaryPatch,
+  isImagePreviewCandidate,
+  isOversizedReviewStubPatch,
+} from "@plannotator/shared/diff-paths";
 import { CommentPopover } from "@plannotator/ui/components/comment-popover";
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
 import { useOverlayViewport } from "@plannotator/ui/hooks/use-overlay-viewport";
@@ -24,46 +29,29 @@ import React, {
   useState,
 } from "react";
 
+import type { AIChatEntry } from "../hooks/use-ai-chat";
 import { useFileContents } from "../hooks/use-file-contents";
 import type { ReviewFileContents } from "../hooks/use-file-contents";
-import { usePierreTheme } from "../hooks/use-pierre-theme";
-import {
-  useDiscussionAnnotations,
-  useReviewDiscussions,
-} from "../hooks/use-review-discussions";
-import { inlineAnnotationLine } from "../utils/annotation-range";
-import { buildCodeNavRequest } from "../utils/build-code-nav-request";
-import { detectLanguage } from "../utils/detect-language";
-import { diffKey } from "../utils/patch-files";
-import { useWorkerPoolThemeSync } from "../worker-pool";
-import { FileHeader } from "./file-header";
-import { ToolbarHost } from "./toolbar-host";
-import type { ToolbarHostHandle } from "./toolbar-host";
-// Lazy: the rendered views bring the text highlighter (which needs a DOM at
-// import), so it loads the first time a file is shown as Changes or Read.
-// (The single-file build inlines the chunk; no diagram engine is in it:
-// diagram fences render as code.)
-const MarkdownFilePreview = React.lazy(async () => ({
-  default: (await import("./markdown-file-preview")).MarkdownFilePreview,
-}));
-import {
-  isContentlessBinaryPatch,
-  isImagePreviewCandidate,
-  isOversizedReviewStubPatch,
-} from "@plannotator/shared/diff-paths";
-
-import type { AIChatEntry } from "../hooks/use-ai-chat";
 import {
   fileViewOfRendered,
   renderedViewOf,
 } from "../hooks/use-markdown-preview";
 import type { MarkdownPreviewView } from "../hooks/use-markdown-preview";
+import { useOnLayoutChange, useOnChange } from "../hooks/use-on-change";
+import { usePierreTheme } from "../hooks/use-pierre-theme";
+import {
+  useDiscussionAnnotations,
+  useReviewDiscussions,
+} from "../hooks/use-review-discussions";
 import type { AnnotationScrollTarget } from "../types";
 import { lineAnnotationMetadata } from "../utils/annotation-display";
+import { inlineAnnotationLine } from "../utils/annotation-range";
 import {
   isFileScopedAnnotation,
   lineRangeForAnnotation,
 } from "../utils/annotation-scope";
+import { buildCodeNavRequest } from "../utils/build-code-nav-request";
+import { detectLanguage } from "../utils/detect-language";
 import {
   getLineNumberFromNode,
   getSideFromNode,
@@ -82,6 +70,7 @@ import {
 import type { MarkdownFileView } from "../utils/markdown-preview";
 import { decorateMethodContext } from "../utils/method-context";
 import { isContentConsistentWithPatch } from "../utils/patch-consistency";
+import { diffKey } from "../utils/patch-files";
 import type { ReviewSearchMatch } from "../utils/review-search";
 import {
   applySearchHighlights,
@@ -91,14 +80,28 @@ import {
   retryScrollToSearchMatch,
   swapActiveSearchHighlight,
 } from "../utils/review-search-highlight";
+import { noop, customStyle, defined, hasText, textOr } from "../utils/values";
+import { useWorkerPoolThemeSync } from "../worker-pool";
 import { BinaryFileNotice } from "./binary-file-notice";
 import { DiffHScrollbar } from "./diff-h-scrollbar";
 import { FileCommentBanner } from "./file-comment-banner";
+import { FileHeader } from "./file-header";
 import { ImageDiffPreview } from "./image-diff-preview";
 import { InlineAIMarker } from "./inline-ai-marker";
 import { InlineAnnotation } from "./inline-annotation";
 import { MarkdownViewMenu } from "./markdown-view-menu";
 import { OversizedFileNotice } from "./oversized-file-notice";
+import { ToolbarHost } from "./toolbar-host";
+import type { ToolbarHostHandle } from "./toolbar-host";
+// Lazy: the rendered views bring the text highlighter (which needs a DOM at
+// import), so it loads the first time a file is shown as Changes or Read.
+// (The single-file build inlines the chunk; no diagram engine is in it:
+// diagram fences render as code.)
+const MarkdownFilePreview = React.lazy(async () => {
+  const { MarkdownFilePreview: Component } =
+    await import("./markdown-file-preview");
+  return { default: Component };
+});
 
 interface PierreDiffContentProps {
   onRendered: (node: HTMLElement) => void;
@@ -238,31 +241,35 @@ const PierreDiffContent = React.memo(
     />
   ),
   (prev, next) =>
-    prev.onRendered === next.onRendered &&
-    prev.filePath === next.filePath &&
-    prev.fileDiff === next.fileDiff &&
+    (
+      [
+        "onRendered",
+        "filePath",
+        "fileDiff",
+        "diffStyle",
+        "diffOverflow",
+        "diffIndicators",
+        "lineDiffType",
+        "disableLineNumbers",
+        "disableBackground",
+        "expandUnchanged",
+        "mergedAnnotations",
+        "pendingSelection",
+        "onLineSelectionEnd",
+        "onLineSelectionChange",
+        "onGutterUtilityClick",
+        "renderAnnotation",
+        "onTokenClick",
+        "onTokenEnter",
+        "onTokenLeave",
+      ] as const
+    ).every((key) => prev[key] === next[key]) &&
     prev.pierreTheme.type === next.pierreTheme.type &&
     prev.pierreTheme.css === next.pierreTheme.css &&
     prev.pierreTheme.syntaxTheme?.dark === next.pierreTheme.syntaxTheme?.dark &&
-    prev.pierreTheme.syntaxTheme?.light ===
-      next.pierreTheme.syntaxTheme?.light &&
-    prev.diffStyle === next.diffStyle &&
-    prev.diffOverflow === next.diffOverflow &&
-    prev.diffIndicators === next.diffIndicators &&
-    prev.lineDiffType === next.lineDiffType &&
-    prev.disableLineNumbers === next.disableLineNumbers &&
-    prev.disableBackground === next.disableBackground &&
-    prev.expandUnchanged === next.expandUnchanged &&
-    prev.mergedAnnotations === next.mergedAnnotations &&
-    prev.pendingSelection === next.pendingSelection &&
-    prev.onLineSelectionEnd === next.onLineSelectionEnd &&
-    prev.onLineSelectionChange === next.onLineSelectionChange &&
-    prev.onGutterUtilityClick === next.onGutterUtilityClick &&
-    prev.renderAnnotation === next.renderAnnotation &&
-    prev.onTokenClick === next.onTokenClick &&
-    prev.onTokenEnter === next.onTokenEnter &&
-    prev.onTokenLeave === next.onTokenLeave
+    prev.pierreTheme.syntaxTheme?.light === next.pierreTheme.syntaxTheme?.light
 );
+PierreDiffContent.displayName = "PierreDiffContent";
 
 interface DiffViewerProps {
   patch: string;
@@ -352,7 +359,9 @@ interface DiffViewerProps {
   activeSearchMatch?: ReviewSearchMatch | null | undefined;
   // AI props
   aiAvailable?: boolean | undefined;
-  onAskAI?: ((question: string) => void | Promise<boolean | void>) | undefined;
+  onAskAI?:
+    | ((question: string) => undefined | Promise<boolean | undefined>)
+    | undefined;
   isAILoading?: boolean | undefined;
   onViewAIResponse?: ((questionId?: string) => void) | undefined;
   aiMessages?: AIChatEntry[] | undefined;
@@ -403,89 +412,131 @@ const MarkdownPreviewPending: React.FC = () => (
     data-markdown-preview=""
     data-markdown-preview-view="pending"
   >
-    <div
-      role="status"
+    <output
       data-markdown-preview-state="loading"
       className="border-border/60 bg-muted/20 text-muted-foreground mx-auto max-w-3xl rounded-md border p-4 text-sm"
     >
       Loading the full Markdown file…
-    </div>
+    </output>
   </div>
 );
 
-export const DiffViewer: React.FC<DiffViewerProps> = ({
-  patch,
-  fileOccurrence,
-  filePath,
-  fileContents: suppliedFileContents,
-  oldPath,
-  status,
-  reviewBase,
-  reviewSnapshotId,
+const emptyAiHistoryMessages: never[] = [];
+const emptyAiMessages: never[] = [];
+const emptySearchMatches: never[] = [];
+const getDiffViewerDefaults = ({
   imagePreviewAvailable = false,
-  imageSnapshotId,
   contextExpansionAvailable = true,
-  prUrl,
-  prDiffScope,
   isFocused = false,
-  diffStyle,
-  diffOverflow,
   diffIndicators = "bars",
-  lineDiffType,
-  disableLineNumbers,
-  disableBackground,
-  expandUnchanged,
-  fontFamily,
-  fontSize,
-  annotations: reviewAnnotations,
-  selectedAnnotationId,
-  scrollTargetAnnotation,
-  pendingSelection,
   compactTouchLayout = false,
-  onLineSelection,
-  onAddAnnotation,
-  onAddFileComment,
-  onEditAnnotation,
-  onSelectAnnotation,
-  onDeleteAnnotation,
   isViewed = false,
-  onToggleViewed,
   showViewedControls = true,
   isGenerated = false,
   collapsed = false,
-  onToggleCollapsed,
   isStaged = false,
   isStaging = false,
-  onStage,
   canStage = false,
   showStageControls = true,
-  stageError,
   searchQuery = "",
-  searchMatches = [],
+  searchMatches = emptySearchMatches,
   activeSearchMatchId = null,
-  activeSearchMatch = null,
-  aiAvailable = false,
-  onAskAI,
-  isAILoading = false,
-  onViewAIResponse,
-  aiMessages = [],
-  onClickAIMarker,
-  aiHistoryMessages = [],
-  onCodeNavRequest,
-  onTokenHoverEnter,
-  onTokenHoverLeave,
-  reviewFilePaths,
-  onOpenReviewFile,
-  markdownView: markdownViewProp,
-  onMarkdownViewChange,
-  markdownPreviewSupported = true,
-  markdownViewDisabledReason = null,
-}) => {
-  const pierreTheme = usePierreTheme({
+}: DiffViewerProps) => ({
+  imagePreviewAvailable,
+  contextExpansionAvailable,
+  isFocused,
+  diffIndicators,
+  compactTouchLayout,
+  isViewed,
+  showViewedControls,
+  isGenerated,
+  collapsed,
+  isStaged,
+  isStaging,
+  canStage,
+  showStageControls,
+  searchQuery,
+  searchMatches,
+  activeSearchMatchId,
+});
+
+export const DiffViewer: React.FC<DiffViewerProps> = (viewProps) => {
+  const {
+    patch,
+    fileOccurrence,
+    filePath,
+    fileContents: suppliedFileContents,
+    oldPath,
+    status,
+    reviewBase,
+    reviewSnapshotId,
+    imageSnapshotId,
+    prUrl,
+    prDiffScope,
+    diffStyle,
+    diffOverflow,
+    lineDiffType,
+    disableLineNumbers,
+    disableBackground,
+    expandUnchanged,
+    fontFamily,
+    fontSize,
+    annotations: reviewAnnotations,
+    selectedAnnotationId,
+    scrollTargetAnnotation,
+    pendingSelection,
+    onLineSelection,
+    onAddAnnotation,
+    onAddFileComment,
+    onEditAnnotation,
+    onSelectAnnotation,
+    onDeleteAnnotation,
+    onToggleViewed,
+    onToggleCollapsed,
+    onStage,
+    stageError,
+    activeSearchMatch = null,
+    aiAvailable = false,
+    onAskAI,
+    isAILoading = false,
+    onViewAIResponse,
+    aiMessages = emptyAiMessages,
+    onClickAIMarker,
+    aiHistoryMessages = emptyAiHistoryMessages,
+    onCodeNavRequest,
+    onTokenHoverEnter,
+    onTokenHoverLeave,
+    reviewFilePaths,
+    onOpenReviewFile,
+    markdownView: markdownViewProp,
+    onMarkdownViewChange,
+    markdownPreviewSupported = true,
+    markdownViewDisabledReason = null,
+  } = viewProps;
+  const {
+    imagePreviewAvailable,
+    contextExpansionAvailable,
+    isFocused,
+    diffIndicators,
+    compactTouchLayout,
+    isViewed,
+    showViewedControls,
+    isGenerated,
+    collapsed,
+    isStaged,
+    isStaging,
+    canStage,
+    showStageControls,
+    searchQuery,
+    searchMatches,
+    activeSearchMatchId,
+  } = useMemo(() => getDiffViewerDefaults(viewProps), [viewProps]);
+  const getPierreThemeOptions = (): Parameters<typeof usePierreTheme>[0] => ({
     ...(fontFamily === undefined ? {} : { fontFamily }),
     ...(fontSize === undefined ? {} : { fontSize }),
     compactTouchLayout,
   });
+  const pierreTheme = usePierreTheme(getPierreThemeOptions());
   // Worker-pool highlighting: keep the pool's theme pair in step with the UI
   // theme. (No mount gating here — the single-file panel renders one diff;
   // a main-thread fallback frame at startup is invisible.)
@@ -533,11 +584,13 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
   const [splitRatio, setSplitRatio] = useState(() => {
     const saved = storage.getItem("review-split-ratio");
-    const n = saved ? Number(saved) : Number.NaN;
+    const n = hasText(saved) ? Number(saved) : Number.NaN;
     return !Number.isNaN(n) && n >= 0.2 && n <= 0.8 ? n : 0.5;
   });
   const splitRatioRef = useRef(splitRatio);
-  splitRatioRef.current = splitRatio;
+  useLayoutEffect(() => {
+    splitRatioRef.current = splitRatio;
+  });
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
 
   const handleSplitDragStart = useCallback((e: React.PointerEvent) => {
@@ -598,13 +651,14 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   }, [patch, filePath]);
 
   // Fetch full file contents for expandable context (and the Markdown preview)
-  const fileContentsResult = useFileContents({
+  const getFileContentsOptions = (): Parameters<typeof useFileContents>[0] => ({
     filePath,
     ...(oldPath === undefined ? {} : { oldPath }),
     ...(reviewBase === undefined ? {} : { reviewBase }),
     ...(reviewSnapshotId === undefined ? {} : { reviewSnapshotId }),
     enabled: contextExpansionAvailable && suppliedFileContents === undefined,
   });
+  const fileContentsResult = useFileContents(getFileContentsOptions());
   const fileContents =
     suppliedFileContents === undefined
       ? fileContentsResult.fileContents
@@ -619,10 +673,11 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   );
   // A static patch has no full file behind it, so the preview could never
   // show anything: no toggle at all.
-  const canPreviewMarkdown =
+  const resolveCanPreviewMarkdown = () =>
     markdownPreviewSupported &&
     contextExpansionAvailable &&
     markdownSourcePath !== null;
+  const canPreviewMarkdown = resolveCanPreviewMarkdown();
   const markdownViews = useMemo(
     () =>
       markdownViewsFor({
@@ -638,11 +693,17 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   const viewControlled = markdownViewProp !== undefined;
   const markdownView: MarkdownFileView = canPreviewMarkdown
     ? resolveMarkdownView(
-        viewControlled
-          ? markdownViewProp
-          : localMarkdownView?.path === filePath
-            ? localMarkdownView.view
-            : "source",
+        (() => {
+          if (viewControlled) {
+            return markdownViewProp;
+          }
+
+          if (localMarkdownView?.path === filePath) {
+            return localMarkdownView.view;
+          }
+
+          return "source";
+        })(),
         markdownViews
       )
     : "source";
@@ -670,7 +731,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     if (
       !fileContents ||
       fileContents.forPath !== filePath ||
-      (fileContents.old == null && fileContents.new == null)
+      ((fileContents.old === null || fileContents.old === undefined) &&
+        (fileContents.new === null || fileContents.new === undefined))
     ) {
       return fileDiff;
     }
@@ -688,15 +750,15 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     }
     try {
       const result = processFile(patch, {
-        ...(fileContents.old == null
+        ...(fileContents.old === null || fileContents.old === undefined
           ? {}
           : {
               oldFile: {
-                name: oldPath || filePath,
+                name: textOr(oldPath, filePath),
                 contents: fileContents.old,
               },
             }),
-        ...(fileContents.new == null
+        ...(fileContents.new === null || fileContents.new === undefined
           ? {}
           : { newFile: { name: filePath, contents: fileContents.new } }),
       });
@@ -734,11 +796,13 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     onLineSelection,
     pendingSelection,
   });
-  previewSelectionClearRef.current = {
-    isFocused,
-    onLineSelection,
-    pendingSelection,
-  };
+  useLayoutEffect(() => {
+    previewSelectionClearRef.current = {
+      isFocused,
+      onLineSelection,
+      pendingSelection,
+    };
+  });
   const wasPreviewEnabledRef = useRef(markdownPreviewEnabled);
   useEffect(() => {
     const { current } = previewSelectionClearRef;
@@ -761,19 +825,18 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   const prevPendingSelectionRef = useRef(pendingSelection);
   const prevActiveSearchMatchIdRef = useRef(activeSearchMatch?.id ?? null);
   useEffect(() => {
-    const activeSearchMatchId = activeSearchMatch?.id ?? null;
+    const matchId = activeSearchMatch?.id ?? null;
     const selectionChanged =
       pendingSelection !== prevPendingSelectionRef.current;
-    const searchChanged =
-      activeSearchMatchId !== prevActiveSearchMatchIdRef.current;
+    const searchChanged = matchId !== prevActiveSearchMatchIdRef.current;
     prevPendingSelectionRef.current = pendingSelection;
-    prevActiveSearchMatchIdRef.current = activeSearchMatchId;
+    prevActiveSearchMatchIdRef.current = matchId;
     if (!markdownPreviewEnabled) {
       return;
     }
     if (
       (selectionChanged && pendingSelection && isFocused) ||
-      (searchChanged && activeSearchMatchId)
+      (searchChanged && hasText(matchId))
     ) {
       setMarkdownPreview(false);
     }
@@ -786,20 +849,26 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   ]);
 
   const previousScrollFilePathRef = useRef(filePath);
-  useLayoutEffect(() => {
-    if (previousScrollFilePathRef.current === filePath) {
-      return;
+  useOnLayoutChange(
+    useMemo(
+      () => [filePath, viewport, containerRef],
+      [filePath, viewport, containerRef]
+    ),
+    () => {
+      if (previousScrollFilePathRef.current === filePath) {
+        return;
+      }
+      // A new file should start from the top-left of the diff viewport.
+      // Only advance the tracking ref once the scroll actually executed —
+      // otherwise a file switch landing before the OverlayScrollbars viewport
+      // has attached would leave the viewport stale on old content.
+      if (!containerRef.current) {
+        return;
+      }
+      containerRef.current.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      previousScrollFilePathRef.current = filePath;
     }
-    // A new file should start from the top-left of the diff viewport.
-    // Only advance the tracking ref once the scroll actually executed —
-    // otherwise a file switch landing before the OverlayScrollbars viewport
-    // has attached would leave the viewport stale on old content.
-    if (!containerRef.current) {
-      return;
-    }
-    containerRef.current.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    previousScrollFilePathRef.current = filePath;
-  }, [filePath, viewport, containerRef]);
+  );
 
   // Clear pending selection when file changes
   const prevFilePathRef = useRef(filePath);
@@ -821,41 +890,44 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // filePath is in the dep array so the guardian resets when the user
   // switches files (the file-switch useLayoutEffect legitimately scrolls
   // to 0 — without resetting here the guardian would fight it).
-  useEffect(() => {
-    if (!viewport) {
-      return;
-    }
-    const ua = navigator.userAgent;
-    // WKWebView embeds omit Safari from their user agent.
-    const isWebKit = ua.includes("AppleWebKit") && !ua.includes("Chrome");
-    if (!isWebKit) {
-      return;
-    }
-
-    let lastGoodST = 0;
-
-    const onScroll = () => {
-      const st = viewport.scrollTop;
-      if (st > 0) {
-        lastGoodST = st;
-      } else if (lastGoodST > 200) {
-        // scrollTop jumped from a distant position to 0 — Safari compositor bug.
-        // A legitimate scroll-to-top always has intermediate events that bring
-        // lastGoodST down to a small value before reaching 0. A jump from >200
-        // to 0 in a single event can only be the bug. Restore synchronously so
-        // the browser never paints the wrong frame.
-        viewport.scrollTop = lastGoodST;
-      } else {
-        // Near the top already (lastGoodST ≤ 200) — legitimate scroll to top
-        lastGoodST = 0;
+  useOnChange(
+    useMemo(() => [viewport, filePath], [viewport, filePath]),
+    () => {
+      if (!viewport) {
+        return noop;
       }
-    };
+      const ua = navigator.userAgent;
+      // WKWebView embeds omit Safari from their user agent.
+      const isWebKit = ua.includes("AppleWebKit") && !ua.includes("Chrome");
+      if (!isWebKit) {
+        return noop;
+      }
 
-    viewport.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      viewport.removeEventListener("scroll", onScroll);
-    };
-  }, [viewport, filePath]);
+      let lastGoodST = 0;
+
+      const onScroll = () => {
+        const st = viewport.scrollTop;
+        if (st > 0) {
+          lastGoodST = st;
+        } else if (lastGoodST > 200) {
+          // scrollTop jumped from a distant position to 0 — Safari compositor bug.
+          // A legitimate scroll-to-top always has intermediate events that bring
+          // lastGoodST down to a small value before reaching 0. A jump from >200
+          // to 0 in a single event can only be the bug. Restore synchronously so
+          // the browser never paints the wrong frame.
+          viewport.scrollTop = lastGoodST;
+        } else {
+          // Near the top already (lastGoodST ≤ 200) — legitimate scroll to top
+          lastGoodST = 0;
+        }
+      };
+
+      viewport.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        viewport.removeEventListener("scroll", onScroll);
+      };
+    }
+  );
 
   // Scroll to a comment ONLY on sidebar navigation (scrollTargetAnnotation),
   // never on a bare in-diff selection — clicking a comment must not move the
@@ -864,79 +936,100 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // diff first (this effect runs again once it is mounted); a file comment
   // shows above the preview too, so it scrolls in place.
   const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
+  useLayoutEffect(() => {
+    annotationsRef.current = annotations;
+  });
   const handledScrollTargetRef = useRef<AnnotationScrollTarget | null>(null);
-  useEffect(() => {
-    if (!scrollTargetAnnotation || !containerRef.current) {
-      return;
-    }
-    if (handledScrollTargetRef.current === scrollTargetAnnotation) {
-      return;
-    }
-    const targetId = scrollTargetAnnotation.id;
+  useOnChange(
+    useMemo(
+      () => [
+        scrollTargetAnnotation,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+        canPreviewMarkdown,
+        setMarkdownPreview,
+      ],
+      [
+        scrollTargetAnnotation,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+        canPreviewMarkdown,
+        setMarkdownPreview,
+      ]
+    ),
+    () => {
+      if (!scrollTargetAnnotation || !containerRef.current) {
+        return noop;
+      }
+      if (handledScrollTargetRef.current === scrollTargetAnnotation) {
+        return noop;
+      }
+      const targetId = scrollTargetAnnotation.id;
 
-    const target = annotationsRef.current.find((ann) => ann.id === targetId);
-    if (target?.markdownPreview) {
-      // A comment made in the preview lives there: show the preview, whose
-      // highlighter scrolls to the selected comment.
-      if (!markdownPreviewEnabled && canPreviewMarkdown) {
-        setMarkdownPreview(true, target.markdownPreview.view);
-        return;
+      const target = annotationsRef.current.find((ann) => ann.id === targetId);
+      if (target?.markdownPreview) {
+        // A comment made in the preview lives there: show the preview, whose
+        // highlighter scrolls to the selected comment.
+        if (!markdownPreviewEnabled && canPreviewMarkdown) {
+          setMarkdownPreview(true, target.markdownPreview.view);
+          return noop;
+        }
+        if (markdownPreviewEnabled) {
+          handledScrollTargetRef.current = scrollTargetAnnotation;
+          return noop;
+        }
       }
       if (markdownPreviewEnabled) {
-        handledScrollTargetRef.current = scrollTargetAnnotation;
-        return;
+        if (!target) {
+          return noop;
+          // another file's comment
+        }
+        if (!isFileScopedAnnotation(target)) {
+          setMarkdownPreview(false);
+          return noop;
+        }
       }
-    }
-    if (markdownPreviewEnabled) {
-      if (!target) {
-        return;
-        // another file's comment
-      }
-      if (!isFileScopedAnnotation(target)) {
-        setMarkdownPreview(false);
-        return;
-      }
-    }
-    handledScrollTargetRef.current = scrollTargetAnnotation;
+      handledScrollTargetRef.current = scrollTargetAnnotation;
 
-    // The diff may still be rendering (just switched back from the preview):
-    // retry for a moment before giving up.
-    let attempts = 0;
-    let timeoutId: ReturnType<typeof setTimeout>;
-    const tryScroll = () => {
-      const annotationEl = containerRef.current?.querySelector(
-        `[data-annotation-id="${targetId}"]`
-      );
-      if (annotationEl) {
-        annotationEl.scrollIntoView({ behavior: "smooth", block: "center" });
-        return;
-      }
-      attempts += 1;
-      if (attempts < 20) {
-        timeoutId = setTimeout(tryScroll, 100);
-      }
-    };
-    timeoutId = setTimeout(tryScroll, 100);
+      // The diff may still be rendering (just switched back from the preview):
+      // retry for a moment before giving up.
+      let attempts = 0;
+      let timeoutId: ReturnType<typeof setTimeout>;
+      const tryScroll = () => {
+        const annotationEl = containerRef.current?.querySelector(
+          `[data-annotation-id="${targetId}"]`
+        );
+        if (annotationEl) {
+          annotationEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        attempts += 1;
+        if (attempts < 20) {
+          timeoutId = setTimeout(tryScroll, 100);
+        }
+      };
+      timeoutId = setTimeout(tryScroll, 100);
 
-    return () => {
-      clearTimeout(timeoutId);
-    };
-  }, [
-    scrollTargetAnnotation,
-    viewport,
-    markdownPreviewEnabled,
-    containerRef,
-    canPreviewMarkdown,
-    setMarkdownPreview,
-  ]);
+      return () => {
+        clearTimeout(timeoutId);
+      };
+    }
+  );
 
   const searchStateRef = useRef({
     searchQuery,
     searchMatches,
     activeSearchMatchId,
   });
-  searchStateRef.current = { searchQuery, searchMatches, activeSearchMatchId };
+  useLayoutEffect(() => {
+    searchStateRef.current = {
+      searchQuery,
+      searchMatches,
+      activeSearchMatchId,
+    };
+  });
   const handleDiffRendered = useCallback((node: HTMLElement) => {
     // Pierre can replace rows after React effects, including when syntax highlighting finishes.
     const search = searchStateRef.current;
@@ -951,151 +1044,223 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // Apply search highlights to diff lines (including inside shadow DOM).
   // The query is already debounced upstream (useReviewSearch), so this runs synchronously.
   // activeSearchMatchId is NOT in deps — the swap effect handles that with O(1) updates.
-  useEffect(() => {
-    if (!containerRef.current || markdownPreviewEnabled) {
-      return;
-    }
+  useOnChange(
+    useMemo(
+      () => [
+        searchQuery,
+        searchMatches,
+        filePath,
+        diffStyle,
+        diffOverflow,
+        diffIndicators,
+        lineDiffType,
+        disableLineNumbers,
+        disableBackground,
+        expandUnchanged,
+        augmentedDiff,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ],
+      [
+        searchQuery,
+        searchMatches,
+        filePath,
+        diffStyle,
+        diffOverflow,
+        diffIndicators,
+        lineDiffType,
+        disableLineNumbers,
+        disableBackground,
+        expandUnchanged,
+        augmentedDiff,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ]
+    ),
+    () => {
+      if (!containerRef.current || markdownPreviewEnabled) {
+        return;
+      }
 
-    const query = searchQuery;
-    const matches = searchMatches;
+      const query = searchQuery;
+      const matches = searchMatches;
 
-    if (!query.trim() || matches.length === 0) {
+      if (!query.trim() || matches.length === 0) {
+        const roots = getSearchRoots(containerRef.current);
+        for (const root of roots) {
+          clearSearchHighlights(root);
+        }
+        return;
+      }
+
       const roots = getSearchRoots(containerRef.current);
-      roots.forEach((root) => {
-        clearSearchHighlights(root);
-      });
-      return;
+      for (const root of roots) {
+        applySearchHighlights(
+          root,
+          query,
+          matches,
+          searchStateRef.current.activeSearchMatchId
+        );
+      }
     }
-
-    const roots = getSearchRoots(containerRef.current);
-    roots.forEach((root) => {
-      applySearchHighlights(
-        root,
-        query,
-        matches,
-        searchStateRef.current.activeSearchMatchId
-      );
-    });
-  }, [
-    searchQuery,
-    searchMatches,
-    filePath,
-    diffStyle,
-    diffOverflow,
-    diffIndicators,
-    lineDiffType,
-    disableLineNumbers,
-    disableBackground,
-    expandUnchanged,
-    augmentedDiff,
-    viewport,
-    markdownPreviewEnabled,
-    containerRef,
-  ]);
+  );
 
   // Swap active search highlight instantly when stepping between matches.
   // This avoids a full rebuild just to change two elements' background color.
-  useEffect(() => {
-    if (!containerRef.current || markdownPreviewEnabled) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [
+        activeSearchMatchId,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ],
+      [activeSearchMatchId, viewport, markdownPreviewEnabled, containerRef]
+    ),
+    () => {
+      if (!containerRef.current || markdownPreviewEnabled) {
+        return;
+      }
+      swapActiveSearchHighlight(containerRef.current, activeSearchMatchId);
     }
-    swapActiveSearchHighlight(containerRef.current, activeSearchMatchId);
-  }, [activeSearchMatchId, viewport, markdownPreviewEnabled, containerRef]);
+  );
 
   // Scroll to active search match (with retry for lazy-rendered content)
-  useEffect(() => {
-    if (!activeSearchMatch || !containerRef.current || markdownPreviewEnabled) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [
+        activeSearchMatch,
+        filePath,
+        diffStyle,
+        diffOverflow,
+        diffIndicators,
+        lineDiffType,
+        disableLineNumbers,
+        disableBackground,
+        expandUnchanged,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ],
+      [
+        activeSearchMatch,
+        filePath,
+        diffStyle,
+        diffOverflow,
+        diffIndicators,
+        lineDiffType,
+        disableLineNumbers,
+        disableBackground,
+        expandUnchanged,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ]
+    ),
+    () => {
+      if (
+        !activeSearchMatch ||
+        !containerRef.current ||
+        markdownPreviewEnabled
+      ) {
+        return noop;
+      }
+      return retryScrollToSearchMatch(containerRef.current, activeSearchMatch);
     }
-    return retryScrollToSearchMatch(containerRef.current, activeSearchMatch);
-  }, [
-    activeSearchMatch,
-    filePath,
-    diffStyle,
-    diffOverflow,
-    diffIndicators,
-    lineDiffType,
-    disableLineNumbers,
-    disableBackground,
-    expandUnchanged,
-    viewport,
-    markdownPreviewEnabled,
-    containerRef,
-  ]);
+  );
 
   // Keep a requested line in view through asynchronous row replacement. WebKit
   // can cancel a row's smooth scroll or reset its offset while highlighting.
   // Stop following on user input so navigation never fights manual scrolling.
-  useEffect(() => {
-    if (!pendingSelection || !containerRef.current || markdownPreviewEnabled) {
-      return;
-    }
-    const container = containerRef.current;
-    let cancelled = false;
-    let raf = 0;
-    const roots = getSearchRoots(container);
-    const tryScroll = () => {
-      if (cancelled) {
-        return;
-      }
-      const target = roots
-        .map((root) => root.querySelector?.("[data-selected-line]") ?? null)
-        .find((el): el is Element => el != null);
-      if (!target) {
-        return;
-      }
-      const targetRect = target.getBoundingClientRect();
-      const viewRect = container.getBoundingClientRect();
+  useOnChange(
+    useMemo(
+      () => [
+        pendingSelection,
+        filePath,
+        augmentedDiff,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ],
+      [
+        pendingSelection,
+        filePath,
+        augmentedDiff,
+        viewport,
+        markdownPreviewEnabled,
+        containerRef,
+      ]
+    ),
+    () => {
       if (
-        targetRect.height > 0 &&
-        viewRect.height > 0 &&
-        (targetRect.top < viewRect.top || targetRect.bottom > viewRect.bottom)
+        !pendingSelection ||
+        !containerRef.current ||
+        markdownPreviewEnabled
       ) {
-        target.scrollIntoView({
-          behavior: "instant",
-          block: "center",
-          inline: "nearest",
-        });
+        return noop;
       }
-    };
-    const schedule = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(tryScroll);
-    };
-    const observer = new MutationObserver(schedule);
-    const stop = () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-      observer.disconnect();
-      container.removeEventListener("scroll", schedule);
+      const container = containerRef.current;
+      let cancelled = false;
+      let raf = 0;
+      const roots = getSearchRoots(container);
+      const tryScroll = () => {
+        if (cancelled) {
+          return;
+        }
+        const target = roots
+          .map((root) => root.querySelector?.("[data-selected-line]") ?? null)
+          .find((el): el is Element => el !== null && el !== undefined);
+        if (!target) {
+          return;
+        }
+        const targetRect = target.getBoundingClientRect();
+        const viewRect = container.getBoundingClientRect();
+        if (
+          targetRect.height > 0 &&
+          viewRect.height > 0 &&
+          (targetRect.top < viewRect.top || targetRect.bottom > viewRect.bottom)
+        ) {
+          target.scrollIntoView({
+            behavior: "instant",
+            block: "center",
+            inline: "nearest",
+          });
+        }
+      };
+      const schedule = () => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(tryScroll);
+      };
+      const observer = new MutationObserver(schedule);
+      const stop = () => {
+        cancelled = true;
+        cancelAnimationFrame(raf);
+        observer.disconnect();
+        container.removeEventListener("scroll", schedule);
+        for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+          window.removeEventListener(event, stop, true);
+        }
+      };
+      for (const root of roots) {
+        if (root instanceof Node) {
+          observer.observe(root, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["data-selected-line"],
+          });
+        }
+      }
+      container.addEventListener("scroll", schedule, { passive: true });
       for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
-        window.removeEventListener(event, stop, true);
+        window.addEventListener(event, stop, { capture: true, passive: true });
       }
-    };
-    for (const root of roots) {
-      if (root instanceof Node) {
-        observer.observe(root, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ["data-selected-line"],
-        });
-      }
+      schedule();
+      return stop;
     }
-    container.addEventListener("scroll", schedule, { passive: true });
-    for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
-      window.addEventListener(event, stop, { capture: true, passive: true });
-    }
-    schedule();
-    return stop;
-  }, [
-    pendingSelection,
-    filePath,
-    augmentedDiff,
-    viewport,
-    markdownPreviewEnabled,
-    containerRef,
-  ]);
+  );
 
   // Map annotations to @pierre/diffs format
   const lineAnnotations = useMemo(
@@ -1119,24 +1284,30 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       return [];
     }
     return aiMessages
-      .filter((m) => m.question.lineStart != null && m.question.lineEnd != null)
+      .filter(
+        (m) =>
+          m.question.lineStart !== null &&
+          m.question.lineStart !== undefined &&
+          m.question.lineEnd !== null &&
+          m.question.lineEnd !== undefined
+      )
       .map(({ question, response }) => ({
         side:
           question.side === "new"
             ? ("additions" as const)
             : ("deletions" as const),
-        lineNumber: question.lineEnd!,
+        lineNumber: defined(question.lineEnd),
         metadata: {
           annotationId: question.id,
-          type: "comment" as CodeAnnotationType,
+          type: "comment",
           kind: "ai-marker" as const,
           questionId: question.id,
           promptPreview:
             question.prompt.slice(0, 40) +
             (question.prompt.length > 40 ? "..." : ""),
-          hasResponse: !!response.text && !response.error,
+          hasResponse: !!response.text && !hasText(response.error),
           isStreaming: response.isStreaming,
-        } as DiffAnnotationMetadata,
+        } satisfies DiffAnnotationMetadata,
       }));
   }, [aiMessages]);
 
@@ -1170,11 +1341,11 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       if (annotation.metadata.kind === "ai-marker") {
         return (
           <InlineAIMarker
-            questionId={annotation.metadata.questionId!}
-            promptPreview={annotation.metadata.promptPreview!}
-            hasResponse={annotation.metadata.hasResponse!}
-            isStreaming={annotation.metadata.isStreaming!}
-            onClick={onClickAIMarker ?? (() => {})}
+            questionId={defined(annotation.metadata.questionId)}
+            promptPreview={defined(annotation.metadata.promptPreview)}
+            hasResponse={defined(annotation.metadata.hasResponse)}
+            isStreaming={defined(annotation.metadata.isStreaming)}
+            onClick={onClickAIMarker ?? noop}
           />
         );
       }
@@ -1206,7 +1377,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       // early-returns on a null range; single-file has to route it to the toolbar
       // host so an open composer (including the Ask AI window) closes with it —
       // that call also publishes the null selection upwards.
-      if (range == null) {
+      if (range === null || range === undefined) {
         toolbarHostRef.current?.handleLineSelectionEnd(null);
         return;
       }
@@ -1242,49 +1413,60 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     [handleLineSelectionInteraction]
   );
 
-  useEffect(() => {
-    const root = diffContentRef.current;
-    if (!root) {
-      return;
-    }
-    const handler = () => {
-      requestAnimationFrame(() => {
-        const selection = getDiffSelection(root);
-        if (
-          !selection ||
-          selection.isCollapsed ||
-          !selection.toString().trim()
-        ) {
-          return;
-        }
-        const anchorLine = getLineNumberFromNode(selection.anchorNode);
-        const focusLine = getLineNumberFromNode(selection.focusNode);
-        if (anchorLine == null || focusLine == null) {
-          return;
-        }
-        if (
-          anchorLine === focusLine &&
-          getSideFromNode(selection.anchorNode) ===
-            getSideFromNode(selection.focusNode)
-        ) {
-          return;
-        }
-        const side = getSideFromNode(selection.anchorNode);
-        toolbarHostRef.current?.handleLineSelectionEnd({
-          start: anchorLine,
-          end: focusLine,
-          side,
-          endSide: getSideFromNode(selection.focusNode),
+  useOnChange(
+    useMemo(
+      () => [collapsed, markdownPreviewEnabled],
+      [collapsed, markdownPreviewEnabled]
+    ),
+    () => {
+      const root = diffContentRef.current;
+      if (!root) {
+        return noop;
+      }
+      const handler = () => {
+        requestAnimationFrame(() => {
+          const selection = getDiffSelection(root);
+          if (
+            !selection ||
+            selection.isCollapsed ||
+            !selection.toString().trim()
+          ) {
+            return;
+          }
+          const anchorLine = getLineNumberFromNode(selection.anchorNode);
+          const focusLine = getLineNumberFromNode(selection.focusNode);
+          if (
+            anchorLine === null ||
+            anchorLine === undefined ||
+            focusLine === null ||
+            focusLine === undefined
+          ) {
+            return;
+          }
+          if (
+            anchorLine === focusLine &&
+            getSideFromNode(selection.anchorNode) ===
+              getSideFromNode(selection.focusNode)
+          ) {
+            return;
+          }
+          const side = getSideFromNode(selection.anchorNode);
+          toolbarHostRef.current?.handleLineSelectionEnd({
+            start: anchorLine,
+            end: focusLine,
+            side,
+            endSide: getSideFromNode(selection.focusNode),
+          });
+          selection.removeAllRanges();
         });
-        selection.removeAllRanges();
-      });
-    };
-    root.addEventListener("mouseup", handler, true);
-    return () => {
-      root.removeEventListener("mouseup", handler, true);
-    };
-    // The diff body unmounts while collapsed or previewed; re-attach to the new one.
-  }, [collapsed, markdownPreviewEnabled]);
+      };
+      root.addEventListener("mouseup", handler, true);
+      return () => {
+        root.removeEventListener("mouseup", handler, true);
+      };
+      // The diff body unmounts while collapsed or previewed; re-attach to the new one.
+    }
+  );
 
   const handlePierreLineSelectionEnd = useCallback(
     (range: SelectedLineRange | null) => {
@@ -1329,22 +1511,22 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
   const handleTokenLeave = useCallback(
     (props: DiffTokenEventBaseProps) => {
-      props.tokenElement.classList.remove("pn-token-hover");
-      props.tokenElement.classList.remove("pn-token-nav");
+      props.tokenElement.classList.remove("pn-token-hover", "pn-token-nav");
       onTokenHoverLeave?.();
     },
     [onTokenHoverLeave]
   );
 
-  const splitGridStyle = useMemo(() => {
-    if (!isSplitLayout || diffOverflow === "wrap") {
-      return;
-    }
-    return {
-      "--split-left": `${splitRatio}fr`,
-      "--split-right": `${1 - splitRatio}fr`,
-    } as React.CSSProperties;
-  }, [diffOverflow, isSplitLayout, splitRatio]);
+  const splitGridStyle = useMemo(
+    () =>
+      isSplitLayout && diffOverflow !== "wrap"
+        ? customStyle({
+            "--split-left": `${splitRatio}fr`,
+            "--split-right": `${1 - splitRatio}fr`,
+          })
+        : undefined,
+    [diffOverflow, isSplitLayout, splitRatio]
+  );
 
   // File-scoped comments render below the path, above the hunks (full text, no
   // truncation) — line-scoped annotations stay inline in the gutter.
@@ -1387,7 +1569,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // selection (pendingSelection) wins while the toolbar is open; file-scoped
   // comments have no meaningful line so they don't paint a highlight.
   const selectedAnnotationRange = useMemo<SelectedLineRange | null>(() => {
-    if (!selectedAnnotationId) {
+    if (!hasText(selectedAnnotationId)) {
       return null;
     }
     const ann = annotations.find((a) => a.id === selectedAnnotationId);
@@ -1397,218 +1579,229 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     return lineRangeForAnnotation(ann);
   }, [selectedAnnotationId, annotations]);
 
-  return (
+  const renderFileHeader = () => (
+    <div className="relative flex-none">
+      <FileHeader
+        filePath={filePath}
+        patch={patch}
+        status={status}
+        oldPath={oldPath}
+        isViewed={isViewed}
+        isGenerated={isGenerated}
+        onToggleViewed={onToggleViewed}
+        showViewedControl={showViewedControls}
+        collapseToggle={
+          onToggleCollapsed && (
+            <svg
+              className={`text-muted-foreground mr-1.5 h-3.5 w-3.5 flex-none transition-transform ${collapsed ? "-rotate-90" : "rotate-0"}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="m6 9 6 6 6-6"
+              />
+            </svg>
+          )
+        }
+        onCollapseToggle={onToggleCollapsed}
+        isStaged={isStaged}
+        isStaging={isStaging}
+        onStage={onStage}
+        canStage={canStage}
+        showStageControl={showStageControls}
+        stageError={stageError}
+        onFileComment={setFileCommentAnchor}
+        renderMarkdownView={
+          canPreviewMarkdown
+            ? ({ iconOnly, touch }) => (
+                <MarkdownViewMenu
+                  filePath={filePath}
+                  view={markdownView}
+                  views={markdownViews}
+                  {...(status === undefined ? {} : { status })}
+                  onChoose={chooseMarkdownView}
+                  iconOnly={iconOnly}
+                  touch={touch}
+                  disabledReason={markdownViewDisabledReason}
+                />
+              )
+            : undefined
+        }
+      />
+      {!collapsed && !markdownPreviewEnabled && diffOverflow !== "wrap" && (
+        <DiffHScrollbar className="absolute inset-x-2 bottom-0 z-30" />
+      )}
+    </div>
+  );
+  const renderOverlayScrollArea = () =>
+    !collapsed && (
+      <OverlayScrollArea
+        className={`relative min-h-0 flex-1 ${isDraggingSplit ? "select-none" : ""}`}
+        overflowX="scroll"
+        overflowY="auto"
+        onViewportReady={onViewportReady}
+      >
+        {markdownPreviewEnabled ? (
+          <>
+            {/* Comments made in the preview are highlighted in it; the
+                  banner keeps the header's file comments. */}
+            <FileCommentBanner
+              comments={fileCommentsOutsidePreview}
+              selectedAnnotationId={selectedAnnotationId}
+              onSelect={onSelectAnnotation}
+              onEdit={onEditAnnotation}
+              onDelete={onDeleteAnnotation}
+            />
+            <React.Suspense fallback={<MarkdownPreviewPending />}>
+              <MarkdownFilePreview
+                filePath={filePath}
+                oldPath={oldPath}
+                status={status}
+                patch={patch}
+                contents={fileContentsResult}
+                imageSnapshotId={imageSnapshotId ?? reviewSnapshotId}
+                imagesAvailable={imagePreviewAvailable}
+                reviewFilePaths={reviewFilePaths}
+                onOpenReviewFile={onOpenReviewFile}
+                variant="single"
+                view={renderedViewOf(markdownView)}
+                onViewChange={(view) => {
+                  setMarkdownPreview(true, view);
+                }}
+              />
+            </React.Suspense>
+          </>
+        ) : (
+          <>
+            {/* Specific first, general second, and never both: whichever applies,
+                  a card with no hunks to draw says why instead of reading as empty. */}
+            {isImagePreview ? (
+              <ImageDiffPreview
+                filePath={filePath}
+                status={status ?? "modified"}
+                snapshotId={imageSnapshotId ?? reviewSnapshotId}
+                variant="single"
+                compact={compactTouchLayout}
+                fallback={(() => {
+                  if (isOversizedStub) {
+                    return <OversizedFileNotice />;
+                  }
+
+                  if (isContentlessBinary) {
+                    return <BinaryFileNotice />;
+                  }
+
+                  return null;
+                })()}
+                tooLargeFallback={
+                  isOversizedStub ? <OversizedFileNotice /> : undefined
+                }
+              />
+            ) : (
+              <>
+                {isOversizedStub && <OversizedFileNotice />}
+                {isContentlessBinary && <BinaryFileNotice />}
+              </>
+            )}
+            <FileCommentBanner
+              comments={fileComments}
+              selectedAnnotationId={selectedAnnotationId}
+              onSelect={onSelectAnnotation}
+              onEdit={onEditAnnotation}
+              onDelete={onDeleteAnnotation}
+            />
+            <div className="p-4" ref={diffContentRef}>
+              <div
+                ref={splitSurfaceRef}
+                className="relative min-w-0"
+                style={splitGridStyle}
+              >
+                {isSplitLayout && diffOverflow !== "wrap" && (
+                  <div
+                    className="group absolute top-0 bottom-0 z-10 cursor-col-resize"
+                    style={{
+                      left: `${splitRatio * 100}%`,
+                      width: 9,
+                      marginLeft: -4,
+                    }}
+                    onPointerDown={handleSplitDragStart}
+                    onDoubleClick={resetSplitRatio}
+                  >
+                    <div className="bg-border group-hover:bg-primary/50 group-active:bg-primary/70 pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-[width,background-color] group-hover:w-0.5 group-active:w-0.5" />
+                  </div>
+                )}
+                <PierreDiffContent
+                  onRendered={handleDiffRendered}
+                  filePath={filePath}
+                  fileDiff={augmentedDiff}
+                  pierreTheme={pierreTheme}
+                  diffStyle={diffStyle}
+                  diffOverflow={diffOverflow}
+                  diffIndicators={diffIndicators}
+                  lineDiffType={lineDiffType}
+                  disableLineNumbers={disableLineNumbers}
+                  disableBackground={disableBackground}
+                  expandUnchanged={expandUnchanged}
+                  mergedAnnotations={mergedAnnotations}
+                  pendingSelection={pendingSelection ?? selectedAnnotationRange}
+                  onLineSelectionEnd={handlePierreLineSelectionEnd}
+                  onLineSelectionChange={
+                    compactTouchLayout
+                      ? handlePierreLineSelectionChange
+                      : undefined
+                  }
+                  onGutterUtilityClick={handleGutterUtilityClick}
+                  renderAnnotation={renderAnnotation}
+                  onTokenClick={handleTokenClick}
+                  onTokenEnter={handleTokenEnter}
+                  onTokenLeave={handleTokenLeave}
+                />
+              </div>
+            </div>
+            <ToolbarHost
+              ref={toolbarHostRef}
+              patch={patch}
+              filePath={filePath}
+              fileOccurrence={fileOccurrence}
+              isFocused={isFocused}
+              onLineSelection={onLineSelection}
+              onAddAnnotation={onAddAnnotation}
+              onEditAnnotation={onEditAnnotation}
+              onDeleteAnnotation={onDeleteAnnotation}
+              aiAvailable={
+                discussions?.supported === true
+                  ? discussions.available
+                  : aiAvailable
+              }
+              onAskAI={onAskAI}
+              isAILoading={
+                discussions?.supported === true ? false : isAILoading
+              }
+              onViewAIResponse={onViewAIResponse}
+              aiHistoryMessages={aiHistoryMessages}
+            />
+          </>
+        )}
+      </OverlayScrollArea>
+    );
+  const renderCommentPopover = () => (
     <div className="flex h-full flex-col">
       {/* `relative` anchors this file's horizontal scrollbar to the header's
           bottom edge (#1048) — same placement as the all-files surface. */}
-      <div className="relative flex-none">
-        <FileHeader
-          filePath={filePath}
-          patch={patch}
-          status={status}
-          oldPath={oldPath}
-          isViewed={isViewed}
-          isGenerated={isGenerated}
-          onToggleViewed={onToggleViewed}
-          showViewedControl={showViewedControls}
-          collapseToggle={
-            onToggleCollapsed && (
-              <svg
-                className={`text-muted-foreground mr-1.5 h-3.5 w-3.5 flex-none transition-transform ${collapsed ? "-rotate-90" : "rotate-0"}`}
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="m6 9 6 6 6-6"
-                />
-              </svg>
-            )
-          }
-          onCollapseToggle={onToggleCollapsed}
-          isStaged={isStaged}
-          isStaging={isStaging}
-          onStage={onStage}
-          canStage={canStage}
-          showStageControl={showStageControls}
-          stageError={stageError}
-          onFileComment={setFileCommentAnchor}
-          renderMarkdownView={
-            canPreviewMarkdown
-              ? ({ iconOnly, touch }) => (
-                  <MarkdownViewMenu
-                    filePath={filePath}
-                    view={markdownView}
-                    views={markdownViews}
-                    {...(status === undefined ? {} : { status })}
-                    onChoose={chooseMarkdownView}
-                    iconOnly={iconOnly}
-                    touch={touch}
-                    disabledReason={markdownViewDisabledReason}
-                  />
-                )
-              : undefined
-          }
-        />
-        {!collapsed && !markdownPreviewEnabled && diffOverflow !== "wrap" && (
-          <DiffHScrollbar className="absolute inset-x-2 bottom-0 z-30" />
-        )}
-      </div>
+      {renderFileHeader()}
 
-      {!collapsed && (
-        <OverlayScrollArea
-          className={`relative min-h-0 flex-1 ${isDraggingSplit ? "select-none" : ""}`}
-          overflowX="scroll"
-          overflowY="auto"
-          onViewportReady={onViewportReady}
-        >
-          {markdownPreviewEnabled ? (
-            <>
-              {/* Comments made in the preview are highlighted in it; the
-                  banner keeps the header's file comments. */}
-              <FileCommentBanner
-                comments={fileCommentsOutsidePreview}
-                selectedAnnotationId={selectedAnnotationId}
-                onSelect={onSelectAnnotation}
-                onEdit={onEditAnnotation}
-                onDelete={onDeleteAnnotation}
-              />
-              <React.Suspense fallback={<MarkdownPreviewPending />}>
-                <MarkdownFilePreview
-                  filePath={filePath}
-                  oldPath={oldPath}
-                  status={status}
-                  patch={patch}
-                  contents={fileContentsResult}
-                  imageSnapshotId={imageSnapshotId ?? reviewSnapshotId}
-                  imagesAvailable={imagePreviewAvailable}
-                  reviewFilePaths={reviewFilePaths}
-                  onOpenReviewFile={onOpenReviewFile}
-                  variant="single"
-                  view={renderedViewOf(markdownView)}
-                  onViewChange={(view) => {
-                    setMarkdownPreview(true, view);
-                  }}
-                />
-              </React.Suspense>
-            </>
-          ) : (
-            <>
-              {/* Specific first, general second, and never both: whichever applies,
-                  a card with no hunks to draw says why instead of reading as empty. */}
-              {isImagePreview ? (
-                <ImageDiffPreview
-                  filePath={filePath}
-                  status={status ?? "modified"}
-                  snapshotId={imageSnapshotId ?? reviewSnapshotId}
-                  variant="single"
-                  compact={compactTouchLayout}
-                  fallback={
-                    isOversizedStub ? (
-                      <OversizedFileNotice />
-                    ) : isContentlessBinary ? (
-                      <BinaryFileNotice />
-                    ) : null
-                  }
-                  tooLargeFallback={
-                    isOversizedStub ? <OversizedFileNotice /> : undefined
-                  }
-                />
-              ) : (
-                <>
-                  {isOversizedStub && <OversizedFileNotice />}
-                  {isContentlessBinary && <BinaryFileNotice />}
-                </>
-              )}
-              <FileCommentBanner
-                comments={fileComments}
-                selectedAnnotationId={selectedAnnotationId}
-                onSelect={onSelectAnnotation}
-                onEdit={onEditAnnotation}
-                onDelete={onDeleteAnnotation}
-              />
-              <div className="p-4" ref={diffContentRef}>
-                <div
-                  ref={splitSurfaceRef}
-                  className="relative min-w-0"
-                  style={splitGridStyle}
-                >
-                  {isSplitLayout && diffOverflow !== "wrap" && (
-                    <div
-                      className="group absolute top-0 bottom-0 z-10 cursor-col-resize"
-                      style={{
-                        left: `${splitRatio * 100}%`,
-                        width: 9,
-                        marginLeft: -4,
-                      }}
-                      onPointerDown={handleSplitDragStart}
-                      onDoubleClick={resetSplitRatio}
-                    >
-                      <div className="bg-border group-hover:bg-primary/50 group-active:bg-primary/70 pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-[width,background-color] group-hover:w-0.5 group-active:w-0.5" />
-                    </div>
-                  )}
-                  <PierreDiffContent
-                    onRendered={handleDiffRendered}
-                    filePath={filePath}
-                    fileDiff={augmentedDiff}
-                    pierreTheme={pierreTheme}
-                    diffStyle={diffStyle}
-                    diffOverflow={diffOverflow}
-                    diffIndicators={diffIndicators}
-                    lineDiffType={lineDiffType}
-                    disableLineNumbers={disableLineNumbers}
-                    disableBackground={disableBackground}
-                    expandUnchanged={expandUnchanged}
-                    mergedAnnotations={mergedAnnotations}
-                    pendingSelection={
-                      pendingSelection ?? selectedAnnotationRange
-                    }
-                    onLineSelectionEnd={handlePierreLineSelectionEnd}
-                    onLineSelectionChange={
-                      compactTouchLayout
-                        ? handlePierreLineSelectionChange
-                        : undefined
-                    }
-                    onGutterUtilityClick={handleGutterUtilityClick}
-                    renderAnnotation={renderAnnotation}
-                    onTokenClick={handleTokenClick}
-                    onTokenEnter={handleTokenEnter}
-                    onTokenLeave={handleTokenLeave}
-                  />
-                </div>
-              </div>
-              <ToolbarHost
-                ref={toolbarHostRef}
-                patch={patch}
-                filePath={filePath}
-                fileOccurrence={fileOccurrence}
-                isFocused={isFocused}
-                onLineSelection={onLineSelection}
-                onAddAnnotation={onAddAnnotation}
-                onEditAnnotation={onEditAnnotation}
-                onDeleteAnnotation={onDeleteAnnotation}
-                aiAvailable={
-                  discussions?.supported ? discussions.available : aiAvailable
-                }
-                onAskAI={onAskAI}
-                isAILoading={discussions?.supported ? false : isAILoading}
-                onViewAIResponse={onViewAIResponse}
-                aiHistoryMessages={aiHistoryMessages}
-              />
-            </>
-          )}
-        </OverlayScrollArea>
-      )}
+      {renderOverlayScrollArea()}
 
       {/* The header's Comment button works in every view (diff, preview,
           collapsed), so its composer is mounted outside them. */}
       {fileCommentAnchor && (
         <CommentPopover
           anchorEl={fileCommentAnchor}
-          contextText={filePath.split("/").pop() || filePath}
+          contextText={textOr(filePath.split("/").pop(), filePath)}
           isGlobal={false}
           draftKey={`file:${prUrl ?? ""}:${prDiffScope ?? ""}:${diffKey(filePath, fileOccurrence)}`}
           onSubmit={(text) => {
@@ -1622,4 +1815,5 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       )}
     </div>
   );
+  return renderCommentPopover();
 };

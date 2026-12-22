@@ -24,7 +24,7 @@ const line = (...tokens: string[]): HTMLElement[] => {
   const spans: HTMLElement[] = [];
   for (const token of tokens) {
     const span = document.createElement("span");
-    span.setAttribute("data-char", String(column));
+    span.dataset.char = String(column);
     span.textContent = token;
     host.append(span);
     spans.push(span);
@@ -52,7 +52,7 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
     // A non-contiguous offset means the spans are not one run of source text,
     // whatever their order in the DOM.
     const secondSpan = must(second);
-    secondSpan.setAttribute("data-char", "9");
+    secondSpan.dataset.char = "9";
     expect(stitchTokenIdentifier(must(first))).toEqual({
       symbol: "with",
       charStart: 0,
@@ -65,7 +65,7 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
 
   test("never joins across a dot: the segment is the searchable unit", () => {
     // rg runs with --word-regexp, where `gateway.post` matches nothing.
-    const [, , method] = line("gateway", ".", "post");
+    const method = line("gateway", ".", "post").at(2);
     expect(stitchTokenIdentifier(must(method))).toEqual({
       symbol: "post",
       charStart: 8,
@@ -73,7 +73,7 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
   });
 
   test("never joins across whitespace", () => {
-    const [, , second] = line("charge", " ", "amount");
+    const second = line("charge", " ", "amount").at(2);
     expect(stitchTokenIdentifier(must(second))).toEqual({
       symbol: "amount",
       charStart: 7,
@@ -83,7 +83,7 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
   test("keywords, punctuation and one-character names never reach the wire", () => {
     const [keyword] = line("const", " ", "x");
     expect(stitchTokenIdentifier(must(keyword))).toBeNull();
-    const [, , single] = line("const", " ", "x");
+    const single = line("const", " ", "x").at(2);
     expect(stitchTokenIdentifier(must(single))).toBeNull();
     const [punctuation] = line("=>");
     expect(stitchTokenIdentifier(must(punctuation))).toBeNull();

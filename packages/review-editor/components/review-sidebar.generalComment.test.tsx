@@ -18,10 +18,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeAnnotation } from "@plannotator/ui/types";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { setControlValue, must, act } from "../testing/helpers";
 import { ReviewSidebar } from "./review-sidebar";
 
 const hasDom = typeof document !== "undefined";
@@ -50,8 +51,8 @@ const renderSidebar = async (annotations: CodeAnnotation[]): Promise<void> => {
     document.body.append(host);
     root = createRoot(host);
   }
-  await act(async () => {
-    root!.render(
+  await act(() => {
+    must(root).render(
       <ReviewSidebar
         isOpen
         onClose={() => {}}
@@ -62,7 +63,9 @@ const renderSidebar = async (annotations: CodeAnnotation[]): Promise<void> => {
         onSelectAnnotation={() => {}}
         onNavigateToAnnotation={() => {}}
         onDeleteAnnotation={() => {}}
-        onAddGeneralComment={(text) => added.push(text)}
+        onAddGeneralComment={(text) => {
+          added.push(text);
+        }}
       />
     );
   });
@@ -80,8 +83,8 @@ const commitButton = (): HTMLButtonElement | null =>
   document.querySelector<HTMLButtonElement>("[data-general-comment-add]");
 
 const openComposer = async (): Promise<void> => {
-  await act(async () => {
-    addButton()!.click();
+  await act(() => {
+    must(addButton()).click();
   });
 };
 
@@ -90,19 +93,15 @@ const typeNote = async (text: string): Promise<void> => {
   if (!input) {
     throw new Error("composer is not open");
   }
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value"
-    )!.set!;
-    setter.call(input, text);
+  await act(() => {
+    setControlValue(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -120,8 +119,8 @@ describe.if(hasDom)("review sidebar + General comment", () => {
 
     await openComposer();
     await typeNote("  Split this into two PRs.  ");
-    await act(async () => {
-      commitButton()!.click();
+    await act(() => {
+      must(commitButton()).click();
     });
 
     expect(added).toEqual(["Split this into two PRs."]);
@@ -137,8 +136,8 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await openComposer();
     await typeNote("overall: needs a migration plan");
     // Mod+Enter commits too — same field contract as the decision composers.
-    await act(async () => {
-      noteInput()!.dispatchEvent(
+    await act(() => {
+      must(noteInput()).dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Enter",
           metaKey: true,
@@ -154,8 +153,8 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await renderSidebar([]);
     await openComposer();
     await typeNote("   ");
-    await act(async () => {
-      commitButton()!.click();
+    await act(() => {
+      must(commitButton()).click();
     });
     expect(added).toEqual([]);
     expect(noteInput()).not.toBeNull();
@@ -177,7 +176,7 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await renderSidebar([LINE_COMMENT]);
     // still open, now in the General header
     expect(noteInput()).not.toBeNull();
-    expect(noteInput()!.value).toBe("the empty-state draft");
+    expect(must(noteInput()).value).toBe("the empty-state draft");
     expect(added).toEqual([]);
   });
 
@@ -185,8 +184,8 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await renderSidebar([]);
     await openComposer();
     await typeNote("half-typed thought");
-    await act(async () => {
-      noteInput()!.dispatchEvent(
+    await act(() => {
+      must(noteInput()).dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Escape",
           bubbles: true,
@@ -197,7 +196,7 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     expect(noteInput()).toBeNull();
 
     await openComposer();
-    expect(noteInput()!.value).toBe("half-typed thought");
+    expect(must(noteInput()).value).toBe("half-typed thought");
     expect(added).toEqual([]);
   });
 });

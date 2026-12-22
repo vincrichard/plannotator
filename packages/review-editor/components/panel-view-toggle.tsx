@@ -20,6 +20,7 @@ export const PanelViewToggle: React.FC<{
 }> = ({ view, onSelect, showSections = true, showCommits = false }) => {
   const segment = (key: ReviewPanelView, label: string, title: string) => (
     <button
+      type="button"
       onClick={() => {
         onSelect(key);
       }}
@@ -36,9 +37,9 @@ export const PanelViewToggle: React.FC<{
   );
 
   return (
-    <div
+    <fieldset
       className="bg-muted/50 flex w-full items-center rounded p-0.5"
-      role="group"
+
       aria-label="Panel view"
     >
       {segment("tree", "Tree", "Tree view")}
@@ -54,6 +55,6 @@ export const PanelViewToggle: React.FC<{
           "Commits",
           "Commit history — click a commit to review its diff"
         )}
-    </div>
+    </fieldset>
   );
 };

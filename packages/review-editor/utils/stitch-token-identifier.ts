@@ -58,11 +58,11 @@ const KEYWORD_STOPLIST = new Set([
 ]);
 
 const readCharOffset = (element: Element | null): number | null => {
-  const raw = element?.getAttribute("data-char");
-  if (raw == null) {
+  const raw = element instanceof HTMLElement ? element.dataset.char : undefined;
+  if (raw === null || raw === undefined) {
     return null;
   }
-  const offset = Number.parseInt(raw, 10);
+  const offset = Number(/^[+-]?\d+/u.exec(raw)?.[0] ?? Number.NaN);
   return Number.isNaN(offset) ? null : offset;
 };
 
@@ -76,7 +76,7 @@ export const stitchTokenIdentifier = (
   tokenElement: HTMLElement
 ): StitchedToken | null => {
   const charStart = readCharOffset(tokenElement);
-  if (charStart == null) {
+  if (charStart === null || charStart === undefined) {
     return null;
   }
 
@@ -96,7 +96,11 @@ export const stitchTokenIdentifier = (
   ) {
     const offset = readCharOffset(sibling);
     const siblingText = sibling.textContent ?? "";
-    if (offset == null || !FRAGMENT.test(siblingText)) {
+    if (
+      offset === null ||
+      offset === undefined ||
+      !FRAGMENT.test(siblingText)
+    ) {
       break;
     }
     if (offset + siblingText.length !== start) {
@@ -113,7 +117,11 @@ export const stitchTokenIdentifier = (
   ) {
     const offset = readCharOffset(sibling);
     const siblingText = sibling.textContent ?? "";
-    if (offset == null || !FRAGMENT.test(siblingText)) {
+    if (
+      offset === null ||
+      offset === undefined ||
+      !FRAGMENT.test(siblingText)
+    ) {
       break;
     }
     if (offset !== end) {

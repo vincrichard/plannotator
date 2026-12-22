@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import {
+  legacyMediaListeners,
+  missingComponent,
+  must,
+  act,
+} from "../testing/helpers";
+import { readPixels } from "../utils/values";
+
 const hasDom = typeof document !== "undefined";
 const toolbarModule = hasDom ? await import("./annotation-toolbar") : null;
-const AnnotationToolbar =
-  toolbarModule?.AnnotationToolbar as (typeof import("./annotation-toolbar"))["AnnotationToolbar"];
+const AnnotationToolbar = toolbarModule?.AnnotationToolbar ?? missingComponent;
 
 /** Laid-out height of the toolbar. happy-dom does no layout, so we stub the
  * height the component measures: the collapsed composer vs. the same toolbar
@@ -29,8 +36,7 @@ const finePointerMatchMedia = (query: string): MediaQueryList => ({
   matches: false,
   media: query,
   onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
+  ...legacyMediaListeners,
   addEventListener: () => {},
   removeEventListener: () => {},
   dispatchEvent: () => true,
@@ -53,7 +59,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -71,7 +77,7 @@ afterEach(async () => {
         originalScrollHeight
       );
     } else {
-      delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
     }
   }
 });
@@ -86,14 +92,14 @@ const renderToolbar = async (
   askAIMode: boolean,
   { positionTop = 100, showSuggestedCode = false }: ToolbarOverrides = {}
 ): Promise<HTMLElement> => {
-  await act(async () => {
+  await act(() => {
     root?.render(
       <AnnotationToolbar
         toolbarState={{
           position: { top: positionTop, left: positionLeft },
           range: { start: 6, end: 6, side: "additions" },
         }}
-        toolbarRef={toolbarRef!}
+        toolbarRef={must(toolbarRef)}
         commentText=""
         setCommentText={() => {}}
         suggestedCode=""
@@ -145,7 +151,7 @@ const dragToolbarTo = async (
     throw new Error("annotation toolbar drag handle did not render");
   }
 
-  await act(async () => {
+  await act(() => {
     handle.dispatchEvent(
       new PointerEvent("pointerdown", {
         bubbles: true,
@@ -155,7 +161,7 @@ const dragToolbarTo = async (
       })
     );
   });
-  await act(async () => {
+  await act(() => {
     document.dispatchEvent(
       new PointerEvent("pointermove", { bubbles: true, clientX: 200, clientY })
     );
@@ -169,8 +175,8 @@ const toolbarHorizontalEdges = (
   left: number;
   right: number;
 } => {
-  const width = Number.parseFloat(toolbar.style.width);
-  const center = Number.parseFloat(toolbar.style.left);
+  const width = readPixels(toolbar.style.width);
+  const center = readPixels(toolbar.style.left);
   return { left: center - width / 2, right: center + width / 2 };
 };
 
@@ -181,14 +187,11 @@ const toolbarVerticalEdges = (
   top: number;
   bottom: number;
 } => {
-  const top = Number.parseFloat(toolbar.style.top);
+  const top = readPixels(toolbar.style.top);
   return { top, bottom: top + toolbarHeight };
 };
 
-for (const [mode, askAIMode] of [
-  ["Comment", false],
-  ["Ask AI", true],
-] as const) {
+const testPlacement = ([mode, askAIMode]: readonly [string, boolean]) => {
   describe(`${mode} toolbar placement`, () => {
     test.skipIf(!hasDom)(
       "keeps the full toolbar inside the left viewport edge",
@@ -255,12 +258,16 @@ for (const [mode, askAIMode] of [
         });
 
         expect(toolbarVerticalEdges(toolbar).top).toBe(0);
-        expect(Number.parseFloat(toolbar.style.maxHeight)).toBe(
-          window.innerHeight
-        );
+        expect(readPixels(toolbar.style.maxHeight)).toBe(window.innerHeight);
       }
     );
   });
+};
+for (const [mode, askAIMode] of [
+  ["Comment", false],
+  ["Ask AI", true],
+] as const) {
+  testPlacement([mode, askAIMode]);
 }
 
 describe("dragged toolbar placement", () => {

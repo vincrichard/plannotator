@@ -28,12 +28,24 @@ const node = (
     label: "authorize()",
     status: "added",
     kind: "call",
-    ...(hasFile
-      ? file === undefined
-        ? {}
-        : { file }
-      : { file: "src/checkout.ts" }),
-    ...(hasLine ? (line === undefined ? {} : { line }) : { line: 41 }),
+    ...(() => {
+      if (hasFile) {
+        if (file === undefined) {
+          return {};
+        }
+
+        return { file };
+      }
+
+      return { file: "src/checkout.ts" };
+    })(),
+    ...(() => {
+      if (hasLine) {
+        return line === undefined ? {} : { line };
+      }
+
+      return { line: 41 };
+    })(),
     children: [],
     ...rest,
   };

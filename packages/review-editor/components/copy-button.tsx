@@ -2,6 +2,8 @@ import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
 import type React from "react";
 import { useState } from "react";
 
+import { runAsync, hasText } from "../utils/values";
+
 interface CopyButtonProps {
   text: string;
   className?: string;
@@ -65,12 +67,12 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
     return (
       <button
         type="button"
-        onClick={handleCopy}
+        onClick={runAsync(handleCopy)}
         className={`text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-1 rounded p-0.5 transition-colors ${className}`}
         title={copied ? "Copied!" : "Copy"}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-        {label && (
+        {hasText(label) && (
           <span className="text-[10px]">{copied ? "Copied" : label}</span>
         )}
       </button>
@@ -80,7 +82,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
   return (
     <button
       type="button"
-      onClick={handleCopy}
+      onClick={runAsync(handleCopy)}
       className={`text-muted-foreground hover:text-foreground hover:bg-muted absolute top-1.5 right-1.5 rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 ${className}`}
       title={copied ? "Copied!" : "Copy"}
     >

@@ -9,17 +9,18 @@ import type { CodeAnnotation } from "@plannotator/ui/types";
 import React, {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 
+import { useOnLayoutChange } from "../hooks/use-on-change";
 import type { DiffFile } from "../types";
 import type {
   ReviewSearchFileGroup,
   ReviewSearchMatch,
 } from "../utils/review-search";
+import { noop, instanceOrNull, hasText } from "../utils/values";
 import { BaseBranchPicker } from "./base-branch-picker";
 import {
   ViewedControl,
@@ -35,6 +36,7 @@ import { SearchFileGroup } from "./file-tree";
 import { PanelControlsRow, PanelSearchField } from "./panel-chrome";
 import { SemanticDiffRow, CallFlowRow, AllFilesRow } from "./panel-nav-rows";
 import { PanelViewToggle } from "./panel-view-toggle";
+import { SelectableCard } from "./selectable-card";
 
 /**
  * The three-stack "All changes" (since-base) panel — the default view of a code review.
@@ -131,6 +133,11 @@ interface SectionsPanelProps {
   onStepSearchMatch?: ((direction: 1 | -1) => void) | undefined;
 }
 
+const isTextInput = (origin: HTMLElement | null) =>
+  origin !== null &&
+  (origin.tagName === "INPUT" ||
+    origin.tagName === "TEXTAREA" ||
+    origin.isContentEditable);
 const MIN_COMMITTED_ROWS = 3;
 /** Fallback row height for the first measurement pass only. */
 const FALLBACK_ROW_HEIGHT = 25;
@@ -184,10 +191,21 @@ const SectionRow: React.FC<{
   // is deliberately NOT applied here: green reads as "committed", and staged
   // is its own state — the primary-colored dot + top-of-section sort carry it.
   return (
-    <button
+    <SelectableCard
+      actionLabel={file.path}
       onClick={onSelect}
       onDoubleClick={onDoubleClick}
-      className={`file-tree-item group w-full text-left ${isActive ? "active" : isScrollActive ? "scroll-active" : ""} ${annotationCount > 0 ? "has-annotations" : ""}`}
+      className={`file-tree-item group w-full text-left ${(() => {
+        if (isActive) {
+          return "active";
+        }
+
+        if (isScrollActive) {
+          return "scroll-active";
+        }
+
+        return "";
+      })()} ${annotationCount > 0 ? "has-annotations" : ""}`}
       style={{ paddingLeft: 8 }}
       title={file.path}
     >
@@ -204,17 +222,29 @@ const SectionRow: React.FC<{
           />
         )}
         {showStageControl &&
-          (showStageButton || isStaged ? (
-            <StageControl
-              isStaged={isStaged}
-              isStaging={isStaging}
-              onStage={onStage}
-            />
-          ) : item.group === "committed" ? (
-            <CommittedDot />
-          ) : reserveStageSlot ? (
-            <span className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-          ) : null)}
+          (() => {
+            if (showStageButton || isStaged) {
+              return (
+                <StageControl
+                  isStaged={isStaged}
+                  isStaging={isStaging}
+                  onStage={onStage}
+                />
+              );
+            }
+
+            if (item.group === "committed") {
+              return <CommittedDot />;
+            }
+
+            if (reserveStageSlot) {
+              return (
+                <span className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+              );
+            }
+
+            return null;
+          })()}
         <ChangeTypeLetter
           status={file.status}
           {...(file.oldPath === undefined ? {} : { oldPath: file.oldPath })}
@@ -225,10 +255,12 @@ const SectionRow: React.FC<{
         <QuestionBadge filePath={file.path} />
       </div>
       <DiffCounts additions={file.additions} deletions={file.deletions} />
-    </button>
+    </SelectableCard>
   );
 };
 
+const emptySearchMatches: never[] = [];
+const emptySearchGroups: never[] = [];
 export const SectionsPanel: React.FC<SectionsPanelProps> = ({
   files,
   sections,
@@ -284,8 +316,8 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
   onSearchChange,
   onSearchClear,
   onSearchClose,
-  searchGroups = [],
-  searchMatches = [],
+  searchGroups = emptySearchGroups,
+  searchMatches = emptySearchMatches,
   activeSearchMatchId,
   onSelectSearchMatch,
   onStepSearchMatch,
@@ -302,13 +334,13 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       changes: [],
       untracked: [],
     };
-    files.forEach((file, index) => {
+    for (const [index, file] of files.entries()) {
       if (
-        hideViewedFiles &&
+        hideViewedFiles === true &&
         viewedFiles.has(file.path) &&
         index !== activeFileIndex
       ) {
-        return;
+        continue;
       }
       const entry = sections.files[file.path];
       // A file in the composite patch with no status entry has a clean
@@ -339,7 +371,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         group = "untracked";
       }
       grouped[group].push({ file, index, group, staged });
-    });
+    }
     // Staged work floats to the top of Changes.
     grouped.changes.sort((a, b) => Number(b.staged) - Number(a.staged));
     return grouped;
@@ -410,21 +442,34 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
     setMeasuredFit((prev) => (prev === next ? prev : next));
   }, [committedTotal]);
 
-  useLayoutEffect(() => {
-    remeasureCommittedFit();
-  }, [
-    remeasureCommittedFit,
-    items,
-    collapsed,
-    committedExpanded,
-    isSearchVisible,
-    searchQuery,
-  ]);
+  useOnLayoutChange(
+    useMemo(
+      () => [
+        remeasureCommittedFit,
+        items,
+        collapsed,
+        committedExpanded,
+        isSearchVisible,
+        searchQuery,
+      ],
+      [
+        remeasureCommittedFit,
+        items,
+        collapsed,
+        committedExpanded,
+        isSearchVisible,
+        searchQuery,
+      ]
+    ),
+    () => {
+      remeasureCommittedFit();
+    }
+  );
 
   useEffect(() => {
     const el = scrollportRef.current;
     if (!el) {
-      return;
+      return noop;
     }
     const observer = new ResizeObserver(() => {
       remeasureCommittedFit();
@@ -466,7 +511,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
 
   useEffect(() => {
     if (enableKeyboardNav === false) {
-      return;
+      return noop;
     }
     const handler = (e: KeyboardEvent) => {
       if (searchQuery.trim()) {
@@ -477,13 +522,10 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       // window-level e.target retargets to the shadow HOST, so keystrokes in
       // the Pierre editor's contenteditable (edit sessions) would otherwise
       // read as non-editable and Home/End/arrows would switch files mid-edit.
-      const origin = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
-      if (
-        origin &&
-        (origin.tagName === "INPUT" ||
-          origin.tagName === "TEXTAREA" ||
-          origin.isContentEditable)
-      ) {
+      const resolveOrigin = () =>
+        instanceOrNull(e.composedPath?.()[0] ?? e.target, HTMLElement);
+      const origin = resolveOrigin();
+      if (isTextInput(origin)) {
         return;
       }
       const active = document.activeElement;
@@ -511,7 +553,17 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         e.preventDefault();
         const targetIndex =
           visualOrder[
-            pos < visualOrder.length - 1 ? pos + 1 : pos === -1 ? 0 : pos
+            (() => {
+              if (pos < visualOrder.length - 1) {
+                return pos + 1;
+              }
+
+              if (pos === -1) {
+                return 0;
+              }
+
+              return pos;
+            })()
           ];
         if (targetIndex !== undefined) {
           onSelectFile(targetIndex);
@@ -524,13 +576,13 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         }
       } else if (e.key === "Home") {
         e.preventDefault();
-        const targetIndex = visualOrder[0];
+        const [targetIndex] = visualOrder;
         if (targetIndex !== undefined) {
           onSelectFile(targetIndex);
         }
       } else if (e.key === "End") {
         e.preventDefault();
-        const targetIndex = visualOrder[visualOrder.length - 1];
+        const targetIndex = visualOrder.at(-1);
         if (targetIndex !== undefined) {
           onSelectFile(targetIndex);
         }
@@ -571,7 +623,8 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         isActive={item.index === activeFileIndex}
         isScrollActive={
           item.index !== activeFileIndex &&
-          scrollHighlightIndex != null &&
+          scrollHighlightIndex !== null &&
+          scrollHighlightIndex !== undefined &&
           item.index === scrollHighlightIndex
         }
         isViewed={viewedFiles.has(item.file.path)}
@@ -595,10 +648,12 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         }
         showViewedControl={showViewedControls}
         showStageButton={
-          !!canStage && !!onStageFile && item.group !== "committed"
+          !(canStage !== true) && !!onStageFile && item.group !== "committed"
         }
         showStageControl={showStageControls}
-        reserveStageSlot={showStageControls && !!canStage && !!onStageFile}
+        reserveStageSlot={
+          showStageControls && !(canStage !== true) && !!onStageFile
+        }
         isStaged={item.staged}
         isStaging={stagingFile === item.file.path}
         onStage={
@@ -613,6 +668,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
 
   const sectionHeader = (group: SectionGroup) => (
     <button
+      type="button"
       onClick={() => {
         toggleSection(group);
       }}
@@ -674,7 +730,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         if (
           event.key === "Enter" &&
           searchMatches.length > 0 &&
-          !isSearchPending
+          isSearchPending !== true
         ) {
           event.preventDefault();
           onStepSearchMatch?.(event.shiftKey ? -1 : 1);
@@ -694,7 +750,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
     />
   ) : null;
 
-  return (
+  const renderPanelViewToggle = () => (
     <aside
       ref={asideRef}
       className="border-border/50 bg-card/30 flex flex-shrink-0 flex-col overflow-hidden border-r"
@@ -719,8 +775,8 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
           view IS the since-base comparison; other diff modes live in the tree
           view's dropdown, and the header toggle is the path between them. */}
       {onSelectBase &&
-        selectedBase &&
-        detectedBase &&
+        hasText(selectedBase) &&
+        hasText(detectedBase) &&
         availableBranches &&
         compareTarget && (
           <div className="border-border/30 flex flex-shrink-0 items-center gap-2 border-b px-2 py-1.5">
@@ -746,7 +802,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         <OverlayScrollArea className="h-full">
           <div ref={contentRef} className="px-1 py-1">
             {/* Nav rows — shared with the tree view, same order. */}
-            {callFlowEnabled && onSelectCallFlow && (
+            {callFlowEnabled === true && onSelectCallFlow && (
               <CallFlowRow
                 active={isCallFlowActive ?? false}
                 onClick={onSelectCallFlow}
@@ -755,7 +811,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
                 error={callFlowError}
               />
             )}
-            {semanticDiffAvailable && onSelectSemanticDiff && (
+            {semanticDiffAvailable === true && onSelectSemanticDiff && (
               <SemanticDiffRow
                 active={isSemanticDiffActive ?? false}
                 onClick={onSelectSemanticDiff}
@@ -772,89 +828,101 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
             {panelControls}
             {searchField}
 
-            {searchQuery.trim() ? (
-              isSearchPending ? (
-                <div className="text-muted-foreground/50 py-6 text-center text-xs">
-                  Searching…
-                </div>
-              ) : searchGroups.length > 0 ? (
-                searchGroups.map((group) => (
-                  <SearchFileGroup
-                    key={group.filePath}
-                    group={group}
-                    searchQuery={searchQuery}
-                    activeSearchMatchId={activeSearchMatchId ?? null}
-                    onSelectMatch={onSelectSearchMatch}
-                  />
-                ))
-              ) : (
-                <div className="text-muted-foreground/50 py-6 text-center text-xs">
-                  No matches found
-                </div>
-              )
-            ) : (
-              <>
-                {/* Committed — viewport-adaptive (measured; see remeasureCommittedFit) */}
-                {items.committed.length > 0 && (
-                  <div className="mb-1">
-                    {sectionHeader("committed")}
-                    {!collapsed.has("committed") && (
-                      <div ref={committedBlockRef}>
-                        {renderRows(
-                          items.committed.slice(0, committedVisibleCount)
-                        )}
-                        {committedVisibleCount < items.committed.length && (
-                          <button
-                            onClick={() => {
-                              setCommittedExpanded(true);
-                            }}
-                            className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors"
-                          >
-                            {items.committed.length - committedVisibleCount}{" "}
-                            more files
-                          </button>
-                        )}
-                        {committedExpanded &&
-                          items.committed.length > MIN_COMMITTED_ROWS && (
+            {(() => {
+              if (searchQuery.trim()) {
+                const renderSearchResults = () =>
+                  searchGroups.length > 0 ? (
+                    searchGroups.map((group) => (
+                      <SearchFileGroup
+                        key={group.filePath}
+                        group={group}
+                        searchQuery={searchQuery}
+                        activeSearchMatchId={activeSearchMatchId ?? null}
+                        onSelectMatch={onSelectSearchMatch}
+                      />
+                    ))
+                  ) : (
+                    <div className="text-muted-foreground/50 py-6 text-center text-xs">
+                      No matches found
+                    </div>
+                  );
+                return isSearchPending === true ? (
+                  <div className="text-muted-foreground/50 py-6 text-center text-xs">
+                    Searching…
+                  </div>
+                ) : (
+                  renderSearchResults()
+                );
+              }
+
+              return (
+                <>
+                  {/* Committed — viewport-adaptive (measured; see remeasureCommittedFit) */}
+                  {items.committed.length > 0 && (
+                    <div className="mb-1">
+                      {sectionHeader("committed")}
+                      {!collapsed.has("committed") && (
+                        <div ref={committedBlockRef}>
+                          {renderRows(
+                            items.committed.slice(0, committedVisibleCount)
+                          )}
+                          {committedVisibleCount < items.committed.length && (
                             <button
+                              type="button"
                               onClick={() => {
-                                setCommittedExpanded(false);
+                                setCommittedExpanded(true);
                               }}
                               className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors"
                             >
-                              Show fewer
+                              {items.committed.length - committedVisibleCount}{" "}
+                              more files
                             </button>
                           )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                          {committedExpanded &&
+                            items.committed.length > MIN_COMMITTED_ROWS && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCommittedExpanded(false);
+                                }}
+                                className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors"
+                              >
+                                Show fewer
+                              </button>
+                            )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                {/* Changes — always fully rendered, staged first */}
-                <div className="mb-1">
-                  {sectionHeader("changes")}
-                  {!collapsed.has("changes") &&
-                    (items.changes.length > 0 ? (
-                      renderRows(items.changes)
-                    ) : (
-                      <div className="text-muted-foreground/50 px-2 py-1 text-[11px]">
-                        No working-tree changes
-                      </div>
-                    ))}
-                </div>
-
-                {/* Untracked — always fully rendered */}
-                {items.untracked.length > 0 && (
+                  {/* Changes — always fully rendered, staged first */}
                   <div className="mb-1">
-                    {sectionHeader("untracked")}
-                    {!collapsed.has("untracked") && renderRows(items.untracked)}
+                    {sectionHeader("changes")}
+                    {!collapsed.has("changes") &&
+                      (items.changes.length > 0 ? (
+                        renderRows(items.changes)
+                      ) : (
+                        <div className="text-muted-foreground/50 px-2 py-1 text-[11px]">
+                          No working-tree changes
+                        </div>
+                      ))}
                   </div>
-                )}
-              </>
-            )}
+
+                  {/* Untracked — always fully rendered */}
+                  {items.untracked.length > 0 && (
+                    <div className="mb-1">
+                      {sectionHeader("untracked")}
+                      {!collapsed.has("untracked") &&
+                        renderRows(items.untracked)}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </OverlayScrollArea>
       </div>
     </aside>
   );
+  return renderPanelViewToggle();
 };

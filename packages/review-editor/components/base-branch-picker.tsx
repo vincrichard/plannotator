@@ -4,7 +4,9 @@ import type {
   CompareTargetPickerCopy,
   RecentCommit,
 } from "@plannotator/shared/types";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+
+import { useOnChange } from "../hooks/use-on-change";
 
 interface BaseBranchPickerProps {
   availableBranches: AvailableBranches;
@@ -49,7 +51,7 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
   const searchRef = useRef<HTMLInputElement>(null);
 
   const { local, remote } = availableBranches;
-  const commits = recentCommits ?? [];
+  const commits = useMemo(() => recentCommits ?? [], [recentCommits]);
   const hasCommits = commits.length > 0;
 
   const filtered = useMemo(() => {
@@ -84,11 +86,14 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
 
   // Auto-focus the Commits tab when the user types a SHA-like query — otherwise
   // they'd land on Branches (empty for hex queries) and miss the commit list.
-  useEffect(() => {
-    if (hasCommits && trimmedQuery && isCommitishQuery(trimmedQuery)) {
-      setTab("commits");
+  useOnChange(
+    useMemo(() => [trimmedQuery, hasCommits], [trimmedQuery, hasCommits]),
+    () => {
+      if (hasCommits && trimmedQuery && isCommitishQuery(trimmedQuery)) {
+        setTab("commits");
+      }
     }
-  }, [trimmedQuery, hasCommits]);
+  );
 
   const handleSelect = (ref: string) => {
     onSelectBase(ref);
@@ -106,52 +111,46 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
 
   const isCustom = selectedBase !== detectedBase;
 
-  const branchesContent = (
-    <>
-      {filtered.local.length === 0 && filtered.remote.length === 0 ? (
-        <div className="text-muted-foreground px-3 py-2 text-xs">
-          {copy.emptyText}
-        </div>
-      ) : (
-        <>
-          {filtered.local.length > 0 && (
-            <BranchGroup
-              title={copy.localGroupLabel}
-              branches={filtered.local}
-              selectedBase={selectedBase}
-              detectedBase={detectedBase}
-              onSelect={handleSelect}
-            />
-          )}
-          {filtered.remote.length > 0 && (
-            <BranchGroup
-              title={copy.remoteGroupLabel}
-              branches={filtered.remote}
-              selectedBase={selectedBase}
-              detectedBase={detectedBase}
-              onSelect={handleSelect}
-            />
-          )}
-        </>
-      )}
-    </>
-  );
+  const branchesContent =
+    filtered.local.length === 0 && filtered.remote.length === 0 ? (
+      <div className="text-muted-foreground px-3 py-2 text-xs">
+        {copy.emptyText}
+      </div>
+    ) : (
+      <>
+        {filtered.local.length > 0 && (
+          <BranchGroup
+            title={copy.localGroupLabel}
+            branches={filtered.local}
+            selectedBase={selectedBase}
+            detectedBase={detectedBase}
+            onSelect={handleSelect}
+          />
+        )}
+        {filtered.remote.length > 0 && (
+          <BranchGroup
+            title={copy.remoteGroupLabel}
+            branches={filtered.remote}
+            selectedBase={selectedBase}
+            detectedBase={detectedBase}
+            onSelect={handleSelect}
+          />
+        )}
+      </>
+    );
 
-  const commitsContent = (
-    <>
-      {filtered.commits.length === 0 ? (
-        <div className="text-muted-foreground px-3 py-2 text-xs">
-          No matching commits.
-        </div>
-      ) : (
-        <CommitList
-          commits={filtered.commits}
-          selectedBase={selectedBase}
-          onSelect={handleSelect}
-        />
-      )}
-    </>
-  );
+  const commitsContent =
+    filtered.commits.length === 0 ? (
+      <div className="text-muted-foreground px-3 py-2 text-xs">
+        No matching commits.
+      </div>
+    ) : (
+      <CommitList
+        commits={filtered.commits}
+        selectedBase={selectedBase}
+        onSelect={handleSelect}
+      />
+    );
 
   return (
     <Popover.Root
@@ -167,6 +166,7 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
       <Popover.Trigger
         render={
           <button
+            aria-label={`${copy.triggerTitlePrefix}: ${selectedBase}`}
             type="button"
             disabled={disabled}
             title={`${copy.triggerTitlePrefix}: ${selectedBase}`}

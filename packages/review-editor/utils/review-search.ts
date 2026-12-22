@@ -56,21 +56,25 @@ const buildSearchableLinesForPatch = (
         searchableLines.push({
           ...line,
           side: "context",
-          lineNumber: newLine++,
-          altLineNumber: oldLine++,
+          lineNumber: newLine,
+          altLineNumber: oldLine,
         });
+        oldLine += 1;
+        newLine += 1;
       } else if (row.startsWith("-")) {
         searchableLines.push({
           ...line,
           side: "deletion",
-          lineNumber: oldLine++,
+          lineNumber: oldLine,
         });
+        oldLine += 1;
       } else {
         searchableLines.push({
           ...line,
           side: "addition",
-          lineNumber: newLine++,
+          lineNumber: newLine,
         });
+        newLine += 1;
       }
     }
   }
@@ -102,7 +106,7 @@ export const findMatchesInIndex = (
   const normalizedQuery = trimmedQuery.toLowerCase();
   const matches: ReviewSearchMatch[] = [];
 
-  index.forEach((line) => {
+  for (const line of index) {
     let fromIndex = 0;
     let matchCountForLine = 0;
 
@@ -133,7 +137,7 @@ export const findMatchesInIndex = (
       matchCountForLine += 1;
       fromIndex = matchStart + Math.max(1, normalizedQuery.length);
     }
-  });
+  }
 
   return matches;
 };
@@ -152,11 +156,11 @@ export const groupReviewSearchMatches = (
   );
   const groups = new Map<string, ReviewSearchFileGroup>();
 
-  matches.forEach((match) => {
+  for (const match of matches) {
     const existing = groups.get(match.filePath);
     if (existing) {
       existing.matches.push(match);
-      return;
+      continue;
     }
 
     groups.set(match.filePath, {
@@ -164,10 +168,10 @@ export const groupReviewSearchMatches = (
       fileIndex: fileIndexByPath.get(match.filePath) ?? -1,
       matches: [match],
     });
-  });
+  }
 
   return files
-    .map((file, fileIndex) => groups.get(file.path) ?? null)
+    .map((file) => groups.get(file.path) ?? null)
     .filter((group): group is ReviewSearchFileGroup => group !== null)
     .map((group) => ({
       ...group,

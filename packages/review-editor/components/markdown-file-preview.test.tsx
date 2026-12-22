@@ -22,19 +22,27 @@ import type {
   CodeAnnotation,
   MarkdownPreviewAnchor,
 } from "@plannotator/ui/types";
-import React, { useMemo, useState, act } from "react";
+import React, { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import type { ReviewState } from "../dock/review-state-context";
 import type { MarkdownPreviewView } from "../hooks/use-markdown-preview";
+import {
+  missingComponent,
+  setDocumentURL,
+  setControlValue,
+  must,
+  act,
+} from "../testing/helpers";
+import { reviewState } from "../testing/review-state";
+import { instanceOrNull, requireInstance } from "../utils/values";
 
 const hasDom = typeof document !== "undefined";
 
 // The highlighter reads `window` at import; load the preview lazily.
 const { MarkdownFilePreview } = hasDom
   ? await import("./markdown-file-preview")
-  : ({} as typeof import("./markdown-file-preview"));
+  : { MarkdownFilePreview: missingComponent };
 const { ReviewStateProvider } = await import("../dock/review-state-context");
 
 const OLD =
@@ -66,8 +74,9 @@ let added: {
 }[] = [];
 let setViewFromTest: ((view: MarkdownPreviewView) => void) | null = null;
 
+const emptyInitial: never[] = [];
 const Harness = ({
-  initial = [],
+  initial = emptyInitial,
   oldText = OLD,
   newText = NEW,
   patch = PATCH,
@@ -79,10 +88,13 @@ const Harness = ({
 }) => {
   const [annotations, setAnnotations] = useState<CodeAnnotation[]>(initial);
   const [view, setView] = useState<MarkdownPreviewView>("diff");
-  setViewFromTest = setView;
+  const currentSetViewFromTest = setView;
+  useLayoutEffect(() => {
+    setViewFromTest = currentSetViewFromTest;
+  });
   const state = useMemo(
     () =>
-      ({
+      reviewState({
         files: [],
         allAnnotations: annotations,
         selectedAnnotationId: null,
@@ -97,7 +109,19 @@ const Harness = ({
           show: (_path: string, next: string) => {
             setView(next === "read" ? "whole" : "diff");
           },
-        } as unknown as ReviewState["markdownPreview"],
+          isPreviewable: () => true,
+          viewsFor: () => ["source", "changes", "read"],
+          isPreviewed: () => true,
+          choose: () => {},
+          lockReason: () => null,
+          setEditingFile: () => {},
+          registerViewTarget: () => {},
+          resolveViewTarget: () => null,
+          cycle: () => {},
+          startingView: "source",
+          hasMarkdownFiles: true,
+          previewedPaths: new Set<string>(),
+        },
         onAddMarkdownPreviewComment: (
           filePath: string,
           comment: { id: string; text: string; anchor: MarkdownPreviewAnchor }
@@ -119,7 +143,7 @@ const Harness = ({
             },
           ]);
         },
-      }) as unknown as ReviewState,
+      }),
     [annotations, view]
   );
   return (
@@ -148,27 +172,23 @@ const mount = async (props: React.ComponentProps<typeof Harness> = {}) => {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<Harness {...props} />);
-    await new Promise((r) => {
-      setTimeout(r, 30);
-    });
+    must(root).render(<Harness {...props} />);
+    await Bun.sleep(30);
   });
   return host;
 };
 
 const settle = async (ms = 30) => {
   await act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, ms);
-    });
+    await Bun.sleep(ms);
   });
 };
 
 /** Select `text` inside the first element whose own text contains it, then release the pointer. */
-const selectText = async (container: HTMLElement, text: string) => {
+const selectRange = (container: HTMLElement, text: string) => {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let node: Text | null;
-  while ((node = walker.nextNode() as Text | null)) {
+  while ((node = instanceOrNull(walker.nextNode(), Text))) {
     const index = node.data.indexOf(text);
     if (index === -1) {
       continue;
@@ -176,31 +196,29 @@ const selectText = async (container: HTMLElement, text: string) => {
     const range = document.createRange();
     range.setStart(node, index);
     range.setEnd(node, index + text.length);
-    const selection = window.getSelection()!;
+    const selection = must(window.getSelection());
     selection.removeAllRanges();
     selection.addRange(range);
-    await act(async () => {
-      node!.parentElement!.dispatchEvent(
-        new MouseEvent("mouseup", { bubbles: true, cancelable: true })
-      );
-      await new Promise((r) => {
-        setTimeout(r, 30);
-      });
-    });
-    return;
+    const parent = must(node.parentElement);
+    return parent;
   }
   throw new Error(`"${text}" is not in the preview`);
 };
+const selectText = async (container: HTMLElement, text: string) => {
+  const parent = selectRange(container, text);
+  await act(async () => {
+    parent.dispatchEvent(
+      new MouseEvent("mouseup", { bubbles: true, cancelable: true })
+    );
+    await Bun.sleep(30);
+  });
+};
 
 const typeAndSave = async (text: string) => {
-  const textarea = document.body.querySelector("textarea")!;
+  const textarea = must(document.body.querySelector("textarea"));
   expect(textarea).not.toBeNull();
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value"
-    )!.set!;
-    setter.call(textarea, text);
+  await act(() => {
+    setControlValue(textarea, text);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => {
@@ -212,9 +230,7 @@ const typeAndSave = async (text: string) => {
         cancelable: true,
       })
     );
-    await new Promise((r) => {
-      setTimeout(r, 30);
-    });
+    await Bun.sleep(30);
   });
 };
 
@@ -225,8 +241,8 @@ const marksText = (el: HTMLElement) =>
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   host?.remove();
@@ -237,6 +253,58 @@ afterEach(async () => {
   window.getSelection()?.removeAllRanges();
   document.body.innerHTML = "";
 });
+
+const imgSrcs = (el: HTMLElement) =>
+  [...el.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+
+const mountAdded = async (
+  text: string,
+  stateExtras: Record<string, unknown> = {}
+) => {
+  const patch = [
+    "diff --git a/docs/guide.md b/docs/guide.md",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/docs/guide.md",
+    `@@ -0,0 +1,${text.split("\n").length - 1} @@`,
+    ...text
+      .split("\n")
+      .slice(0, -1)
+      .map((line) => `+${line}`),
+    "",
+  ].join("\n");
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => {
+    must(root).render(
+      <ReviewStateProvider
+        value={reviewState({
+          files: [],
+          allAnnotations: [],
+          selectedAnnotationId: null,
+          snapshotId: "snap-1",
+          imagePreviewAvailable: true,
+          ...stateExtras,
+        })}
+      >
+        <MarkdownFilePreview
+          filePath="docs/guide.md"
+          status="added"
+          patch={patch}
+          contents={{
+            fileContents: { forPath: "docs/guide.md", old: null, new: text },
+            loading: false,
+            stale: false,
+          }}
+          variant="single"
+        />
+      </ReviewStateProvider>
+    );
+    await Bun.sleep(30);
+  });
+  return host;
+};
 
 describe.if(hasDom)("commenting in a Markdown preview", () => {
   test("selecting text in the rendered diff opens the composer; the comment quotes it", async () => {
@@ -263,8 +331,8 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     await typeAndSave("Fine.");
     expect(added[0]?.anchor.diffContext).toBe("unchanged");
 
-    await act(async () => {
-      setViewFromTest!("whole");
+    await act(() => {
+      must(setViewFromTest)("whole");
     });
     await settle(60);
     expect(
@@ -281,8 +349,8 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     // The old half of a changed section is removed text.
     expect(added[0]?.anchor.diffContext).toBe("removed");
 
-    await act(async () => {
-      setViewFromTest!("whole");
+    await act(() => {
+      must(setViewFromTest)("whole");
     });
     await settle(60);
     expect(marksText(el)).toBe("");
@@ -292,10 +360,12 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     );
 
     // Its action shows the view the comment is in.
-    await act(async () => {
-      note!
-        .querySelector<HTMLButtonElement>("[data-markdown-preview-show-view]")!
-        .click();
+    await act(() => {
+      must(
+        must(note).querySelector<HTMLButtonElement>(
+          "[data-markdown-preview-show-view]"
+        )
+      ).click();
     });
     await settle(60);
     expect(
@@ -305,58 +375,6 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
   });
 
   /** An added Markdown file, previewed whole, under the given review state. */
-  const mountAdded = async (
-    text: string,
-    stateExtras: Record<string, unknown> = {}
-  ) => {
-    const patch = [
-      "diff --git a/docs/guide.md b/docs/guide.md",
-      "new file mode 100644",
-      "--- /dev/null",
-      "+++ b/docs/guide.md",
-      `@@ -0,0 +1,${text.split("\n").length - 1} @@`,
-      ...text
-        .split("\n")
-        .slice(0, -1)
-        .map((line) => `+${line}`),
-      "",
-    ].join("\n");
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => {
-      root!.render(
-        <ReviewStateProvider
-          value={
-            {
-              files: [],
-              allAnnotations: [],
-              selectedAnnotationId: null,
-              snapshotId: "snap-1",
-              imagePreviewAvailable: true,
-              ...stateExtras,
-            } as unknown as ReviewState
-          }
-        >
-          <MarkdownFilePreview
-            filePath="docs/guide.md"
-            status="added"
-            patch={patch}
-            contents={{
-              fileContents: { forPath: "docs/guide.md", old: null, new: text },
-              loading: false,
-              stale: false,
-            }}
-            variant="single"
-          />
-        </ReviewStateProvider>
-      );
-      await new Promise((r) => {
-        setTimeout(r, 30);
-      });
-    });
-    return host;
-  };
 
   const REMOTE_DOC = [
     "# Shots",
@@ -370,21 +388,14 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
   ].join("\n");
   // happy-dom fires `error` at once for an <img> whose relative src it cannot
   // parse against about:blank; give the page the http origin the review app has.
-  interface HappyWindow {
-    happyDOM?: { setURL?: (url: string) => void };
-  }
   let originalUrl = "";
   beforeAll(() => {
     originalUrl = window.location.href;
-    (window as unknown as HappyWindow).happyDOM?.setURL?.(
-      "http://localhost:19611/"
-    );
+    setDocumentURL("http://localhost:19611/");
   });
   afterAll(() => {
-    (window as unknown as HappyWindow).happyDOM?.setURL?.(originalUrl);
+    setDocumentURL(originalUrl);
   });
-  const imgSrcs = (el: HTMLElement) =>
-    [...el.querySelectorAll("img")].map((img) => img.getAttribute("src"));
 
   test("in a PR review, remote images wait behind a placeholder until the reviewer loads them", async () => {
     const el = await mountAdded(REMOTE_DOC, {
@@ -399,17 +410,20 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     expect(notice?.textContent).toContain("2 remote images are not loaded");
 
     // A click on a placeholder loads them.
-    const placeholder = el.querySelector(
-      "[data-image-unavailable]"
-    ) as HTMLElement;
+    const placeholder = requireInstance(
+      el.querySelector("[data-image-unavailable]"),
+      HTMLElement
+    );
     await act(async () => {
       placeholder.click();
-      await new Promise((r) => {
-        setTimeout(r, 30);
-      });
+      await Bun.sleep(30);
     });
     await settle(30);
-    expect(imgSrcs(el).sort()).toEqual([
+    expect(
+      imgSrcs(el).toSorted(
+        (a, b) => Number(String(a) > String(b)) - Number(String(a) < String(b))
+      )
+    ).toEqual([
       "//cdn.example/b.svg",
       "/api/review-markdown-image?doc=docs%2Fguide.md&side=new&src=img%2Fa.png&snapshot=snap-1",
       "https://tracker.example/p.png",
@@ -451,14 +465,12 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
       prMetadata: { url: "https://github.com/o/r/pull/1" },
     });
     await settle(30);
-    const button = el.querySelector(
-      "[data-markdown-preview-load-remote]"
-    ) as HTMLButtonElement;
+    const button = must(
+      el.querySelector<HTMLButtonElement>("[data-markdown-preview-load-remote]")
+    );
     await act(async () => {
       button.click();
-      await new Promise((r) => {
-        setTimeout(r, 30);
-      });
+      await Bun.sleep(30);
     });
     await settle(30);
     expect(imgSrcs(el)).toContain("https://tracker.example/p.png");
@@ -499,15 +511,13 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(
+      must(root).render(
         <ReviewStateProvider
-          value={
-            {
-              files: [],
-              allAnnotations: [],
-              selectedAnnotationId: null,
-            } as unknown as ReviewState
-          }
+          value={reviewState({
+            files: [],
+            allAnnotations: [],
+            selectedAnnotationId: null,
+          })}
         >
           <MarkdownFilePreview
             filePath="docs/guide.md"
@@ -526,9 +536,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
           />
         </ReviewStateProvider>
       );
-      await new Promise((r) => {
-        setTimeout(r, 30);
-      });
+      await Bun.sleep(30);
     });
     await settle(60);
     expect(host.querySelector("[data-diagram-block]")).toBeNull();

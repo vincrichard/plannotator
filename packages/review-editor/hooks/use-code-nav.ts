@@ -2,9 +2,16 @@ import type {
   CodeNavRequest,
   CodeNavResponse,
 } from "@plannotator/shared/code-nav";
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useMemo, useState, useCallback, useRef } from "react";
 
-export type { CodeNavRequest, CodeNavResponse };
+import { readResponse, isNavigation } from "../utils/api-responses";
+import { withCleanup, failReview } from "../utils/values";
+import { useOnChange } from "./use-on-change";
+
+export type {
+  CodeNavRequest,
+  CodeNavResponse,
+} from "@plannotator/shared/code-nav";
 
 export interface ReferenceTarget {
   filePath: string;
@@ -68,10 +75,13 @@ export const useCodeNav = (snapshotId?: string) => {
     setHistory(empty);
   }, [cancel]);
 
-  useEffect(() => {
-    clear();
-    return () => abortRef.current?.abort();
-  }, [snapshotId, clear]);
+  useOnChange(
+    useMemo(() => [snapshotId, clear], [snapshotId, clear]),
+    () => {
+      clear();
+      return () => abortRef.current?.abort();
+    }
+  );
 
   const resolve = useCallback(async (request: CodeNavRequest) => {
     abortRef.current?.abort();
@@ -90,41 +100,50 @@ export const useCodeNav = (snapshotId?: string) => {
       })
     );
 
-    try {
-      const res = await fetch("/api/code-nav/resolve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        throw new Error("Failed");
+    await withCleanup(
+      async () => {
+        try {
+          const res = await fetch("/api/code-nav/resolve", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(request),
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            failReview("Failed");
+          }
+          const result = await readResponse(res, isNavigation);
+          if (controller.signal.aborted) {
+            return;
+          }
+          const first = result.definitions[0] ?? result.references[0];
+          setHistory((previous) =>
+            append(previous, {
+              target: first ? { ...first, side: "new" } : null,
+              result,
+              symbol: request.symbol,
+            })
+          );
+        } catch {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setHistory((previous) =>
+            append(previous, {
+              target: null,
+              result: null,
+              symbol: request.symbol,
+            })
+          );
+        }
+      },
+      () => {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setPendingSymbol(null);
+        }
       }
-      const result: CodeNavResponse = await res.json();
-      if (controller.signal.aborted) {
-        return;
-      }
-      const first = result.definitions[0] ?? result.references[0];
-      setHistory((previous) =>
-        append(previous, {
-          target: first ? { ...first, side: "new" } : null,
-          result,
-          symbol: request.symbol,
-        })
-      );
-    } catch {
-      if (controller.signal.aborted) {
-        return;
-      }
-      setHistory((previous) =>
-        append(previous, { target: null, result: null, symbol: request.symbol })
-      );
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-        setPendingSymbol(null);
-      }
-    }
+    );
   }, []);
 
   const select = useCallback(

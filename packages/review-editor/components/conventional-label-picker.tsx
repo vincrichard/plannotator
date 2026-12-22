@@ -4,6 +4,8 @@ import type {
 } from "@plannotator/ui/types";
 import React, { useCallback } from "react";
 
+import { hasText, textOr, isRecord } from "../utils/values";
+
 /** Semantic tone — maps to theme CSS variables, not arbitrary hex */
 type SemanticTone = "danger" | "warn" | "success" | "info" | "neutral";
 
@@ -92,22 +94,32 @@ export const CONVENTIONAL_LABELS: LabelDef[] = [
 
 /** Resolve which labels to show based on user config (null = all defaults; empty array = user cleared all) */
 export const getEnabledLabels = (configJson: string | null): LabelDef[] => {
-  if (!configJson) {
+  if (!hasText(configJson)) {
     return CONVENTIONAL_LABELS;
   }
   try {
-    const parsed = JSON.parse(configJson) as Record<string, unknown>[];
-    if (!Array.isArray(parsed)) {
+    const parsed: unknown = JSON.parse(configJson);
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every(
+        (
+          entry: unknown
+        ): entry is { label: string; display: string; blocking?: unknown } =>
+          isRecord(entry) &&
+          typeof entry.label === "string" &&
+          typeof entry.display === "string"
+      )
+    ) {
       return CONVENTIONAL_LABELS;
     }
     return parsed.map((cfg) => {
       const builtIn = CONVENTIONAL_LABELS.find((l) => l.label === cfg.label);
       return {
-        label: cfg.label as ConventionalLabel,
-        display: cfg.display as string,
-        tone: builtIn?.tone || "neutral",
+        label: cfg.label,
+        display: cfg.display,
+        tone: builtIn?.tone ?? "neutral",
         showBlockingToggle: cfg.blocking === true || cfg.blocking === "true",
-        hint: builtIn?.hint || (cfg.display as string),
+        hint: textOr(builtIn?.hint, cfg.display),
       };
     });
   } catch {
@@ -142,7 +154,7 @@ export const ConventionalLabelPicker: React.FC<
         onSelect(label);
         const def = enabledLabels.find((l) => l.label === label);
         // If blocking toggle is enabled for this label, default to non-blocking
-        if (def?.showBlockingToggle) {
+        if (def?.showBlockingToggle === true) {
           onDecorationsChange(["non-blocking"]);
         } else {
           onDecorationsChange([]);
@@ -152,7 +164,7 @@ export const ConventionalLabelPicker: React.FC<
     [selected, enabledLabels, onSelect, onDecorationsChange]
   );
 
-  const activeDef = selected
+  const activeDef = hasText(selected)
     ? enabledLabels.find((l) => l.label === selected)
     : undefined;
   const isBlocking = decorations.includes("blocking");
@@ -218,20 +230,21 @@ export const ConventionalLabelBadge: React.FC<{
 }> = ({ label, decorations }) => {
   const def = CONVENTIONAL_LABELS.find((l) => l.label === label);
   // Fall back gracefully for custom labels not in the built-in list
-  const tone = def?.tone || "neutral";
-  const display = def?.display || label;
+  const tone = textOr(def?.tone, "neutral");
+  const display = hasText(def?.display) ? def?.display : label;
 
   const isBlocking = decorations?.includes("blocking");
-  const hasDecoration = isBlocking || decorations?.includes("non-blocking");
+  const hasDecoration =
+    isBlocking === true || decorations?.includes("non-blocking");
 
   return (
     <span className={`cc-inline-badge cc-tone-${tone}`}>
       {display}
-      {hasDecoration && (
+      {hasDecoration === true && (
         <span
-          className={`cc-inline-dec${isBlocking ? " cc-inline-dec-blocking" : ""}`}
+          className={`cc-inline-dec${isBlocking === true ? " cc-inline-dec-blocking" : ""}`}
         >
-          {isBlocking ? "blocking" : "non-blocking"}
+          {isBlocking === true ? "blocking" : "non-blocking"}
         </span>
       )}
     </span>

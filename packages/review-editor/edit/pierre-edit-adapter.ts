@@ -18,15 +18,22 @@
  * - `Marker` / `SelectionActionContext` have no public export path, so they
  *   are re-derived structurally from the `Editor` class type.
  */
-import type { CodeAnnotation } from "@plannotator/ui/types";
+import type {
+  CodeAnnotation,
+  DiffAnnotationMetadata,
+} from "@plannotator/ui/types";
+
+import { textOr, hasText } from "../utils/values";
 
 type EditModule = typeof import("@pierre/diffs/edit");
 
 /** The concrete editor class instance (structural — never import the class type directly elsewhere). */
-export type PierreEditorInstance = InstanceType<EditModule["Editor"]>;
+type ReviewEditorConstructor =
+  typeof import("@pierre/diffs/edit").Editor<DiffAnnotationMetadata>;
+export type PierreEditorInstance = InstanceType<ReviewEditorConstructor>;
 /** Constructor options for the editor (Pierre's `EditorOptions`). */
 export type PierreEditorOptions = NonNullable<
-  ConstructorParameters<EditModule["Editor"]>[0]
+  ConstructorParameters<ReviewEditorConstructor>[0]
 >;
 /** Pierre's `Marker` type, re-derived structurally (it has no export path). */
 export type PierreEditorMarker = Parameters<
@@ -40,9 +47,12 @@ export type PierreSelectionActionContext = Parameters<
 
 let modulePromise: Promise<EditModule> | null = null;
 let loadedModule: EditModule | null = null;
+export const isPierreEditor = (value: unknown): value is PierreEditorInstance =>
+  loadedModule !== null && value instanceof loadedModule.Editor;
 
 /** Whether the editor module has finished loading (factory calls before this resolves decline the attach). */
-export const isPierreEditLoaded = (): boolean => loadedModule != null;
+export const isPierreEditLoaded = (): boolean =>
+  loadedModule !== null && loadedModule !== undefined;
 
 /**
  * Load the editor chunk. Idempotent; the session controller awaits this
@@ -53,12 +63,10 @@ export const isPierreEditLoaded = (): boolean => loadedModule != null;
  * editor instance"), so an unloaded factory is not a graceful retry path.
  */
 export const loadPierreEdit = async (): Promise<void> => {
-  if (!modulePromise) {
-    modulePromise = import("@pierre/diffs/edit").then((mod) => {
-      loadedModule = mod;
-      return mod;
-    });
-  }
+  modulePromise ??= import("@pierre/diffs/edit").then((mod) => {
+    loadedModule = mod;
+    return mod;
+  });
   await modulePromise;
 };
 
@@ -112,8 +120,10 @@ export const buildEditorMarkers = (
     ) {
       continue;
     }
-    const message =
-      ann.text || (ann.suggestedCode ? "Suggested change" : "Comment");
+    const message = textOr(
+      ann.text,
+      hasText(ann.suggestedCode) ? "Suggested change" : "Comment"
+    );
     const startLine = Math.max(0, ann.lineStart - 1);
     markers.push({
       start: { line: startLine, character: 0 },
@@ -123,7 +133,9 @@ export const buildEditorMarkers = (
           ? "warning"
           : "info",
       message,
-      source: ann.source || ann.author || "plannotator",
+      source:
+        (hasText(ann.source) ? ann.source : (ann.author ?? "")) ||
+        "plannotator",
     });
   }
   return markers;

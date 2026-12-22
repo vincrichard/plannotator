@@ -295,7 +295,7 @@ export interface ReviewState {
   // AI
   aiAvailable: boolean;
   aiMessages: AIChatEntry[];
-  onAskAI: (question: string) => void | Promise<boolean | void>;
+  onAskAI: (question: string) => undefined | Promise<boolean | undefined>;
   /** File-aware Ask AI for the all-files surface. onAskAI above resolves the
    *  file from the single-file panel's focus index, which is wrong when the
    *  selection lives in the all-files CodeView. */
@@ -303,7 +303,7 @@ export interface ReviewState {
     filePath: string,
     question: string,
     selection?: FileAnnotationSelection
-  ) => void | Promise<boolean | void>;
+  ) => undefined | Promise<boolean | undefined>;
   isAILoading: boolean;
   onViewAIResponse: (questionId?: string) => void;
   onClickAIMarker: (questionId: string) => void;

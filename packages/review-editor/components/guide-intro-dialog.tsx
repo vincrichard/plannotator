@@ -73,6 +73,7 @@ export const GuideIntroDialog: React.FC<GuideIntroDialogProps> = ({
         {/* Footer */}
         <div className="border-border flex justify-end border-t px-7 py-5">
           <button
+            type="button"
             onClick={onDismiss}
             className="bg-primary text-primary-foreground rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
           >

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { TokenHoverState } from "../hooks/use-token-hover";
+import { hasText } from "../utils/values";
 
 /** Fixed width, so the horizontal clamp can be computed before measuring. */
 const CARD_WIDTH = 400;
@@ -108,16 +109,16 @@ const TokenHoverCardContent = ({
         )}
       </div>
 
-      {definition?.signature && (
+      {hasText(definition?.signature) && (
         <div className="border-border bg-muted/40 text-foreground mx-3.5 mt-2 overflow-x-auto rounded-md border px-2.5 py-2 font-mono text-[11.5px] whitespace-pre">
           {definition.signature}
           {definition.signatureApproximate && (
-            <span className="text-muted-foreground"> // matched line</span>
+            <span className="text-muted-foreground">{" // matched line"}</span>
           )}
         </div>
       )}
 
-      {definition?.doc && (
+      {hasText(definition?.doc) && (
         <p className="text-muted-foreground mx-3.5 mt-2 text-xs leading-relaxed whitespace-pre-line">
           {definition.doc}
         </p>

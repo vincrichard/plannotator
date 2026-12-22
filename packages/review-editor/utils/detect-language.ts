@@ -1,3 +1,4 @@
+import { hasText } from "./values";
 /** Map file extension to a Shiki language name (undefined = render plain) */
 export const detectLanguage = (filePath: string): string | undefined => {
   const ext = filePath.split(".").pop()?.toLowerCase();
@@ -35,5 +36,5 @@ export const detectLanguage = (filePath: string): string | undefined => {
     lua: "lua",
     php: "php",
   };
-  return ext ? map[ext] : undefined;
+  return hasText(ext) ? map[ext] : undefined;
 };

@@ -9,9 +9,10 @@
 import { getExtraMarkdownExtensions } from "@plannotator/ui/utils/markdown-extensions";
 
 import type { DiffFileStatus } from "../types";
+import { textOr, hasText } from "./values";
 
 /** Built-in extensions the preview renders as Markdown. */
-const BUILTIN_MARKDOWN_PREVIEW_RE = /\.(md|mdx|markdown)$/iu;
+const BUILTIN_MARKDOWN_PREVIEW_RE = /\.(?<extension>md|mdx|markdown)$/iu;
 
 /** Above this many bytes the preview asks before rendering ("Preview anyway"). */
 export const MARKDOWN_PREVIEW_SIZE_LIMIT = 300 * 1024;
@@ -45,7 +46,7 @@ export const markdownPreviewSourcePath = (
   status: DiffFileStatus | undefined,
   extra?: readonly string[]
 ): string | null => {
-  const shown = status === "deleted" ? oldPath || filePath : filePath;
+  const shown = status === "deleted" ? textOr(oldPath, filePath) : filePath;
   return isMarkdownPreviewPath(shown, extra) ? shown : null;
 };
 
@@ -129,7 +130,7 @@ export const markdownPreviewImageUrl = (options: {
     side: options.side,
     src: options.src,
   });
-  if (options.snapshot) {
+  if (hasText(options.snapshot)) {
     params.set("snapshot", options.snapshot);
   }
   return `${MARKDOWN_PREVIEW_IMAGE_ENDPOINT}?${params}`;
@@ -145,10 +146,13 @@ export const markdownPreviewImageUrl = (options: {
  * against this page: holding one image too many is harmless.
  */
 export const isRemoteImageSource = (src: string): boolean => {
-  const normalized = src
-    .replaceAll(/[\t\n\r]/gu, "")
-    .replace(/^[\u0000-\u0020]+/u, "");
-  return /^https?:/iu.test(normalized) || /^[\\/]{2}/u.test(normalized);
+  const normalized = src.replaceAll(/[\t\n\r]/gu, "");
+  let start = 0;
+  while ((normalized.codePointAt(start) ?? 33) <= 32) {
+    start += 1;
+  }
+  const source = normalized.slice(start);
+  return /^https?:/iu.test(source) || /^[\\/]{2}/u.test(source);
 };
 
 /** The title of a remote image a PR review holds back until the reviewer loads it. */
@@ -157,7 +161,7 @@ export const REMOTE_IMAGE_HELD_TITLE =
 
 /** True for an image source the page may load as written (remote or inline). */
 export const isExternalImageSource = (src: string): boolean =>
-  /^(https?:|data:|blob:)/iu.test(src.trim());
+  /^(?<scheme>https?:|data:|blob:)/iu.test(src.trim());
 
 /** Whether a file offers a Markdown preview at all (by name, before any fetch). */
 export const isMarkdownPreviewFile = (
@@ -224,7 +228,9 @@ export const nextMarkdownView = (
   return views[(index + 1) % views.length] ?? "source";
 };
 
-const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
+const hunkLineCount = (count: string | undefined) => Number(count ?? "1");
+const HUNK_RE =
+  /^@@ -(?<oldStart>\d+)(?:,(?<oldCount>\d+))? \+(?<newStart>\d+)(?:,(?<newCount>\d+))? @@/u;
 
 /**
  * True when every line the patch shows for `side` (context lines plus that
@@ -255,8 +261,8 @@ export const patchAgreesWithContent = (
     }
     let oldLine = Number(header[1]);
     let newLine = Number(header[3]);
-    let oldLeft = header[2] == null ? 1 : Number(header[2]);
-    let newLeft = header[4] == null ? 1 : Number(header[4]);
+    let oldLeft = hunkLineCount(header[2]);
+    let newLeft = hunkLineCount(header[4]);
     while (i < patchLines.length && (oldLeft > 0 || newLeft > 0)) {
       const line = patchLines[i];
       if (line === undefined) {
@@ -304,13 +310,11 @@ export const patchAgreesWithContent = (
   return true;
 };
 
-function stripCarriageReturn(text: string): string {
-  return text.endsWith("\r") ? text.slice(0, -1) : text;
-}
+const stripCarriageReturn = (text: string): string =>
+  text.endsWith("\r") ? text.slice(0, -1) : text;
 
-function squashWhitespace(text: string): string {
-  return text.replaceAll(/\s+/gu, " ").trim();
-}
+const squashWhitespace = (text: string): string =>
+  text.replaceAll(/\s+/gu, " ").trim();
 
 const countContentLines = (content: string): number => {
   if (content.length === 0) {
@@ -331,8 +335,10 @@ const hunkTotals = (patch: string): { old: number; new: number } | null => {
       continue;
     }
     saw = true;
-    oldTotal += header[2] == null ? 1 : Number(header[2]);
-    newTotal += header[4] == null ? 1 : Number(header[4]);
+    oldTotal +=
+      header[2] === null || header[2] === undefined ? 1 : Number(header[2]);
+    newTotal +=
+      header[4] === null || header[4] === undefined ? 1 : Number(header[4]);
   }
   return saw ? { old: oldTotal, new: newTotal } : null;
 };
@@ -358,7 +364,7 @@ export const markdownPreviewDocument = (
 ): MarkdownPreviewDocument => {
   const side = status === "deleted" ? "old" : "new";
   const content = side === "old" ? oldContent : newContent;
-  if (content == null) {
+  if (content === null || content === undefined) {
     return { kind: "missing" };
   }
   if (!patchAgreesWithContent(patch, content, side)) {
@@ -373,8 +379,10 @@ export const markdownPreviewDocument = (
       return { kind: "stale" };
     }
     if (
-      oldContent != null &&
-      newContent != null &&
+      oldContent !== null &&
+      oldContent !== undefined &&
+      newContent !== null &&
+      newContent !== undefined &&
       countContentLines(newContent) - countContentLines(oldContent) !==
         totals.new - totals.old
     ) {
@@ -410,7 +418,7 @@ export const markdownPreviewSides = (
   if (status === "deleted") {
     return { kind: "ready", old: oldContent, new: null };
   }
-  if (oldContent == null) {
+  if (oldContent === null || oldContent === undefined) {
     return { kind: "missing" };
   }
   if (!patchAgreesWithContent(patch, oldContent, "old")) {

@@ -12,6 +12,8 @@ import type { PRMetadata } from "@plannotator/shared/pr-types";
 import { getItem, setItem } from "@plannotator/ui/utils/storage";
 import React, { useState } from "react";
 
+import { hasText } from "../utils/values";
+
 interface StackedPRLabelProps {
   metadata: PRMetadata;
   mrNumberLabel: string;
@@ -28,10 +30,14 @@ const nodeLabel = (node: PRStackNode): string => {
   if (node.isDefaultBranch) {
     return node.branch;
   }
-  if (node.number != null && node.title) {
+  if (
+    node.number !== null &&
+    node.number !== undefined &&
+    hasText(node.title)
+  ) {
     return `#${node.number} ${node.title}`;
   }
-  if (node.number != null) {
+  if (node.number !== null && node.number !== undefined) {
     return `#${node.number}`;
   }
   return node.branch;
@@ -41,7 +47,7 @@ const shortNodeLabel = (node: PRStackNode): string => {
   if (node.isDefaultBranch) {
     return node.branch;
   }
-  if (node.number != null) {
+  if (node.number !== null && node.number !== undefined) {
     return `#${node.number}`;
   }
   return node.branch;
@@ -63,6 +69,9 @@ const classifyNode = (node: PRStackNode): NodeAction => {
 };
 
 const HIDE_MERGED_KEY = "plannotator-stack-hide-merged";
+
+const isMergedNode = (node: PRStackNode): boolean =>
+  !node.isCurrent && !node.isDefaultBranch && node.state === "merged";
 
 export const StackedPRLabel = ({
   metadata,
@@ -86,10 +95,10 @@ export const StackedPRLabel = ({
     setItem(HIDE_MERGED_KEY, String(next));
   };
 
-  const hasStack = !!(
-    stackInfo ||
-    (stackTree && stackTree.nodes.filter((n) => !n.isDefaultBranch).length > 1)
-  );
+  const hasStack =
+    !!stackInfo ||
+    (!!stackTree &&
+      stackTree.nodes.filter((n) => !n.isDefaultBranch).length > 1);
 
   if (!hasStack) {
     return null;
@@ -101,7 +110,7 @@ export const StackedPRLabel = ({
   const prNodes = tree.nodes.filter((n) => !n.isDefaultBranch);
   const currentIndex = tree.nodes.findIndex((n) => n.isCurrent);
   const parentNode = currentIndex > 0 ? tree.nodes[currentIndex - 1] : null;
-  const rootNode = tree.nodes[0];
+  const [rootNode] = tree.nodes;
 
   const hasStateInfo = tree.nodes.some(
     (n) => !n.isDefaultBranch && n.state !== undefined
@@ -118,15 +127,13 @@ export const StackedPRLabel = ({
         )
       : tree.nodes;
 
-  const isMergedNode = (node: PRStackNode): boolean =>
-    !node.isCurrent && !node.isDefaultBranch && node.state === "merged";
-
   const layerTarget = parentNode
     ? shortNodeLabel(parentNode)
     : (stackInfo?.baseBranch ?? "base");
-  const fullStackTarget = rootNode?.isDefaultBranch
-    ? rootNode.branch
-    : (stackInfo?.defaultBranch ?? "main");
+  const fullStackTarget =
+    rootNode?.isDefaultBranch === true
+      ? rootNode.branch
+      : (stackInfo?.defaultBranch ?? "main");
   const scopeTarget = scope === "full-stack" ? fullStackTarget : layerTarget;
   const hasScopeOptions = scopeOptions.length > 0;
 
@@ -151,7 +158,7 @@ export const StackedPRLabel = ({
       return true;
     }
     if (action.kind === "full-stack") {
-      return !fullStackOption?.enabled || isSwitchingScope;
+      return fullStackOption?.enabled !== true || isSwitchingScope;
     }
     if (action.kind === "navigate") {
       return !action.url || isSwitchingScope || !onNavigatePR;
@@ -166,14 +173,19 @@ export const StackedPRLabel = ({
         return undefined;
       }
       case "full-stack": {
-        return fullStackOption?.enabled
+        return fullStackOption?.enabled === true
           ? "Switch to full-stack diff"
           : "Full-stack diff requires local checkout";
       }
       case "navigate": {
         return action.url ? `Review ${shortNodeLabel(node)}` : undefined;
       }
+      default: {
+        break;
+      }
     }
+
+    return undefined;
   };
 
   const handleNodeClick = (node: PRStackNode) => {
@@ -192,16 +204,20 @@ export const StackedPRLabel = ({
           onNavigatePR(action.url);
           setOpen(false);
         }
-        return;
+        break;
+      }
+      default: {
+        break;
       }
     }
   };
 
-  return (
+  const renderPopoverRoot = () => (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         render={
           <button
+            aria-label={`Stack: comparing vs ${scopeTarget}`}
             data-pn-touch-target
             type="button"
             disabled={isSwitchingScope}
@@ -295,15 +311,21 @@ export const StackedPRLabel = ({
                           </span>
                         )}
                         <span
-                          className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-                            node.isCurrent
-                              ? "bg-annotation-comment"
-                              : node.isDefaultBranch
-                                ? "bg-muted-foreground/30"
-                                : merged
-                                  ? "bg-muted-foreground/20"
-                                  : "bg-muted-foreground/40"
-                          }`}
+                          className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${(() => {
+                            if (node.isCurrent) {
+                              return "bg-annotation-comment";
+                            }
+
+                            if (node.isDefaultBranch) {
+                              return "bg-muted-foreground/30";
+                            }
+
+                            if (merged) {
+                              return "bg-muted-foreground/20";
+                            }
+
+                            return "bg-muted-foreground/40";
+                          })()}`}
                         />
                       </div>
                       <button
@@ -314,17 +336,25 @@ export const StackedPRLabel = ({
                           handleNodeClick(node);
                         }}
                         title={tooltip}
-                        className={`-mx-0.5 ml-1.5 flex min-w-0 items-center gap-1.5 rounded px-1 text-xs leading-6 transition-colors ${
-                          node.isCurrent
-                            ? "text-annotation-comment cursor-default font-medium"
-                            : merged
-                              ? "text-muted-foreground/40 cursor-default"
-                              : disabled
-                                ? "text-muted-foreground/40 cursor-not-allowed"
-                                : action.kind === "navigate"
-                                  ? "text-muted-foreground hover:text-foreground hover:bg-muted/30 cursor-pointer"
-                                  : "text-muted-foreground hover:text-annotation-comment hover:bg-muted/30 cursor-pointer"
-                        }`}
+                        className={`-mx-0.5 ml-1.5 flex min-w-0 items-center gap-1.5 rounded px-1 text-xs leading-6 transition-colors ${(() => {
+                          if (node.isCurrent) {
+                            return "text-annotation-comment cursor-default font-medium";
+                          }
+
+                          if (merged) {
+                            return "text-muted-foreground/40 cursor-default";
+                          }
+
+                          if (disabled) {
+                            return "text-muted-foreground/40 cursor-not-allowed";
+                          }
+
+                          if (action.kind === "navigate") {
+                            return "text-muted-foreground hover:text-foreground hover:bg-muted/30 cursor-pointer";
+                          }
+
+                          return "text-muted-foreground hover:text-annotation-comment hover:bg-muted/30 cursor-pointer";
+                        })()}`}
                       >
                         <span
                           className={`truncate ${merged ? "line-through" : ""}`}
@@ -342,7 +372,7 @@ export const StackedPRLabel = ({
                           </span>
                         )}
                         {action.kind === "navigate" &&
-                          node.url &&
+                          hasText(node.url) &&
                           !disabled && (
                             <svg
                               className="h-2.5 w-2.5 flex-shrink-0 opacity-40"
@@ -382,13 +412,17 @@ export const StackedPRLabel = ({
                       onClick={() => {
                         handleSelect("layer");
                       }}
-                      className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors ${
-                        scope === "layer"
-                          ? "bg-muted text-foreground"
-                          : layerOption.enabled
-                            ? "text-foreground/80 hover:bg-muted/70"
-                            : "text-muted-foreground/40 cursor-not-allowed"
-                      }`}
+                      className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors ${(() => {
+                        if (scope === "layer") {
+                          return "bg-muted text-foreground";
+                        }
+
+                        if (layerOption.enabled) {
+                          return "text-foreground/80 hover:bg-muted/70";
+                        }
+
+                        return "text-muted-foreground/40 cursor-not-allowed";
+                      })()}`}
                     >
                       <span className="mt-0.5 w-3 flex-shrink-0 text-xs">
                         {scope === "layer" ? "◉" : "○"}
@@ -418,13 +452,17 @@ export const StackedPRLabel = ({
                           ? undefined
                           : "Requires local checkout"
                       }
-                      className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors ${
-                        scope === "full-stack"
-                          ? "bg-muted text-foreground"
-                          : fullStackOption.enabled
-                            ? "text-foreground/80 hover:bg-muted/70"
-                            : "text-muted-foreground/40 cursor-not-allowed"
-                      }`}
+                      className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors ${(() => {
+                        if (scope === "full-stack") {
+                          return "bg-muted text-foreground";
+                        }
+
+                        if (fullStackOption.enabled) {
+                          return "text-foreground/80 hover:bg-muted/70";
+                        }
+
+                        return "text-muted-foreground/40 cursor-not-allowed";
+                      })()}`}
                     >
                       <span className="mt-0.5 w-3 flex-shrink-0 text-xs">
                         {scope === "full-stack" ? "◉" : "○"}
@@ -474,4 +512,5 @@ export const StackedPRLabel = ({
       </Popover.Portal>
     </Popover.Root>
   );
+  return renderPopoverRoot();
 };

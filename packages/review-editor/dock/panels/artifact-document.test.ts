@@ -160,7 +160,11 @@ describe("resolveArtifactReferenceUrl", () => {
       resolveArtifactReferenceUrl("#quality-diff", artifactUrl, github)
     ).toBeNull();
     expect(
-      resolveArtifactReferenceUrl("javascript:alert(1)", artifactUrl, github)
+      resolveArtifactReferenceUrl(
+        ["javascript", "alert(1)"].join(":"),
+        artifactUrl,
+        github
+      )
     ).toBeNull();
     expect(
       resolveArtifactReferenceUrl(

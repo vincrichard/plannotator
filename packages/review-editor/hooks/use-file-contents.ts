@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+
+import { readFileContent } from "../utils/api-responses";
+import { consume, noop, hasText } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 /** Both sides of one file as the server read them for the current diff. */
 export interface ReviewFileContents {
@@ -51,40 +55,57 @@ export const useFileContents = ({
   const [loading, setLoading] = useState(enabled);
   const [stale, setStale] = useState(false);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setFileContents(null);
-    setLoading(enabled);
-    setStale(false);
-    // Nothing to expand into: the patch is the whole content of the session.
-    if (!enabled) {
-      return;
-    }
-    const params = new URLSearchParams({ path: filePath });
-    if (oldPath) {
-      params.set("oldPath", oldPath);
-    }
-    if (reviewBase) {
-      params.set("base", reviewBase);
-    }
-    if (reviewSnapshotId) {
-      params.set("snapshot", reviewSnapshotId);
-    }
-    fetch(`/api/file-content?${params}`, { signal: controller.signal })
-      .then((res) => {
-        if (res.status === 409 && !controller.signal.aborted) {
-          setStale(true);
-        }
-        return res.ok ? res.json() : null;
-      })
-      .then(
+  useOnChange(
+    useMemo(
+      () => [
+        filePath,
+        oldPath,
+        reviewBase,
+        reviewSnapshotId,
+        enabled,
+        reloadToken,
+      ],
+      [filePath, oldPath, reviewBase, reviewSnapshotId, enabled, reloadToken]
+    ),
+    () => {
+      const controller = new AbortController();
+      setFileContents(null);
+      setLoading(enabled);
+      setStale(false);
+      // Nothing to expand into: the patch is the whole content of the session.
+      if (!enabled) {
+        return noop;
+      }
+      const params = new URLSearchParams({ path: filePath });
+      if (hasText(oldPath)) {
+        params.set("oldPath", oldPath);
+      }
+      if (hasText(reviewBase)) {
+        params.set("base", reviewBase);
+      }
+      if (hasText(reviewSnapshotId)) {
+        params.set("snapshot", reviewSnapshotId);
+      }
+      void consume(
+        fetch(`/api/file-content?${params}`, {
+          signal: controller.signal,
+        }).then(async (res) => {
+          if (res.status === 409 && !controller.signal.aborted) {
+            setStale(true);
+          }
+          return res.ok ? await readFileContent(res) : null;
+        }),
         (
-          data: { oldContent: string | null; newContent: string | null } | null
+          data: {
+            oldContent: string | null;
+            newContent: string | null;
+          } | null
         ) => {
           if (
             !controller.signal.aborted &&
             data &&
-            (data.oldContent != null || data.newContent != null)
+            ((data.oldContent !== null && data.oldContent !== undefined) ||
+              (data.newContent !== null && data.newContent !== undefined))
           ) {
             setFileContents({
               forPath: filePath,
@@ -94,17 +115,18 @@ export const useFileContents = ({
           }
         }
       )
-      // Silent fallback — no expansion in demo mode
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [filePath, oldPath, reviewBase, reviewSnapshotId, enabled, reloadToken]);
+        // Silent fallback — no expansion in demo mode
+        .catch(noop)
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setLoading(false);
+          }
+        });
+      return () => {
+        controller.abort();
+      };
+    }
+  );
 
   return { fileContents, loading, stale };
 };

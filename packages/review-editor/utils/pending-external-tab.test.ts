@@ -8,11 +8,11 @@ import {
 import type { PendingTabWindow, TabOpener } from "./pending-external-tab";
 
 const fakeTab = (): PendingTabWindow & { closeCalls: number } => {
-  const tab = {
+  const tab: PendingTabWindow & { closeCalls: number } = {
     closed: false,
-    opener: {} as unknown,
+    opener: {},
     location: { href: "about:blank" },
-    document: { title: "", body: { textContent: "" as string | null } },
+    document: { title: "", body: { textContent: "" } },
     closeCalls: 0,
     close() {
       tab.closeCalls += 1;

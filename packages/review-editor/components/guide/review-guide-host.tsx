@@ -6,6 +6,7 @@ import type {
 import React, { useCallback, useMemo } from "react";
 
 import { useReviewState } from "../../dock/review-state-context";
+import { hasText } from "../../utils/values";
 import { AllFilesCodeView } from "../all-files-code-view";
 import type { AllFilesCodeViewProps } from "../all-files-code-view";
 import { DiscussionMarkdown } from "../discussion-response";
@@ -83,13 +84,14 @@ export const ReviewGuideHost: React.FC<{
       onDeleteAnnotation: state.onDeleteAnnotation,
       onAddFileCommentForFile: state.onAddFileCommentForFile,
       viewedFiles: state.viewedFiles,
-      onToggleViewed: contextOnly ? undefined : state.onToggleViewed,
+      onToggleViewed: contextOnly === true ? undefined : state.onToggleViewed,
       showViewedControls:
-        state.showViewedControls && (!blockId || state.isCompactTouchLayout),
+        state.showViewedControls &&
+        (!hasText(blockId) || state.isCompactTouchLayout),
       stagedFiles: state.stagedFiles,
       onStage: state.onStage,
-      canStageFiles: contextOnly ? false : state.canStageFiles,
-      showStageControls: contextOnly ? false : state.showStageControls,
+      canStageFiles: contextOnly === true ? false : state.canStageFiles,
+      showStageControls: contextOnly === true ? false : state.showStageControls,
       canStagePath: state.canStagePath,
       stagingFile: state.stagingFile,
       stageError: state.stageError,
@@ -101,7 +103,11 @@ export const ReviewGuideHost: React.FC<{
       activeSearchMatch: active ? state.allFilesActiveSearchMatch : null,
       onCodeNavRequest: state.onCodeNavRequest,
       aiAvailable: state.aiAvailable,
-      onAskAIForFile: (filePath, question, selection) =>
+      onAskAIForFile: (
+        filePath,
+        question,
+        selection
+      ): Promise<boolean | undefined> | undefined =>
         state.onAskAIForFile(
           filePath,
           question,

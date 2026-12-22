@@ -29,26 +29,33 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { getSingularPatch, processFile } from "@pierre/diffs";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+import {
+  repeatWhile,
+  requestUrl,
+  stubFetchFn,
+  must,
+  act,
+} from "../testing/helpers";
 
-mock.module("../worker-pool", () => ({
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
+
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef(() => null),
 }));
 
@@ -90,7 +97,7 @@ const shadowHTML = (host: HTMLElement): string => {
   let out = host.innerHTML ?? "";
   const visit = (root: ParentNode) => {
     for (const el of root.querySelectorAll("*")) {
-      const shadow = (el as { shadowRoot?: ShadowRoot | null }).shadowRoot;
+      const shadow = el.shadowRoot;
       if (shadow) {
         out += shadow.innerHTML ?? "";
         visit(shadow);
@@ -112,12 +119,12 @@ const countExpandButtons = (host: HTMLElement): number =>
  * has already cost one CI round trip to a mystery. Printed only on failure.
  */
 const renderDiagnostics = (host: HTMLElement | null, label: string): string => {
-  if (host == null) {
+  if (host === null || host === undefined) {
     return `${label}: no host`;
   }
   const html = shadowHTML(host);
   const count = (needle: string) =>
-    (html.match(new RegExp(needle, "g")) ?? []).length;
+    (html.match(new RegExp(needle, "gu")) ?? []).length;
   return [
     `${label}: shadowHTML ${html.length} chars`,
     `  diffs-container=${count("diffs-container")}`,
@@ -128,10 +135,9 @@ const renderDiagnostics = (host: HTMLElement | null, label: string): string => {
   ].join("\n");
 };
 
-const sleep = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+const sleep = async (ms: number) => {
+  await Bun.sleep(ms);
+};
 
 /**
  * Wait for a rendered state, budgeted in SCHEDULER TURNS rather than
@@ -156,14 +162,15 @@ const waitUntil = async (
   predicate: () => boolean,
   turns = WAIT_TURNS
 ): Promise<boolean> => {
-  for (let i = 0; i < turns; i += 1) {
-    if (predicate()) {
-      return true;
+  await repeatWhile(
+    turns,
+    () => !predicate(),
+    async () => {
+      await act(async () => {
+        await sleep(25);
+      });
     }
-    await act(async () => {
-      await sleep(25);
-    });
-  }
+  );
   return predicate();
 };
 
@@ -195,8 +202,8 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => {
-        root!.unmount();
+      await act(() => {
+        must(root).unmount();
       });
       root = null;
     }
@@ -212,31 +219,33 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       // asserted — with the fix the swap lands within a frame, so an
       // unthrottled response would race the baseline check.
       let markRequested: (() => void) | null = null;
-      const fileContentRequested = new Promise<void>((resolve) => {
-        markRequested = resolve;
-      });
+      const {
+        promise: fileContentRequested,
+        resolve: resolvefileContentRequested,
+      } = Promise.withResolvers<undefined>();
+      markRequested = resolvefileContentRequested;
       let releaseFileContent: (() => void) | null = null;
-      const fileContentGate = new Promise<void>((resolve) => {
-        releaseFileContent = resolve;
-      });
+      const { promise: fileContentGate, resolve: resolvefileContentGate } =
+        Promise.withResolvers<undefined>();
+      releaseFileContent = resolvefileContentGate;
 
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        const url = String(input);
+      globalThis.fetch = stubFetchFn(async (input: RequestInfo | URL) => {
+        const url = requestUrl(input);
         if (url.startsWith("/api/file-content")) {
           markRequested?.();
           await fileContentGate;
-          return new Response(
-            JSON.stringify({
+          return Response.json(
+            {
               oldContent: OLD_CONTENTS,
               newContent: NEW_CONTENTS,
-            }),
+            },
             { headers: { "content-type": "application/json" } }
           );
         }
         return new Response("{}", {
           headers: { "content-type": "application/json" },
         });
-      }) as typeof fetch;
+      });
 
       // Precondition, asserted rather than assumed: the REAL parser and the
       // REAL augmenter, on these exact fixtures, must produce a non-partial
@@ -254,8 +263,8 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
-        root!.render(view());
+      await act(() => {
+        must(root).render(view());
       });
 
       // The gate is still closed here, so the augmented diff cannot exist yet
@@ -268,7 +277,7 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       // came for. A tree without the fix still fails, because it never paints
       // chevrons at any point.
       const painted = await waitUntil(() =>
-        shadowHTML(host!).includes("data-separator")
+        shadowHTML(must(host)).includes("data-separator")
       );
       if (!painted) {
         console.error(renderDiagnostics(host, "partial diff never painted"));
@@ -278,14 +287,14 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       expect(countExpandButtons(host)).toBe(0);
 
       await act(async () => {
-        releaseFileContent!();
+        must(releaseFileContent)();
         await sleep(0);
       });
 
       // The augmented full-content diff must reach the PIXELS, not just the
       // React tree: expansion chevrons in the gap bars. With the fix these
       // arrive in the first turn or two; without it they never arrive at all.
-      const swapped = await waitUntil(() => countExpandButtons(host!) > 0);
+      const swapped = await waitUntil(() => countExpandButtons(must(host)) > 0);
       if (!swapped) {
         console.error(renderDiagnostics(host, "augmented diff never painted"));
       }

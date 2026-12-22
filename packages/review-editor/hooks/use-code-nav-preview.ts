@@ -30,7 +30,8 @@ export const useCodeNavPreview = (
     }
     if (
       !fileContents ||
-      fileContents.new == null ||
+      fileContents.new === null ||
+      fileContents.new === undefined ||
       fileContents.old !== fileContents.new
     ) {
       return null;
@@ -51,10 +52,16 @@ export const useCodeNavPreview = (
     },
     fileContents,
     loading,
-    error: stale
-      ? "The review snapshot is stale. Refresh the review to load this file."
-      : !loading && !file
-        ? "This file is unavailable or differs from the selected review. Refresh or choose another diff."
-        : null,
+    error: (() => {
+      if (stale) {
+        return "The review snapshot is stale. Refresh the review to load this file.";
+      }
+
+      if (!loading && !file) {
+        return "This file is unavailable or differs from the selected review. Refresh or choose another diff.";
+      }
+
+      return null;
+    })(),
   };
 };

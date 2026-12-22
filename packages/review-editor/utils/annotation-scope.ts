@@ -1,5 +1,7 @@
 import type { CodeAnnotation, SelectedLineRange } from "@plannotator/ui/types";
 
+import { hasText } from "./values";
+
 /**
  * True when an annotation belongs to the active PR + diff-scope (or carries no
  * PR scope of its own). Centralizes the predicate that the diff surfaces use to
@@ -7,13 +9,18 @@ import type { CodeAnnotation, SelectedLineRange } from "@plannotator/ui/types";
  * switch — previously duplicated inline across ReviewDiffPanel,
  * projectFileAnnotations, and the file-comment projections.
  */
+export const proseAnnotationMatchesPr = (
+  a: { prUrl?: string },
+  prUrl: string | undefined
+): boolean => !hasText(a.prUrl) || !hasText(prUrl) || a.prUrl === prUrl;
+
 export const annotationMatchesPrScope = (
   a: CodeAnnotation,
   prUrl: string | undefined,
   prDiffScope: string | undefined
 ): boolean =>
   proseAnnotationMatchesPr(a, prUrl) &&
-  (!a.diffScope || !prDiffScope || a.diffScope === prDiffScope);
+  (!a.diffScope || !hasText(prDiffScope) || a.diffScope === prDiffScope);
 
 /**
  * True when a prose annotation (PR description / PR comment note) belongs to the
@@ -23,12 +30,6 @@ export const annotationMatchesPrScope = (
  * another after an in-place switch — without discarding them (a switch back
  * re-reveals them).
  */
-export function proseAnnotationMatchesPr(
-  a: { prUrl?: string },
-  prUrl: string | undefined
-): boolean {
-  return !a.prUrl || !prUrl || a.prUrl === prUrl;
-}
 
 /** True when an annotation is file-scoped (whole-file comment, not a line/general one). */
 export const isFileScopedAnnotation = (a: CodeAnnotation): boolean =>

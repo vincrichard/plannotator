@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
+import { requireInstance, noop } from "../utils/values";
+
 /**
  * Per-file horizontal scrollbar for Pierre diffs (#1048).
  *
@@ -32,11 +34,11 @@ const POLL_MS = 200;
  * ancestor itself or a single `diffs-container` beneath it — which is how the
  * single-file view, where the bar is a sibling of the diff, resolves.
  */
-const findDiffsHost = (start: Node | null): HTMLElement | null => {
-  const isHost = (node: Node | null): node is HTMLElement =>
-    node instanceof HTMLElement &&
-    node.tagName.toLowerCase() === "diffs-container";
+const isHost = (node: Node | null): node is HTMLElement =>
+  node instanceof HTMLElement &&
+  node.tagName.toLowerCase() === "diffs-container";
 
+const findDiffsHost = (start: Node | null): HTMLElement | null => {
   let node: Node | null = start;
   while (node) {
     if (isHost(node)) {
@@ -47,7 +49,7 @@ const findDiffsHost = (start: Node | null): HTMLElement | null => {
       // Only unambiguous when this subtree renders exactly one file; the
       // all-files surface resolves earlier, by ancestry.
       if (nested.length === 1) {
-        return nested[0] as HTMLElement;
+        return requireInstance(nested[0], HTMLElement);
       }
     }
     const parent: Node | null = node.parentNode;
@@ -68,7 +70,7 @@ const findOverflowingCodeEl = (host: HTMLElement): HTMLElement | null => {
   if (!candidates) {
     return null;
   }
-  for (const el of [...candidates]) {
+  for (const el of candidates) {
     if (el.scrollWidth > el.clientWidth + 1) {
       return el;
     }
@@ -131,7 +133,7 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({
     const scroller = scrollerRef.current;
     const track = trackRef.current;
     if (!metrics || !scroller || !track) {
-      return;
+      return noop;
     }
 
     const sync = () => {

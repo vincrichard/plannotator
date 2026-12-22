@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { useTokenHover } from "../hooks/use-token-hover";
+import { noop } from "../utils/values";
 import { TokenHoverCard } from "./token-hover-card";
 import { TOKEN_HOVER_UNDERLINE_STYLE } from "./token-hover-styles";
 
@@ -142,7 +143,10 @@ const HoverCardTryIt = ({
   const tokenRef = useRef<HTMLSpanElement>(null);
 
   // No network, no LRU sharing with the app: this hook instance is its own.
-  const resolve = useCallback(async () => EXAMPLE_HOVER, []);
+  const resolve = useCallback(
+    async () => await Promise.resolve(EXAMPLE_HOVER),
+    []
+  );
   const tokenHover = useTokenHover("token-hover-announcement", {
     mode,
     delayMs,
@@ -160,10 +164,10 @@ const HoverCardTryIt = ({
   }, [enabled, close]);
 
   return (
-    <div
+    <fieldset
       // Interactive, so it is labeled rather than hidden. The mock code inside
       // is decorative and stays hidden; the prompt line carries the meaning.
-      role="group"
+
       aria-label="Try it: a live hover card demo"
       data-token-hover-example
       className="border-border bg-muted/20 flex h-full flex-col gap-3 rounded-xl border p-4"
@@ -235,18 +239,18 @@ const HoverCardTryIt = ({
       {enabled && tokenHover.hover && (
         <TokenHoverCard
           hover={tokenHover.hover}
-          onPointerEnter={tokenHover.onCardEnter}
-          onPointerLeave={tokenHover.onCardLeave}
+          {...{ onPointerEnter: tokenHover.onCardEnter }}
+          {...{ onPointerLeave: tokenHover.onCardLeave }}
           // The try-it has no References panel behind it, so the locations
           // lead nowhere and stay out of the tab order.
-          onSelectLocation={() => {}}
+          onSelectLocation={noop}
           inert
           // Above the modal this is demonstrated inside; the app's own default
           // layer sits under it.
           layerClassName="fixed z-[110]"
         />
       )}
-    </div>
+    </fieldset>
   );
 };
 
@@ -256,7 +260,7 @@ export const TokenHoverAnnouncementDialog = ({
 }: TokenHoverAnnouncementDialogProps) => {
   const trigger = useConfigValue("tokenHoverTrigger");
   const delayMs = useConfigValue("tokenHoverDelay");
-  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const optionRefs = useRef<(HTMLInputElement | null)[]>([]);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onDismissRef = useRef(onDismiss);
@@ -267,7 +271,7 @@ export const TokenHoverAnnouncementDialog = ({
 
   useEffect(() => {
     if (!isOpen) {
-      return;
+      return noop;
     }
 
     previousFocusRef.current =
@@ -298,8 +302,8 @@ export const TokenHoverAnnouncementDialog = ({
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const [first] = focusable;
+      const last = focusable.at(-1);
       if (!first || !last) {
         return;
       }
@@ -348,9 +352,10 @@ export const TokenHoverAnnouncementDialog = ({
 
   return createPortal(
     <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
-      <div
+      <dialog
+        open
         data-token-hover-announcement-dialog
-        role="dialog"
+
         aria-modal="true"
         aria-labelledby="token-hover-announcement-title"
         aria-describedby="token-hover-announcement-description"
@@ -401,32 +406,33 @@ export const TokenHoverAnnouncementDialog = ({
               {TOKEN_HOVER_TRIGGERS.map((value, index) => {
                 const selected = trigger === value;
                 return (
-                  <button
+                  <label
                     key={value}
-                    ref={(node) => {
-                      optionRefs.current[index] = node;
-                    }}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    // Roving tabindex (WAI-ARIA radiogroup): Tab enters and
-                    // leaves the group as one stop, arrows move within it. The
-                    // focus trap's selector excludes [tabindex="-1"] on buttons
-                    // too, so the unselected options stay out of the Tab cycle.
-                    tabIndex={selected ? 0 : -1}
-                    onKeyDown={(event) => {
-                      handleOptionKeyDown(event, index);
-                    }}
-                    data-token-hover-trigger-option={value}
-                    onClick={() => {
-                      configStore.set("tokenHoverTrigger", value);
-                    }}
-                    className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
-                      selected
-                        ? "border-primary bg-primary/[0.06]"
-                        : "border-border hover:bg-muted/30"
-                    }`}
+                    className={`flex w-full cursor-pointer items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-within:outline ${selected ? "border-primary bg-primary/[0.06]" : "border-border hover:bg-muted/30"}`}
                   >
+                    {" "}
+                    <input
+                      className="sr-only"
+                      name="token-hover-trigger"
+                      ref={(node) => {
+                        optionRefs.current[index] = node;
+                      }}
+                      type="radio"
+                      checked={selected}
+                      readOnly
+                      // Roving tabindex (WAI-ARIA radiogroup): Tab enters and
+                      // leaves the group as one stop, arrows move within it. The
+                      // focus trap's selector excludes [tabindex="-1"] on buttons
+                      // too, so the unselected options stay out of the Tab cycle.
+                      tabIndex={selected ? 0 : -1}
+                      onKeyDown={(event) => {
+                        handleOptionKeyDown(event, index);
+                      }}
+                      data-token-hover-trigger-option={value}
+                      onClick={() => {
+                        configStore.set("tokenHoverTrigger", value);
+                      }}
+                    />
                     <span
                       aria-hidden="true"
                       className={`mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border-2 ${
@@ -447,7 +453,7 @@ export const TokenHoverAnnouncementDialog = ({
                         {TRIGGER_COPY[value].description}
                       </span>
                     </span>
-                  </button>
+                  </label>
                 );
               })}
             </div>
@@ -473,7 +479,7 @@ export const TokenHoverAnnouncementDialog = ({
             Done
           </button>
         </footer>
-      </div>
+      </dialog>
     </div>,
     document.body
   );

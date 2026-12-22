@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CallFlowAnnotationTarget } from "@plannotator/ui/types";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { setControlValue, act } from "../../testing/helpers";
+import { reviewState } from "../../testing/review-state";
 import type { ReviewState } from "../review-state-context";
 import { ReviewStateProvider } from "../review-state-context";
 import { ReviewCallFlowPanel } from "./review-call-flow-panel";
@@ -18,7 +20,7 @@ const readyState = (
   onAddCallFlowAnnotation: ReviewState["onAddCallFlowAnnotation"] = () => true,
   isCallFlowActive = true
 ): ReviewState =>
-  ({
+  reviewState({
     callFlowAdvert: {
       enabled: true,
       available: true,
@@ -87,11 +89,11 @@ const readyState = (
     onLineSelection: () => {},
     onRequestLineAnnotation: () => {},
     onAddCallFlowAnnotation,
-  }) as unknown as ReviewState;
+  });
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -105,7 +107,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider value={readyState(() => true, false)}>
             <ReviewCallFlowPanel />
@@ -118,7 +120,7 @@ describe("ReviewCallFlowPanel raw search", () => {
         escapedShortcutCount += 1;
       };
       window.addEventListener("keydown", outsideShortcut);
-      await act(async () => {
+      await act(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "f", metaKey: true })
         );
@@ -126,7 +128,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       expect(host.querySelector('input[type="search"]')).toBeNull();
       expect(escapedShortcutCount).toBe(1);
 
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider value={readyState(() => true, true)}>
             <ReviewCallFlowPanel />
@@ -136,7 +138,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       const lens = document.createElement("div");
       lens.dataset.callFlowLens = "true";
       document.body.append(lens);
-      await act(async () => {
+      await act(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "f", metaKey: true })
         );
@@ -145,7 +147,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       expect(escapedShortcutCount).toBe(2);
 
       lens.remove();
-      await act(async () => {
+      await act(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "f", metaKey: true })
         );
@@ -166,7 +168,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider value={readyState()}>
             <ReviewCallFlowPanel />
@@ -177,28 +179,24 @@ describe("ReviewCallFlowPanel raw search", () => {
       const rawTab = [
         ...host.querySelectorAll<HTMLButtonElement>("button"),
       ].find((button) => button.textContent === "Raw");
-      await act(async () => rawTab?.click());
+      await act(() => rawTab?.click());
       expect(host.textContent).not.toContain("Canonical CallDiff output");
 
       const searchButton = host.querySelector<HTMLButtonElement>(
         '[aria-label="Search raw call diff"]'
       );
       expect(searchButton).not.toBeNull();
-      await act(async () => searchButton?.click());
+      await act(() => searchButton?.click());
       const input = host.querySelector<HTMLInputElement>(
         'input[type="search"]'
       );
       expect(input).not.toBeNull();
 
-      await act(async () => {
+      await act(() => {
         if (!input) {
           return;
         }
-        const setter = Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(input),
-          "value"
-        )?.set;
-        setter?.call(input, "CallFlowTreeView");
+        setControlValue(input, "CallFlowTreeView");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       expect(host.querySelectorAll(".call-flow-raw mark")).toHaveLength(2);
@@ -212,7 +210,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       const next = host.querySelector<HTMLButtonElement>(
         '[aria-label="Next match"]'
       );
-      await act(async () => next?.click());
+      await act(() => next?.click());
       expect(
         host
           .querySelector('[data-raw-match="1"]')
@@ -220,7 +218,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       ).toBe(true);
       expect(host.textContent).toContain("2/2");
 
-      await act(async () => {
+      await act(() => {
         input?.dispatchEvent(
           new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
         );
@@ -254,7 +252,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider
             value={readyState((targets, text) => {
@@ -270,7 +268,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       const rawTab = [
         ...host.querySelectorAll<HTMLButtonElement>("button"),
       ].find((button) => button.textContent === "Raw");
-      await act(async () => rawTab?.click());
+      await act(() => rawTab?.click());
       const rawLines = host.querySelectorAll<HTMLButtonElement>(
         '[aria-label^="Raw line"]'
       );
@@ -278,14 +276,14 @@ describe("ReviewCallFlowPanel raw search", () => {
       expect([...rawLines].filter((line) => line.tabIndex === 0)).toHaveLength(
         1
       );
-      await act(async () => {
+      await act(() => {
         rawLines[0]?.dispatchEvent(
           new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" })
         );
       });
       expect(rawLines[1]?.tabIndex).toBe(0);
 
-      await act(async () => {
+      await act(() => {
         rawLines[2]?.click();
       });
       expect(rawLines[2]?.getAttribute("aria-pressed")).toBe("true");
@@ -293,7 +291,7 @@ describe("ReviewCallFlowPanel raw search", () => {
         document.querySelector('[data-comment-popover="true"]')
       ).not.toBeNull();
 
-      await act(async () => {
+      await act(() => {
         rawLines[1]?.dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true, shiftKey: true })
         );
@@ -307,15 +305,11 @@ describe("ReviewCallFlowPanel raw search", () => {
       const textarea = document.querySelector<HTMLTextAreaElement>(
         '[data-comment-popover="true"] textarea'
       );
-      await act(async () => {
+      await act(() => {
         if (!textarea) {
           return;
         }
-        const setter = Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(textarea),
-          "value"
-        )?.set;
-        setter?.call(textarea, "This existing path is part of the problem.");
+        setControlValue(textarea, "This existing path is part of the problem.");
         textarea.dispatchEvent(new Event("input", { bubbles: true }));
         textarea.dispatchEvent(
           new KeyboardEvent("keydown", {

@@ -19,6 +19,7 @@ export const SidebarActionRow = ({
   children: React.ReactNode;
 }) => (
   <button
+    type="button"
     onClick={onClick}
     title={title}
     className={`mb-0.5 flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs transition-colors ${
@@ -66,7 +67,7 @@ export const CallFlowRow = ({
     active={active}
     onClick={onClick}
     title={
-      error
+      error === true
         ? "Call flow setup needs attention"
         : "Trace how changed calls affect entry paths"
     }
@@ -79,21 +80,29 @@ export const CallFlowRow = ({
     </span>
     <span>Call flow</span>
     <span
-      className={`bg-muted ml-auto rounded px-1.5 py-0.5 font-mono text-[9px] tabular-nums ${error ? "text-warning" : "text-muted-foreground"}`}
+      className={`bg-muted ml-auto rounded px-1.5 py-0.5 font-mono text-[9px] tabular-nums ${error === true ? "text-warning" : "text-muted-foreground"}`}
     >
-      {error ? (
-        <>
-          <span aria-hidden="true">!</span>
-          <span className="sr-only">Call flow setup needs attention</span>
-        </>
-      ) : loading ? (
-        <>
-          <span aria-hidden="true">…</span>
-          <span className="sr-only">Call flow setup in progress</span>
-        </>
-      ) : (
-        (count ?? "—")
-      )}
+      {(() => {
+        if (error === true) {
+          return (
+            <>
+              <span aria-hidden="true">!</span>
+              <span className="sr-only">Call flow setup needs attention</span>
+            </>
+          );
+        }
+
+        if (loading === true) {
+          return (
+            <>
+              <span aria-hidden="true">…</span>
+              <span className="sr-only">Call flow setup in progress</span>
+            </>
+          );
+        }
+
+        return count ?? "—";
+      })()}
     </span>
   </SidebarActionRow>
 );

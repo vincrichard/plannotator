@@ -27,16 +27,17 @@ describe("cloneFileDiff", () => {
 
     // Simulate what Pierre's edit session does to the live object: replace
     // additionLines, clobber hunks, stamp the session flag.
-    const live = original as unknown as Record<string, unknown>;
-    (live.additionLines as string[]).push("// injected by editor\n");
-    live.hunks = [];
-    live.editSessionDirty = true;
-    live.cacheKey = "mutated";
+    original.additionLines.push("// injected by editor\n");
+    Object.assign(original, {
+      hunks: [],
+      editSessionDirty: true,
+      cacheKey: "mutated",
+    });
 
     // The pristine clone must be unaffected (the restore invariant).
     expect(JSON.stringify(clone)).toBe(reference);
     expect(
-      (clone as unknown as Record<string, unknown>).editSessionDirty
+      "editSessionDirty" in clone ? clone.editSessionDirty : undefined
     ).toBeUndefined();
   });
 

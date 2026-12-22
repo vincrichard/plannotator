@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act, useRef } from "react";
+import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/helpers";
 import { DestinationSpotlight } from "./destination-spotlight";
 
 const hasDom = typeof document !== "undefined";
@@ -15,6 +16,7 @@ const Harness = () => {
   return (
     <>
       <button
+        type="button"
         ref={(node) => {
           targetRef.current = node;
           if (node) {
@@ -47,7 +49,7 @@ const Harness = () => {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -64,7 +66,7 @@ describe("DestinationSpotlight", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => root?.render(<Harness />));
+      await act(() => root?.render(<Harness />));
 
       expect(
         document.querySelector(".pn-visible-viewport-overlay")
@@ -74,7 +76,7 @@ describe("DestinationSpotlight", () => {
       const gotIt = [...document.querySelectorAll("button")].find(
         (button) => button.textContent === "Got it"
       );
-      expect(gotIt?.hasAttribute("data-pn-touch-target")).toBe(true);
+      expect(gotIt?.dataset.pnTouchTarget !== undefined).toBe(true);
     }
   );
 });

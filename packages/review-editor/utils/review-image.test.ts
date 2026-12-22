@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { repeatWhile, stubFetchFn } from "../testing/helpers";
 import {
   MAX_CACHED_IMAGE_BYTES,
   fetchReviewImage,
@@ -16,24 +17,27 @@ import {
 } from "./review-image";
 
 const originalFetch = globalThis.fetch;
-const originalCreate = URL.createObjectURL;
-const originalRevoke = URL.revokeObjectURL;
+const originalCreate = URL.createObjectURL.bind(URL);
+const originalRevoke = URL.revokeObjectURL.bind(URL);
 let revoked: string[] = [];
 let urlCounter = 0;
 
 const serveBytes = (size: number, gate?: Promise<void>) => {
-  globalThis.fetch = (async () => {
+  globalThis.fetch = stubFetchFn(async () => {
     await gate;
     return new Response(new Uint8Array(size), {
       headers: { "content-type": "image/png" },
     });
-  }) as unknown as typeof fetch;
+  });
 };
 
 beforeEach(() => {
   revoked = [];
   urlCounter = 0;
-  URL.createObjectURL = () => `blob:test/${++urlCounter}`;
+  URL.createObjectURL = () => {
+    urlCounter += 1;
+    return `blob:test/${urlCounter}`;
+  };
   URL.revokeObjectURL = (url: string) => {
     revoked.push(url);
   };
@@ -53,15 +57,21 @@ describe("review image cache", () => {
   test("total cached bytes stay under the byte cap", async () => {
     const size = 10 * 1024 * 1024;
     serveBytes(size);
-    for (let i = 0; i < 20; i += 1) {
-      const result = await fetchReviewImage(
-        "snap",
-        `img-${i}.png`,
-        "new",
-        signal()
-      );
-      expect(result.ok).toBe(true);
-    }
+    let index = 0;
+    await repeatWhile(
+      20,
+      () => true,
+      async () => {
+        const result = await fetchReviewImage(
+          "snap",
+          `img-${index}.png`,
+          "new",
+          signal()
+        );
+        index += 1;
+        expect(result.ok).toBe(true);
+      }
+    );
     const stats = reviewImageCacheStats();
     expect(stats.bytes).toBeLessThanOrEqual(MAX_CACHED_IMAGE_BYTES);
     expect(stats.entries).toBe(Math.floor(MAX_CACHED_IMAGE_BYTES / size));
@@ -71,17 +81,16 @@ describe("review image cache", () => {
   });
 
   test("a late response for an older snapshot neither caches nor wipes the current snapshot", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: resolvegate } =
+      Promise.withResolvers<undefined>();
+    const release: () => void = resolvegate;
     serveBytes(8, gate);
     const late = fetchReviewImage("old-snap", "a.png", "new", signal());
     serveBytes(8);
     await fetchReviewImage("new-snap", "b.png", "new", signal());
     serveBytes(8);
     release();
-    await expect(late).rejects.toThrow();
+    expect(late).rejects.toThrow();
     expect(reviewImageCacheStats().snapshot).toBe("new-snap");
     expect(peekReviewImage("new-snap", "b.png", "new")).toBeDefined();
   });

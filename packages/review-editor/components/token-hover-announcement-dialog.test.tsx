@@ -17,10 +17,11 @@ import {
   resetStorageBackend,
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import {
   EXAMPLE_HOVER,
   TokenHoverAnnouncementDialog,
@@ -36,13 +37,13 @@ const mount = async (node: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
-    root!.render(node);
+  await act(() => {
+    must(root).render(node);
   });
 };
 
-const option = (value: string): HTMLButtonElement => {
-  const el = document.querySelector<HTMLButtonElement>(
+const option = (value: string): HTMLInputElement => {
+  const el = document.querySelector<HTMLInputElement>(
     `[data-token-hover-trigger-option="${value}"]`
   );
   if (!el) {
@@ -52,7 +53,7 @@ const option = (value: string): HTMLButtonElement => {
 };
 
 const click = async (el: HTMLElement): Promise<void> => {
-  await act(async () => {
+  await act(() => {
     el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
 };
@@ -84,7 +85,7 @@ afterEach(async () => {
   }
   if (root) {
     const current = root;
-    await act(async () => {
+    await act(() => {
       current.unmount();
     });
     root = null;
@@ -114,17 +115,19 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     // inside is decorative (read aloud it is a wall of invented identifiers)
     // and the visible prompt line carries the meaning instead.
     await mount(<TokenHoverAnnouncementDialog isOpen onDismiss={() => {}} />);
-    const region = document.querySelector("[data-token-hover-example]")!;
+    const region = must(document.querySelector("[data-token-hover-example]"));
     expect(region.getAttribute("aria-hidden")).toBeNull();
-    expect(region.getAttribute("role")).toBe("group");
+    expect(region.tagName).toBe("FIELDSET");
     expect(region.getAttribute("aria-label")).toBeTruthy();
     expect(
-      document
-        .querySelector("[data-token-hover-example-code]")!
-        .getAttribute("aria-hidden")
+      must(
+        document.querySelector("[data-token-hover-example-code]")
+      ).getAttribute("aria-hidden")
     ).toBe("true");
     // The prompt names the token the reviewer is being asked to hover.
-    const prompt = document.querySelector("[data-token-hover-tryit-prompt]")!;
+    const prompt = must(
+      document.querySelector("[data-token-hover-tryit-prompt]")
+    );
     expect(prompt.textContent).toContain("withRetry");
   });
 
@@ -136,9 +139,11 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     jest.useFakeTimers();
     try {
       await mount(<TokenHoverAnnouncementDialog isOpen onDismiss={() => {}} />);
-      const token = document.querySelector("[data-token-hover-example-token]")!;
+      const token = must(
+        document.querySelector("[data-token-hover-example-token]")
+      );
 
-      await act(async () => {
+      await act(() => {
         token.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
       });
       // Nothing before the dwell elapses.
@@ -146,7 +151,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
 
       // The try-it reads the live `tokenHoverDelay`, which the seeded backend
       // says nothing about, so the dwell here is the registry default.
-      await act(async () => {
+      await act(() => {
         jest.advanceTimersByTime(DEFAULT_TOKEN_HOVER_DELAY_MS);
       });
       await act(async () => {
@@ -157,21 +162,23 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
       // `data-token-hover-card` is the real component's own marker.
       const card = document.querySelector("[data-token-hover-card]");
       expect(card).not.toBeNull();
-      expect(card!.textContent).toContain(EXAMPLE_HOVER.symbol);
-      expect(card!.textContent).toContain(EXAMPLE_HOVER.definition!.filePath);
+      expect(must(card).textContent).toContain(EXAMPLE_HOVER.symbol);
+      expect(must(card).textContent).toContain(
+        must(EXAMPLE_HOVER.definition).filePath
+      );
       // No References panel behind the demo, so its locations are neither
       // tabbable nor advertised as clickable, and the card is out of the
       // reading order (it portals to <body>, outside the aria-modal dialog).
-      for (const b of card!.querySelectorAll("button")) {
+      for (const b of must(card).querySelectorAll("button")) {
         expect(b.tabIndex).toBe(-1);
         expect(b.className).toContain("cursor-default");
       }
-      expect(card!.getAttribute("aria-hidden")).toBe("true");
+      expect(must(card).getAttribute("aria-hidden")).toBe("true");
       // The card portals to <body> like every other instance, so the dialog it
       // is demonstrated INSIDE would cover it without an explicit layer. This
       // is the seam's whole reason for existing: a buried demo card is exactly
       // the failure a live try-it is supposed to make impossible.
-      expect(card!.className).toContain("z-[110]");
+      expect(must(card).className).toContain("z-[110]");
     } finally {
       jest.useRealTimers();
     }
@@ -185,11 +192,13 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
       await mount(<TokenHoverAnnouncementDialog isOpen onDismiss={() => {}} />);
       await click(option("modifier"));
 
-      const token = document.querySelector("[data-token-hover-example-token]")!;
-      await act(async () => {
+      const token = must(
+        document.querySelector("[data-token-hover-example-token]")
+      );
+      await act(() => {
         token.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
       });
-      await act(async () => {
+      await act(() => {
         jest.advanceTimersByTime(2000);
       });
       await act(async () => {
@@ -198,7 +207,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
       expect(document.querySelector("[data-token-hover-card]")).toBeNull();
 
       // Modifier down, and the same rest opens it.
-      await act(async () => {
+      await act(() => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: modEventKey,
@@ -207,7 +216,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
           })
         );
       });
-      await act(async () => {
+      await act(() => {
         jest.advanceTimersByTime(DEFAULT_TOKEN_HOVER_DELAY_MS);
       });
       await act(async () => {
@@ -230,8 +239,8 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
 
     await click(option("modifier"));
     expect(configStore.get("tokenHoverTrigger")).toBe("modifier");
-    expect(option("modifier").getAttribute("aria-checked")).toBe("true");
-    expect(option("hover").getAttribute("aria-checked")).toBe("false");
+    expect(option("modifier").checked).toBe(true);
+    expect(option("hover").checked).toBe(false);
 
     await click(option("off"));
     expect(configStore.get("tokenHoverTrigger")).toBe("off");
@@ -252,7 +261,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     const done = [...document.querySelectorAll("button")].find(
       (b) => b.textContent === "Done"
     );
-    await click(done!);
+    await click(must(done));
 
     expect(dismissed).toBe(1);
     expect(configStore.get("tokenHoverTrigger")).toBe("off");
@@ -266,7 +275,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     expect(option("hover").tabIndex).toBe(0);
     expect(option("modifier").tabIndex).toBe(-1);
 
-    await act(async () => {
+    await act(() => {
       option("hover").dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
       );
@@ -276,13 +285,13 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     expect(option("hover").tabIndex).toBe(-1);
 
     // Wraps backwards off the first option.
-    await act(async () => {
+    await act(() => {
       option("modifier").dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })
       );
     });
     expect(configStore.get("tokenHoverTrigger")).toBe("hover");
-    await act(async () => {
+    await act(() => {
       option("hover").dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })
       );
@@ -302,7 +311,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     );
 
     await click(option("modifier"));
-    await act(async () => {
+    await act(() => {
       document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
       );

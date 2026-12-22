@@ -1,5 +1,5 @@
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
-import { motion, MotionConfig } from "motion/react";
+import { stagger, motion, MotionConfig } from "motion/react";
 import type { Variants } from "motion/react";
 import React, {
   useCallback,
@@ -12,12 +12,14 @@ import React, {
 import { useReviewState } from "../../dock/review-state-context";
 import { useTourData } from "../../hooks/tour/use-tour-data";
 import type { TourKeyTakeaway } from "../../hooks/tour/use-tour-data";
+import { useOnChange } from "../../hooks/use-on-change";
+import { noop, hasText } from "../../utils/values";
 import { QAChecklist } from "./qa-checklist";
 import { TourStopCard } from "./tour-stop-card";
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
-  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // ---------------------------------------------------------------------------
 // Intro composition cascade — each piece springs into place after the dialog
@@ -27,7 +29,9 @@ const prefersReducedMotion = () =>
 
 const introContainerVariants: Variants = {
   hidden: {},
-  visible: { transition: { staggerChildren: 0.06, delayChildren: 0.12 } },
+  visible: {
+    transition: { delayChildren: stagger(0.06, { startDelay: 0.12 }) },
+  },
 };
 
 const introItemVariants: Variants = {
@@ -41,7 +45,9 @@ const introItemVariants: Variants = {
 
 const takeawayListVariants: Variants = {
   hidden: {},
-  visible: { transition: { staggerChildren: 0.04, delayChildren: 0.05 } },
+  visible: {
+    transition: { delayChildren: stagger(0.04, { startDelay: 0.05 }) },
+  },
 };
 
 const takeawayRowVariants: Variants = {
@@ -175,21 +181,24 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
   const [renderedJobId, setRenderedJobId] = useState<string | null>(jobId);
   const [closing, setClosing] = useState(false);
 
-  useEffect(() => {
-    if (jobId) {
-      setRenderedJobId(jobId);
-      setClosing(false);
-    } else if (renderedJobId) {
-      // If reduced motion is on, the exit animation is suppressed and
-      // onAnimationEnd will never fire — unmount immediately instead.
-      if (prefersReducedMotion()) {
-        setRenderedJobId(null);
+  useOnChange(
+    useMemo(() => [jobId, renderedJobId], [jobId, renderedJobId]),
+    () => {
+      if (hasText(jobId)) {
+        setRenderedJobId(jobId);
         setClosing(false);
-      } else {
-        setClosing(true);
+      } else if (hasText(renderedJobId)) {
+        // If reduced motion is on, the exit animation is suppressed and
+        // onAnimationEnd will never fire — unmount immediately instead.
+        if (prefersReducedMotion()) {
+          setRenderedJobId(null);
+          setClosing(false);
+        } else {
+          setClosing(true);
+        }
       }
     }
-  }, [jobId, renderedJobId]);
+  );
 
   const requestClose = useCallback(() => {
     onClose();
@@ -197,8 +206,8 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
 
   // Escape to close
   useEffect(() => {
-    if (!renderedJobId || closing) {
-      return;
+    if (!hasText(renderedJobId) || closing) {
+      return noop;
     }
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -223,13 +232,14 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
     []
   );
 
-  if (!renderedJobId) {
+  if (!hasText(renderedJobId)) {
     return null;
   }
 
   return (
     <MotionConfig reducedMotion="user">
       <div
+        role="presentation"
         className="fixed inset-0 z-50 flex items-center justify-center px-4 py-2 md:px-8 md:py-4"
         onClick={requestClose}
       >
@@ -240,6 +250,7 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
 
         {/* Dialog card */}
         <div
+          role="presentation"
           className={`bg-background border-border/15 relative z-10 flex h-full max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border shadow-2xl ${closing ? "tour-dialog-content-closing" : "tour-dialog-content"}`}
           onClick={(e) => {
             e.stopPropagation();
@@ -257,18 +268,18 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
 // Dialog content — 3 navigable pages
 // ---------------------------------------------------------------------------
 
-function TourDialogContent({
+const TourDialogContent = ({
   jobId,
   onClose,
 }: {
   jobId: string;
   onClose: () => void;
-}) {
+}) => {
   const state = useReviewState();
   const { tour, loading, error, checked, toggleChecked, retry } =
     useTourData(jobId);
   const stopsRef = useRef<(HTMLDivElement | null)[]>([]);
-  const stopsSeenRef = useRef(false);
+  const [stopsAlreadySeen, setStopsAlreadySeen] = useState(false);
   const walkthroughAutoOpenTriggered = useRef(false);
   const [openStops, setOpenStops] = useState<Set<number>>(() => new Set());
 
@@ -292,6 +303,9 @@ function TourDialogContent({
       if (exitingPage || next === page) {
         return;
       }
+      if (page === "stops") {
+        setStopsAlreadySeen(true);
+      }
       // Reduced motion suppresses the page animations, so onAnimationEnd
       // never fires to clear exitingPage — swap immediately instead.
       if (prefersReducedMotion()) {
@@ -311,12 +325,13 @@ function TourDialogContent({
     setExitingPage((prev) => (prev === exiting ? null : prev));
   }, []);
 
+  const stateOpenDiffFile = state.openDiffFile;
   const handleAnchorClick = useCallback(
     (filePath: string) => {
-      state.openDiffFile(filePath);
+      stateOpenDiffFile(filePath);
       onClose();
     },
-    [state.openDiffFile, onClose]
+    [stateOpenDiffFile, onClose]
   );
 
   const handleScrollToStop = useCallback((index: number) => {
@@ -326,31 +341,19 @@ function TourDialogContent({
     }
   }, []);
 
-  // Mark each page as "seen" after first mount. Gated on `tour` so it doesn't
-  // flip the refs during the loading render (which would strip the first-time
-  // animation classes before the page ever rendered).
-  useEffect(() => {
-    if (!tour) {
-      return;
-    }
-    if (page === "stops" || exitingPage === "stops") {
-      stopsSeenRef.current = true;
-    }
-  }, [page, exitingPage, tour]);
-
   // First-visit auto-open: when the user lands on the walkthrough page for the
   // first time, wait for the stops cascade to finish + a brief breath, then
   // pop the first accordion. The card itself plays its motion accordion
   // animation in response, so this slots into the natural reveal beat.
   useEffect(() => {
     if (!tour) {
-      return;
+      return noop;
     }
     if (page !== "stops") {
-      return;
+      return noop;
     }
     if (walkthroughAutoOpenTriggered.current) {
-      return;
+      return noop;
     }
     walkthroughAutoOpenTriggered.current = true;
 
@@ -379,7 +382,7 @@ function TourDialogContent({
         { label: "Intent", value: tour?.intent, dot: "bg-primary/70" },
         { label: "Before", value: tour?.before, dot: "bg-warning/70" },
         { label: "After", value: tour?.after, dot: "bg-success/70" },
-      ].filter((card) => card.value && card.value.trim()),
+      ].filter((card) => hasText(card.value) && card.value.trim().length > 0),
     [tour?.intent, tour?.before, tour?.after]
   );
 
@@ -406,7 +409,7 @@ function TourDialogContent({
   }
 
   // Error
-  if (error || !tour) {
+  if (hasText(error) || !tour) {
     return (
       <div className="flex flex-1 items-center justify-center">
         <div className="px-8 text-center">
@@ -414,6 +417,7 @@ function TourDialogContent({
             {error ?? "Tour not found"}
           </p>
           <button
+            type="button"
             onClick={retry}
             className="text-primary hover:text-primary/80 mt-3 text-xs transition-colors"
           >
@@ -430,8 +434,228 @@ function TourDialogContent({
 
   // Mark pages as "seen" the first time we mount them so we don't re-animate
   // the section heading + staggered cards on every back-and-forth navigation.
-  const stopsAlreadySeen = stopsSeenRef.current;
 
+  const renderOverlayScrollArea = () => (
+    <div className="relative flex-1 overflow-hidden">
+      {/* ── OVERVIEW ── */}
+      {(page === "intro" || exitingPage === "intro") && (
+        <div
+          className={`absolute inset-0 z-10 ${getPageAnimClass("intro", page, exitingPage, slideDir)}`}
+          onAnimationEnd={
+            exitingPage === "intro"
+              ? (e: React.AnimationEvent) => {
+                  if (e.target === e.currentTarget) {
+                    handleSlideEnd("intro");
+                  }
+                }
+              : undefined
+          }
+        >
+          <motion.div
+            className="flex h-full flex-col"
+            initial="hidden"
+            animate="visible"
+            variants={introContainerVariants}
+          >
+            {/* Scrollable content area with a bottom fade so content disappears
+                  cleanly under the pinned Start Tour button. */}
+            <div className="relative min-h-0 flex-1">
+              <OverlayScrollArea className="h-full">
+                <div className="mx-auto max-w-4xl px-8 py-6 pb-12">
+                  {tour.greeting && (
+                    <motion.p
+                      variants={introItemVariants}
+                      className="text-foreground mb-5 text-sm leading-relaxed"
+                    >
+                      {tour.greeting}
+                    </motion.p>
+                  )}
+
+                  {/* Intent · Before · After trilogy — each card lands in turn,
+                        its color dot doing a single "spark of life" pulse on land. */}
+                  <motion.div
+                    variants={introContainerVariants}
+                    className="mb-5 grid grid-cols-3 gap-3 text-[13px]"
+                  >
+                    {introCards.map((card) => (
+                      <motion.div
+                        key={card.label}
+                        variants={introItemVariants}
+                        className="bg-muted/30 dark:bg-muted/60 border-border/60 rounded-md border px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none"
+                      >
+                        <div className="mb-1.5 flex items-center gap-1.5">
+                          <motion.span
+                            variants={dotVariants}
+                            className={`h-1.5 w-1.5 rounded-full ${card.dot}`}
+                          />
+                          <span className="text-muted-foreground/70 text-[10px] font-semibold tracking-widest uppercase">
+                            {card.label}
+                          </span>
+                        </div>
+                        <span className="text-foreground leading-relaxed">
+                          {card.value}
+                        </span>
+                      </motion.div>
+                    ))}
+                  </motion.div>
+
+                  <TakeawaysTable takeaways={tour.key_takeaways} />
+                </div>
+              </OverlayScrollArea>
+
+              {/* Bottom fade — content gracefully disappears under the pinned button */}
+              <div
+                className="bg-background pointer-events-none absolute right-0 bottom-0 left-0 h-12 backdrop-blur-xl"
+                style={{
+                  WebkitMaskImage:
+                    "linear-gradient(to top, white, transparent)",
+                  maskImage: "linear-gradient(to top, white, transparent)",
+                }}
+              />
+            </div>
+
+            {/* Pinned Start Tour button — always visible in the viewport */}
+            {page === "intro" && (
+              <div className="mx-auto w-full max-w-4xl flex-shrink-0 px-8 pt-1 pb-5">
+                <motion.button
+                  variants={startButtonVariants}
+                  onClick={() => {
+                    navigate("stops");
+                  }}
+                  className="group bg-primary/85 text-primary-foreground hover:bg-primary flex w-full items-center justify-center gap-2 rounded-lg px-6 py-3.5 text-sm font-medium shadow-sm transition-[background-color,box-shadow,transform] duration-150 ease-out hover:shadow-md active:scale-[0.98]"
+                >
+                  Start Tour
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    className="transition-transform duration-150 group-hover:translate-x-0.5"
+                  >
+                    <path
+                      d="M3 8h10M9 4l4 4-4 4"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </motion.button>
+              </div>
+            )}
+          </motion.div>
+        </div>
+      )}
+
+      {/* ── WALKTHROUGH — deferred until intro exit completes so staggered reveals don't flash behind it ── */}
+      {(page === "stops" || exitingPage === "stops") &&
+        exitingPage !== "intro" && (
+          <div
+            className={`absolute inset-0 ${getPageAnimClass("stops", page, exitingPage, slideDir)}`}
+            onAnimationEnd={
+              exitingPage === "stops"
+                ? (e: React.AnimationEvent) => {
+                    if (e.target === e.currentTarget) {
+                      handleSlideEnd("stops");
+                    }
+                  }
+                : undefined
+            }
+          >
+            <OverlayScrollArea className="h-full">
+              <div className="mx-auto max-w-4xl px-8 py-6 pb-16">
+                <div className="border-border/15 dark:border-border/35 relative ml-2.5 border-l">
+                  {tour.stops.map((stop, i) => (
+                    <div
+                      key={i}
+                      ref={(el) => {
+                        stopsRef.current[i] = el;
+                      }}
+                      className={stopsAlreadySeen ? "" : "tour-stop-reveal"}
+                      style={
+                        stopsAlreadySeen
+                          ? undefined
+                          : { animationDelay: `${i * 60}ms` }
+                      }
+                    >
+                      <TourStopCard
+                        stop={stop}
+                        index={i}
+                        total={tour.stops.length}
+                        onAnchorClick={handleAnchorClick}
+                        open={openStops.has(i)}
+                        onToggle={() => {
+                          toggleStop(i);
+                        }}
+                        dimmed={openStops.size > 0 && !openStops.has(i)}
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="border-border/15 dark:border-border/35 text-muted-foreground/50 mt-8 flex items-center justify-between border-t pt-4 text-[10px]">
+                  <span>
+                    {tour.stops.length} stop
+                    {tour.stops.length === 1 ? "" : "s"}
+                  </span>
+                  {checklistCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate("checklist");
+                      }}
+                      className="text-muted-foreground/50 hover:text-primary/60 transition-colors"
+                    >
+                      Checklist →
+                    </button>
+                  )}
+                </div>
+              </div>
+            </OverlayScrollArea>
+          </div>
+        )}
+
+      {/* ── CHECKLIST — also deferred past intro exit ── */}
+      {(page === "checklist" || exitingPage === "checklist") &&
+        exitingPage !== "intro" && (
+          <div
+            className={`absolute inset-0 ${getPageAnimClass("checklist", page, exitingPage, slideDir)}`}
+            onAnimationEnd={
+              exitingPage === "checklist"
+                ? (e: React.AnimationEvent) => {
+                    if (e.target === e.currentTarget) {
+                      handleSlideEnd("checklist");
+                    }
+                  }
+                : undefined
+            }
+          >
+            <OverlayScrollArea className="h-full">
+              <div className="mx-auto max-w-4xl px-8 py-6 pb-16">
+                {checklistCount > 0 ? (
+                  <QAChecklist
+                    items={tour.qa_checklist}
+                    stops={tour.stops}
+                    checked={checked}
+                    onToggle={toggleChecked}
+                    onScrollToStop={(i) => {
+                      navigate("stops");
+                      setTimeout(() => {
+                        handleScrollToStop(i);
+                      }, 280);
+                    }}
+                  />
+                ) : (
+                  <p className="text-muted-foreground/50 text-sm">
+                    No checklist items for this tour.
+                  </p>
+                )}
+              </div>
+            </OverlayScrollArea>
+          </div>
+        )}
+    </div>
+  );
   return (
     <>
       {/* Title bar + close */}
@@ -440,6 +664,8 @@ function TourDialogContent({
           {tour.title}
         </h2>
         <button
+          aria-label="Close tour"
+          type="button"
           onClick={onClose}
           className="text-muted-foreground/50 hover:text-foreground/70 hover:bg-muted/20 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors"
         >
@@ -458,6 +684,7 @@ function TourDialogContent({
       <div className="border-border/10 dark:border-border/30 flex flex-shrink-0 items-center gap-1 border-b px-5 py-1.5">
         {PAGE_ORDER.map((p) => (
           <button
+            type="button"
             key={p}
             onClick={() => {
               navigate(p);
@@ -480,224 +707,7 @@ function TourDialogContent({
       </div>
 
       {/* Page container */}
-      <div className="relative flex-1 overflow-hidden">
-        {/* ── OVERVIEW ── */}
-        {(page === "intro" || exitingPage === "intro") && (
-          <div
-            className={`absolute inset-0 z-10 ${getPageAnimClass("intro", page, exitingPage, slideDir)}`}
-            onAnimationEnd={
-              exitingPage === "intro"
-                ? (e: React.AnimationEvent) => {
-                    if (e.target === e.currentTarget) {
-                      handleSlideEnd("intro");
-                    }
-                  }
-                : undefined
-            }
-          >
-            <motion.div
-              className="flex h-full flex-col"
-              initial="hidden"
-              animate="visible"
-              variants={introContainerVariants}
-            >
-              {/* Scrollable content area with a bottom fade so content disappears
-                  cleanly under the pinned Start Tour button. */}
-              <div className="relative min-h-0 flex-1">
-                <OverlayScrollArea className="h-full">
-                  <div className="mx-auto max-w-4xl px-8 py-6 pb-12">
-                    {tour.greeting && (
-                      <motion.p
-                        variants={introItemVariants}
-                        className="text-foreground mb-5 text-sm leading-relaxed"
-                      >
-                        {tour.greeting}
-                      </motion.p>
-                    )}
-
-                    {/* Intent · Before · After trilogy — each card lands in turn,
-                        its color dot doing a single "spark of life" pulse on land. */}
-                    <motion.div
-                      variants={introContainerVariants}
-                      className="mb-5 grid grid-cols-3 gap-3 text-[13px]"
-                    >
-                      {introCards.map((card) => (
-                        <motion.div
-                          key={card.label}
-                          variants={introItemVariants}
-                          className="bg-muted/30 dark:bg-muted/60 border-border/60 rounded-md border px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none"
-                        >
-                          <div className="mb-1.5 flex items-center gap-1.5">
-                            <motion.span
-                              variants={dotVariants}
-                              className={`h-1.5 w-1.5 rounded-full ${card.dot}`}
-                            />
-                            <span className="text-muted-foreground/70 text-[10px] font-semibold tracking-widest uppercase">
-                              {card.label}
-                            </span>
-                          </div>
-                          <span className="text-foreground leading-relaxed">
-                            {card.value}
-                          </span>
-                        </motion.div>
-                      ))}
-                    </motion.div>
-
-                    <TakeawaysTable takeaways={tour.key_takeaways} />
-                  </div>
-                </OverlayScrollArea>
-
-                {/* Bottom fade — content gracefully disappears under the pinned button */}
-                <div
-                  className="bg-background pointer-events-none absolute right-0 bottom-0 left-0 h-12 backdrop-blur-xl"
-                  style={{
-                    WebkitMaskImage:
-                      "linear-gradient(to top, white, transparent)",
-                    maskImage: "linear-gradient(to top, white, transparent)",
-                  }}
-                />
-              </div>
-
-              {/* Pinned Start Tour button — always visible in the viewport */}
-              {page === "intro" && (
-                <div className="mx-auto w-full max-w-4xl flex-shrink-0 px-8 pt-1 pb-5">
-                  <motion.button
-                    variants={startButtonVariants}
-                    onClick={() => {
-                      navigate("stops");
-                    }}
-                    className="group bg-primary/85 text-primary-foreground hover:bg-primary flex w-full items-center justify-center gap-2 rounded-lg px-6 py-3.5 text-sm font-medium shadow-sm transition-[background-color,box-shadow,transform] duration-150 ease-out hover:shadow-md active:scale-[0.98]"
-                  >
-                    Start Tour
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      className="transition-transform duration-150 group-hover:translate-x-0.5"
-                    >
-                      <path
-                        d="M3 8h10M9 4l4 4-4 4"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </motion.button>
-                </div>
-              )}
-            </motion.div>
-          </div>
-        )}
-
-        {/* ── WALKTHROUGH — deferred until intro exit completes so staggered reveals don't flash behind it ── */}
-        {(page === "stops" || exitingPage === "stops") &&
-          exitingPage !== "intro" && (
-            <div
-              className={`absolute inset-0 ${getPageAnimClass("stops", page, exitingPage, slideDir)}`}
-              onAnimationEnd={
-                exitingPage === "stops"
-                  ? (e: React.AnimationEvent) => {
-                      if (e.target === e.currentTarget) {
-                        handleSlideEnd("stops");
-                      }
-                    }
-                  : undefined
-              }
-            >
-              <OverlayScrollArea className="h-full">
-                <div className="mx-auto max-w-4xl px-8 py-6 pb-16">
-                  <div className="border-border/15 dark:border-border/35 relative ml-2.5 border-l">
-                    {tour.stops.map((stop, i) => (
-                      <div
-                        key={i}
-                        ref={(el) => {
-                          stopsRef.current[i] = el;
-                        }}
-                        className={stopsAlreadySeen ? "" : "tour-stop-reveal"}
-                        style={
-                          stopsAlreadySeen
-                            ? undefined
-                            : { animationDelay: `${i * 60}ms` }
-                        }
-                      >
-                        <TourStopCard
-                          stop={stop}
-                          index={i}
-                          total={tour.stops.length}
-                          onAnchorClick={handleAnchorClick}
-                          open={openStops.has(i)}
-                          onToggle={() => {
-                            toggleStop(i);
-                          }}
-                          dimmed={openStops.size > 0 && !openStops.has(i)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="border-border/15 dark:border-border/35 text-muted-foreground/50 mt-8 flex items-center justify-between border-t pt-4 text-[10px]">
-                    <span>
-                      {tour.stops.length} stop
-                      {tour.stops.length === 1 ? "" : "s"}
-                    </span>
-                    {checklistCount > 0 && (
-                      <button
-                        onClick={() => {
-                          navigate("checklist");
-                        }}
-                        className="text-muted-foreground/50 hover:text-primary/60 transition-colors"
-                      >
-                        Checklist →
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </OverlayScrollArea>
-            </div>
-          )}
-
-        {/* ── CHECKLIST — also deferred past intro exit ── */}
-        {(page === "checklist" || exitingPage === "checklist") &&
-          exitingPage !== "intro" && (
-            <div
-              className={`absolute inset-0 ${getPageAnimClass("checklist", page, exitingPage, slideDir)}`}
-              onAnimationEnd={
-                exitingPage === "checklist"
-                  ? (e: React.AnimationEvent) => {
-                      if (e.target === e.currentTarget) {
-                        handleSlideEnd("checklist");
-                      }
-                    }
-                  : undefined
-              }
-            >
-              <OverlayScrollArea className="h-full">
-                <div className="mx-auto max-w-4xl px-8 py-6 pb-16">
-                  {checklistCount > 0 ? (
-                    <QAChecklist
-                      items={tour.qa_checklist}
-                      stops={tour.stops}
-                      checked={checked}
-                      onToggle={toggleChecked}
-                      onScrollToStop={(i) => {
-                        navigate("stops");
-                        setTimeout(() => {
-                          handleScrollToStop(i);
-                        }, 280);
-                      }}
-                    />
-                  ) : (
-                    <p className="text-muted-foreground/50 text-sm">
-                      No checklist items for this tour.
-                    </p>
-                  )}
-                </div>
-              </OverlayScrollArea>
-            </div>
-          )}
-      </div>
+      {renderOverlayScrollArea()}
     </>
   );
-}
+};

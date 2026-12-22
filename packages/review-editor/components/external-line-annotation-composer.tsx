@@ -2,16 +2,16 @@ import type {
   CodeAnnotationType,
   ConventionalDecoration,
   ConventionalLabel,
-  SelectedLineRange,
   TokenAnnotationMeta,
 } from "@plannotator/ui/types";
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useMemo, useCallback, useRef } from "react";
 
 import type {
   LineAnnotationComposeRequest,
   ReviewState,
 } from "../dock/review-state-context";
 import type { AIChatEntry } from "../hooks/use-ai-chat";
+import { useOnChange } from "../hooks/use-on-change";
 import type { DiffFile } from "../types";
 import { ToolbarHost } from "./toolbar-host";
 import type { ToolbarHostHandle } from "./toolbar-host";
@@ -48,9 +48,12 @@ export const ExternalLineAnnotationComposer = ({
 }: ExternalLineAnnotationComposerProps) => {
   const toolbarRef = useRef<ToolbarHostHandle>(null);
 
-  useEffect(() => {
-    toolbarRef.current?.openLineAnnotation(request.range);
-  }, [request.id, request.range]);
+  useOnChange(
+    useMemo(() => [request.id, request.range], [request.id, request.range]),
+    () => {
+      toolbarRef.current?.openLineAnnotation(request.range);
+    }
+  );
 
   const addAnnotation = useCallback(
     (
@@ -77,7 +80,8 @@ export const ExternalLineAnnotationComposer = ({
   );
 
   const askAI = useCallback(
-    (question: string) => onAskAIForFile(file.path, question),
+    (question: string): Promise<boolean | undefined> | undefined =>
+      onAskAIForFile(file.path, question),
     [file.path, onAskAIForFile]
   );
 

@@ -58,13 +58,13 @@ const orderFilesBySections = (
       return 0;
     }
     if (group === "changes") {
-      return entry?.staged ? 1 : 2;
+      return entry?.staged === true ? 1 : 2;
     }
     return 3;
   };
   return files
     .map((file, index) => ({ file, index }))
-    .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
+    .toSorted((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .map((entry) => entry.file);
 };
 
@@ -101,7 +101,7 @@ export const useReviewSnapshot = () => {
           : { snapshotId: data.snapshotId }),
         sections: data.sections ?? null,
         commitInfo: data.commitInfo ?? null,
-        generatedFiles: new Set(data.generatedFiles ?? []),
+        generatedFiles: new Set(data.generatedFiles),
         baseBehindRemote: data.baseBehindRemote === true,
         // Older servers omit these on switches; absence must not revoke a known capability.
         approvalNotesSupported:
@@ -109,13 +109,9 @@ export const useReviewSnapshot = () => {
             ? previous.approvalNotesSupported
             : readApprovalNotesAdvert(data.approvalNotesSupported),
         imagePreviewSupported:
-          data.imagePreviewSupported === undefined
-            ? previous.imagePreviewSupported
-            : data.imagePreviewSupported === true,
+          data.imagePreviewSupported ?? previous.imagePreviewSupported,
         markdownPreviewSupported:
-          data.markdownPreviewSupported === undefined
-            ? previous.markdownPreviewSupported
-            : data.markdownPreviewSupported === true,
+          data.markdownPreviewSupported ?? previous.markdownPreviewSupported,
       }));
       return files;
     },

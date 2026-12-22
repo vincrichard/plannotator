@@ -11,6 +11,7 @@ import { resolveSyntaxTheme } from "@plannotator/ui/utils/syntax-theme";
 import { useState, useEffect } from "react";
 
 import { tokenHoverUnderlineCss } from "../components/token-hover-styles";
+import { hasText } from "../utils/values";
 
 export {
   SHIKI_THEME_MAP,
@@ -286,11 +287,11 @@ export const usePierreTheme = (options?: {
       }
 
       const fontCSS =
-        fontFamily || fontSize
+        hasText(fontFamily) || hasText(fontSize)
           ? `
           pre, code, [data-line-content], [data-column-number] {
-            ${fontFamily ? `font-family: '${fontFamily}', monospace !important;` : ""}
-            ${fontSize ? `font-size: ${fontSize} !important; line-height: 1.5 !important;` : ""}
+            ${hasText(fontFamily) ? `font-family: '${fontFamily}', monospace !important;` : ""}
+            ${hasText(fontSize) ? `font-size: ${fontSize} !important; line-height: 1.5 !important;` : ""}
           }`
           : "";
 

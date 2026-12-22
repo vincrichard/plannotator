@@ -1,10 +1,11 @@
 /** DOM-gated coverage for the file-tree search field's local placement. */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { act } from "../testing/helpers";
 import type { DiffFile } from "../types";
 import { FileTree } from "./file-tree";
 
@@ -44,7 +45,7 @@ const Tree = ({ query }: { query: string }) => (
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -59,13 +60,13 @@ describe("FileTree search placement", () => {
       document.body.append(host);
       root = createRoot(host);
 
-      await act(async () => root?.render(<Tree query="" />));
+      await act(() => root?.render(<Tree query="" />));
       let controls = host.querySelector("[data-panel-controls-row]");
       let search = host.querySelector("[data-panel-search-field]");
       expect(controls).not.toBeNull();
       expect(controls?.nextElementSibling).toBe(search);
 
-      await act(async () => root?.render(<Tree query="needle" />));
+      await act(() => root?.render(<Tree query="needle" />));
       controls = host.querySelector("[data-panel-controls-row]");
       search = host.querySelector("[data-panel-search-field]");
       expect(controls?.nextElementSibling).toBe(search);

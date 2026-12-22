@@ -1,18 +1,22 @@
 import { WorkerPoolContextProvider, useWorkerPool } from "@pierre/diffs/react";
-
-import "./utils/sbatch-language";
 import type {
   WorkerInitializationRenderOptions,
   WorkerPoolOptions,
 } from "@pierre/diffs/react";
+
+import "./utils/sbatch-language";
 // Vite-inlined worker (base64 blob) — required by the single-file HTML build:
 // the review UI ships as one self-contained file, so there is no separate
 // asset URL to load a worker script from.
-import DiffsWorker from "@pierre/diffs/worker/worker.js?worker&inline";
+import * as inlineWorker from "@pierre/diffs/worker/worker.js?worker&inline";
 import React, { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ReviewHighlightWorker } from "./utils/highlight-worker";
+import { noop } from "./utils/values";
+
+const createWorker = ({ default: DiffsWorker }: typeof inlineWorker) =>
+  new DiffsWorker();
 
 /**
  * Worker-pool syntax highlighting (diffshub parity). Without a pool, Pierre
@@ -28,7 +32,7 @@ const poolOptions: WorkerPoolOptions = {
   poolSize: 1,
   totalASTLRUCacheSize: 24,
   workerFactory: () =>
-    new ReviewHighlightWorker(() => new DiffsWorker()) as unknown as Worker,
+    new ReviewHighlightWorker(() => createWorker(inlineWorker)),
 };
 
 const highlighterOptions: WorkerInitializationRenderOptions = {
@@ -74,8 +78,8 @@ export const useIsWorkerPoolReadyOrDisabled = (): boolean => {
   );
   const isReadyRef = useRef(isReady);
   useEffect(() => {
-    if (workerPool == null) {
-      return;
+    if (workerPool === null || workerPool === undefined) {
+      return noop;
     }
     const timeout = setTimeout(() => {
       if (!isReadyRef.current) {
@@ -99,7 +103,7 @@ export const useIsWorkerPoolReadyOrDisabled = (): boolean => {
       unsubscribe();
     };
   }, [workerPool]);
-  return workerPool == null ? true : isReady;
+  return workerPool === null || workerPool === undefined ? true : isReady;
 };
 
 // The pool is long-lived and shared; multiple surfaces (all-files view,
@@ -118,7 +122,14 @@ export const useWorkerPoolThemeSync = (
   const dark = theme?.dark;
   const light = theme?.light;
   useEffect(() => {
-    if (workerPool == null || dark == null || light == null) {
+    if (
+      workerPool === null ||
+      workerPool === undefined ||
+      dark === null ||
+      dark === undefined ||
+      light === null ||
+      light === undefined
+    ) {
       return;
     }
     const key = `${dark}\0${light}`;
@@ -126,16 +137,18 @@ export const useWorkerPoolThemeSync = (
       return;
     }
     lastSyncedTheme = key;
-    workerPool.setRenderOptions({ theme: { dark, light } }).catch((error) => {
-      // Un-poison the dedup so a later render retries — otherwise one failed
-      // round-trip would pin the pool to the wrong theme for the session.
-      if (lastSyncedTheme === key) {
-        lastSyncedTheme = "";
-      }
-      console.warn(
-        "Plannotator: failed to sync highlight theme to worker pool",
-        error
-      );
-    });
+    workerPool
+      .setRenderOptions({ theme: { dark, light } })
+      .catch((error_: unknown) => {
+        // Un-poison the dedup so a later render retries — otherwise one failed
+        // round-trip would pin the pool to the wrong theme for the session.
+        if (lastSyncedTheme === key) {
+          lastSyncedTheme = "";
+        }
+        console.warn(
+          "Plannotator: failed to sync highlight theme to worker pool",
+          error_
+        );
+      });
   }, [workerPool, dark, light]);
 };

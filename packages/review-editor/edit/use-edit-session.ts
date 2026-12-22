@@ -7,15 +7,21 @@ import type {
   CodeAnnotation,
   DiffAnnotationMetadata,
 } from "@plannotator/ui/types";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 
 import type { DiffFile } from "../types";
+import { readResponse, isContents } from "../utils/api-responses";
 import { isContentConsistentWithPatch } from "../utils/patch-consistency";
+import { noop, hasText, textOr } from "../utils/values";
 import { cloneFileDiff } from "./clone-diff";
 import { deriveSuggestionHunks } from "./derive-suggestions";
 import type { SuggestionHunk } from "./derive-suggestions";
-import { createPierreEditor, loadPierreEdit } from "./pierre-edit-adapter";
+import {
+  isPierreEditor,
+  createPierreEditor,
+  loadPierreEdit,
+} from "./pierre-edit-adapter";
 import type {
   PierreEditorInstance,
   PierreEditorOptions,
@@ -106,7 +112,11 @@ export interface EditSelectionComment {
 
 interface UseEditSessionParams {
   enabled: boolean;
-  viewerRef: React.RefObject<CodeViewHandle<DiffAnnotationMetadata> | null>;
+  viewerRef: React.RefObject<
+    | (Pick<CodeViewHandle<DiffAnnotationMetadata>, "getItem" | "updateItem"> &
+        Partial<Pick<CodeViewHandle<DiffAnnotationMetadata>, "getInstance">>)
+    | null
+  >;
   itemIdToFileRef: React.RefObject<Map<string, DiffFile>>;
   fileSetKeyRef: React.RefObject<string>;
   reviewBaseRef: React.RefObject<string | undefined>;
@@ -217,12 +227,24 @@ export const recoverDirtySessionHunks = (session: {
   }
   let edited: string;
   try {
-    edited = String(latest.contents);
+    edited = latest.contents;
   } catch {
     return [];
   }
   return deriveSuggestionHunks(session.preEditContent, edited);
 };
+
+/** A dirty session needs a synchronous decision before the viewer can move on. */
+const confirmSuggestions = (
+  dialogs: Pick<Window, "confirm">,
+  filePath: string,
+  reason: "reset" | "switch"
+): boolean =>
+  dialogs.confirm(
+    reason === "reset"
+      ? `The file view changed and ended your edit session on ${filePath}. Keep your changes there as suggestions?`
+      : `Finish editing ${filePath} first? Your changes there will become suggestions.`
+  );
 
 export const useEditSession = (
   params: UseEditSessionParams
@@ -234,7 +256,7 @@ export const useEditSession = (
     fileSetKeyRef,
     reviewBaseRef,
     reviewSnapshotIdRef,
-    annotationsRef,
+
     onAddSuggestions,
     onSelectionAnnotation,
     refreshItem,
@@ -245,9 +267,13 @@ export const useEditSession = (
   const editUnavailableRef = useRef<Map<string, string>>(new Map());
   const sessionRef = useRef<ActiveEditSession | null>(null);
   const onAddSuggestionsRef = useRef(onAddSuggestions);
-  onAddSuggestionsRef.current = onAddSuggestions;
+  useLayoutEffect(() => {
+    onAddSuggestionsRef.current = onAddSuggestions;
+  });
   const onSelectionAnnotationRef = useRef(onSelectionAnnotation);
-  onSelectionAnnotationRef.current = onSelectionAnnotation;
+  useLayoutEffect(() => {
+    onSelectionAnnotationRef.current = onSelectionAnnotation;
+  });
 
   // --- Dirty-count store (see EditSessionDirtyStore) ------------------------
   const changeCountRef = useRef(0);
@@ -265,7 +291,10 @@ export const useEditSession = (
   };
 
   const resetChangeCount = () => {
-    if (changeTimerRef.current != null) {
+    if (
+      changeTimerRef.current !== null &&
+      changeTimerRef.current !== undefined
+    ) {
       clearTimeout(changeTimerRef.current);
       changeTimerRef.current = null;
     }
@@ -276,7 +305,9 @@ export const useEditSession = (
     () => ({
       subscribe: (listener) => {
         changeListenersRef.current.add(listener);
-        return () => changeListenersRef.current.delete(listener);
+        return () => {
+          changeListenersRef.current.delete(listener);
+        };
       },
       getSnapshot: () => changeCountRef.current,
     }),
@@ -305,7 +336,13 @@ export const useEditSession = (
     }
     const handle = viewerRef.current;
     const item = handle?.getItem(session.itemId);
-    if (handle == null || item == null || item.type !== "diff") {
+    if (
+      handle === null ||
+      handle === undefined ||
+      item === null ||
+      item === undefined ||
+      item.type !== "diff"
+    ) {
       return;
     }
     const restored = session.pristine;
@@ -332,15 +369,24 @@ export const useEditSession = (
     // newContent for highlighted caches.
     try {
       const rendered = handle
-        .getInstance()
+        .getInstance?.()
         ?.getRenderedItems()
         .find((r) => r.id === session.itemId);
-      if (rendered != null && rendered.type === "diff") {
-        const instance = rendered.instance as unknown as {
-          hunksRenderer?: { clearRenderCache(): void };
-          rerender(): void;
-        };
-        instance.hunksRenderer?.clearRenderCache();
+      if (
+        rendered !== null &&
+        rendered !== undefined &&
+        rendered.type === "diff"
+      ) {
+        const { instance } = rendered;
+        const renderer: unknown = Reflect.get(instance, "hunksRenderer");
+        if (
+          typeof renderer === "object" &&
+          renderer !== null &&
+          "clearRenderCache" in renderer &&
+          typeof renderer.clearRenderCache === "function"
+        ) {
+          Reflect.apply(renderer.clearRenderCache, renderer, []);
+        }
         instance.rerender();
       }
     } catch {
@@ -409,9 +455,7 @@ export const useEditSession = (
       if (session.dirty && !session.ending && !session.suppressSuggestions) {
         const hunks = recoverDirtySessionHunks(session);
         if (hunks.length > 0) {
-          const keep = window.confirm(
-            `The file view changed and ended your edit session on ${session.filePath}. Keep your changes there as suggestions?`
-          );
+          const keep = confirmSuggestions(window, session.filePath, "reset");
           if (keep) {
             onAddSuggestionsRef.current?.(session.filePath, hunks);
           }
@@ -432,41 +476,51 @@ export const useEditSession = (
     ): Promise<{ ok: true } | { ok: false; reason: string }> => {
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null || item.type !== "diff") {
+      if (
+        handle === null ||
+        handle === undefined ||
+        item === null ||
+        item === undefined ||
+        item.type !== "diff"
+      ) {
         return { ok: false, reason: "File is not available" };
       }
-      if (item.fileDiff.isPartial !== true) {
+      if (!item.fileDiff.isPartial) {
         return { ok: true };
       }
 
       const generation = fileSetKeyRef.current;
-      const params = new URLSearchParams({ path: file.path });
-      if (file.oldPath) {
-        params.set("oldPath", file.oldPath);
-      }
-      const base = reviewBaseRef.current;
-      if (base) {
-        params.set("base", base);
-      }
-      const snapshot = reviewSnapshotIdRef.current;
-      if (snapshot) {
-        params.set("snapshot", snapshot);
-      }
+      const loadContents = async () => {
+        const query = new URLSearchParams({ path: file.path });
+        if (hasText(file.oldPath)) {
+          query.set("oldPath", file.oldPath);
+        }
+        const base = reviewBaseRef.current;
+        if (hasText(base)) {
+          query.set("base", base);
+        }
+        const snapshot = reviewSnapshotIdRef.current;
+        if (hasText(snapshot)) {
+          query.set("snapshot", snapshot);
+        }
 
-      let data: {
-        oldContent: string | null;
-        newContent: string | null;
-      } | null = null;
-      try {
-        const res = await fetch(`/api/file-content?${params}`);
-        data = res.ok ? await res.json() : null;
-      } catch {
-        data = null;
-      }
+        let data: {
+          oldContent: string | null;
+          newContent: string | null;
+        } | null = null;
+        try {
+          const res = await fetch(`/api/file-content?${query}`);
+          data = res.ok ? await readResponse(res, isContents) : null;
+        } catch {
+          data = null;
+        }
+        return data;
+      };
+      const data = await loadContents();
       if (fileSetKeyRef.current !== generation) {
         return { ok: false, reason: "Diff changed" };
       }
-      if (!data || data.newContent == null) {
+      if (!data || typeof data.newContent !== "string") {
         return { ok: false, reason: "Full file content unavailable" };
       }
       if (
@@ -482,32 +536,42 @@ export const useEditSession = (
         };
       }
 
-      let augmented: FileDiffMetadata | null = null;
-      try {
-        const result = processFile(displayPatch(file.patch), {
-          ...(data.oldContent == null
-            ? {}
-            : {
-                oldFile: {
-                  name: file.oldPath || file.path,
-                  contents: data.oldContent,
-                },
-              }),
-          newFile: { name: file.path, contents: data.newContent },
-        });
-        if (result && !result.isPartial) {
-          augmented = result;
+      const buildFullDiff = (newContent: string) => {
+        let augmented: FileDiffMetadata | null = null;
+        try {
+          const result = processFile(displayPatch(file.patch), {
+            ...(data.oldContent === null || data.oldContent === undefined
+              ? {}
+              : {
+                  oldFile: {
+                    name: textOr(file.oldPath, file.path),
+                    contents: data.oldContent,
+                  },
+                }),
+            newFile: { name: file.path, contents: newContent },
+          });
+          if (result && !result.isPartial) {
+            augmented = result;
+          }
+        } catch {
+          augmented = null;
         }
-      } catch {
-        augmented = null;
-      }
+        return augmented;
+      };
+      const augmented = buildFullDiff(data.newContent);
       if (!augmented) {
         return { ok: false, reason: "Full file content unavailable" };
       }
 
       const liveHandle = viewerRef.current;
       const liveItem = liveHandle?.getItem(itemId);
-      if (liveHandle == null || liveItem == null || liveItem.type !== "diff") {
+      if (
+        liveHandle === null ||
+        liveHandle === undefined ||
+        liveItem === null ||
+        liveItem === undefined ||
+        liveItem.type !== "diff"
+      ) {
         return { ok: false, reason: "File is not available" };
       }
       augmented.cacheKey = `${generation}::${itemId}#edit-full`;
@@ -528,9 +592,7 @@ export const useEditSession = (
     }
     if (current) {
       if (current.dirty) {
-        const proceed = window.confirm(
-          `Finish editing ${current.filePath} first? Your changes there will become suggestions.`
-        );
+        const proceed = confirmSuggestions(window, current.filePath, "switch");
         if (!proceed) {
           return;
         }
@@ -574,7 +636,13 @@ export const useEditSession = (
       }
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null || item.type !== "diff") {
+      if (
+        handle === null ||
+        handle === undefined ||
+        item === null ||
+        item === undefined ||
+        item.type !== "diff"
+      ) {
         return;
       }
 
@@ -629,7 +697,10 @@ export const useEditSession = (
         // Refresh the HUD's net change count on a short debounce: the count is
         // a full-content line diff, so once per pause rather than per
         // keystroke. Guarded against the session ending before the timer fires.
-        if (changeTimerRef.current != null) {
+        if (
+          changeTimerRef.current !== null &&
+          changeTimerRef.current !== undefined
+        ) {
           clearTimeout(changeTimerRef.current);
         }
         changeTimerRef.current = setTimeout(() => {
@@ -656,7 +727,7 @@ export const useEditSession = (
       if (!session.suppressSuggestions) {
         // Copy immediately: `contents` is a live getter over the (already
         // cleaned-up) session document.
-        const edited = String(file.contents);
+        const edited = file.contents;
         const hunks = deriveSuggestionHunks(session.preEditContent, edited);
         if (hunks.length > 0) {
           onAddSuggestionsRef.current?.(session.filePath, hunks);
@@ -679,20 +750,24 @@ export const useEditSession = (
     }
   );
 
-  // Cast rationale: our factory returns undefined before the lazy chunk has
-  // loaded — a guard the wired flow never hits (startEdit awaits the chunk
-  // before flipping edit on; the React wrapper throws on an undefined
-  // return). Upstream's React `CreateEditor` type does not model the
-  // undefined return, hence the cast.
-  const createEditor = useStableCallback((options: PierreEditorOptions) =>
-    createPierreEditor(options)
-  ) as unknown as CreateEditor<DiffAnnotationMetadata>;
+  // startEdit loads the module first. Mirror the React wrapper’s invariant.
+  const createEditor: CreateEditor<DiffAnnotationMetadata> = useStableCallback(
+    (options: PierreEditorOptions) => {
+      const editor = createPierreEditor(options);
+      if (!editor) {
+        throw new Error(
+          "EditProvider.createEditor must return an editor instance"
+        );
+      }
+      return editor;
+    }
+  );
 
   /** Marker projection is intentionally disabled: wavy underlines read as
    * errors in every editor's visual language, which misrepresents comments.
    * Annotations render in their normal slots below the code instead. Kept as
    * a no-op so callers need no knowledge of the decision. */
-  const refreshMarkers = useStableCallback(() => {});
+  const refreshMarkers = useStableCallback(noop);
 
   /** Collapse the current editor selection to its end (post-submit cleanup;
    * see EditSessionApi.collapseSelection). Best-effort, never throws. */
@@ -740,7 +815,7 @@ export const useEditSession = (
       } catch {
         try {
           edited = session.latestContents
-            ? String(session.latestContents.contents)
+            ? session.latestContents.contents
             : session.preEditContent;
         } catch {
           edited = session.preEditContent;
@@ -770,7 +845,9 @@ export const useEditSession = (
   );
 
   const handleMakeAnnotationRef = useRef(handleMakeAnnotation);
-  handleMakeAnnotationRef.current = handleMakeAnnotation;
+  useLayoutEffect(() => {
+    handleMakeAnnotationRef.current = handleMakeAnnotation;
+  });
 
   // Editor construction options. Markers surface the file's existing line
   // annotations during the session. Upstream delivers onAttach ONCE per
@@ -792,7 +869,9 @@ export const useEditSession = (
           return;
         }
         // Stash the instance for selection collapse after annotation submit.
-        session.editor = editor as PierreEditorInstance;
+        if (isPierreEditor(editor)) {
+          session.editor = editor;
+        }
         // Annotation markers are intentionally not projected; see refreshMarkers.
       },
     }),

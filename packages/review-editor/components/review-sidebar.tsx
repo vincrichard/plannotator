@@ -34,12 +34,14 @@ import {
 } from "../utils/artifact-annotations";
 import { detectLanguage } from "../utils/detect-language";
 import { renderInlineMarkdown } from "../utils/render-inline-markdown";
+import { noop, defined, hasNumber, runAsync, hasText } from "../utils/values";
 import { AITab } from "./ai-tab";
 import { CommentActions } from "./comment-actions";
 import { CommentMeta } from "./comment-meta";
 import { FileNameChip } from "./file-name-chip";
 import { HighlightedCode } from "./highlighted-code";
 import { ReviewDiscussionsTab } from "./review-discussion-thread";
+import { SelectableCard } from "./selectable-card";
 
 export type ReviewSidebarTab = "annotations" | "ai" | "agents";
 
@@ -152,7 +154,7 @@ const SuggestionPreview: React.FC<{
   originalCode?: string | undefined;
   language?: string | undefined;
 }> = ({ code, originalCode, language }) => {
-  const diffStats = originalCode
+  const diffStats = hasText(originalCode)
     ? {
         removed: originalCode.split("\n").length,
         added: code.split("\n").length,
@@ -273,7 +275,7 @@ const GeneralCommentComposer: React.FC<{
     >
       <button
         type="button"
-        data-pn-touch-target={touchTarget || undefined}
+        data-pn-touch-target={touchTarget === true || undefined}
         data-add-general-comment
         onClick={() => {
           onOpenChange(!open);
@@ -338,66 +340,149 @@ const compareCodeAnnotations = (
     : b.createdAt - a.createdAt;
 };
 
-export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
-  isOpen,
-  onClose,
+const emptyAiPermissionRequests: never[] = [];
+const emptyAiMessages: never[] = [];
+const renderProseAnnotationCard = (opts: {
+  id: string;
+  label: string;
+  quote?: string | undefined;
+  quoteClamp?: string | undefined;
+  note?: string | undefined;
+  author?: string | undefined;
+  createdAt: number;
+  source?: string | undefined;
+  isSelected: boolean;
+  onSelect: () => void;
+  onDelete: () => void;
+}) => {
+  const {
+    id,
+    label,
+    quote,
+    quoteClamp = "line-clamp-2",
+    note,
+    author,
+    createdAt,
+    source,
+    isSelected,
+    onSelect,
+    onDelete,
+  } = opts;
+  return (
+    <SelectableCard
+      actionLabel="Select comment"
+      key={id}
+      onClick={onSelect}
+      className={`group relative cursor-pointer rounded border p-2.5 transition-colors duration-150 ${
+        isSelected
+          ? "bg-primary/5 border-primary/30"
+          : "hover:bg-muted/30 border-transparent"
+      }`}
+    >
+      <CommentMeta
+        leading={
+          <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
+            {label}
+          </span>
+        }
+        source={source}
+        author={author}
+        createdAt={createdAt}
+      />
+      {hasText(quote) && (
+        <div
+          className={`border-border/40 text-muted-foreground/80 mt-1 mb-1 border-l-2 pl-1.5 text-[11px] italic ${quoteClamp}`}
+        >
+          {quote}
+        </div>
+      )}
+      {hasText(note) && (
+        <div className="text-foreground/80 review-comment-markdown line-clamp-2 text-xs">
+          {renderInlineMarkdown(note)}
+        </div>
+      )}
+      <CommentActions
+        copyText={hasText(note) ? note : undefined}
+        onDelete={onDelete}
+      />
+    </SelectableCard>
+  );
+};
+
+const getReviewSidebarDefaults = ({
   presentation = "panel",
-  activeTab,
-  annotations,
-  files,
-  selectedAnnotationId,
-  onSelectAnnotation,
-  onNavigateToAnnotation,
-  onDeleteAnnotation,
-  onEditAnnotationText,
-  onAddGeneralComment,
-  feedbackMarkdown,
-  width,
-  editorAnnotations,
-  onDeleteEditorAnnotation,
-  descriptionAnnotations,
-  selectedDescriptionAnnotationId,
-  onSelectDescriptionAnnotation,
-  onDeleteDescriptionAnnotation,
-  commentAnnotations,
-  selectedCommentAnnotationId,
-  onSelectCommentAnnotation,
-  onDeleteCommentAnnotation,
-  prMetadata,
-  aiAvailable = false,
-  aiMessages = [],
+  aiMessages = emptyAiMessages,
   isAICreatingSession = false,
   isAIStreaming = false,
-  onAIStop,
-  onScrollToAILines,
-  activeFilePath,
-  scrollToQuestionId,
-  onAskGeneral,
-  aiPermissionRequests = [],
-  onRespondToPermission,
-  aiProviders,
-  aiConfig,
-  onAIConfigChange,
-  hasAISession,
-  onSessionAskAction,
-  askSessionSetupHint,
-  agentJobs,
-  agentCapabilities,
-  onAgentLaunch,
-  onAgentKillJob,
-  onAgentKillAll,
-  externalAnnotations,
-  onOpenJobDetail,
-  onOpenGuide,
-  guideLaunchable,
-  canOpenGuideJob,
-}) => {
+  aiPermissionRequests = emptyAiPermissionRequests,
+}: ReviewSidebarProps) => ({
+  presentation,
+  aiMessages,
+  isAICreatingSession,
+  isAIStreaming,
+  aiPermissionRequests,
+});
+
+export const ReviewSidebar: React.FC<ReviewSidebarProps> = (props) => {
+  const {
+    isOpen,
+    onClose,
+    activeTab,
+    annotations,
+    selectedAnnotationId,
+    onNavigateToAnnotation,
+    onDeleteAnnotation,
+    onEditAnnotationText,
+    onAddGeneralComment,
+    feedbackMarkdown,
+    width,
+    editorAnnotations,
+    onDeleteEditorAnnotation,
+    descriptionAnnotations,
+    selectedDescriptionAnnotationId,
+    onSelectDescriptionAnnotation,
+    onDeleteDescriptionAnnotation,
+    commentAnnotations,
+    selectedCommentAnnotationId,
+    onSelectCommentAnnotation,
+    onDeleteCommentAnnotation,
+    onAIStop,
+    onScrollToAILines,
+    activeFilePath,
+    scrollToQuestionId,
+    onAskGeneral,
+    onRespondToPermission,
+    aiProviders,
+    aiConfig,
+    onAIConfigChange,
+    hasAISession,
+    onSessionAskAction,
+    askSessionSetupHint,
+    agentJobs,
+    agentCapabilities,
+    onAgentLaunch,
+    onAgentKillJob,
+    onAgentKillAll,
+    externalAnnotations,
+    onOpenJobDetail,
+    onOpenGuide,
+    guideLaunchable,
+    canOpenGuideJob,
+  } = props;
+  const {
+    presentation,
+    aiMessages,
+    isAICreatingSession,
+    isAIStreaming,
+    aiPermissionRequests,
+  } = getReviewSidebarDefaults(props);
   const discussions = useReviewDiscussions();
-  const totalCount =
+  const resolveTotalCount = () =>
     annotations.length +
     (editorAnnotations?.length ?? 0) +
     (descriptionAnnotations?.length ?? 0) +
     (commentAnnotations?.length ?? 0);
+  const totalCount = resolveTotalCount();
   const [copied, setCopied] = useState(false);
   // General-comment composer state lives HERE, not in GeneralCommentComposer:
   // the two placements (empty state vs section header) are different branches,
@@ -417,11 +502,12 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
   );
   // Available panel width for the popover clamp; the overlay presentation is
   // full-screen, where the 100vw class guard applies instead.
-  const generalComposerPanelWidth =
+  const resolveGeneralComposerPanelWidth = () =>
     presentation === "overlay" ? undefined : (width ?? 288);
+  const generalComposerPanelWidth = resolveGeneralComposerPanelWidth();
 
   const handleQuickCopy = async () => {
-    if (!feedbackMarkdown) {
+    if (!hasText(feedbackMarkdown)) {
       return;
     }
     if (await copyTextToClipboard(feedbackMarkdown)) {
@@ -454,7 +540,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
 
       const grouped = new Map<string, CodeAnnotation[]>();
       for (const ann of placed) {
-        const existing = grouped.get(ann.filePath) || [];
+        const existing = grouped.get(ann.filePath) ?? [];
         existing.push(ann);
         grouped.set(ann.filePath, existing);
       }
@@ -470,8 +556,8 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
           if (!prs.has(prKey)) {
             prs.set(prKey, new Map());
           }
-          const fileMap = prs.get(prKey)!;
-          const existing = fileMap.get(ann.filePath) || [];
+          const fileMap = defined(prs.get(prKey));
+          const existing = fileMap.get(ann.filePath) ?? [];
           existing.push(ann);
           fileMap.set(ann.filePath, existing);
         }
@@ -511,8 +597,76 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
     const scope = getAnnotationScope(annotation);
     const isFileScope = scope === "file";
     const isGeneralScope = scope === "general";
+    const renderLeading = () => {
+      if (isGeneralScope && hasNumber(annotation.callFlowTargets?.length)) {
+        return (
+          <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
+            flow · {annotation.callFlowTargets.length}{" "}
+            {annotation.callFlowTargets.length === 1 ? "step" : "steps"}
+          </span>
+        );
+      }
+
+      if (isGeneralScope) {
+        return (
+          <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
+            general
+          </span>
+        );
+      }
+
+      if (isFileScope) {
+        return (
+          <span className="inline-flex items-center gap-1.5">
+            <FileNameChip path={annotation.filePath} />
+            {annotation.markdownPreview && (
+              <span
+                data-annotation-markdown-preview=""
+                className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase"
+                title="Made in the rendered Markdown (Changes or Read)"
+              >
+                rendered
+              </span>
+            )}
+            {hasNumber(annotation.callFlowTargets?.length) ? (
+              <span className="text-primary/80 text-[9px]">
+                flow · {annotation.callFlowTargets.length}{" "}
+                {annotation.callFlowTargets.length === 1 ? "step" : "steps"}
+              </span>
+            ) : null}
+          </span>
+        );
+      }
+
+      return (
+        <span className="text-muted-foreground font-mono text-[10px]">
+          {hasNumber(annotation.callFlowTargets?.length) ? (
+            <span className="text-primary/80 mr-1">
+              flow · {annotation.callFlowTargets.length}{" "}
+              {annotation.callFlowTargets.length === 1 ? "step" : "steps"} ·
+            </span>
+          ) : null}
+          {annotation.lineStart === annotation.lineEnd
+            ? `L${annotation.lineStart}`
+            : `L${annotation.lineStart}-${annotation.lineEnd}`}
+          {hasText(annotation.tokenText) && (
+            <span className="text-primary/70 ml-1">{`\`${annotation.tokenText.length > 30 ? `${annotation.tokenText.slice(0, 27)}...` : annotation.tokenText}\``}</span>
+          )}
+          {annotation.outdated === true && (
+            <span
+              data-annotation-outdated="true"
+              className="bg-muted text-muted-foreground ml-1.5 rounded px-1.5 py-0.5 font-sans text-[9px] font-medium"
+              title="The code changed after this comment was written; its line numbers refer to an earlier version"
+            >
+              Outdated
+            </span>
+          )}
+        </span>
+      );
+    };
     return (
-      <div
+      <SelectableCard
+        actionLabel="Select comment"
         key={annotation.id}
         onClick={() => {
           onNavigateToAnnotation(annotation.id);
@@ -524,62 +678,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         }`}
       >
         <CommentMeta
-          leading={
-            isGeneralScope && annotation.callFlowTargets?.length ? (
-              <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
-                flow · {annotation.callFlowTargets.length}{" "}
-                {annotation.callFlowTargets.length === 1 ? "step" : "steps"}
-              </span>
-            ) : isGeneralScope ? (
-              <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
-                general
-              </span>
-            ) : isFileScope ? (
-              <span className="inline-flex items-center gap-1.5">
-                <FileNameChip path={annotation.filePath} />
-                {annotation.markdownPreview && (
-                  <span
-                    data-annotation-markdown-preview=""
-                    className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase"
-                    title="Made in the rendered Markdown (Changes or Read)"
-                  >
-                    rendered
-                  </span>
-                )}
-                {annotation.callFlowTargets?.length ? (
-                  <span className="text-primary/80 text-[9px]">
-                    flow · {annotation.callFlowTargets.length}{" "}
-                    {annotation.callFlowTargets.length === 1 ? "step" : "steps"}
-                  </span>
-                ) : null}
-              </span>
-            ) : (
-              <span className="text-muted-foreground font-mono text-[10px]">
-                {annotation.callFlowTargets?.length ? (
-                  <span className="text-primary/80 mr-1">
-                    flow · {annotation.callFlowTargets.length}{" "}
-                    {annotation.callFlowTargets.length === 1 ? "step" : "steps"}{" "}
-                    ·
-                  </span>
-                ) : null}
-                {annotation.lineStart === annotation.lineEnd
-                  ? `L${annotation.lineStart}`
-                  : `L${annotation.lineStart}-${annotation.lineEnd}`}
-                {annotation.tokenText && (
-                  <span className="text-primary/70 ml-1">{`\`${annotation.tokenText.length > 30 ? `${annotation.tokenText.slice(0, 27)}...` : annotation.tokenText}\``}</span>
-                )}
-                {annotation.outdated && (
-                  <span
-                    data-annotation-outdated="true"
-                    className="bg-muted text-muted-foreground ml-1.5 rounded px-1.5 py-0.5 font-sans text-[9px] font-medium"
-                    title="The code changed after this comment was written; its line numbers refer to an earlier version"
-                  >
-                    Outdated
-                  </span>
-                )}
-              </span>
-            )
-          }
+          leading={renderLeading()}
           conventionalLabel={annotation.conventionalLabel}
           decorations={annotation.decorations}
           reviewProfileLabel={annotation.reviewProfileLabel}
@@ -594,6 +693,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         )}
         {editingOutdated?.id === annotation.id ? (
           <div
+            role="presentation"
             className="mt-1"
             onClick={(e) => {
               e.stopPropagation();
@@ -622,6 +722,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
             />
             <div className="mt-1 flex items-center justify-end gap-2">
               <button
+                type="button"
                 className="text-muted-foreground hover:text-foreground hover:bg-muted rounded px-2 py-1 text-xs"
                 onClick={() => {
                   setEditingOutdated(null);
@@ -630,6 +731,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
                 Cancel
               </button>
               <button
+                type="button"
                 className="bg-primary/15 text-primary hover:bg-primary/25 rounded px-2 py-1 text-xs"
                 onClick={saveOutdatedEdit}
               >
@@ -638,13 +740,13 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
             </div>
           </div>
         ) : (
-          annotation.text && (
+          hasText(annotation.text) && (
             <div className="text-foreground/80 review-comment-markdown line-clamp-2 text-xs">
               {renderInlineMarkdown(annotation.text)}
             </div>
           )
         )}
-        {annotation.suggestedCode && !isGeneralScope && (
+        {hasText(annotation.suggestedCode) && !isGeneralScope && (
           <div className="mt-1.5">
             <SuggestionPreview
               code={annotation.suggestedCode}
@@ -656,7 +758,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         {editingOutdated?.id !== annotation.id && (
           <CommentActions
             onEdit={
-              annotation.outdated && onEditAnnotationText
+              annotation.outdated === true && onEditAnnotationText
                 ? () => {
                     setEditingOutdated({
                       id: annotation.id,
@@ -666,14 +768,16 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
                 : undefined
             }
             copyText={
-              annotation.text ? commentCopyText(annotation, scope) : undefined
+              hasText(annotation.text)
+                ? commentCopyText(annotation, scope)
+                : undefined
             }
             onDelete={() => {
               onDeleteAnnotation(annotation.id);
             }}
           />
         )}
-      </div>
+      </SelectableCard>
     );
   };
 
@@ -682,68 +786,6 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
   // Shared card shell for prose annotations (PR description + PR comment): a
   // scope label, the quoted source text, the reviewer's note, select + delete.
   // Thin per-type call sites below map their fields onto it.
-  const renderProseAnnotationCard = (opts: {
-    id: string;
-    label: string;
-    quote?: string | undefined;
-    quoteClamp?: string | undefined;
-    note?: string | undefined;
-    author?: string | undefined;
-    createdAt: number;
-    source?: string | undefined;
-    isSelected: boolean;
-    onSelect: () => void;
-    onDelete: () => void;
-  }) => {
-    const {
-      id,
-      label,
-      quote,
-      quoteClamp = "line-clamp-2",
-      note,
-      author,
-      createdAt,
-      source,
-      isSelected,
-      onSelect,
-      onDelete,
-    } = opts;
-    return (
-      <div
-        key={id}
-        onClick={onSelect}
-        className={`group relative cursor-pointer rounded border p-2.5 transition-colors duration-150 ${
-          isSelected
-            ? "bg-primary/5 border-primary/30"
-            : "hover:bg-muted/30 border-transparent"
-        }`}
-      >
-        <CommentMeta
-          leading={
-            <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase">
-              {label}
-            </span>
-          }
-          source={source}
-          author={author}
-          createdAt={createdAt}
-        />
-        {quote && (
-          <div
-            className={`border-border/40 text-muted-foreground/80 mt-1 mb-1 border-l-2 pl-1.5 text-[11px] italic ${quoteClamp}`}
-          >
-            {quote}
-          </div>
-        )}
-        {note && (
-          <div className="text-foreground/80 review-comment-markdown line-clamp-2 text-xs">
-            {renderInlineMarkdown(note)}
-          </div>
-        )}
-        <CommentActions copyText={note || undefined} onDelete={onDelete} />
-      </div>
-    );
-  };
 
   const renderDescriptionAnnotationCard = (annotation: Annotation) =>
     renderProseAnnotationCard({
@@ -781,6 +823,296 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
       onDelete: () => onDeleteCommentAnnotation?.(annotation.id),
     });
 
+  const renderGeneralCommentComposer = () =>
+    totalCount === 0 ? (
+      <div className="flex h-40 flex-col items-center justify-center px-4 text-center">
+        <div className="bg-muted/50 mb-3 flex h-10 w-10 items-center justify-center rounded-full">
+          <svg
+            className="text-muted-foreground h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={1.5}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
+            />
+          </svg>
+        </div>
+        <p className="text-muted-foreground text-xs">
+          {presentation === "overlay"
+            ? "Tap a line to add an annotation"
+            : "Click on lines to add annotations"}
+        </p>
+        {onAddGeneralComment && (
+          <div className="mt-3">
+            <GeneralCommentComposer
+              onAdd={onAddGeneralComment}
+              open={generalComposerOpen}
+              onOpenChange={setGeneralComposerOpen}
+              text={generalDraft}
+              onTextChange={setGeneralDraft}
+              align="center"
+              panelWidth={generalComposerPanelWidth}
+              touchTarget={presentation === "overlay"}
+            />
+          </div>
+        )}
+      </div>
+    ) : (
+      <div className="space-y-4 p-2">
+        {(generalAnnotations.length > 0 || onAddGeneralComment) && (
+          <div>
+            {/* z above the file/PR sticky headers (z-10/z-20) so the
+                          anchored composer popover is never painted under a
+                          later section's header. */}
+            <div className="bg-background/95 sticky top-0 z-[25] flex items-center justify-between gap-2 px-2 py-1 backdrop-blur-sm">
+              <span className="text-muted-foreground text-xs font-medium">
+                General
+              </span>
+              {onAddGeneralComment && (
+                <GeneralCommentComposer
+                  onAdd={onAddGeneralComment}
+                  open={generalComposerOpen}
+                  onOpenChange={setGeneralComposerOpen}
+                  text={generalDraft}
+                  onTextChange={setGeneralDraft}
+                  align="right"
+                  panelWidth={generalComposerPanelWidth}
+                  touchTarget={presentation === "overlay"}
+                />
+              )}
+            </div>
+            {generalAnnotations.length > 0 && (
+              <div className="space-y-1">
+                {generalAnnotations.map((annotation) =>
+                  renderAnnotationCard(annotation)
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {isMultiPR && prGroups
+          ? [...prGroups.entries()].map(([prUrl, fileMap]) => {
+              const sample = fileMap.values().next().value?.[0];
+              const prLabel =
+                prUrl === "_none"
+                  ? "Local Changes"
+                  : `${hasText(sample?.prRepo) ? sample.prRepo : ""}#${sample?.prNumber ?? "?"} ${sample?.prTitle ?? ""}`;
+              return (
+                <div key={prUrl}>
+                  <div className="bg-background/95 text-accent/80 border-border/30 sticky top-0 z-20 mb-1 border-b px-2 py-1.5 text-[10px] font-medium backdrop-blur-sm">
+                    {prLabel}
+                  </div>
+                  <div className="space-y-4">
+                    {[...fileMap.entries()].map(
+                      ([filePath, fileAnnotations]) => (
+                        <div key={filePath}>
+                          <div className="bg-background/95 text-muted-foreground sticky top-7 z-10 truncate px-2 py-1 font-mono text-xs backdrop-blur-sm">
+                            {filePath.split("/").pop()}
+                          </div>
+                          <div className="space-y-1">
+                            {fileAnnotations.map((annotation) =>
+                              renderAnnotationCard(annotation)
+                            )}
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          : [...groupedAnnotations.entries()].map(
+              ([filePath, fileAnnotations]) => (
+                <div key={filePath}>
+                  <div className="bg-background/95 text-muted-foreground sticky top-0 z-10 truncate px-2 py-1 font-mono text-xs backdrop-blur-sm">
+                    {filePath.split("/").pop()}
+                  </div>
+                  <div className="space-y-1">
+                    {fileAnnotations.map((annotation) =>
+                      renderAnnotationCard(annotation)
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+      </div>
+    );
+  const renderReviewDiscussionsTab = () =>
+    activeTab === "ai" &&
+    (discussions?.supported === true ? (
+      <ReviewDiscussionsTab
+        {...(onScrollToAILines === undefined
+          ? {}
+          : { onNavigate: onScrollToAILines })}
+      />
+    ) : (
+      <AITab
+        messages={aiMessages}
+        isCreatingSession={isAICreatingSession}
+        isStreaming={isAIStreaming}
+        activeFilePath={activeFilePath}
+        scrollToQuestionId={scrollToQuestionId}
+        onScrollToLines={onScrollToAILines ?? noop}
+        onAskGeneral={onAskGeneral}
+        onStop={onAIStop}
+        permissionRequests={aiPermissionRequests}
+        onRespondToPermission={onRespondToPermission}
+        aiProviders={aiProviders}
+        aiConfig={aiConfig}
+        onAIConfigChange={onAIConfigChange}
+        hasAISession={hasAISession}
+        onSessionAskAction={onSessionAskAction}
+        askSessionSetupHint={askSessionSetupHint}
+      />
+    ));
+  const renderAgentsTab = () =>
+    activeTab === "agents" && (
+      <AgentsTab
+        jobs={agentJobs ?? []}
+        capabilities={agentCapabilities ?? null}
+        onLaunch={onAgentLaunch ?? (() => null)}
+        onKillJob={onAgentKillJob ?? noop}
+        onKillAll={onAgentKillAll ?? noop}
+        externalAnnotations={externalAnnotations ?? []}
+        {...(onOpenJobDetail === undefined ? {} : { onOpenJobDetail })}
+        {...(onOpenGuide === undefined ? {} : { onOpenGuide })}
+        {...(guideLaunchable === undefined ? {} : { guideLaunchable })}
+        {...(canOpenGuideJob === undefined ? {} : { canOpenGuideJob })}
+      />
+    );
+  const renderActiveTab = () =>
+    activeTab === "annotations" &&
+    hasText(feedbackMarkdown) &&
+    totalCount > 0 && (
+      <div className="border-border/50 border-t p-2">
+        <button
+          type="button"
+          data-pn-touch-target={presentation === "overlay" || undefined}
+          onClick={runAsync(handleQuickCopy)}
+          className="text-muted-foreground hover:text-foreground hover:bg-muted/50 flex w-full items-center justify-center gap-2 rounded px-3 py-2 text-xs font-medium transition-all"
+        >
+          {copied ? (
+            <>
+              <svg
+                className="text-success h-3.5 w-3.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+              Copied
+            </>
+          ) : (
+            <>
+              <svg
+                className="h-3.5 w-3.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                />
+              </svg>
+              Copy Feedback
+            </>
+          )}
+        </button>
+      </div>
+    );
+  const resolveStyle = () =>
+    presentation === "overlay" ? undefined : { width: width ?? 288 };
+  const renderOverlayScrollArea = () => (
+    <OverlayScrollArea className="min-h-0 flex-1">
+      {/* Annotations tab */}
+      {activeTab === "annotations" && (
+        <div className="space-y-1.5 p-2">
+          {renderGeneralCommentComposer()}
+
+          {/* Editor annotations (VS Code) */}
+          {editorAnnotations && editorAnnotations.length > 0 && (
+            <>
+              {annotations.length > 0 && (
+                <div className="flex items-center gap-2 pt-2 pb-1">
+                  <div className="border-border/30 flex-1 border-t" />
+                  <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
+                    Editor
+                  </span>
+                  <div className="border-border/30 flex-1 border-t" />
+                </div>
+              )}
+              {editorAnnotations.map((ann) => (
+                <EditorAnnotationCard
+                  key={ann.id}
+                  annotation={ann}
+                  variant="code-review"
+                  onDelete={() => onDeleteEditorAnnotation?.(ann.id)}
+                />
+              ))}
+            </>
+          )}
+
+          {/* PR description annotations */}
+          {descriptionAnnotations && descriptionAnnotations.length > 0 && (
+            <>
+              {(annotations.length > 0 ||
+                (editorAnnotations?.length ?? 0) > 0) && (
+                <div className="flex items-center gap-2 pt-2 pb-1">
+                  <div className="border-border/30 flex-1 border-t" />
+                  <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
+                    PR description
+                  </span>
+                  <div className="border-border/30 flex-1 border-t" />
+                </div>
+              )}
+              <div className="space-y-1">
+                {descriptionAnnotations.map(renderDescriptionAnnotationCard)}
+              </div>
+            </>
+          )}
+
+          {/* PR comment annotations */}
+          {commentAnnotations && commentAnnotations.length > 0 && (
+            <>
+              {(annotations.length > 0 ||
+                (editorAnnotations?.length ?? 0) > 0 ||
+                (descriptionAnnotations?.length ?? 0) > 0) && (
+                <div className="flex items-center gap-2 pt-2 pb-1">
+                  <div className="border-border/30 flex-1 border-t" />
+                  <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
+                    PR comments
+                  </span>
+                  <div className="border-border/30 flex-1 border-t" />
+                </div>
+              )}
+              <div className="space-y-1">
+                {commentAnnotations.map(renderCommentAnnotationCard)}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* AI tab */}
+      {renderReviewDiscussionsTab()}
+
+      {/* Agents tab */}
+      {renderAgentsTab()}
+    </OverlayScrollArea>
+  );
   return (
     <aside
       data-pn-review-transient-overlay={presentation === "overlay" || undefined}
@@ -791,7 +1123,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
           ? "bg-background absolute inset-0 z-40 flex min-w-0 flex-col"
           : "border-border/50 bg-card/30 flex flex-shrink-0 flex-col border-l backdrop-blur-sm"
       }
-      style={presentation === "overlay" ? undefined : { width: width ?? 288 }}
+      style={resolveStyle()}
     >
       {/* Header */}
       <div
@@ -804,13 +1136,21 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
       >
         <div className="flex w-full min-w-0 items-center gap-2">
           <h2 className="text-muted-foreground truncate text-xs font-semibold tracking-wider uppercase">
-            {activeTab === "annotations"
-              ? "Annotations"
-              : activeTab === "ai"
-                ? discussions?.supported
-                  ? "Discussions"
-                  : "AI"
-                : "Review Agents"}
+            {(() => {
+              if (activeTab === "annotations") {
+                return "Annotations";
+              }
+
+              if (activeTab === "ai") {
+                if (discussions?.supported === true) {
+                  return "Discussions";
+                }
+
+                return "AI";
+              }
+
+              return "Review Agents";
+            })()}
           </h2>
           {activeTab === "annotations" && totalCount > 0 && (
             <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px]">
@@ -819,7 +1159,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
           )}
           {activeTab === "agents" && (agentJobs?.length ?? 0) > 0 && (
             <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px]">
-              {agentJobs!.length}
+              {defined(agentJobs).length}
             </span>
           )}
           {activeTab === "ai" && aiMessages.length > 0 && (
@@ -856,284 +1196,10 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
       </div>
 
       {/* Content */}
-      <OverlayScrollArea className="min-h-0 flex-1">
-        {/* Annotations tab */}
-        {activeTab === "annotations" && (
-          <div className="space-y-1.5 p-2">
-            {totalCount === 0 ? (
-              <div className="flex h-40 flex-col items-center justify-center px-4 text-center">
-                <div className="bg-muted/50 mb-3 flex h-10 w-10 items-center justify-center rounded-full">
-                  <svg
-                    className="text-muted-foreground h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
-                    />
-                  </svg>
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  {presentation === "overlay"
-                    ? "Tap a line to add an annotation"
-                    : "Click on lines to add annotations"}
-                </p>
-                {onAddGeneralComment && (
-                  <div className="mt-3">
-                    <GeneralCommentComposer
-                      onAdd={onAddGeneralComment}
-                      open={generalComposerOpen}
-                      onOpenChange={setGeneralComposerOpen}
-                      text={generalDraft}
-                      onTextChange={setGeneralDraft}
-                      align="center"
-                      panelWidth={generalComposerPanelWidth}
-                      touchTarget={presentation === "overlay"}
-                    />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4 p-2">
-                {(generalAnnotations.length > 0 || onAddGeneralComment) && (
-                  <div>
-                    {/* z above the file/PR sticky headers (z-10/z-20) so the
-                          anchored composer popover is never painted under a
-                          later section's header. */}
-                    <div className="bg-background/95 sticky top-0 z-[25] flex items-center justify-between gap-2 px-2 py-1 backdrop-blur-sm">
-                      <span className="text-muted-foreground text-xs font-medium">
-                        General
-                      </span>
-                      {onAddGeneralComment && (
-                        <GeneralCommentComposer
-                          onAdd={onAddGeneralComment}
-                          open={generalComposerOpen}
-                          onOpenChange={setGeneralComposerOpen}
-                          text={generalDraft}
-                          onTextChange={setGeneralDraft}
-                          align="right"
-                          panelWidth={generalComposerPanelWidth}
-                          touchTarget={presentation === "overlay"}
-                        />
-                      )}
-                    </div>
-                    {generalAnnotations.length > 0 && (
-                      <div className="space-y-1">
-                        {generalAnnotations.map((annotation) =>
-                          renderAnnotationCard(annotation)
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {isMultiPR && prGroups
-                  ? [...prGroups.entries()].map(([prUrl, fileMap]) => {
-                      const sample = fileMap.values().next().value?.[0];
-                      const prLabel =
-                        prUrl === "_none"
-                          ? "Local Changes"
-                          : `${sample?.prRepo ? sample.prRepo : ""}#${sample?.prNumber ?? "?"} ${sample?.prTitle ?? ""}`;
-                      return (
-                        <div key={prUrl}>
-                          <div className="bg-background/95 text-accent/80 border-border/30 sticky top-0 z-20 mb-1 border-b px-2 py-1.5 text-[10px] font-medium backdrop-blur-sm">
-                            {prLabel}
-                          </div>
-                          <div className="space-y-4">
-                            {[...fileMap.entries()].map(
-                              ([filePath, fileAnnotations]) => (
-                                <div key={filePath}>
-                                  <div className="bg-background/95 text-muted-foreground sticky top-7 z-10 truncate px-2 py-1 font-mono text-xs backdrop-blur-sm">
-                                    {filePath.split("/").pop()}
-                                  </div>
-                                  <div className="space-y-1">
-                                    {fileAnnotations.map((annotation) =>
-                                      renderAnnotationCard(annotation)
-                                    )}
-                                  </div>
-                                </div>
-                              )
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  : [...groupedAnnotations.entries()].map(
-                      ([filePath, fileAnnotations]) => (
-                        <div key={filePath}>
-                          <div className="bg-background/95 text-muted-foreground sticky top-0 z-10 truncate px-2 py-1 font-mono text-xs backdrop-blur-sm">
-                            {filePath.split("/").pop()}
-                          </div>
-                          <div className="space-y-1">
-                            {fileAnnotations.map((annotation) =>
-                              renderAnnotationCard(annotation)
-                            )}
-                          </div>
-                        </div>
-                      )
-                    )}
-              </div>
-            )}
-
-            {/* Editor annotations (VS Code) */}
-            {editorAnnotations && editorAnnotations.length > 0 && (
-              <>
-                {annotations.length > 0 && (
-                  <div className="flex items-center gap-2 pt-2 pb-1">
-                    <div className="border-border/30 flex-1 border-t" />
-                    <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
-                      Editor
-                    </span>
-                    <div className="border-border/30 flex-1 border-t" />
-                  </div>
-                )}
-                {editorAnnotations.map((ann) => (
-                  <EditorAnnotationCard
-                    key={ann.id}
-                    annotation={ann}
-                    variant="code-review"
-                    onDelete={() => onDeleteEditorAnnotation?.(ann.id)}
-                  />
-                ))}
-              </>
-            )}
-
-            {/* PR description annotations */}
-            {descriptionAnnotations && descriptionAnnotations.length > 0 && (
-              <>
-                {(annotations.length > 0 ||
-                  (editorAnnotations?.length ?? 0) > 0) && (
-                  <div className="flex items-center gap-2 pt-2 pb-1">
-                    <div className="border-border/30 flex-1 border-t" />
-                    <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
-                      PR description
-                    </span>
-                    <div className="border-border/30 flex-1 border-t" />
-                  </div>
-                )}
-                <div className="space-y-1">
-                  {descriptionAnnotations.map(renderDescriptionAnnotationCard)}
-                </div>
-              </>
-            )}
-
-            {/* PR comment annotations */}
-            {commentAnnotations && commentAnnotations.length > 0 && (
-              <>
-                {(annotations.length > 0 ||
-                  (editorAnnotations?.length ?? 0) > 0 ||
-                  (descriptionAnnotations?.length ?? 0) > 0) && (
-                  <div className="flex items-center gap-2 pt-2 pb-1">
-                    <div className="border-border/30 flex-1 border-t" />
-                    <span className="text-muted-foreground/60 text-[9px] font-semibold tracking-wider uppercase">
-                      PR comments
-                    </span>
-                    <div className="border-border/30 flex-1 border-t" />
-                  </div>
-                )}
-                <div className="space-y-1">
-                  {commentAnnotations.map(renderCommentAnnotationCard)}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* AI tab */}
-        {activeTab === "ai" &&
-          (discussions?.supported ? (
-            <ReviewDiscussionsTab
-              {...(onScrollToAILines === undefined
-                ? {}
-                : { onNavigate: onScrollToAILines })}
-            />
-          ) : (
-            <AITab
-              messages={aiMessages}
-              isCreatingSession={isAICreatingSession}
-              isStreaming={isAIStreaming}
-              activeFilePath={activeFilePath}
-              scrollToQuestionId={scrollToQuestionId}
-              onScrollToLines={onScrollToAILines ?? (() => {})}
-              onAskGeneral={onAskGeneral}
-              onStop={onAIStop}
-              permissionRequests={aiPermissionRequests}
-              onRespondToPermission={onRespondToPermission}
-              aiProviders={aiProviders}
-              aiConfig={aiConfig}
-              onAIConfigChange={onAIConfigChange}
-              hasAISession={hasAISession}
-              onSessionAskAction={onSessionAskAction}
-              askSessionSetupHint={askSessionSetupHint}
-            />
-          ))}
-
-        {/* Agents tab */}
-        {activeTab === "agents" && (
-          <AgentsTab
-            jobs={agentJobs ?? []}
-            capabilities={agentCapabilities ?? null}
-            onLaunch={onAgentLaunch ?? (() => null)}
-            onKillJob={onAgentKillJob ?? (() => {})}
-            onKillAll={onAgentKillAll ?? (() => {})}
-            externalAnnotations={externalAnnotations ?? []}
-            {...(onOpenJobDetail === undefined ? {} : { onOpenJobDetail })}
-            {...(onOpenGuide === undefined ? {} : { onOpenGuide })}
-            {...(guideLaunchable === undefined ? {} : { guideLaunchable })}
-            {...(canOpenGuideJob === undefined ? {} : { canOpenGuideJob })}
-          />
-        )}
-      </OverlayScrollArea>
+      {renderOverlayScrollArea()}
 
       {/* Quick Copy Footer — annotations tab only */}
-      {activeTab === "annotations" && feedbackMarkdown && totalCount > 0 && (
-        <div className="border-border/50 border-t p-2">
-          <button
-            data-pn-touch-target={presentation === "overlay" || undefined}
-            onClick={handleQuickCopy}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted/50 flex w-full items-center justify-center gap-2 rounded px-3 py-2 text-xs font-medium transition-all"
-          >
-            {copied ? (
-              <>
-                <svg
-                  className="text-success h-3.5 w-3.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-                Copied
-              </>
-            ) : (
-              <>
-                <svg
-                  className="h-3.5 w-3.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                  />
-                </svg>
-                Copy Feedback
-              </>
-            )}
-          </button>
-        </div>
-      )}
+      {renderActiveTab()}
     </aside>
   );
 };

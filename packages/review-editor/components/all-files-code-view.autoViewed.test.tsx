@@ -21,25 +21,20 @@
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
-import React, {
-  act,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-} from "react";
+import React, { useEffect, useImperativeHandle, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
+import { useStableCallback } from "../testing/use-stable-callback";
 import type { DiffFile } from "../types";
 
 // Same capture/restore idiom as the sibling AllFilesCodeView DOM tests — the
 // SPREAD is load-bearing (mock.module rewrites the live module record).
 const realPierreDiffs = { ...(await import("@pierre/diffs")) };
 const realPierreDiffsReact = { ...(await import("@pierre/diffs/react")) };
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
 
 /** Item layout the fake viewer reports. Tops are absolute document offsets. */
 const ITEM_TOPS: Record<string, number> = {
@@ -61,20 +56,20 @@ const viewerState = {
 let emitScroll: ((position: number) => void) | null = null;
 let lastCodeViewProps: Record<string, unknown> | null = null;
 
-mock.module("../worker-pool", () => ({
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("@pierre/diffs", () => ({
+void mock.module("@pierre/diffs", () => ({
   getSingularPatch: (patch: string) => ({
-    name: /diff --git a\/(\S+)/u.exec(patch)?.[1] ?? "file.ts",
+    name: /diff --git a\/(?<path>\S+)/u.exec(patch)?.[1] ?? "file.ts",
     type: "change",
     hunks: [],
     splitLineCount: 1,
@@ -86,7 +81,7 @@ mock.module("@pierre/diffs", () => ({
   processFile: () => null,
 }));
 
-mock.module("@pierre/diffs/react", () => ({
+void mock.module("@pierre/diffs/react", () => ({
   CodeView: React.forwardRef(
     (
       props: {
@@ -100,7 +95,7 @@ mock.module("@pierre/diffs/react", () => ({
       const itemsRef = useRef(
         new Map((props.initialItems ?? []).map((item) => [item.id, item]))
       );
-      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      lastCodeViewProps = props;
       useEffect(() => {
         emitScroll = (position: number) => props.onScroll?.(position);
         return () => {
@@ -112,7 +107,7 @@ mock.module("@pierre/diffs/react", () => ({
         getItem: (id: string) => {
           const item = itemsRef.current.get(id);
           if (!item) {
-            return;
+            return item;
           }
           return { ...item, collapsed: viewerState.collapsed.has(id) };
         },
@@ -140,22 +135,12 @@ mock.module("@pierre/diffs/react", () => ({
       return <div ref={props.containerRef} className={props.className} />;
     }
   ),
-  EditProvider: ({ children }: { children?: React.ReactNode }) => (
-    <>{children}</>
-  ),
-  useStableCallback: <T extends (...args: never[]) => unknown>(
-    callback: T
-  ): T => {
-    const callbackRef = useRef(callback);
-    callbackRef.current = callback;
-    return useCallback(
-      ((...args: Parameters<T>) => callbackRef.current(...args)) as T,
-      []
-    );
-  },
+  EditProvider: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
+  useStableCallback,
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
@@ -185,7 +170,7 @@ const FILES = [makeFile("a.ts"), makeFile("b.ts"), makeFile("c.ts")];
 
 type Props = Partial<React.ComponentProps<typeof AllFilesCodeView>>;
 
-async function render(overrides: Props = {}) {
+const render = async (overrides: Props = {}) => {
   if (!host) {
     host = document.createElement("div");
     host.style.height = "400px";
@@ -193,7 +178,7 @@ async function render(overrides: Props = {}) {
     root = createRoot(host);
   }
   await act(async () => {
-    root!.render(
+    must(root).render(
       <AllFilesCodeView
         files={FILES}
         diffStyle="unified"
@@ -209,26 +194,22 @@ async function render(overrides: Props = {}) {
         {...overrides}
       />
     );
-    await new Promise((resolve) => {
-      setTimeout(resolve, 25);
-    });
+    await Bun.sleep(25);
   });
-}
+};
 
 /** Move the fake viewport and let the rAF-coalesced reporter run. */
-async function scrollTo(position: number) {
+const scrollTo = async (position: number) => {
   viewerState.scrollTop = position;
   await act(async () => {
     emitScroll?.(position);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 40);
-    });
+    await Bun.sleep(40);
   });
-}
+};
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -241,14 +222,18 @@ afterEach(async () => {
 });
 
 afterAll(() => {
-  mock.module("@pierre/diffs", () => realPierreDiffs);
-  mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
+  void mock.module("@pierre/diffs", () => realPierreDiffs);
+  void mock.module("@pierre/diffs/react", () => realPierreDiffsReact);
 });
 
 describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
   test("scrolling down past a file emits it once its successor reaches the top", async () => {
     const passed: string[] = [];
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
 
     // Mid-a.ts: b.ts is still below the fold, so a.ts has not been passed.
     await scrollTo(400);
@@ -265,7 +250,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     // rule uses a +50px threshold, so a file can lose "active" while a large
     // part of it is still visible.
     const passed: string[] = [];
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     await scrollTo(400);
     // b.ts becomes active at 950 (top 1000 <= 950 + 50) while 50px of a.ts is
     // still on screen above it.
@@ -279,7 +268,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     // between the two. Judging only on the transition tick skipped that file
     // for the rest of the session — a real gap the smoke run surfaced.
     const passed: string[] = [];
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     await scrollTo(400);
     // b.ts is active; a.ts's bottom is still 40px below
     await scrollTo(960);
@@ -291,7 +284,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
 
   test("a candidate abandoned by scrolling back up is dropped, not banked", async () => {
     const passed: string[] = [];
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     await scrollTo(400);
     // a.ts pending
     await scrollTo(960);
@@ -305,7 +302,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     // Guards direction inversion: returning to an earlier file must not check
     // off the files below it.
     const passed: string[] = [];
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     await scrollTo(1000);
     passed.length = 0;
     await scrollTo(0);
@@ -317,7 +318,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     // Generated files seed collapsed (#1317); their content was never shown.
     const passed: string[] = [];
     viewerState.collapsed = new Set(["a.ts"]);
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     await scrollTo(400);
     await scrollTo(1000);
     expect(passed).toEqual([]);
@@ -325,7 +330,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
 
   test("reaching the bottom emits the last file, which can never scroll out above", async () => {
     const passed: string[] = [];
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     // scrollTop + height >= scrollHeight - 2 => 2500 + 500 >= 2998.
     await scrollTo(2500);
     expect(passed).toContain("c.ts");
@@ -334,7 +343,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
   test("a collapsed last file is not emitted at the bottom either", async () => {
     const passed: string[] = [];
     viewerState.collapsed = new Set(["c.ts"]);
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     await scrollTo(2500);
     expect(passed).not.toContain("c.ts");
   });
@@ -345,8 +358,9 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     const reports: [string | null, boolean | undefined][] = [];
     viewerState.collapsed = new Set(["b.ts"]);
     await render({
-      onVisibleFileChange: (path, info) =>
-        reports.push([path, info?.collapsed]),
+      onVisibleFileChange: (path, info) => {
+        reports.push([path, info?.collapsed]);
+      },
     });
     await scrollTo(1000);
     expect(reports.at(-1)).toEqual(["b.ts", true]);
@@ -361,12 +375,14 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     const passed: string[] = [];
     viewerState.scrollHeight = 400;
     viewerState.height = 400;
-    await render({ onFileScrolledPast: (path) => passed.push(path) });
+    await render({
+      onFileScrolledPast: (path) => {
+        passed.push(path);
+      },
+    });
     // Mount seed has run (and re-runs on the fileSetKey effect); no scroll yet.
     await act(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 60);
-      });
+      await Bun.sleep(60);
     });
     expect(passed).toEqual([]);
 
@@ -380,7 +396,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     // The prop is optional (published-package rule): its absence must not
     // change the active-file reporting the file tree depends on.
     const reports: (string | null)[] = [];
-    await render({ onVisibleFileChange: (path) => reports.push(path) });
+    await render({
+      onVisibleFileChange: (path) => {
+        reports.push(path);
+      },
+    });
     await scrollTo(1000);
     expect(reports.at(-1)).toBe("b.ts");
     expect(lastCodeViewProps).not.toBeNull();

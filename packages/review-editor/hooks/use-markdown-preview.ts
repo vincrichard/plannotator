@@ -1,6 +1,6 @@
 import { useReviewMarkdownPreviewShortcuts } from "@plannotator/ui/shortcuts";
 import { storage } from "@plannotator/ui/utils/storage";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useCallback, useMemo, useRef, useState } from "react";
 
 import type { DiffFile } from "../types";
 import {
@@ -11,6 +11,7 @@ import {
   resolveMarkdownView,
 } from "../utils/markdown-preview";
 import type { MarkdownFileView } from "../utils/markdown-preview";
+import { instanceOrNull, hasText } from "../utils/values";
 import { isTypingTarget } from "./use-review-search";
 
 export type { MarkdownFileView } from "../utils/markdown-preview";
@@ -46,10 +47,10 @@ export const readStartingMarkdownView = (): MarkdownFileView => {
   return migrated;
 };
 
-function writeStartingMarkdownView(view: MarkdownFileView): void {
+const writeStartingMarkdownView = (view: MarkdownFileView): void => {
   storage.setItem(MARKDOWN_VIEW_COOKIE, view);
   storage.removeItem(LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE);
-}
+};
 
 /** Why a file's view cannot change while it holds the edit session. */
 export const MARKDOWN_VIEW_EDITING_REASON = "Finish editing first";
@@ -64,7 +65,7 @@ export const isTypingKeyEvent = (event: KeyboardEvent): boolean => {
   const origin = event.composedPath?.()[0] ?? event.target;
   return (
     isTypingTarget(origin) ||
-    (origin as HTMLElement | null)?.tagName === "SELECT"
+    instanceOrNull(origin, HTMLElement)?.tagName === "SELECT"
   );
 };
 
@@ -146,14 +147,14 @@ export const useMarkdownPreview = (options: {
   const [overrides, setOverrides] = useState<
     ReadonlyMap<string, MarkdownFileView>
   >(() => new Map());
-  const [editingFile, setEditingFileState] = useState<string | null>(null);
+  const [editingFileState, setEditingFileState] = useState<string | null>(null);
   const viewTargetRef = useRef<(() => string | null) | null>(null);
   const lockReason = useCallback(
     (path: string) =>
-      editingFile !== null && path === editingFile
+      editingFileState !== null && path === editingFileState
         ? MARKDOWN_VIEW_EDITING_REASON
         : null,
-    [editingFile]
+    [editingFileState]
   );
 
   // Markdown files by path (the first, for a duplicate display path).
@@ -181,7 +182,9 @@ export const useMarkdownPreview = (options: {
     [markdownFiles, overrides, startingView]
   );
   const viewOfRef = useRef(viewOf);
-  viewOfRef.current = viewOf;
+  useLayoutEffect(() => {
+    viewOfRef.current = viewOf;
+  });
 
   // Locking a file pins the view it shows now, so a pick on another file
   // (which moves every file not set by hand) cannot move it mid-edit.
@@ -193,8 +196,7 @@ export const useMarkdownPreview = (options: {
           if (current.get(path) === pinned) {
             return current;
           }
-          const next = new Map(current);
-          next.set(path, pinned);
+          const next = new Map(current).set(path, pinned);
           return next;
         });
       }
@@ -212,8 +214,7 @@ export const useMarkdownPreview = (options: {
         if (current.get(path) === view) {
           return current;
         }
-        const next = new Map(current);
-        next.set(path, view);
+        const next = new Map(current).set(path, view);
         return next;
       });
     },
@@ -344,7 +345,7 @@ export const useMarkdownPreviewKeys = (options: {
           }
           const path =
             typeof targetPath === "function" ? targetPath() : targetPath;
-          if (!path) {
+          if (!hasText(path)) {
             return false;
           }
           const file = files.find((candidate) => candidate.path === path);
@@ -354,11 +355,11 @@ export const useMarkdownPreviewKeys = (options: {
           event.preventDefault();
           const path =
             typeof targetPath === "function" ? targetPath() : targetPath;
-          if (!path || !controller) {
+          if (!hasText(path) || !controller) {
             return;
           }
           const locked = controller.lockReason(path);
-          if (locked) {
+          if (hasText(locked)) {
             onLocked?.(locked);
           } else {
             controller.cycle(path);

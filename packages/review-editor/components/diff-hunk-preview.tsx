@@ -3,13 +3,15 @@ import { FileDiff } from "@pierre/diffs/react";
 import type { DiffLineBgIntensity } from "@plannotator/shared/config";
 import { useTheme } from "@plannotator/ui/components/theme-provider";
 import { useConfigValue } from "@plannotator/ui/config";
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 
 import { useReviewState } from "../dock/review-state-context";
+import { useOnChange } from "../hooks/use-on-change";
 import {
   resolveSyntaxTheme,
   buildLineBgOverrides,
 } from "../hooks/use-pierre-theme";
+import { hasText } from "../utils/values";
 
 interface DiffHunkPreviewProps {
   /** Raw diff hunk string (unified diff format). */
@@ -88,24 +90,33 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
   const lineBgIntensity = useConfigValue("diffLineBgIntensity");
   const [expanded, setExpanded] = useState(false);
 
-  const shown = !expanded && collapsedHunk ? collapsedHunk : hunk;
-  const fileDiff = useMemo(() => {
+  const shown = !expanded && hasText(collapsedHunk) ? collapsedHunk : hunk;
+  const fileDiff = useMemo(():
+    | ReturnType<typeof getSingularPatch>
+    | undefined => {
     if (!shown) {
-      return;
+      return undefined;
     }
     try {
       // Robustly handle all three hunk formats the tour agent might produce:
       //   1. Full git diff: starts with "diff --git" — use as-is
       //   2. File-level diff: starts with "--- " — prepend "diff --git" line only
       //   3. Bare hunk: starts with "@@ " — prepend full synthetic headers
-      const patch = shown.startsWith("diff --git")
-        ? shown
-        : shown.startsWith("--- ")
-          ? `diff --git a/file b/file\n${shown}`
-          : `diff --git a/file b/file\n--- a/file\n+++ b/file\n${shown}`;
+      const resolvePatch = () => {
+        if (shown.startsWith("diff --git")) {
+          return shown;
+        }
+
+        if (shown.startsWith("--- ")) {
+          return `diff --git a/file b/file\n${shown}`;
+        }
+
+        return `diff --git a/file b/file\n--- a/file\n+++ b/file\n${shown}`;
+      };
+      const patch = resolvePatch();
       return getSingularPatch(patch);
     } catch {
-      return;
+      return undefined;
     }
   }, [shown]);
 
@@ -125,28 +136,40 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
   }));
 
   // Re-compute on theme / font / intensity changes
-  useEffect(() => {
-    const rafId = requestAnimationFrame(() => {
-      setPierreTheme({
-        type: resolvedMode ?? "dark",
-        css: buildPierreCSS(
-          resolvedMode ?? "dark",
-          state.fontFamily ?? "",
-          state.fontSize ?? "",
-          lineBgIntensity
-        ),
+  useOnChange(
+    useMemo(
+      () => [
+        resolvedMode,
+        colorTheme,
+        state.fontFamily,
+        state.fontSize,
+        lineBgIntensity,
+      ],
+      [
+        resolvedMode,
+        colorTheme,
+        state.fontFamily,
+        state.fontSize,
+        lineBgIntensity,
+      ]
+    ),
+    () => {
+      const rafId = requestAnimationFrame(() => {
+        setPierreTheme({
+          type: resolvedMode ?? "dark",
+          css: buildPierreCSS(
+            resolvedMode ?? "dark",
+            state.fontFamily ?? "",
+            state.fontSize ?? "",
+            lineBgIntensity
+          ),
+        });
       });
-    });
-    return () => {
-      cancelAnimationFrame(rafId);
-    };
-  }, [
-    resolvedMode,
-    colorTheme,
-    state.fontFamily,
-    state.fontSize,
-    lineBgIntensity,
-  ]);
+      return () => {
+        cancelAnimationFrame(rafId);
+      };
+    }
+  );
 
   const syntaxTheme = resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark");
 
@@ -184,6 +207,7 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
       </div>
       {!expanded && (
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             setExpanded(true);

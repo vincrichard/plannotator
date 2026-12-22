@@ -64,13 +64,19 @@ export const getCallFlowRawLines = (
   rawLineStart = 1
 ): CallFlowRawLine[] =>
   raw.split("\n").map((content, lineIndex) => {
-    const marker = /^([+−-])(?=\s)/u.exec(content)?.[1];
-    const kind: CallFlowRawLineKind =
-      marker === "+"
-        ? "added"
-        : marker === "-" || marker === "−"
-          ? "removed"
-          : "context";
+    const marker = /^(?<marker>[+−-])(?=\s)/u.exec(content)?.[1];
+    const resolveKind = (): CallFlowRawLineKind => {
+      if (marker === "+") {
+        return "added";
+      }
+
+      if (marker === "-" || marker === "−") {
+        return "removed";
+      }
+
+      return "context";
+    };
+    const kind: CallFlowRawLineKind = resolveKind();
     return { content, kind, rawLine: rawLineStart + lineIndex };
   });
 
@@ -85,11 +91,11 @@ export const findCallFlowRawMatches = (
   const escapedQuery = query.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const pattern = new RegExp(escapedQuery, "giu");
   const matches: CallFlowRawSearchMatch[] = [];
-  lines.forEach((line, lineIndex) => {
+  for (const [lineIndex, line] of lines.entries()) {
     for (const match of line.content.matchAll(pattern)) {
       const start = match.index;
       matches.push({ lineIndex, start, end: start + match[0].length });
     }
-  });
+  }
   return matches;
 };

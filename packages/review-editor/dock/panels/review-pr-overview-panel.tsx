@@ -1,12 +1,12 @@
 import type { PRContext } from "@plannotator/shared/pr-types";
 import { getMRLabel } from "@plannotator/shared/pr-types";
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
-import type { IDockviewPanelProps } from "dockview-react";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { PRChecksTab } from "../../components/pr-checks-tab";
 import { PRCommentsTab } from "../../components/pr-comments-tab";
 import { PRSummaryTab } from "../../components/pr-summary-tab";
+import { hasText } from "../../utils/values";
 import { useReviewState } from "../review-state-context";
 import { getPRDiscussionCount } from "./pr-discussion";
 
@@ -57,23 +57,39 @@ const ChecksDisclosure = ({ context }: { context: PRContext }) => {
     return { total, passed, failed, pending };
   }, [context.checks]);
 
-  const tone =
-    s.failed > 0
-      ? { dot: "bg-destructive", text: "text-destructive" }
-      : s.pending > 0
-        ? { dot: "bg-warning", text: "text-warning" }
-        : s.total > 0
-          ? { dot: "bg-success", text: "text-success" }
-          : { dot: "bg-muted-foreground/40", text: "text-muted-foreground" };
+  const resolveTone = () => {
+    if (s.failed > 0) {
+      return { dot: "bg-destructive", text: "text-destructive" };
+    }
 
-  const label =
-    s.total === 0
-      ? "No checks"
-      : s.failed > 0
-        ? `${s.failed} failing · ${s.passed}/${s.total} passed`
-        : s.pending > 0
-          ? `${s.pending} pending · ${s.passed}/${s.total} passed`
-          : `${s.passed}/${s.total} passed`;
+    if (s.pending > 0) {
+      return { dot: "bg-warning", text: "text-warning" };
+    }
+
+    if (s.total > 0) {
+      return { dot: "bg-success", text: "text-success" };
+    }
+
+    return { dot: "bg-muted-foreground/40", text: "text-muted-foreground" };
+  };
+  const tone = resolveTone();
+
+  const resolveLabel = () => {
+    if (s.total === 0) {
+      return "No checks";
+    }
+
+    if (s.failed > 0) {
+      return `${s.failed} failing · ${s.passed}/${s.total} passed`;
+    }
+
+    if (s.pending > 0) {
+      return `${s.pending} pending · ${s.passed}/${s.total} passed`;
+    }
+
+    return `${s.passed}/${s.total} passed`;
+  };
+  const label = resolveLabel();
 
   return (
     <div className="border-border/30 mt-4 border-t pt-3">
@@ -110,7 +126,7 @@ const ChecksDisclosure = ({ context }: { context: PRContext }) => {
   );
 };
 
-export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
+export const ReviewPROverviewPanel: React.FC = () => {
   const {
     prMetadata,
     prContext,
@@ -125,7 +141,7 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
   );
 
   useEffect(() => {
-    if (!prContext && !prContextError && !isPRContextLoading) {
+    if (!prContext && !hasText(prContextError) && !isPRContextLoading) {
       fetchPRContext();
     }
   }, [prContext, prContextError, isPRContextLoading, fetchPRContext]);
@@ -146,7 +162,7 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
     );
   }
 
-  if (prContextError && !prContext) {
+  if (hasText(prContextError) && !prContext) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
         <div className="text-destructive text-sm">{prContextError}</div>
@@ -224,7 +240,7 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
     <div
       className={`flex h-full flex-col gap-2 ${isCompactTouchLayout ? "p-2" : "p-3"} bg-background`}
     >
-      {prContextError && (
+      {hasText(prContextError) && (
         <div className="border-warning/30 bg-warning/10 text-warning-foreground shrink-0 rounded-md border px-3 py-2 text-xs">
           PR context may be stale: {prContextError}
         </div>

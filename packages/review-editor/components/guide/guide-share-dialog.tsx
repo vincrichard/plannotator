@@ -5,8 +5,10 @@ import {
   DialogTitle,
 } from "@plannotator/ui/components/ui/dialog";
 import { Link2, Lock, Trash2 } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 
+import { useOnChange } from "../../hooks/use-on-change";
+import { withCleanup, isRecord, runAsync, hasText } from "../../utils/values";
 import { CopyButton } from "../copy-button";
 
 /** What `/api/guide/:jobId/share-info` reports about a link that already exists. */
@@ -65,10 +67,10 @@ const serviceHost = (serviceUrl: string): string => {
 };
 
 const parseCreated = (input: unknown): GuideShareCreated | null => {
-  if (typeof input !== "object" || input === null) {
+  if (!isRecord(input)) {
     return null;
   }
-  const r = input as Record<string, unknown>;
+  const r = input;
   if (
     typeof r.id !== "string" ||
     typeof r.url !== "string" ||
@@ -92,9 +94,9 @@ const parseCreated = (input: unknown): GuideShareCreated | null => {
  */
 const readServerError = async (res: Response): Promise<string> => {
   try {
-    const data = (await res.json()) as unknown;
-    if (typeof data === "object" && data !== null) {
-      const message = (data as Record<string, unknown>).error;
+    const data: unknown = await res.json();
+    if (isRecord(data)) {
+      const message = data.error;
       if (typeof message === "string" && message.trim()) {
         return message;
       }
@@ -175,17 +177,20 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
   // the configured one.
   const host = serviceHost(existing && !created ? existing.url : serviceUrl);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
+  useOnChange(
+    useMemo(() => [isOpen, created], [isOpen, created]),
+    () => {
+      if (!isOpen) {
+        return;
+      }
+      setBusy(null);
+      setError(null);
+      // The checkbox describes the link once created, so it only resets with the form.
+      if (!created) {
+        setPublicPreview(false);
+      }
     }
-    setBusy(null);
-    setError(null);
-    // The checkbox describes the link once created, so it only resets with the form.
-    if (!created) {
-      setPublicPreview(false);
-    }
-  }, [isOpen, created]);
+  );
 
   const handleCreate = async () => {
     if (busy) {
@@ -193,31 +198,36 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
     }
     setBusy("create");
     setError(null);
-    try {
-      const res = await fetch(`/api/guide/${encoded}/share`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(publicPreview ? { public: true } : {}),
-      });
-      if (!res.ok) {
-        setError(await readServerError(res));
-        return;
+    await withCleanup(
+      async () => {
+        try {
+          const res = await fetch(`/api/guide/${encoded}/share`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(publicPreview ? { public: true } : {}),
+          });
+          if (!res.ok) {
+            setError(await readServerError(res));
+            return;
+          }
+          const share = parseCreated(await res.json().catch(() => null));
+          if (!share) {
+            setError("The server returned an unexpected response.");
+            return;
+          }
+          onCreated(share);
+        } catch (error_) {
+          setError(
+            error_ instanceof Error && error_.message
+              ? error_.message
+              : "Could not reach the review server."
+          );
+        }
+      },
+      () => {
+        setBusy(null);
       }
-      const share = parseCreated(await res.json().catch(() => null));
-      if (!share) {
-        setError("The server returned an unexpected response.");
-        return;
-      }
-      onCreated(share);
-    } catch (error_) {
-      setError(
-        error_ instanceof Error && error_.message
-          ? error_.message
-          : "Could not reach the review server."
-      );
-    } finally {
-      setBusy(null);
-    }
+    );
   };
 
   const handleRemove = async () => {
@@ -226,24 +236,29 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
     }
     setBusy("remove");
     setError(null);
-    try {
-      const res = await fetch(`/api/guide/${encoded}/share`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        setError(await readServerError(res));
-        return;
+    await withCleanup(
+      async () => {
+        try {
+          const res = await fetch(`/api/guide/${encoded}/share`, {
+            method: "DELETE",
+          });
+          if (!res.ok) {
+            setError(await readServerError(res));
+            return;
+          }
+          onRemoved();
+        } catch (error_) {
+          setError(
+            error_ instanceof Error && error_.message
+              ? error_.message
+              : "Could not reach the review server."
+          );
+        }
+      },
+      () => {
+        setBusy(null);
       }
-      onRemoved();
-    } catch (error_) {
-      setError(
-        error_ instanceof Error && error_.message
-          ? error_.message
-          : "Could not reach the review server."
-      );
-    } finally {
-      setBusy(null);
-    }
+    );
   };
 
   const showExisting = !created && existing !== null;
@@ -271,110 +286,127 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
               <Link2 size={15} />
             </span>
             <DialogTitle className="tracking-normal">
-              {created
-                ? "Share link created"
-                : showExisting
-                  ? "Share link"
-                  : "Create share link"}
+              {(() => {
+                if (created) {
+                  return "Share link created";
+                }
+
+                if (showExisting) {
+                  return "Share link";
+                }
+
+                return "Create share link";
+              })()}
             </DialogTitle>
           </div>
 
-          {created ? (
-            <div className="flex flex-col gap-4">
-              <DialogDescription>
-                Anyone with this link can open the guide.{" "}
-                {publicPreview
-                  ? "The guide is stored unencrypted so link previews can show its title."
-                  : "The key that opens it is the part after # and never leaves this link."}
-              </DialogDescription>
-              <LinkRow
-                label="Link"
-                value={created.url}
-                testId="guide-share-url"
-              />
-              <LinkRow
-                label="Delete token"
-                value={created.deleteToken}
-                testId="guide-share-delete-token"
-              />
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                Keep the delete token somewhere safe: it is shown only this
-                once, and it is what removes the link later.{" "}
-                {created.recorded ? (
-                  <>
-                    Use Remove link here while this Plannotator remembers it, or{" "}
-                    <code className="font-mono text-[11px]">
-                      plannotator guide unshare {created.id} --token …
-                    </code>{" "}
-                    anywhere.
-                  </>
-                ) : (
-                  <>
-                    This guide is not saved locally, so{" "}
-                    <code className="font-mono text-[11px]">
-                      plannotator guide unshare {created.id} --token …
-                    </code>{" "}
-                    is the only way to remove it.
-                  </>
-                )}
-              </p>
-            </div>
-          ) : showExisting ? (
-            <div className="flex flex-col gap-4">
-              <DialogDescription>
-                This guide already has a share link, created{" "}
-                {formatDate(existing.createdAt)}. Removing it deletes the upload
-                from {host}; the link stops working right away.
-              </DialogDescription>
-              <LinkRow
-                label="Link"
-                value={existing.url}
-                testId="guide-share-url"
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <DialogDescription>
-                This uploads the guide and the diff it describes (
-                {formatShareBytes(bytes)}) to {host}. Anyone with the link can
-                open it, without Plannotator.
-              </DialogDescription>
-              <div className="border-border bg-muted/25 flex items-start gap-2.5 rounded-lg border p-3">
-                <Lock
-                  size={14}
-                  className="text-muted-foreground mt-0.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  <span className="text-foreground font-medium">
-                    End-to-end encrypted:
-                  </span>{" "}
-                  {host} never sees the code. The key is in the link, after the
-                  #, and is not sent to the server.
-                </p>
-              </div>
-              <label className="text-muted-foreground flex cursor-pointer items-start gap-2 text-sm select-none">
-                <input
-                  type="checkbox"
-                  checked={publicPreview}
-                  onChange={(e) => {
-                    setPublicPreview(e.target.checked);
-                  }}
-                  className="border-border mt-0.5 rounded"
-                  data-testid="guide-share-public"
-                />
-                <span>
-                  Allow link previews
-                  <span className="text-muted-foreground/80 block text-xs">
-                    Stores the guide unencrypted so chat apps can show its
-                    title.
-                  </span>
-                </span>
-              </label>
-            </div>
-          )}
+          {(() => {
+            if (created) {
+              return (
+                <div className="flex flex-col gap-4">
+                  <DialogDescription>
+                    Anyone with this link can open the guide.{" "}
+                    {publicPreview
+                      ? "The guide is stored unencrypted so link previews can show its title."
+                      : "The key that opens it is the part after # and never leaves this link."}
+                  </DialogDescription>
+                  <LinkRow
+                    label="Link"
+                    value={created.url}
+                    testId="guide-share-url"
+                  />
+                  <LinkRow
+                    label="Delete token"
+                    value={created.deleteToken}
+                    testId="guide-share-delete-token"
+                  />
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    Keep the delete token somewhere safe: it is shown only this
+                    once, and it is what removes the link later.{" "}
+                    {created.recorded ? (
+                      <>
+                        Use Remove link here while this Plannotator remembers
+                        it, or{" "}
+                        <code className="font-mono text-[11px]">
+                          plannotator guide unshare {created.id} --token …
+                        </code>{" "}
+                        anywhere.
+                      </>
+                    ) : (
+                      <>
+                        This guide is not saved locally, so{" "}
+                        <code className="font-mono text-[11px]">
+                          plannotator guide unshare {created.id} --token …
+                        </code>{" "}
+                        is the only way to remove it.
+                      </>
+                    )}
+                  </p>
+                </div>
+              );
+            }
 
-          {error && (
+            if (showExisting) {
+              return (
+                <div className="flex flex-col gap-4">
+                  <DialogDescription>
+                    This guide already has a share link, created{" "}
+                    {formatDate(existing.createdAt)}. Removing it deletes the
+                    upload from {host}; the link stops working right away.
+                  </DialogDescription>
+                  <LinkRow
+                    label="Link"
+                    value={existing.url}
+                    testId="guide-share-url"
+                  />
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-col gap-4">
+                <DialogDescription>
+                  This uploads the guide and the diff it describes (
+                  {formatShareBytes(bytes)}) to {host}. Anyone with the link can
+                  open it, without Plannotator.
+                </DialogDescription>
+                <div className="border-border bg-muted/25 flex items-start gap-2.5 rounded-lg border p-3">
+                  <Lock
+                    size={14}
+                    className="text-muted-foreground mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    <span className="text-foreground font-medium">
+                      End-to-end encrypted:
+                    </span>{" "}
+                    {host} never sees the code. The key is in the link, after
+                    the #, and is not sent to the server.
+                  </p>
+                </div>
+                <label className="text-muted-foreground flex cursor-pointer items-start gap-2 text-sm select-none">
+                  <input
+                    type="checkbox"
+                    checked={publicPreview}
+                    onChange={(e) => {
+                      setPublicPreview(e.target.checked);
+                    }}
+                    className="border-border mt-0.5 rounded"
+                    data-testid="guide-share-public"
+                  />
+                  <span>
+                    Allow link previews
+                    <span className="text-muted-foreground/80 block text-xs">
+                      Stores the guide unencrypted so chat apps can show its
+                      title.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            );
+          })()}
+
+          {hasText(error) && (
             <p
               role="alert"
               className="border-destructive/30 bg-destructive/10 text-destructive mt-4 rounded-md border px-3 py-2 text-xs"
@@ -394,11 +426,11 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
             >
               {created || showExisting ? "Close" : "Cancel"}
             </button>
-            {(showExisting || created?.recorded) && (
+            {(showExisting || created?.recorded === true) && (
               <button
                 type="button"
                 data-pn-touch-target
-                onClick={handleRemove}
+                onClick={runAsync(handleRemove)}
                 disabled={busy !== null}
                 className="border-destructive/40 text-destructive hover:bg-destructive/10 inline-flex items-center gap-1.5 rounded-md border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50"
                 data-testid="guide-share-remove"
@@ -411,7 +443,7 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
               <button
                 type="button"
                 data-pn-touch-target
-                onClick={handleCreate}
+                onClick={runAsync(handleCreate)}
                 disabled={busy !== null}
                 className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
                 data-testid="guide-share-create"

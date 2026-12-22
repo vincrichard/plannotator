@@ -40,6 +40,7 @@ export const EditSessionHud: React.FC<EditSessionHudProps> = ({
 
   return (
     <div
+      role="presentation"
       className="border-warning/20 bg-warning/5 flex flex-shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
       data-history-owner="edit-session"
       data-testid="edit-session-hud"
@@ -82,6 +83,7 @@ export const EditSessionHud: React.FC<EditSessionHudProps> = ({
       </span>
       <div className="ml-auto flex items-center gap-1.5">
         <button
+          type="button"
           onClick={onComplete}
           className="bg-primary/15 text-primary hover:bg-primary/25 flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors"
           title="Finish editing — net changes become a suggestion"
@@ -103,6 +105,7 @@ export const EditSessionHud: React.FC<EditSessionHudProps> = ({
           <span>Suggest</span>
         </button>
         <button
+          type="button"
           onClick={onCancel}
           className="text-muted-foreground hover:bg-muted hover:text-foreground flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors"
           title="Discard edits and restore the diff"

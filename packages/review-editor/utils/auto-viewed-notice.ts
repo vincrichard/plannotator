@@ -1,9 +1,4 @@
-import {
-  configStore,
-  markAutoViewedNoticeSeen,
-  needsAutoViewedNotice,
-  setReviewAutoViewed,
-} from "@plannotator/ui/config";
+import { configStore, setReviewAutoViewed } from "@plannotator/ui/config";
 
 /**
  * Review-side facade for the auto-mark-viewed first-time notice.
@@ -15,7 +10,10 @@ import {
  * This module is the review app's entry point to it, plus the one action the
  * toast itself offers.
  */
-export { needsAutoViewedNotice, markAutoViewedNoticeSeen };
+export {
+  needsAutoViewedNotice,
+  markAutoViewedNoticeSeen,
+} from "@plannotator/ui/config";
 
 /** The notice's "Turn off" action. */
 export const turnOffAutoViewed = (

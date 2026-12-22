@@ -25,6 +25,7 @@ export const ReviewDockTabRenderer: React.FC<IDockviewPanelHeaderProps> = (
     <div className="dv-review-tab" title={title}>
       <span className="dv-review-tab-label">{title}</span>
       <button
+        type="button"
         className="dv-review-tab-close"
         onClick={handleClose}
         aria-label="Close"

@@ -3,6 +3,8 @@ import type { CodeDraftTargetState } from "@plannotator/ui/hooks/use-code-annota
 import { useState, useCallback } from "react";
 import type { RefObject } from "react";
 
+import { readPRSwitch } from "../utils/api-responses";
+import { withCleanup } from "../utils/values";
 import type { PRSessionUpdate } from "./use-pr-session";
 import type { ReviewSnapshotResponse } from "./use-review-snapshot";
 
@@ -34,27 +36,32 @@ export const usePRStack = (
         return;
       }
       setIsSwitchingPRScope(true);
-      try {
-        await cb.beforeSwitch?.();
-        const res = await fetch("/api/pr-diff-scope", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ scope }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error ?? "Failed to switch PR diff scope");
+      await withCleanup(
+        async () => {
+          try {
+            await cb.beforeSwitch?.();
+            const res = await fetch("/api/pr-diff-scope", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ scope }),
+            });
+            const data = await readPRSwitch(
+              res,
+              "Failed to switch PR diff scope"
+            );
+            cb.applyPRResponse(data);
+          } catch (error) {
+            cb.onError(
+              error instanceof Error
+                ? error.message
+                : "Failed to switch PR diff scope"
+            );
+          }
+        },
+        () => {
+          setIsSwitchingPRScope(false);
         }
-        cb.applyPRResponse(data);
-      } catch (error) {
-        cb.onError(
-          error instanceof Error
-            ? error.message
-            : "Failed to switch PR diff scope"
-        );
-      } finally {
-        setIsSwitchingPRScope(false);
-      }
+      );
     },
     [callbacksRef]
   );
@@ -69,25 +76,29 @@ export const usePRStack = (
       return;
     }
     setIsLoadingFullDiff(true);
-    try {
-      await cb.beforeSwitch?.();
-      const res = await fetch("/api/pr-diff-scope", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: "layer" }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error ?? "Failed to load the full diff");
+    await withCleanup(
+      async () => {
+        try {
+          await cb.beforeSwitch?.();
+          const res = await fetch("/api/pr-diff-scope", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scope: "layer" }),
+          });
+          const data = await readPRSwitch(res, "Failed to load the full diff");
+          cb.applyPRResponse(data);
+        } catch (error) {
+          cb.onError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load the full diff"
+          );
+        }
+      },
+      () => {
+        setIsLoadingFullDiff(false);
       }
-      cb.applyPRResponse(data);
-    } catch (error) {
-      cb.onError(
-        error instanceof Error ? error.message : "Failed to load the full diff"
-      );
-    } finally {
-      setIsLoadingFullDiff(false);
-    }
+    );
   }, [callbacksRef]);
 
   const handlePRSwitch = useCallback(
@@ -97,25 +108,27 @@ export const usePRStack = (
         return;
       }
       setIsSwitchingPRScope(true);
-      try {
-        await cb.beforeSwitch?.();
-        const res = await fetch("/api/pr-switch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: prUrl }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error ?? "Failed to switch PR");
+      await withCleanup(
+        async () => {
+          try {
+            await cb.beforeSwitch?.();
+            const res = await fetch("/api/pr-switch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ url: prUrl }),
+            });
+            const data = await readPRSwitch(res, "Failed to switch PR");
+            cb.applyPRResponse(data);
+          } catch (error) {
+            cb.onError(
+              error instanceof Error ? error.message : "Failed to switch PR"
+            );
+          }
+        },
+        () => {
+          setIsSwitchingPRScope(false);
         }
-        cb.applyPRResponse(data);
-      } catch (error) {
-        cb.onError(
-          error instanceof Error ? error.message : "Failed to switch PR"
-        );
-      } finally {
-        setIsSwitchingPRScope(false);
-      }
+      );
     },
     [callbacksRef]
   );

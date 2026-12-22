@@ -44,11 +44,16 @@ export const unchangedReferenceFile = (
  * ones showed that are still there as context: all the patch alone can show of
  * the version it leaves, which is also all a search of the patch looks at.
  */
+const lineAt = (from: number, count: number) =>
+  `${count ? from : from - 1},${count}`;
+
+const firstLine = (start: number, lines: string[]) =>
+  lines.length ? start : start + 1;
+
 export const patchPreviewFile = (section: PatchSection): DiffFile => {
   const { file, hunks } = section;
   // `from` and `oldFrom` are the first line on each side, or where it would be.
-  const firstLine = (start: number, lines: string[]) =>
-    lines.length ? start : start + 1;
+
   // Without the next commit's message, whose text can look like a hunk.
   const patch = displayPatch(file.patch);
   const source = patch.split("\n");
@@ -95,7 +100,9 @@ export const patchPreviewFile = (section: PatchSection): DiffFile => {
 
   const merged: typeof changes = [];
   // Stable: lines removed before a kept one come first.
-  for (const piece of [...changes, ...kept].sort((a, b) => a.from - b.from)) {
+  for (const piece of [...changes, ...kept].toSorted(
+    (a, b) => a.from - b.from
+  )) {
     const last = merged.at(-1);
     if (
       last &&
@@ -111,7 +118,7 @@ export const patchPreviewFile = (section: PatchSection): DiffFile => {
       merged.push(piece);
     }
   }
-  const firstHunk = hunks[0];
+  const [firstHunk] = hunks;
   const header = firstHunk
     ? source.slice(0, firstHunk.header)
     : [
@@ -119,14 +126,13 @@ export const patchPreviewFile = (section: PatchSection): DiffFile => {
         `--- ${formatPatchPathToken("a", file.oldPath ?? file.path)}`,
         `+++ ${formatPatchPathToken("b", file.path)}`,
       ];
-  const at = (from: number, count: number) =>
-    `${count ? from : from - 1},${count}`;
+
   return {
     ...file,
     patch: [
       ...header,
       ...merged.flatMap(({ from, count, oldFrom, oldCount, rows }) => [
-        `@@ -${at(oldFrom, oldCount)} +${at(from, count)} @@`,
+        `@@ -${lineAt(oldFrom, oldCount)} +${lineAt(from, count)} @@`,
         ...rows,
       ]),
       "",

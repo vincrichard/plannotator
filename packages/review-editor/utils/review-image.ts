@@ -1,3 +1,4 @@
+import { readObject } from "./api-responses";
 /**
  * Client half of the code-review image preview (#1598): fetch one side of a
  * changed image from `/api/review-image` as a Blob, and keep a small LRU of
@@ -70,8 +71,10 @@ const dropEntry = (key: string): void => {
   revokeWhenUnused(entry.url);
 };
 
+const isOverBudget = () =>
+  cache.size > MAX_CACHED_IMAGES || cachedBytes > MAX_CACHED_IMAGE_BYTES;
 const revokeAll = (): void => {
-  for (const key of [...cache.keys()]) {
+  for (const key of cache.keys()) {
     dropEntry(key);
   }
 };
@@ -171,9 +174,9 @@ export const fetchReviewImage = async (
     return { ok: false, error: { status: 0, reason: "network" } };
   }
   if (!response.ok) {
-    let body: Partial<ReviewImageError> = {};
+    let body: Record<string, unknown> = {};
     try {
-      body = (await response.json()) as Partial<ReviewImageError>;
+      body = await readObject(response);
     } catch {
       // Non-JSON error body: the status alone has to do.
     }
@@ -224,11 +227,12 @@ export const fetchReviewImage = async (
   cachedBytes += image.bytes;
   // Evict least recently used first, by count and by bytes; the entry just
   // added always survives so the caller gets a live URL.
-  while (
-    (cache.size > MAX_CACHED_IMAGES || cachedBytes > MAX_CACHED_IMAGE_BYTES) &&
-    cache.size > 1
-  ) {
-    dropEntry(cache.keys().next().value as string);
+  while (isOverBudget() && cache.size > 1) {
+    const oldest = cache.keys().next();
+    if (oldest.done === true) {
+      break;
+    }
+    dropEntry(oldest.value);
   }
   return { ok: true, image };
 };

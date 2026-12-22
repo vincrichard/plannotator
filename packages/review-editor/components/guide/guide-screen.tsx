@@ -4,13 +4,17 @@ import { isTerminalStatus } from "@plannotator/shared/agent-jobs";
 import { REVIEW_ENGINE_LABEL } from "@plannotator/ui/components/agents-tab";
 import { jobMatchesReviewContext } from "@plannotator/ui/hooks/use-agent-jobs";
 import type { AgentLaunchParams } from "@plannotator/ui/hooks/use-agent-jobs";
-import type { ReviewEngine } from "@plannotator/ui/hooks/use-agent-settings";
 import type { AgentJobInfo, AgentCapabilities } from "@plannotator/ui/types";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 import { useReviewState } from "../../dock/review-state-context";
 import { useGuideData } from "../../hooks/guide/use-guide-data";
-import { useGuideLaunch } from "../../hooks/guide/use-guide-launch";
+import {
+  isGuideEngine,
+  useGuideLaunch,
+} from "../../hooks/guide/use-guide-launch";
+import { useOnChange } from "../../hooks/use-on-change";
+import { withCleanup, runAsync, hasText } from "../../utils/values";
 import { GuideEmptyState } from "./guide-empty-state";
 import { GuideExportButton } from "./guide-export-button";
 import { GuideGenerating } from "./guide-generating";
@@ -90,7 +94,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // must not steal the takeover.
   const runningJob =
     [...jobs]
-      .reverse()
+      .toReversed()
       .find(
         (j) =>
           j.provider === "guide" &&
@@ -102,17 +106,20 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
     return (
       <GuideGenerating
         job={runningJob}
-        onCancel={async () => {
+        onCancel={runAsync(async () => {
           if (cancelling) {
             return;
           }
           setCancelling(true);
-          try {
-            await killJob(runningJob.id);
-          } finally {
-            setCancelling(false);
-          }
-        }}
+          await withCleanup(
+            async () => {
+              await killJob(runningJob.id);
+            },
+            () => {
+              setCancelling(false);
+            }
+          );
+        })}
       />
     );
   }
@@ -126,8 +133,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   const guideJobs = jobs.filter(
     (j) => j.provider === "guide" && matchesContext(j)
   );
-  const latestGuideJob =
-    guideJobs.length > 0 ? guideJobs[guideJobs.length - 1] : null;
+  const latestGuideJob = guideJobs.at(-1);
 
   // The job behind activeGuideJobId may belong to a DIFFERENT context (e.g.
   // it was set while reviewing PR A, and the reviewer has since switched to
@@ -147,13 +153,14 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // (which has its own finished guide) landed on the empty state — B's guide
   // existed but nothing selected it, since activeGuideJobId still pointed at A.
   const newestDoneGuideJob =
-    [...guideJobs].reverse().find((j) => j.status === "done") ?? null;
-  const displayGuideJobId =
-    activeGuideJobId && activeGuideMatchesContext
+    [...guideJobs].toReversed().find((j) => j.status === "done") ?? null;
+  const resolveDisplayGuideJobId = () =>
+    hasText(activeGuideJobId) && activeGuideMatchesContext
       ? activeGuideJobId
       : (newestDoneGuideJob?.id ?? null);
+  const displayGuideJobId = resolveDisplayGuideJobId();
 
-  if (displayGuideJobId) {
+  if (hasText(displayGuideJobId)) {
     // A guide can already be showing (activeGuideJobId) while a LATER launch
     // (e.g. "Regenerate guide") fails — that failure must not be silently
     // lost just because a previous guide still renders fine. Only treat it as
@@ -196,12 +203,13 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   // job failed (or was killed) rather than never having been launched, surface
   // that instead of a plain "start a guide?" landing page, so the failure
   // isn't invisible.
-  const failedGuideJob =
+  const resolveFailedGuideJob = () =>
     latestGuideJob &&
     latestGuideJob.id !== activeGuideJobId &&
     (latestGuideJob.status === "failed" || latestGuideJob.status === "killed")
       ? latestGuideJob
       : null;
+  const failedGuideJob = resolveFailedGuideJob();
 
   if (failedGuideJob) {
     return (
@@ -236,7 +244,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
   );
 };
 
-function ActiveGuide({
+const ActiveGuide = ({
   active,
   jobId,
   jobs,
@@ -257,7 +265,7 @@ function ActiveGuide({
   launchJob: (params: AgentLaunchParams) => Promise<AgentJobInfo | null>;
   onOpenFixedGuide?: (jobId: string) => void;
   onOpenSavedGuide?: (jobId: string) => void;
-}) {
+}) => {
   const { guide, loading, error, reviewed, toggleReviewed, retry } =
     useGuideData(jobId);
   const [focusedFile, setFocusedFile] = useState<string | null>(null);
@@ -267,7 +275,7 @@ function ActiveGuide({
   // Only an outdated guide offers Regenerate, so only then load the model
   // catalog (which spawns the engine's CLI once per server process).
   const guideLaunch = useGuideLaunch(capabilities, {
-    loadModels: !!guide?.moved,
+    loadModels: !(guide?.moved !== true),
   });
   const [regenerating, setRegenerating] = useState(false);
   const handleRegenerate = async () => {
@@ -275,13 +283,16 @@ function ActiveGuide({
       return;
     }
     setRegenerating(true);
-    try {
-      await launchJob(guideLaunch.buildParams());
-      // A successful launch lands as a new running guide job — GuideScreen's
-      // running-job branch takes over from here automatically.
-    } finally {
-      setRegenerating(false);
-    }
+    await withCleanup(
+      async () => {
+        await launchJob(guideLaunch.buildParams());
+        // A successful launch lands as a new running guide job — GuideScreen's
+        // running-job branch takes over from here automatically.
+      },
+      () => {
+        setRegenerating(false);
+      }
+    );
   };
 
   // "Details" switches this screen over to the full failure-recovery panel
@@ -301,30 +312,36 @@ function ActiveGuide({
   // job (a different id never in this set). A ref rather than state because
   // membership itself shouldn't drive re-renders — the tick below does that,
   // only on an actual dismiss action.
-  const dismissedRef = useRef<Set<string>>(new Set());
-  const [, bumpDismissTick] = useState(0);
+  const [dismissed, setDismissed] = useState(() => new Set<string>());
 
   // Default the virtualized guide to its first resolvable file. CodeView takes
   // over active-file reporting after its initial window mounts; this seed keeps
   // the summary and annotation toolbar meaningful for keyboard-only users too.
   // Guide refs can go stale when the diff changes after generation.
-  useEffect(() => {
-    if (focusedFile !== null || !guide) {
-      return;
+  useOnChange(
+    useMemo(
+      () => [guide, focusedFile, state.files],
+      [guide, focusedFile, state.files]
+    ),
+    () => {
+      if (focusedFile !== null || !guide) {
+        return;
+      }
+      const filePathsInDiff = new Set(state.files.map((f) => f.path));
+      const allRefs = [
+        ...guide.sections.flatMap((s) => s.diffs),
+        ...(guide.unplacedFiles ?? []).map((file) => ({ file })),
+      ];
+      const firstResolvable = allRefs.find(
+        (ref) =>
+          filePathsInDiff.has(ref.file) ||
+          ("kind" in ref && ref.kind === "context")
+      );
+      if (firstResolvable) {
+        setFocusedFile(firstResolvable.file);
+      }
     }
-    const filePathsInDiff = new Set(state.files.map((f) => f.path));
-    const allRefs = guide.sections
-      .flatMap((s) => s.diffs)
-      .concat((guide.unplacedFiles ?? []).map((file) => ({ file })));
-    const firstResolvable = allRefs.find(
-      (ref) =>
-        filePathsInDiff.has(ref.file) ||
-        ("kind" in ref && ref.kind === "context")
-    );
-    if (firstResolvable) {
-      setFocusedFile(firstResolvable.file);
-    }
-  }, [guide, focusedFile, state.files]);
+  );
 
   const handleFixOutput = async () => {
     if (!failedJob || repairing) {
@@ -332,23 +349,30 @@ function ActiveGuide({
     }
     setRepairing(true);
     setRepairError(null);
-    try {
-      await launchJob({
-        provider: "guide",
-        label: "Guide Repair",
-        repairOf: failedJob.id,
-        ...(failedJob.engine ? { engine: failedJob.engine } : {}),
-      });
-      // A successful launch lands as a new running guide job — GuideScreen's
-      // running-job branch takes over from here automatically (same as
-      // GuideEmptyState's handleFixOutput).
-    } catch (error_) {
-      setRepairError(
-        error_ instanceof Error ? error_.message : "Could not start the repair."
-      );
-    } finally {
-      setRepairing(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          await launchJob({
+            provider: "guide",
+            label: "Guide Repair",
+            repairOf: failedJob.id,
+            ...(hasText(failedJob.engine) ? { engine: failedJob.engine } : {}),
+          });
+          // A successful launch lands as a new running guide job — GuideScreen's
+          // running-job branch takes over from here automatically (same as
+          // GuideEmptyState's handleFixOutput).
+        } catch (error_) {
+          setRepairError(
+            error_ instanceof Error
+              ? error_.message
+              : "Could not start the repair."
+          );
+        }
+      },
+      () => {
+        setRepairing(false);
+      }
+    );
   };
 
   if (showRecovery && failedJob) {
@@ -373,48 +397,46 @@ function ActiveGuide({
     );
   }
 
-  const showStrip = !!failedJob && !dismissedRef.current.has(failedJob.id);
-  const failureStrip =
-    showStrip && failedJob ? (
-      <div className="border-destructive/20 bg-destructive/10 text-destructive flex items-center gap-3 border-b px-4 py-1.5 text-xs">
-        <span className="min-w-0 flex-1 truncate">
-          {(failedJob.error ?? "Guide generation failed.").split("\n")[0]}
+  const showStrip = !!failedJob && !dismissed.has(failedJob.id);
+  const failureStrip = showStrip ? (
+    <div className="border-destructive/20 bg-destructive/10 text-destructive flex items-center gap-3 border-b px-4 py-1.5 text-xs">
+      <span className="min-w-0 flex-1 truncate">
+        {(failedJob.error ?? "Guide generation failed.").split("\n")[0]}
+      </span>
+      {hasText(repairError) && (
+        <span className="text-destructive/70 shrink-0 truncate">
+          {repairError}
         </span>
-        {repairError && (
-          <span className="text-destructive/70 shrink-0 truncate">
-            {repairError}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={handleFixOutput}
-          disabled={repairing}
-          className="shrink-0 font-medium underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {repairing ? "Starting repair…" : "Fix output"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setShowRecovery(true);
-          }}
-          className="text-destructive/80 shrink-0 underline-offset-2 hover:underline"
-        >
-          Details
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            dismissedRef.current.add(failedJob.id);
-            bumpDismissTick((t) => t + 1);
-          }}
-          aria-label="Dismiss guide failure notice"
-          className="text-destructive/60 hover:text-destructive shrink-0"
-        >
-          ×
-        </button>
-      </div>
-    ) : null;
+      )}
+      <button
+        type="button"
+        onClick={runAsync(handleFixOutput)}
+        disabled={repairing}
+        className="shrink-0 font-medium underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {repairing ? "Starting repair…" : "Fix output"}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setShowRecovery(true);
+        }}
+        className="text-destructive/80 shrink-0 underline-offset-2 hover:underline"
+      >
+        Details
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setDismissed((prev) => new Set(prev).add(failedJob.id));
+        }}
+        aria-label="Dismiss guide failure notice"
+        className="text-destructive/60 hover:text-destructive shrink-0"
+      >
+        ×
+      </button>
+    </div>
+  ) : null;
 
   if (loading) {
     return (
@@ -430,7 +452,7 @@ function ActiveGuide({
     );
   }
 
-  if (error || !guide) {
+  if (hasText(error) || !guide) {
     return (
       <div className="w-full">
         {failureStrip}
@@ -439,6 +461,7 @@ function ActiveGuide({
             {error ?? "Guide not found"}
           </p>
           <button
+            type="button"
             onClick={retry}
             className="text-primary hover:text-primary/80 mt-3 text-xs transition-colors"
           >
@@ -452,7 +475,7 @@ function ActiveGuide({
   const engine = jobs.find((j) => j.id === jobId)?.engine;
   const model = jobs.find((j) => j.id === jobId)?.model;
 
-  return (
+  const renderReviewGuideHost = () => (
     <div className="w-full">
       {failureStrip}
       <ReviewGuideHost active={active}>
@@ -460,15 +483,15 @@ function ActiveGuide({
           guide={guide}
           reviewed={reviewed}
           onToggleReviewed={toggleReviewed}
-          {...(engine
+          {...(hasText(engine)
             ? {
-                engineLabel: `${REVIEW_ENGINE_LABEL[engine as ReviewEngine] ?? engine}${model ? ` · ${model}` : ""}`,
+                engineLabel: `${isGuideEngine(engine) ? REVIEW_ENGINE_LABEL[engine] : engine}${hasText(model) ? ` · ${model}` : ""}`,
               }
             : {})}
           focusedFile={focusedFile}
           onFocusFile={setFocusedFile}
           {...(guideLaunch.canLaunch && !regenerating
-            ? { onRegenerate: handleRegenerate }
+            ? { onRegenerate: runAsync(handleRegenerate) }
             : {})}
           headerActions={
             <>
@@ -489,4 +512,5 @@ function ActiveGuide({
       </ReviewGuideHost>
     </div>
   );
-}
+  return renderReviewGuideHost();
+};

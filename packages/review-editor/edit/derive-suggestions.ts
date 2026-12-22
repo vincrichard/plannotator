@@ -32,7 +32,7 @@ const splitLines = (content: string): string[] => {
   }
   const lines = content.split("\n");
   // A trailing newline yields a final empty element that is not a real line.
-  if (lines[lines.length - 1] === "") {
+  if (lines.at(-1) === "") {
     lines.pop();
   }
   return lines;
@@ -112,14 +112,10 @@ export const deriveSuggestionHunks = (
   for (const part of parts) {
     const lines = splitLines(part.value);
     if (part.added) {
-      if (!current) {
-        current = { start: origLine, originalLines: [], suggestedLines: [] };
-      }
+      current ??= { start: origLine, originalLines: [], suggestedLines: [] };
       current.suggestedLines.push(...lines);
     } else if (part.removed) {
-      if (!current) {
-        current = { start: origLine, originalLines: [], suggestedLines: [] };
-      }
+      current ??= { start: origLine, originalLines: [], suggestedLines: [] };
       current.originalLines.push(...lines);
       origLine += lines.length;
     } else {
@@ -137,95 +133,98 @@ export const deriveSuggestionHunks = (
   const lineCount = originalLines.length;
   const hunks: PendingHunk[] = [];
   const prevEnd = () => {
-    const last = hunks[hunks.length - 1];
+    const last = hunks.at(-1);
     return last ? last.lineEnd : 0;
   };
 
-  for (const region of regions) {
-    const rawStart = region.start;
-    // Last original line the region occupies; rawStart - 1 for pure inserts
-    // (they occupy no original lines).
-    const rawEnd = rawStart + region.originalLines.length - 1;
-    const isInsert = region.originalLines.length === 0;
-    const isDelete = !isInsert && region.suggestedLines.length === 0;
+  const appendRegionHunks = () => {
+    for (const region of regions) {
+      const rawStart = region.start;
+      // Last original line the region occupies; rawStart - 1 for pure inserts
+      // (they occupy no original lines).
+      const rawEnd = rawStart + region.originalLines.length - 1;
+      const isInsert = region.originalLines.length === 0;
+      const isDelete = !isInsert && region.suggestedLines.length === 0;
 
-    if (!isInsert && !isDelete) {
-      // Modification: never expands, and raw regions never overlap.
-      hunks.push({
-        lineStart: rawStart,
-        lineEnd: rawEnd,
-        origLines: [...region.originalLines],
-        suggLines: [...region.suggestedLines],
-      });
-      continue;
+      if (!isInsert && !isDelete) {
+        // Modification: never expands, and raw regions never overlap.
+        hunks.push({
+          lineStart: rawStart,
+          lineEnd: rawEnd,
+          origLines: [...region.originalLines],
+          suggLines: [...region.suggestedLines],
+        });
+        continue;
+      }
+
+      const backwardLine = rawStart - 1;
+      const canBackward = backwardLine >= 1 && backwardLine > prevEnd();
+      // For an insert this is the line the new lines go before; for a delete the
+      // first kept line after the removed run. Both are unchanged lines.
+      const forwardLine = rawEnd + 1;
+      const canForward = forwardLine <= lineCount;
+
+      const backwardAnchor = canBackward
+        ? originalLines[backwardLine - 1]
+        : undefined;
+      const forwardAnchor = canForward
+        ? originalLines[forwardLine - 1]
+        : undefined;
+      const prevHunk = hunks.at(-1);
+
+      if (backwardAnchor !== undefined) {
+        hunks.push(
+          isInsert
+            ? {
+                lineStart: backwardLine,
+                lineEnd: backwardLine,
+                origLines: [backwardAnchor],
+                suggLines: [backwardAnchor, ...region.suggestedLines],
+              }
+            : {
+                lineStart: backwardLine,
+                lineEnd: rawEnd,
+                origLines: [backwardAnchor, ...region.originalLines],
+                suggLines: [backwardAnchor],
+              }
+        );
+      } else if (forwardAnchor !== undefined) {
+        hunks.push(
+          isInsert
+            ? {
+                lineStart: forwardLine,
+                lineEnd: forwardLine,
+                origLines: [forwardAnchor],
+                suggLines: [...region.suggestedLines, forwardAnchor],
+              }
+            : {
+                lineStart: rawStart,
+                lineEnd: forwardLine,
+                origLines: [...region.originalLines, forwardAnchor],
+                suggLines: [forwardAnchor],
+              }
+        );
+      } else if (prevHunk && prevHunk.lineEnd === rawStart - 1) {
+        // Both anchor directions are taken (previous hunk claims the preceding
+        // line; the region runs to end of file): merge into the previous hunk
+        // as one spanning suggestion. Contiguity is guaranteed — backward is
+        // only blocked when the previous hunk ends exactly one line before.
+        prevHunk.lineEnd = Math.max(prevHunk.lineEnd, rawEnd);
+        prevHunk.origLines.push(...region.originalLines);
+        prevHunk.suggLines.push(...region.suggestedLines);
+      } else {
+        // Region spans the whole file (emptied file / insert into empty file):
+        // nothing to anchor to.
+        hunks.push({
+          lineStart: rawStart,
+          lineEnd: Math.max(rawEnd, rawStart),
+          origLines: [...region.originalLines],
+          suggLines: [...region.suggestedLines],
+        });
+      }
     }
-
-    const backwardLine = rawStart - 1;
-    const canBackward = backwardLine >= 1 && backwardLine > prevEnd();
-    // For an insert this is the line the new lines go before; for a delete the
-    // first kept line after the removed run. Both are unchanged lines.
-    const forwardLine = rawEnd + 1;
-    const canForward = forwardLine <= lineCount;
-
-    const backwardAnchor = canBackward
-      ? originalLines[backwardLine - 1]
-      : undefined;
-    const forwardAnchor = canForward
-      ? originalLines[forwardLine - 1]
-      : undefined;
-    const prevHunk = hunks[hunks.length - 1];
-
-    if (backwardAnchor !== undefined) {
-      hunks.push(
-        isInsert
-          ? {
-              lineStart: backwardLine,
-              lineEnd: backwardLine,
-              origLines: [backwardAnchor],
-              suggLines: [backwardAnchor, ...region.suggestedLines],
-            }
-          : {
-              lineStart: backwardLine,
-              lineEnd: rawEnd,
-              origLines: [backwardAnchor, ...region.originalLines],
-              suggLines: [backwardAnchor],
-            }
-      );
-    } else if (forwardAnchor !== undefined) {
-      hunks.push(
-        isInsert
-          ? {
-              lineStart: forwardLine,
-              lineEnd: forwardLine,
-              origLines: [forwardAnchor],
-              suggLines: [...region.suggestedLines, forwardAnchor],
-            }
-          : {
-              lineStart: rawStart,
-              lineEnd: forwardLine,
-              origLines: [...region.originalLines, forwardAnchor],
-              suggLines: [forwardAnchor],
-            }
-      );
-    } else if (prevHunk && prevHunk.lineEnd === rawStart - 1) {
-      // Both anchor directions are taken (previous hunk claims the preceding
-      // line; the region runs to end of file): merge into the previous hunk
-      // as one spanning suggestion. Contiguity is guaranteed — backward is
-      // only blocked when the previous hunk ends exactly one line before.
-      prevHunk.lineEnd = Math.max(prevHunk.lineEnd, rawEnd);
-      prevHunk.origLines.push(...region.originalLines);
-      prevHunk.suggLines.push(...region.suggestedLines);
-    } else {
-      // Region spans the whole file (emptied file / insert into empty file):
-      // nothing to anchor to.
-      hunks.push({
-        lineStart: rawStart,
-        lineEnd: Math.max(rawEnd, rawStart),
-        origLines: [...region.originalLines],
-        suggLines: [...region.suggestedLines],
-      });
-    }
-  }
+  };
+  appendRegionHunks();
 
   // Hard invariant: hunks are disjoint and ascending. The emission above makes
   // a violation impossible; if one ever appears, fold the offender into its
@@ -233,7 +232,7 @@ export const deriveSuggestionHunks = (
   // stays truthful) rather than emitting overlapping ranges.
   const folded: PendingHunk[] = [];
   for (const hunk of hunks) {
-    const prev = folded[folded.length - 1];
+    const prev = folded.at(-1);
     if (prev && hunk.lineStart <= prev.lineEnd) {
       prev.lineEnd = Math.max(prev.lineEnd, hunk.lineEnd);
       prev.origLines = originalLines.slice(prev.lineStart - 1, prev.lineEnd);

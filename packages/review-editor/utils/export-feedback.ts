@@ -19,6 +19,7 @@ import {
 } from "@plannotator/ui/utils/parser";
 
 import { artifactAnchorLabel } from "./artifact-annotations";
+import { hasNumber, hasText } from "./values";
 
 /**
  * Format a conventional comment prefix per the Conventional Comments spec:
@@ -29,10 +30,12 @@ export const formatConventionalPrefix = (
   label?: ConventionalLabel,
   decorations?: ConventionalDecoration[]
 ): string => {
-  if (!label) {
+  if (!hasText(label)) {
     return "";
   }
-  const decs = decorations?.length ? ` (${decorations.join(", ")})` : "";
+  const decs = hasNumber(decorations?.length)
+    ? ` (${decorations.join(", ")})`
+    : "";
   return `**${label}${decs}:** `;
 };
 
@@ -61,7 +64,7 @@ export interface FeedbackDiffContext {
 export const commitShaFromMode = (
   mode: string | undefined
 ): string | undefined => {
-  if (!mode) {
+  if (!hasText(mode)) {
     return undefined;
   }
   for (const prefix of ["commit:", "jj-commit:"]) {
@@ -72,22 +75,44 @@ export const commitShaFromMode = (
   return undefined;
 };
 
+const diffLabels = new Map([
+  ["uncommitted", "Uncommitted changes"],
+  [
+    "local-vs-remote",
+    "Local vs remote branch (committed + uncommitted + untracked)",
+  ],
+  ["staged", "Staged changes"],
+  ["unstaged", "Unstaged changes"],
+  ["last-commit", "Last commit"],
+  ["workspace-current", "Workspace current changes"],
+  ["workspace-staged", "Workspace staged changes"],
+  ["workspace-unstaged", "Workspace unstaged changes"],
+  ["workspace-last", "Workspace last change"],
+  ["jj-current", "Current change"],
+  ["jj-last", "Last change"],
+  ["jj-all", "All files"],
+  ["all", "All files"],
+]);
 const describeDiff = (ctx: FeedbackDiffContext): string => {
   const { mode, base, worktreePath } = ctx;
+  const withWorktree = (description: string) =>
+    hasText(worktreePath)
+      ? `${description} _(worktree: ${worktreePath})_`
+      : description;
   let label: string;
   const commitSha = commitShaFromMode(mode);
-  if (commitSha) {
-    const subject = ctx.commitSubject ? ` — ${ctx.commitSubject}` : "";
+  if (hasText(commitSha)) {
+    const subject = hasText(ctx.commitSubject) ? ` — ${ctx.commitSubject}` : "";
     // jj users read change ids; git keeps its 7-char sha.
     const shown =
-      mode.startsWith("jj-commit:") && ctx.commitShortId
+      mode.startsWith("jj-commit:") && hasText(ctx.commitShortId)
         ? ctx.commitShortId
         : commitSha.slice(0, 7);
-    return `Commit \`${shown}\`${subject} (diff vs its parent)${worktreePath ? ` _(worktree: ${worktreePath})_` : ""}`;
+    return `Commit \`${shown}\`${subject} (diff vs its parent)${hasText(worktreePath) ? ` _(worktree: ${worktreePath})_` : ""}`;
   }
   if (mode === "gitbutler:workspace") {
     label = "GitButler workspace (all applied changes)";
-    return worktreePath ? `${label} _(worktree: ${worktreePath})_` : label;
+    return withWorktree(label);
   }
   for (const [prefix, kind] of [
     ["gitbutler:stack:", "stack"],
@@ -103,85 +128,36 @@ const describeDiff = (ctx: FeedbackDiffContext): string => {
       /* keep encoded fallback */
     }
     label = `GitButler ${kind} \`${target}\` (committed changes)`;
-    return worktreePath ? `${label} _(worktree: ${worktreePath})_` : label;
+    return withWorktree(label);
   }
   switch (mode) {
-    case "uncommitted": {
-      label = "Uncommitted changes";
-      break;
-    }
-    case "local-vs-remote": {
-      label = "Local vs remote branch (committed + uncommitted + untracked)";
-      break;
-    }
-    case "staged": {
-      label = "Staged changes";
-      break;
-    }
-    case "unstaged": {
-      label = "Unstaged changes";
-      break;
-    }
-    case "last-commit": {
-      label = "Last commit";
-      break;
-    }
-    case "workspace-current": {
-      label = "Workspace current changes";
-      break;
-    }
-    case "workspace-staged": {
-      label = "Workspace staged changes";
-      break;
-    }
-    case "workspace-unstaged": {
-      label = "Workspace unstaged changes";
-      break;
-    }
-    case "workspace-last": {
-      label = "Workspace last change";
-      break;
-    }
-    case "jj-current": {
-      label = "Current change";
-      break;
-    }
-    case "jj-last": {
-      label = "Last change";
-      break;
-    }
     case "jj-line": {
-      label = base ? `Line of work vs \`${base}\`` : "Line of work";
+      label = hasText(base) ? `Line of work vs \`${base}\`` : "Line of work";
       break;
     }
-    case "jj-all": {
-      label = "All files";
-      break;
-    }
+
     case "since-base": {
-      label = base
+      label = hasText(base)
         ? `All changes since \`${base}\` (committed + uncommitted + untracked)`
         : "All changes since base (committed + uncommitted + untracked)";
       break;
     }
     case "branch": {
-      label = base ? `Branch diff vs \`${base}\`` : "Branch diff";
+      label = hasText(base) ? `Branch diff vs \`${base}\`` : "Branch diff";
       break;
     }
     case "merge-base": {
-      label = base ? `Committed changes vs \`${base}\`` : "Committed changes";
+      label = hasText(base)
+        ? `Committed changes vs \`${base}\``
+        : "Committed changes";
       break;
     }
-    case "all": {
-      label = "All files";
-      break;
-    }
+
     default: {
-      label = mode;
-      // p4-* or anything else — show raw
+      label = diffLabels.get(mode) ?? mode;
     }
   }
-  return worktreePath ? `${label} _(worktree: ${worktreePath})_` : label;
+  return withWorktree(label);
 };
 
 /**
@@ -204,11 +180,13 @@ const commitMismatchNote = (
   ann: CodeAnnotation,
   currentCommitSha?: string
 ): string => {
-  if (ann.commitSha && ann.commitSha !== currentCommitSha) {
-    const subject = ann.commitSubject ? ` ("${ann.commitSubject}")` : "";
+  if (hasText(ann.commitSha) && ann.commitSha !== currentCommitSha) {
+    const subject = hasText(ann.commitSubject)
+      ? ` ("${ann.commitSubject}")`
+      : "";
     return `_Made on commit \`${ann.commitSha.slice(0, 7)}\`${subject} — anchored to that commit's diff, not the diff above._\n`;
   }
-  if (!ann.commitSha && currentCommitSha) {
+  if (!hasText(ann.commitSha) && hasText(currentCommitSha)) {
     return `_Made on a working-tree diff, not commit \`${currentCommitSha.slice(0, 7)}\` — anchored there._\n`;
   }
   return "";
@@ -224,17 +202,18 @@ export const OUTDATED_ANNOTATION_LABEL =
   "[Outdated — the code changed after this comment]";
 
 const outdatedNote = (ann: CodeAnnotation): string =>
-  ann.outdated ? `${OUTDATED_ANNOTATION_LABEL}\n` : "";
+  ann.outdated === true ? `${OUTDATED_ANNOTATION_LABEL}\n` : "";
 
 const gitButlerMismatchNote = (
   ann: CodeAnnotation,
   current?: FeedbackDiffContext
 ): string => {
-  if (!ann.gitButlerDiffType) {
+  if (!hasText(ann.gitButlerDiffType)) {
     return "";
   }
   const sameSnapshot =
-    !ann.gitButlerSnapshotId || ann.gitButlerSnapshotId === current?.snapshotId;
+    !hasText(ann.gitButlerSnapshotId) ||
+    ann.gitButlerSnapshotId === current?.snapshotId;
   if (
     ann.gitButlerDiffType === current?.mode &&
     ann.gitButlerBase === current.base &&
@@ -262,20 +241,24 @@ const callFlowInlineCode = (value: string): string =>
 export const formatCallFlowAnnotationTargets = (
   annotation: CodeAnnotation
 ): string => {
-  if (!annotation.callFlowTargets?.length) {
+  if (!hasNumber(annotation.callFlowTargets?.length)) {
     return "";
   }
   const rows = annotation.callFlowTargets.map((target) => {
     let source = "inferred step";
-    if (target.filePath && target.lineStart && target.lineEnd) {
+    if (
+      hasText(target.filePath) &&
+      hasNumber(target.lineStart) &&
+      hasNumber(target.lineEnd)
+    ) {
       const line =
         target.lineStart === target.lineEnd
           ? `L${target.lineStart}`
           : `L${target.lineStart}-L${target.lineEnd}`;
       source = `${target.filePath}:${line}`;
-    } else if (target.filePath) {
+    } else if (hasText(target.filePath)) {
       source = target.filePath;
-    } else if (target.rawLine) {
+    } else if (hasNumber(target.rawLine)) {
       source = `raw CallDiff line ${target.rawLine}`;
     }
     return `- ${callFlowInlineCode(target.entry)} → ${callFlowInlineCode(target.label)} — ${callFlowInlineCode(source)}`;
@@ -311,6 +294,7 @@ export const markdownPreviewQuote = (anchor: MarkdownPreviewAnchor): string => {
   return `${quote}${where}\n`;
 };
 
+const annotationScope = (ann: CodeAnnotation) => ann.scope ?? "line";
 const formatFileAnnotations = (
   fileAnnotations: CodeAnnotation[],
   headingLevel = "###",
@@ -318,9 +302,9 @@ const formatFileAnnotations = (
 ): string => {
   let output = "";
 
-  const sorted = [...fileAnnotations].sort((a, b) => {
-    const aScope = a.scope ?? "line";
-    const bScope = b.scope ?? "line";
+  const sorted = [...fileAnnotations].toSorted((a, b) => {
+    const aScope = annotationScope(a);
+    const bScope = annotationScope(b);
     if (aScope !== bScope) {
       return aScope === "file" ? -1 : 1;
     }
@@ -328,7 +312,7 @@ const formatFileAnnotations = (
   });
 
   for (const ann of sorted) {
-    const scope = ann.scope ?? "line";
+    const scope = annotationScope(ann);
     const prefix = formatConventionalPrefix(
       ann.conventionalLabel,
       ann.decorations
@@ -339,7 +323,7 @@ const formatFileAnnotations = (
       output += commitMismatchNote(ann, commitShaFromMode(currentDiff?.mode));
       output += gitButlerMismatchNote(ann, currentDiff);
       output += `${markdownPreviewQuote(ann.markdownPreview)}\n`;
-      if (ann.text) {
+      if (hasText(ann.text)) {
         output += `${prefix}${ann.text}\n`;
       } else if (prefix) {
         output += `${prefix.trimEnd()}\n`;
@@ -352,7 +336,7 @@ const formatFileAnnotations = (
       output += `${headingLevel} File Comment\n`;
       output += commitMismatchNote(ann, commitShaFromMode(currentDiff?.mode));
       output += gitButlerMismatchNote(ann, currentDiff);
-      if (ann.text) {
+      if (hasText(ann.text)) {
         output += `${prefix}${ann.text}\n`;
       } else if (prefix) {
         output += `${prefix.trimEnd()}\n`;
@@ -367,20 +351,20 @@ const formatFileAnnotations = (
       ann.lineStart === ann.lineEnd
         ? `Line ${ann.lineStart}`
         : `Lines ${ann.lineStart}-${ann.lineEnd}`;
-    const tokenSuffix = ann.tokenText
-      ? ` — \`\`${ann.tokenText.replaceAll("`", "\\`")}\`\`${ann.charStart == null ? "" : ` (chars ${ann.charStart}-${ann.charEnd})`}`
+    const tokenSuffix = hasText(ann.tokenText)
+      ? ` — \`\`${ann.tokenText.replaceAll("`", "\\`")}\`\`${ann.charStart === null || ann.charStart === undefined ? "" : ` (chars ${ann.charStart}-${ann.charEnd})`}`
       : "";
     output += `${headingLevel} ${lineRange} (${ann.side})${tokenSuffix}\n`;
     output += outdatedNote(ann);
     output += commitMismatchNote(ann, commitShaFromMode(currentDiff?.mode));
     output += gitButlerMismatchNote(ann, currentDiff);
 
-    if (ann.text) {
+    if (hasText(ann.text)) {
       output += `${prefix}${ann.text}\n`;
     } else if (prefix) {
       output += `${prefix.trimEnd()}\n`;
     }
-    if (ann.reasoning) {
+    if (hasText(ann.reasoning)) {
       output += `\n**Reasoning:** ${ann.reasoning}\n`;
     }
     output += formatCallFlowAnnotationTargets(ann);
@@ -399,17 +383,17 @@ const formatFileAnnotations = (
  * the pristine lines that region replaces (approximate), and the note says so
  * — otherwise the anchored lines and the highlighted text are the same code.
  */
-function formatSelectedTextBlock(ann: CodeAnnotation): string {
-  if (!ann.selectedText) {
+const formatSelectedTextBlock = (ann: CodeAnnotation): string => {
+  if (!hasText(ann.selectedText)) {
     return "";
   }
   let output = "";
-  if (ann.selectedTextFromEdits) {
+  if (ann.selectedTextFromEdits === true) {
     output += `_The highlighted text below includes the reviewer's in-progress edits; the line range above anchors to the current file lines that region replaces (approximate)._\n`;
   }
   output += `\n**Highlighted text:**\n\`\`\`\n${ann.selectedText}\n\`\`\`\n`;
   return output;
-}
+};
 
 /**
  * The suggestion payload for one annotation: an optional "Replaces:" block
@@ -422,16 +406,19 @@ function formatSelectedTextBlock(ann: CodeAnnotation): string {
  * the removal) still emits its "Replaces:" block so the anchor stays
  * verifiable.
  */
-function formatSuggestionBlocks(ann: CodeAnnotation): string {
+const formatSuggestionBlocks = (ann: CodeAnnotation): string => {
   let output = "";
-  if ((ann.suggestedCode || ann.text) && ann.originalCode) {
+  if (
+    (hasText(ann.suggestedCode) || hasText(ann.text)) &&
+    hasText(ann.originalCode)
+  ) {
     output += `\n**Replaces:**\n\`\`\`\n${ann.originalCode}\n\`\`\`\n`;
   }
-  if (ann.suggestedCode) {
+  if (hasText(ann.suggestedCode)) {
     output += `\n**Suggested code:**\n\`\`\`\n${ann.suggestedCode}\n\`\`\`\n`;
   }
   return output;
-}
+};
 
 const renderGeneralComments = (annotations: CodeAnnotation[]): string => {
   let output = "## General\n\n";
@@ -440,12 +427,12 @@ const renderGeneralComments = (annotations: CodeAnnotation[]): string => {
       ann.conventionalLabel,
       ann.decorations
     );
-    if (ann.text) {
+    if (hasText(ann.text)) {
       output += `${prefix}${ann.text}\n`;
     } else if (prefix) {
       output += `${prefix.trimEnd()}\n`;
     }
-    if (ann.reasoning) {
+    if (hasText(ann.reasoning)) {
       output += `\n**Reasoning:** ${ann.reasoning}\n`;
     }
     output += formatCallFlowAnnotationTargets(ann);
@@ -459,7 +446,7 @@ const groupByFile = (
 ): Map<string, CodeAnnotation[]> => {
   const grouped = new Map<string, CodeAnnotation[]>();
   for (const ann of annotations) {
-    const existing = grouped.get(ann.filePath) || [];
+    const existing = grouped.get(ann.filePath) ?? [];
     existing.push(ann);
     grouped.set(ann.filePath, existing);
   }
@@ -545,17 +532,19 @@ export const exportReviewFeedback = (
 
   // General (review-level) comments belong to no file — render them in their own
   // section and group only the rest by file.
-  const general = annotations.filter((a) => (a.scope ?? "line") === "general");
-  const placed = annotations.filter((a) => (a.scope ?? "line") !== "general");
+  const general = annotations.filter((a) => annotationScope(a) === "general");
+  const placed = annotations.filter((a) => annotationScope(a) !== "general");
   const generalSection =
     general.length > 0 ? renderGeneralComments(general) : "";
 
   const prUrls = new Set(placed.map((a) => a.prUrl).filter(Boolean));
   const isMultiPR = prUrls.size > 1;
   const singlePrUrl = prUrls.size === 1 ? [...prUrls][0] : null;
-  const prMismatch = singlePrUrl && prMeta && singlePrUrl !== prMeta.url;
+  const resolvePrMismatch = () =>
+    hasText(singlePrUrl) && prMeta && singlePrUrl !== prMeta.url;
+  const prMismatch = resolvePrMismatch();
 
-  if (!isMultiPR && !prMismatch) {
+  const exportSingleReview = () => {
     const scopes = new Set(
       annotations
         .map((a) => a.diffScope)
@@ -569,13 +558,16 @@ export const exportReviewFeedback = (
       ? `# ${getMRLabel(prMeta)} Review: ${getDisplayRepo(prMeta)}${getMRNumberLabel(prMeta)}\n\n` +
         `**${prMeta.title}**\n` +
         `Branch: \`${prMeta.headBranch}\` → \`${prMeta.baseBranch}\`\n${
-          scopeLabel ? `Review scope: ${scopeLabel}\n` : ""
+          hasText(scopeLabel) ? `Review scope: ${scopeLabel}\n` : ""
         }${prMeta.url}\n\n`
       : `# Code Review Feedback\n\n${diffContext ? `**Diff:** ${describeDiff(diffContext)}\n\n` : ""}`;
 
     output += renderScopedGroups(placed, "##", diffContext);
     output += generalSection;
     return output;
+  };
+  if (!isMultiPR && prMismatch !== true) {
+    return exportSingleReview();
   }
 
   // Multi-PR: group by prUrl, then by file within each
@@ -584,18 +576,21 @@ export const exportReviewFeedback = (
   const byPR = new Map<string, CodeAnnotation[]>();
   for (const ann of placed) {
     const key = ann.prUrl ?? "_none";
-    const existing = byPR.get(key) || [];
+    const existing = byPR.get(key) ?? [];
     existing.push(ann);
     byPR.set(key, existing);
   }
 
   for (const [prUrl, prAnnotations] of byPR) {
-    const sample = prAnnotations[0];
+    const [sample] = prAnnotations;
     if (prUrl === "_none" || !sample) {
       output += "## Local Changes\n\n";
     } else {
       const repo = sample.prRepo ?? "";
-      const num = sample.prNumber == null ? "" : `#${sample.prNumber}`;
+      const num =
+        sample.prNumber === null || sample.prNumber === undefined
+          ? ""
+          : `#${sample.prNumber}`;
       const title = sample.prTitle ?? "";
       output += `## ${repo}${num}${title ? ` — ${title}` : ""}\n\n`;
     }
@@ -619,6 +614,51 @@ export const exportReviewFeedback = (
  * joined. Shared by the agent feedback (feedbackMarkdown) and the GitHub review
  * body seed, so the two never drift. Returns '' when there are no prose notes.
  */
+export const exportArtifactAnnotations = (
+  descriptionAnnotations: (Annotation & { artifact: ArtifactAnnotationMeta })[],
+  commentAnnotations: (CommentAnnotation & {
+    artifact: ArtifactAnnotationMeta;
+  })[]
+): string => {
+  if (descriptionAnnotations.length === 0 && commentAnnotations.length === 0) {
+    return "";
+  }
+  let output = "# PR Artifact Feedback\n\n";
+  for (const annotation of descriptionAnnotations) {
+    output += `${artifactFeedbackEntry(annotation.artifact, annotation.text ?? "", { kind: "description" })}\n`;
+  }
+  for (const annotation of commentAnnotations) {
+    output += `${artifactFeedbackEntry(annotation.artifact, annotation.text, {
+      kind: "comment",
+      author: annotation.commentAuthor,
+      body: annotation.commentBody,
+    })}\n`;
+  }
+  return `${output.trimEnd()}\n`;
+};
+
+export const exportCommentAnnotations = (
+  annotations: CommentAnnotation[]
+): string => {
+  if (annotations.length === 0) {
+    return "";
+  }
+  let output = "# PR Comment Feedback\n\n";
+  for (const ann of annotations) {
+    output += `## Comment by @${ann.commentAuthor}\n\n`;
+    if (ann.commentBody.trim()) {
+      const quoted = ann.commentBody
+        .trim()
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+      output += `${quoted}\n\n`;
+    }
+    output += `${ann.text}\n\n`;
+  }
+  return `${output.trimEnd()}\n`;
+};
+
 export const buildProseFeedback = (
   descriptionAnnotations: Annotation[],
   commentAnnotations: CommentAnnotation[],
@@ -644,7 +684,7 @@ export const buildProseFeedback = (
       !!annotation.artifact
   );
 
-  if (regularDescription.length > 0 && descriptionBody) {
+  if (regularDescription.length > 0 && hasText(descriptionBody)) {
     parts.push(
       exportAnnotations(
         parseMarkdownToBlocks(descriptionBody),
@@ -671,27 +711,6 @@ export const buildProseFeedback = (
  * the repo) a PR comment is invisible to the agent, so the full comment body is
  * quoted inline alongside the reviewer's note.
  */
-export function exportCommentAnnotations(
-  annotations: CommentAnnotation[]
-): string {
-  if (annotations.length === 0) {
-    return "";
-  }
-  let output = "# PR Comment Feedback\n\n";
-  for (const ann of annotations) {
-    output += `## Comment by @${ann.commentAuthor}\n\n`;
-    if (ann.commentBody.trim()) {
-      const quoted = ann.commentBody
-        .trim()
-        .split("\n")
-        .map((line) => `> ${line}`)
-        .join("\n");
-      output += `${quoted}\n\n`;
-    }
-    output += `${ann.text}\n\n`;
-  }
-  return `${output.trimEnd()}\n`;
-}
 
 const quoteMarkdown = (markdown: string): string =>
   markdown
@@ -728,25 +747,3 @@ const artifactFeedbackEntry = (
 };
 
 /** Artifact notes share this block for local-agent delivery and GitHub reviews. */
-export function exportArtifactAnnotations(
-  descriptionAnnotations: (Annotation & { artifact: ArtifactAnnotationMeta })[],
-  commentAnnotations: (CommentAnnotation & {
-    artifact: ArtifactAnnotationMeta;
-  })[]
-): string {
-  if (descriptionAnnotations.length === 0 && commentAnnotations.length === 0) {
-    return "";
-  }
-  let output = "# PR Artifact Feedback\n\n";
-  for (const annotation of descriptionAnnotations) {
-    output += `${artifactFeedbackEntry(annotation.artifact, annotation.text ?? "", { kind: "description" })}\n`;
-  }
-  for (const annotation of commentAnnotations) {
-    output += `${artifactFeedbackEntry(annotation.artifact, annotation.text, {
-      kind: "comment",
-      author: annotation.commentAuthor,
-      body: annotation.commentBody,
-    })}\n`;
-  }
-  return `${output.trimEnd()}\n`;
-}

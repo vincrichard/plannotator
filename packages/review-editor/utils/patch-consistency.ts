@@ -20,7 +20,8 @@
 
 import { displayPatch } from "@plannotator/shared/patch-hunks";
 
-const HUNK_HEADER_RE = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/gmu;
+const HUNK_HEADER_RE =
+  /^@@ -\d+(?:,(?<oldCount>\d+))? \+\d+(?:,(?<newCount>\d+))? @@/gmu;
 
 const countLines = (content: string): number => {
   if (content.length === 0) {
@@ -39,7 +40,12 @@ export const isContentConsistentWithPatch = (
   // Only the both-sides case is verifiable from totals alone. One-sided
   // fetches (added / deleted files) pass through — processFile receives a
   // single file there and cannot produce a two-sided context mismatch.
-  if (oldContent == null || newContent == null) {
+  if (
+    oldContent === null ||
+    oldContent === undefined ||
+    newContent === null ||
+    newContent === undefined
+  ) {
     return true;
   }
 
@@ -47,8 +53,10 @@ export const isContentConsistentWithPatch = (
   let sawHunk = false;
   for (const match of displayPatch(patch).matchAll(HUNK_HEADER_RE)) {
     sawHunk = true;
-    const oldCount = match[1] == null ? 1 : Number(match[1]);
-    const newCount = match[2] == null ? 1 : Number(match[2]);
+    const oldCount =
+      match[1] === null || match[1] === undefined ? 1 : Number(match[1]);
+    const newCount =
+      match[2] === null || match[2] === undefined ? 1 : Number(match[2]);
     net += newCount - oldCount;
   }
   // No hunks → nothing to reconcile against (binary / metadata-only patch).

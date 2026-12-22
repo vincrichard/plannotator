@@ -1,12 +1,14 @@
 /** DOM-gated coverage for the compact per-file Call Flow Lens. */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { ReviewState } from "../dock/review-state-context";
 import { ReviewStateProvider } from "../dock/review-state-context";
+import { setControlValue, act } from "../testing/helpers";
+import { reviewState } from "../testing/review-state";
 import { CallFlowFileBadge } from "./call-flow-file-badge";
 
 const hasDom = typeof document !== "undefined";
@@ -14,7 +16,7 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
 const lensState = (): ReviewState =>
-  ({
+  reviewState({
     callFlowAvailable: true,
     callFlowAnalysis: {
       status: "ready",
@@ -130,20 +132,20 @@ const lensState = (): ReviewState =>
     onLineSelection: () => {},
     onAddCallFlowAnnotation: () => true,
     isCallFlowNodeInPatch: () => true,
-  }) as unknown as ReviewState;
+  });
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
   host = null;
-  document
-    .querySelectorAll(".call-flow-popover, [data-comment-popover]")
-    .forEach((element) => {
-      element.remove();
-    });
+  for (const element of document.querySelectorAll(
+    ".call-flow-popover, [data-comment-popover]"
+  )) {
+    element.remove();
+  }
 });
 
 describe("CallFlowFileBadge Lens", () => {
@@ -153,7 +155,7 @@ describe("CallFlowFileBadge Lens", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider value={lensState()}>
             <CallFlowFileBadge filePath="src/order.ts" />
@@ -164,7 +166,7 @@ describe("CallFlowFileBadge Lens", () => {
       const trigger = host.querySelector<HTMLButtonElement>(
         ".call-flow-file-badge"
       );
-      await act(async () => trigger?.click());
+      await act(() => trigger?.click());
       const popup = document.querySelector<HTMLElement>(".call-flow-popover");
       expect(popup).not.toBeNull();
 
@@ -173,7 +175,7 @@ describe("CallFlowFileBadge Lens", () => {
         shortcutEscapedLens = true;
       };
       window.addEventListener("keydown", outsideShortcut);
-      await act(async () => {
+      await act(() => {
         popup?.dispatchEvent(
           new KeyboardEvent("keydown", {
             bubbles: true,
@@ -192,20 +194,16 @@ describe("CallFlowFileBadge Lens", () => {
       expect(document.activeElement).toBe(pathsInput ?? null);
       expect(shortcutEscapedLens).toBe(false);
 
-      await act(async () => {
+      await act(() => {
         if (!pathsInput) {
           return;
         }
-        const setter = Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(pathsInput),
-          "value"
-        )?.set;
-        setter?.call(pathsInput, "save");
+        setControlValue(pathsInput, "save");
         pathsInput.dispatchEvent(new Event("input", { bubbles: true }));
       });
       pathsInput?.setSelectionRange(4, 4);
       pathsInput?.blur();
-      await act(async () => {
+      await act(() => {
         popup?.dispatchEvent(
           new KeyboardEvent("keydown", {
             bubbles: true,
@@ -222,9 +220,9 @@ describe("CallFlowFileBadge Lens", () => {
       const rawTab = [
         ...(popup?.querySelectorAll<HTMLButtonElement>("button") ?? []),
       ].find((button) => button.textContent === "Raw");
-      await act(async () => rawTab?.click());
+      await act(() => rawTab?.click());
       expect(popup?.querySelector(".call-flow-raw-compact")).not.toBeNull();
-      await act(async () => {
+      await act(() => {
         popup?.dispatchEvent(
           new KeyboardEvent("keydown", {
             bubbles: true,
@@ -248,7 +246,7 @@ describe("CallFlowFileBadge Lens", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider value={lensState()}>
             <CallFlowFileBadge filePath="src/order.ts" />
@@ -259,7 +257,7 @@ describe("CallFlowFileBadge Lens", () => {
       const trigger = host.querySelector<HTMLButtonElement>(
         ".call-flow-file-badge"
       );
-      await act(async () => trigger?.click());
+      await act(() => trigger?.click());
       const popup = document.querySelector<HTMLElement>(".call-flow-popover");
       expect(popup).not.toBeNull();
       expect(popup?.textContent).toContain("2 paths · 2 changed");
@@ -271,7 +269,7 @@ describe("CallFlowFileBadge Lens", () => {
       const rawTab = [
         ...(popup?.querySelectorAll<HTMLButtonElement>("button") ?? []),
       ].find((button) => button.textContent === "Raw");
-      await act(async () => rawTab?.click());
+      await act(() => rawTab?.click());
       expect(popup?.querySelectorAll(".call-flow-raw-section")).toHaveLength(2);
       expect(popup?.textContent).toContain("checkout()");
       expect(popup?.querySelector('[aria-label^="Raw line 3"]')).not.toBeNull();
@@ -280,7 +278,7 @@ describe("CallFlowFileBadge Lens", () => {
       const rawLine = popup?.querySelector<HTMLButtonElement>(
         '[aria-label^="Raw line 3"]'
       );
-      await act(async () => rawLine?.click());
+      await act(() => rawLine?.click());
       expect(
         document.querySelector('[data-comment-popover="true"]')
       ).not.toBeNull();
@@ -293,7 +291,7 @@ describe("CallFlowFileBadge Lens", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => {
+    await act(() => {
       root?.render(
         <ReviewStateProvider value={lensState()}>
           <CallFlowFileBadge filePath="src/order.ts" />
@@ -304,7 +302,7 @@ describe("CallFlowFileBadge Lens", () => {
     const trigger = host.querySelector<HTMLButtonElement>(
       ".call-flow-file-badge"
     );
-    await act(async () => {
+    await act(() => {
       trigger?.dispatchEvent(
         new MouseEvent("mouseover", {
           bubbles: true,
@@ -322,9 +320,7 @@ describe("CallFlowFileBadge Lens", () => {
           relatedTarget: document.body,
         })
       );
-      await new Promise((resolve) => {
-        setTimeout(resolve, 180);
-      });
+      await Bun.sleep(180);
     });
     expect(document.querySelector(".call-flow-popover")).toBeNull();
 
@@ -335,9 +331,7 @@ describe("CallFlowFileBadge Lens", () => {
           relatedTarget: document.body,
         })
       );
-      await new Promise((resolve) => {
-        setTimeout(resolve, 180);
-      });
+      await Bun.sleep(180);
     });
     expect(document.querySelector(".call-flow-popover")).not.toBeNull();
   });
@@ -352,7 +346,7 @@ describe("CallFlowFileBadge Lens", () => {
       host = document.createElement("div");
       document.body.append(host);
       root = createRoot(host);
-      await act(async () => {
+      await act(() => {
         root?.render(
           <ReviewStateProvider value={lensState()}>
             <CallFlowFileBadge filePath="src/order.ts" />
@@ -363,7 +357,7 @@ describe("CallFlowFileBadge Lens", () => {
       const trigger = host.querySelector<HTMLButtonElement>(
         ".call-flow-file-badge"
       );
-      await act(async () => trigger?.click());
+      await act(() => trigger?.click());
       const popup = document.querySelector<HTMLElement>(".call-flow-popover");
       expect(popup).not.toBeNull();
 
@@ -376,17 +370,13 @@ describe("CallFlowFileBadge Lens", () => {
           })
         );
         document.body.dispatchEvent(new Event("scroll", { bubbles: true }));
-        await new Promise((resolve) => {
-          setTimeout(resolve, 320);
-        });
+        await Bun.sleep(320);
       });
       expect(document.querySelector(".call-flow-popover")).not.toBeNull();
 
       // Scroll settled with the pointer outside: the Lens now closes gracefully.
       await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 400);
-        });
+        await Bun.sleep(400);
       });
       expect(document.querySelector(".call-flow-popover")).toBeNull();
     }

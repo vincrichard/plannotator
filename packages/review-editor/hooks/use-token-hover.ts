@@ -4,9 +4,20 @@ import type {
 } from "@plannotator/shared/code-nav";
 import { DEFAULT_TOKEN_HOVER_DELAY_MS } from "@plannotator/shared/token-hover";
 import { isModKeyHeld, modEventKey } from "@plannotator/ui/utils/platform";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useMemo,
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
-export type { CodeNavHoverResponse };
+import { readResponse, isHover } from "../utils/api-responses";
+import { withCleanup, noop } from "../utils/values";
+import { useOnChange } from "./use-on-change";
+
+export type { CodeNavHoverResponse } from "@plannotator/shared/code-nav";
 
 /** Grace on leave, so the card's own links are reachable. */
 const LEAVE_GRACE_MS = 250;
@@ -47,7 +58,7 @@ const fetchResolver: TokenHoverResolver = async (request, signal) => {
   if (!res.ok) {
     return null;
   }
-  return (await res.json()) as CodeNavHoverResponse;
+  return await readResponse(res, isHover);
 };
 
 export interface UseTokenHoverOptions {
@@ -151,7 +162,10 @@ const meetsRenderThreshold = (data: CodeNavHoverResponse): boolean => {
   if (data.backend !== "search") {
     return false;
   }
-  return data.definition != null || data.references.length >= 2;
+  return (
+    (data.definition !== null && data.definition !== undefined) ||
+    data.references.length >= 2
+  );
 };
 
 /**
@@ -180,11 +194,15 @@ export const useTokenHover = (
   // Read through a ref so an inline resolver literal cannot re-arm every
   // callback in this hook on each render of its host.
   const resolveRef = useRef(resolve);
-  resolveRef.current = resolve;
+  useLayoutEffect(() => {
+    resolveRef.current = resolve;
+  });
   // Same reason, and additionally so the key-listener effect below does not
   // re-register on every render of its host.
   const modifierGateRef = useRef(onModifierGate);
-  modifierGateRef.current = onModifierGate;
+  useLayoutEffect(() => {
+    modifierGateRef.current = onModifierGate;
+  });
   const [hover, setHover] = useState<TokenHoverState | null>(null);
   // Drives the scroll listener: a document-level listener exists only while
   // something is actually pending or open.
@@ -289,7 +307,11 @@ export const useTokenHover = (
         // still standing for an earlier token is stale the moment that is
         // true, so it goes with it rather than lingering over a symbol the
         // reviewer has already left.
-        if (openKeyRef.current != null && openKeyRef.current !== key) {
+        if (
+          openKeyRef.current !== null &&
+          openKeyRef.current !== undefined &&
+          openKeyRef.current !== key
+        ) {
           openKeyRef.current = null;
           setHover(null);
         }
@@ -330,10 +352,12 @@ export const useTokenHover = (
       }
 
       clearDwell();
-      if (activeKeyRef.current !== key) {
-        if (inFlightKeyRef.current !== null && inFlightKeyRef.current !== key) {
-          abortInFlight();
-        }
+      if (
+        activeKeyRef.current !== key &&
+        inFlightKeyRef.current !== null &&
+        inFlightKeyRef.current !== key
+      ) {
+        abortInFlight();
       }
       activeKeyRef.current = key;
       // A joined in-flight request must anchor to the span the pointer is on
@@ -365,24 +389,37 @@ export const useTokenHover = (
         abortRef.current = controller;
         inFlightKeyRef.current = key;
         void (async () => {
-          try {
-            const data = await resolveRef.current(request, controller.signal);
-            if (data == null) {
-              return;
+          await withCleanup(
+            async () => {
+              try {
+                const data = await resolveRef.current(
+                  request,
+                  controller.signal
+                );
+                if (data === null || data === undefined) {
+                  return;
+                }
+                if (controller.signal.aborted || activeKeyRef.current !== key) {
+                  return;
+                }
+                writeCache(key, data);
+                open(
+                  key,
+                  request,
+                  data,
+                  activeElementRef.current ?? tokenElement
+                );
+              } catch {
+                // Aborts, network failures and malformed answers are all "no card".
+              }
+            },
+            () => {
+              if (abortRef.current === controller) {
+                abortRef.current = null;
+                inFlightKeyRef.current = null;
+              }
             }
-            if (controller.signal.aborted || activeKeyRef.current !== key) {
-              return;
-            }
-            writeCache(key, data);
-            open(key, request, data, activeElementRef.current ?? tokenElement);
-          } catch {
-            // Aborts, network failures and malformed answers are all "no card".
-          } finally {
-            if (abortRef.current === controller) {
-              abortRef.current = null;
-              inFlightKeyRef.current = null;
-            }
-          }
+          );
         })();
       }, delayMs);
     },
@@ -443,7 +480,7 @@ export const useTokenHover = (
   useEffect(() => {
     if (mode !== "modifier") {
       modifierHeldRef.current = false;
-      return;
+      return noop;
     }
     // Always reports the token the pointer is on RIGHT NOW, so a disarm
     // unpaints the token the pointer drifted onto while the key was held, not
@@ -557,16 +594,22 @@ export const useTokenHover = (
   // unreadable by exactly the gesture meant to read it.
   useEffect(() => {
     if (!engaged) {
-      return;
+      return noop;
     }
     const cancel = (event: Event) => {
       const node = event.target;
-      const element =
-        node instanceof Element
-          ? node
-          : node instanceof Node
-            ? node.parentElement
-            : null;
+      const resolveElement = () => {
+        if (node instanceof Element) {
+          return node;
+        }
+
+        if (node instanceof Node) {
+          return node.parentElement;
+        }
+
+        return null;
+      };
+      const element = resolveElement();
       if (element?.closest(TOKEN_HOVER_CARD_SELECTOR)) {
         return;
       }
@@ -584,10 +627,13 @@ export const useTokenHover = (
   }, [engaged, close]);
 
   // A new diff snapshot invalidates every cached position.
-  useEffect(() => {
-    cacheRef.current.clear();
-    close();
-  }, [snapshotId, close]);
+  useOnChange(
+    useMemo(() => [snapshotId, close], [snapshotId, close]),
+    () => {
+      cacheRef.current.clear();
+      close();
+    }
+  );
 
   useEffect(() => close, [close]);
 

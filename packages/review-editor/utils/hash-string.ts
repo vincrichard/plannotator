@@ -9,9 +9,10 @@
  * cache keys are minted the same way.
  */
 export const hashString = (value: string): string => {
-  let hash = 5381;
+  const hash = Uint32Array.of(5381);
   for (let i = 0; i < value.length; i += 1) {
-    hash = ((hash * 33) ^ value.charCodeAt(i)) >>> 0;
+    hash[0] = Math.imul(Atomics.load(hash, 0), 33);
+    Atomics.xor(hash, 0, value.at(i)?.codePointAt(0) ?? 0);
   }
-  return hash.toString(36);
+  return Atomics.load(hash, 0).toString(36);
 };

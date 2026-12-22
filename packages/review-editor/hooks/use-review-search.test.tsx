@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { act } from "react";
+import React, { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must, act } from "../testing/helpers";
 import {
   shouldHandleReviewSearchShortcut,
   useReviewSearch,
@@ -21,7 +22,10 @@ const Harness = () => {
     files: [],
     activeFilePath: null,
   });
-  latest = search;
+  const currentLatest = search;
+  useLayoutEffect(() => {
+    latest = currentLatest;
+  });
 
   return (
     <input
@@ -39,8 +43,8 @@ const mountHarness = async (): Promise<HTMLInputElement> => {
   document.body.append(host);
   root = createRoot(host);
 
-  await act(async () => {
-    root!.render(<Harness />);
+  await act(() => {
+    must(root).render(<Harness />);
   });
 
   const input = host.querySelector("input");
@@ -52,22 +56,27 @@ const mountHarness = async (): Promise<HTMLInputElement> => {
 
 const openSearch = async (): Promise<void> => {
   await act(async () => {
-    latest!.openSearch();
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => {
-        resolve();
-      });
+    must(latest).openSearch();
+    const { promise, resolve: accept } = Promise.withResolvers<undefined>();
+    const resolve = () => {
+      accept(undefined);
+    };
+    requestAnimationFrame(() => {
+      resolve();
     });
+    await promise;
   });
 };
 
-const fakeElement = (tagName: string, isContentEditable = false): HTMLElement =>
-  ({ tagName, isContentEditable }) as HTMLElement;
+const fakeElement = (tagName: string, isContentEditable = false) => ({
+  tagName,
+  isContentEditable,
+});
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   host?.remove();
@@ -78,7 +87,7 @@ afterEach(async () => {
 
 describe("useReviewSearch", () => {
   test("handles shortcuts outside editable controls and inside the review search input", () => {
-    const searchInput = fakeElement("INPUT") as HTMLInputElement;
+    const searchInput = fakeElement("INPUT");
 
     expect(shouldHandleReviewSearchShortcut(searchInput, searchInput)).toBe(
       true
@@ -102,8 +111,8 @@ describe("useReviewSearch", () => {
     async () => {
       const input = await mountHarness();
 
-      await act(async () => {
-        latest!.handleSearchInputChange("firstFunction");
+      await act(() => {
+        must(latest).handleSearchInputChange("firstFunction");
       });
 
       input.blur();

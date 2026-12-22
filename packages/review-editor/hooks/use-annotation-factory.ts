@@ -6,6 +6,7 @@ import { useMemo, useCallback } from "react";
 
 import type { DiffFile } from "../types";
 import { captureAnchor } from "../utils/code-annotation-anchor";
+import { hasText } from "../utils/values";
 
 /** The active commit diff, if any — stamped onto annotations created while a
  *  commit:<sha> diff is on screen. Mirrors the PR fields: both exist so an
@@ -51,7 +52,7 @@ export const useAnnotationFactory = (
       ...(commitContext
         ? {
             commitSha: commitContext.sha,
-            ...(commitContext.subject
+            ...(hasText(commitContext.subject)
               ? { commitSubject: commitContext.subject }
               : {}),
           }
@@ -59,13 +60,13 @@ export const useAnnotationFactory = (
       ...(gitButlerContext
         ? {
             gitButlerDiffType: gitButlerContext.diffType,
-            ...(gitButlerContext.label
+            ...(hasText(gitButlerContext.label)
               ? { gitButlerDiffLabel: gitButlerContext.label }
               : {}),
-            ...(gitButlerContext.base
+            ...(hasText(gitButlerContext.base)
               ? { gitButlerBase: gitButlerContext.base }
               : {}),
-            ...(gitButlerContext.snapshotId
+            ...(hasText(gitButlerContext.snapshotId)
               ? { gitButlerSnapshotId: gitButlerContext.snapshotId }
               : {}),
           }
@@ -83,7 +84,7 @@ export const useAnnotationFactory = (
       return {
         ...stamped,
         ...captureAnchor(stamped, file ? [file] : files),
-        ...(snapshotId ? { anchorSnapshot: snapshotId } : {}),
+        ...(hasText(snapshotId) ? { anchorSnapshot: snapshotId } : {}),
       };
     },
     [prContext, prMetadata, files, snapshotId]

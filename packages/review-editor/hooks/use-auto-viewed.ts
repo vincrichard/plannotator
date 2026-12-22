@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 
 import {
   AutoViewedTracker,
   createViewedSyncBatcher,
 } from "../utils/auto-viewed";
-import type { ViewedSyncBatcher } from "../utils/auto-viewed";
+import { useOnChange } from "./use-on-change";
+import { useSeededValue } from "./use-seeded-value";
 
 /**
  * Binds the pure auto-mark-viewed core to the review app.
@@ -83,39 +90,51 @@ export const useAutoViewed = ({
   syncBatchMs,
   dwellMs,
 }: UseAutoViewedOptions): UseAutoViewedResult => {
-  const trackerRef = useRef<AutoViewedTracker | null>(null);
-  if (trackerRef.current === null) {
-    trackerRef.current = new AutoViewedTracker({
+  const { tracker } = useSeededValue(null, () => ({
+    tracker: new AutoViewedTracker({
       enabled,
       ...(dwellMs === undefined ? {} : { dwellMs }),
-    });
-  }
-  const tracker = trackerRef.current;
+    }),
+  }));
 
   // Everything the mark path needs, read through refs so the callbacks handed
   // to AllFilesCodeView stay stable across renders (it holds them for the life
   // of a scroll session).
   const viewedRef = useRef(viewedFiles);
-  viewedRef.current = viewedFiles;
+  useLayoutEffect(() => {
+    viewedRef.current = viewedFiles;
+  });
   const onMarkRef = useRef(onMark);
-  onMarkRef.current = onMark;
+  useLayoutEffect(() => {
+    onMarkRef.current = onMark;
+  });
   const onAutoViewRef = useRef(onAutoView);
-  onAutoViewRef.current = onAutoView;
+  useLayoutEffect(() => {
+    onAutoViewRef.current = onAutoView;
+  });
   const suspendedRef = useRef(suspended);
-  suspendedRef.current = suspended;
+  useLayoutEffect(() => {
+    suspendedRef.current = suspended;
+  });
   /** Collapsed flag of the file the all-files surface last reported. */
   const readingCollapsedRef = useRef(false);
 
   const syncRef = useRef(onSyncPlatformViewed);
-  syncRef.current = onSyncPlatformViewed;
-  const batcherRef = useRef<ViewedSyncBatcher | null>(null);
-  if (batcherRef.current === null) {
-    batcherRef.current = createViewedSyncBatcher(
+  useLayoutEffect(() => {
+    syncRef.current = onSyncPlatformViewed;
+  });
+  const { batcher } = useSeededValue(null, () => ({
+    batcher: createViewedSyncBatcher(
       (paths) => syncRef.current?.(paths),
       syncBatchMs === undefined ? {} : { windowMs: syncBatchMs }
-    );
-  }
-  useEffect(() => () => batcherRef.current?.dispose(), []);
+    ),
+  }));
+  useEffect(
+    () => () => {
+      batcher.dispose();
+    },
+    [batcher]
+  );
 
   // A file parked at the bottom of the diff is still accruing dwell, but
   // reportVisibleFile only runs on scroll — without this the last file would
@@ -129,13 +148,16 @@ export const useAutoViewed = ({
   }, []);
   useEffect(() => clearRetry, [clearRetry]);
 
-  const applyMark = useCallback((filePath: string) => {
-    onMarkRef.current([filePath]);
-    if (syncRef.current) {
-      batcherRef.current?.add([filePath]);
-    }
-    onAutoViewRef.current?.();
-  }, []);
+  const applyMark = useCallback(
+    (filePath: string) => {
+      onMarkRef.current([filePath]);
+      if (syncRef.current) {
+        batcher.add([filePath]);
+      }
+      onAutoViewRef.current?.();
+    },
+    [batcher]
+  );
 
   const attemptMark = useCallback(
     (filePath: string) => {
@@ -225,10 +247,16 @@ export const useAutoViewed = ({
   }, [suppressedFiles, tracker]);
 
   // A new diff snapshot: dwell is meaningless across it.
-  useEffect(() => {
-    tracker.resetSnapshot(Date.now());
-    clearRetry();
-  }, [snapshotKey, tracker, clearRetry]);
+  useOnChange(
+    useMemo(
+      () => [snapshotKey, tracker, clearRetry],
+      [snapshotKey, tracker, clearRetry]
+    ),
+    () => {
+      tracker.resetSnapshot(Date.now());
+      clearRetry();
+    }
+  );
 
   // Rule 2 — the single-file panel. Opening a file never marks it; moving off
   // it after the dwell floor does. Also owns the reading file while that panel
@@ -244,10 +272,12 @@ export const useAutoViewed = ({
       tracker.readingFileChanged(singleFileReadingFile, Date.now(), {
         countable: !suspendedRef.current,
       });
-      if (!suspendedRef.current && !viewedRef.current.has(previous)) {
-        if (tracker.fileNavigatedAway(previous, Date.now()) === "marked") {
-          applyMark(previous);
-        }
+      if (
+        !suspendedRef.current &&
+        !viewedRef.current.has(previous) &&
+        tracker.fileNavigatedAway(previous, Date.now()) === "marked"
+      ) {
+        applyMark(previous);
       }
       return;
     }

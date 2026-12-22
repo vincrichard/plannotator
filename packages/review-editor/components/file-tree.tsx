@@ -21,6 +21,7 @@ import type {
   ReviewSearchFileGroup,
   ReviewSearchMatch,
 } from "../utils/review-search";
+import { instanceOrNull, textOr, hasText } from "../utils/values";
 import { BaseBranchPicker } from "./base-branch-picker";
 import { DiffTypePicker } from "./diff-type-picker";
 import { EvoLogPicker } from "./evo-log-picker";
@@ -139,99 +140,142 @@ interface FileTreeProps {
   stagingFile?: string | null | undefined;
 }
 
-export const FileTree: React.FC<FileTreeProps> = ({
-  markdownPreviewedPaths,
-  files,
-  activeFileIndex,
-  onSelectFile,
-  onDoubleClickFile,
-  annotations,
-  viewedFiles,
-  onToggleViewed,
+const emptySearchMatches: never[] = [];
+const emptySearchGroups: never[] = [];
+const getFileTreeDefaults = ({
   hideViewedFiles = false,
-  onToggleHideViewed,
   showViewedControls = true,
-  onToggleShowViewedControls,
   enableKeyboardNav = true,
-  diffOptions,
-  activeDiffType,
-  onSelectDiff,
-  isLoadingDiff,
-  width,
-  worktrees,
-  activeWorktreePath,
-  onSelectWorktree,
-  currentBranch,
-  availableBranches,
-  selectedBase,
-  detectedBase,
-  onSelectBase,
-  compareTarget,
-  recentCommits,
-  jjEvologs,
-  detectedEvoBase,
-  stagedFiles,
   showStageControls = true,
-  onToggleShowStageControls,
-  autoViewed,
-  onToggleAutoViewed,
-  onCopyRawDiff,
   canCopyRawDiff = false,
   copyRawDiffStatus = "idle",
   searchQuery = "",
   isSearchOpen = false,
-  isSearchPending,
-  searchInputRef,
-  onOpenSearch,
-  onSearchChange,
-  onSearchClear,
-  onSearchClose,
-  searchGroups = [],
-  searchMatches = [],
-  activeSearchMatchId,
-  onSelectSearchMatch,
-  onStepSearchMatch,
-  onSelectPROverview,
+  searchGroups = emptySearchGroups,
+  searchMatches = emptySearchMatches,
   isPROverviewActive = false,
-  prOverviewNumber,
-  prOverviewPlatform,
-  prOverviewTitle,
-  onSelectPRArtifacts,
   isPRArtifactsActive = false,
-  prArtifactCount,
-  onSelectSemanticDiff,
   isSemanticDiffActive = false,
   semanticDiffAvailable = false,
-  onSelectCallFlow,
   isCallFlowActive = false,
   callFlowEnabled = false,
-  callFlowCount,
-  callFlowLoading,
-  callFlowError,
-  onSelectAllFiles,
-  isAllFilesActive = false,
-  scrollHighlightIndex,
-  repoRoot,
-  panelView = "tree",
-  onSwitchToSections,
-  onSwitchToCommits,
-  onSwitchToTree,
-  sinceBaseSections,
-  onStageFile,
-  stagingFile,
-}) => {
-  const isSearchVisible =
+}: FileTreeProps) => ({
+  hideViewedFiles,
+  showViewedControls,
+  enableKeyboardNav,
+  showStageControls,
+  canCopyRawDiff,
+  copyRawDiffStatus,
+  searchQuery,
+  isSearchOpen,
+  searchGroups,
+  searchMatches,
+  isPROverviewActive,
+  isPRArtifactsActive,
+  isSemanticDiffActive,
+  semanticDiffAvailable,
+  isCallFlowActive,
+  callFlowEnabled,
+});
+
+export const FileTree: React.FC<FileTreeProps> = (viewProps) => {
+  const {
+    markdownPreviewedPaths,
+    files,
+    activeFileIndex,
+    onSelectFile,
+    onDoubleClickFile,
+    annotations,
+    viewedFiles,
+    onToggleViewed,
+    onToggleHideViewed,
+    onToggleShowViewedControls,
+    diffOptions,
+    activeDiffType,
+    onSelectDiff,
+    isLoadingDiff,
+    width,
+    worktrees,
+    activeWorktreePath,
+    onSelectWorktree,
+    currentBranch,
+    availableBranches,
+    selectedBase,
+    detectedBase,
+    onSelectBase,
+    compareTarget,
+    recentCommits,
+    jjEvologs,
+    detectedEvoBase,
+    stagedFiles,
+    onToggleShowStageControls,
+    autoViewed,
+    onToggleAutoViewed,
+    onCopyRawDiff,
+    isSearchPending,
+    searchInputRef,
+    onOpenSearch,
+    onSearchChange,
+    onSearchClear,
+    onSearchClose,
+    activeSearchMatchId,
+    onSelectSearchMatch,
+    onStepSearchMatch,
+    onSelectPROverview,
+    prOverviewNumber,
+    prOverviewPlatform,
+    prOverviewTitle,
+    onSelectPRArtifacts,
+    prArtifactCount,
+    onSelectSemanticDiff,
+    onSelectCallFlow,
+    callFlowCount,
+    callFlowLoading,
+    callFlowError,
+    onSelectAllFiles,
+    isAllFilesActive = false,
+    scrollHighlightIndex,
+    repoRoot,
+    panelView = "tree",
+    onSwitchToSections,
+    onSwitchToCommits,
+    onSwitchToTree,
+    sinceBaseSections,
+    onStageFile,
+    stagingFile,
+  } = viewProps;
+  const {
+    hideViewedFiles,
+    showViewedControls,
+    enableKeyboardNav,
+    showStageControls,
+    canCopyRawDiff,
+    copyRawDiffStatus,
+    searchQuery,
+    isSearchOpen,
+    searchGroups,
+    searchMatches,
+    isPROverviewActive,
+    isPRArtifactsActive,
+    isSemanticDiffActive,
+    semanticDiffAvailable,
+    isCallFlowActive,
+    callFlowEnabled,
+  } = useMemo(() => getFileTreeDefaults(viewProps), [viewProps]);
+  const resolveIsSearchVisible = () =>
     !!onSearchChange && (isSearchOpen || !!searchQuery.trim());
+  const isSearchVisible = resolveIsSearchVisible();
 
   const tree = useMemo(() => buildFileTree(files), [files]);
 
   // Since-base sidecar lookup for per-row lifecycle markers + stage buttons.
-  const getSectionEntry = useMemo(() => {
-    if (!sinceBaseSections) {
-      return;
-    }
-    return (filePath: string) => sinceBaseSections.files[filePath];
-  }, [sinceBaseSections]);
+  const getSectionEntry = useMemo(
+    () =>
+      sinceBaseSections
+        ? (filePath: string) => sinceBaseSections.files[filePath]
+        : undefined,
+    [sinceBaseSections]
+  );
   const visualOrder = useMemo(() => getVisualFileOrder(tree), [tree]);
 
   // Keyboard navigation: j/k or arrow keys
@@ -246,7 +290,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
       // shadow HOST, so keystrokes in the Pierre editor's contenteditable (edit
       // sessions) would otherwise read as non-editable and Home/End/arrows would
       // switch files mid-edit.
-      const origin = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
+      const resolveOrigin = () =>
+        instanceOrNull(e.composedPath?.()[0] ?? e.target, HTMLElement);
+      const origin = resolveOrigin();
       if (
         origin &&
         (origin.tagName === "INPUT" ||
@@ -280,20 +326,22 @@ export const FileTree: React.FC<FileTreeProps> = ({
         }
       } else if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
-        const prevIndex =
-          visualPos > 0 ? visualOrder[visualPos - 1] : undefined;
+        if (visualPos <= 0) {
+          return;
+        }
+        const prevIndex = visualOrder[visualPos - 1];
         if (prevIndex !== undefined) {
           onSelectFile(prevIndex);
         }
       } else if (e.key === "Home") {
         e.preventDefault();
-        const firstIndex = visualOrder[0];
+        const [firstIndex] = visualOrder;
         if (firstIndex !== undefined) {
           onSelectFile(firstIndex);
         }
       } else if (e.key === "End") {
         e.preventDefault();
-        const lastIndex = visualOrder[visualOrder.length - 1];
+        const lastIndex = visualOrder.at(-1);
         if (lastIndex !== undefined) {
           onSelectFile(lastIndex);
         }
@@ -377,7 +425,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
         if (
           event.key === "Enter" &&
           searchMatches.length > 0 &&
-          !isSearchPending
+          isSearchPending !== true
         ) {
           event.preventDefault();
           onStepSearchMatch?.(event.shiftKey ? -1 : 1);
@@ -397,127 +445,88 @@ export const FileTree: React.FC<FileTreeProps> = ({
     />
   ) : null;
 
-  return (
-    <aside
-      className="border-border/50 bg-card/30 flex flex-shrink-0 flex-col overflow-hidden border-r"
-      style={{ width: width ?? 256 }}
-    >
-      {/* Header — the view toggle owns the entire top row (full width). The
-          controls that used to share it render as PanelControlsRow above the
-          tree, below the All files entry. */}
-      <div
-        className="border-border/50 flex items-center border-b px-3"
-        style={{ height: "var(--panel-header-h)" }}
-      >
-        {searchQuery.trim() ? (
-          <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-            Results
-          </span>
-        ) : onSwitchToSections || onSwitchToCommits ? (
-          <PanelViewToggle
-            view={panelView}
-            showSections={!!onSwitchToSections}
-            showCommits={!!onSwitchToCommits}
-            onSelect={(view) => {
-              if (view === "sections") {
-                onSwitchToSections?.();
-              } else if (view === "commits") {
-                onSwitchToCommits?.();
-              } else {
-                onSwitchToTree?.();
-              }
-            }}
-          />
-        ) : (
-          <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-            Files
-          </span>
+  const renderWorktreePicker = () =>
+    ((!!worktrees && worktrees.length > 0 && !!onSelectWorktree) ||
+      (diffOptions && diffOptions.length > 0 && onSelectDiff)) && (
+      <div className="border-border/30 flex gap-2 border-b px-2 py-1.5">
+        {worktrees && worktrees.length > 0 && onSelectWorktree && (
+          <div className="min-w-0 flex-1">
+            <WorktreePicker
+              worktrees={worktrees}
+              activeWorktreePath={activeWorktreePath ?? null}
+              currentBranch={currentBranch}
+              onSelect={onSelectWorktree}
+              disabled={isLoadingDiff}
+            />
+          </div>
+        )}
+        {diffOptions && diffOptions.length > 0 && onSelectDiff && (
+          <div className="min-w-0 flex-1">
+            <DiffTypePicker
+              options={diffOptions}
+              activeDiffType={textOr(activeDiffType, "uncommitted")}
+              onSelect={onSelectDiff}
+              isLoading={isLoadingDiff}
+              hasBasePicker={!!onSelectBase && !!availableBranches}
+              activeBase={selectedBase}
+            />
+          </div>
         )}
       </div>
-
-      {/* Worktree + diff selectors — combined row when both present */}
-      {((worktrees && worktrees.length > 0 && onSelectWorktree) ||
-        (diffOptions && diffOptions.length > 0 && onSelectDiff)) && (
-        <div className="border-border/30 flex gap-2 border-b px-2 py-1.5">
-          {worktrees && worktrees.length > 0 && onSelectWorktree && (
-            <div className="min-w-0 flex-1">
-              <WorktreePicker
-                worktrees={worktrees}
-                activeWorktreePath={activeWorktreePath ?? null}
-                currentBranch={currentBranch}
-                onSelect={onSelectWorktree}
-                disabled={isLoadingDiff}
-              />
-            </div>
-          )}
-          {diffOptions && diffOptions.length > 0 && onSelectDiff && (
-            <div className="min-w-0 flex-1">
-              <DiffTypePicker
-                options={diffOptions}
-                activeDiffType={activeDiffType || "uncommitted"}
-                onSelect={onSelectDiff}
-                isLoading={isLoadingDiff}
-                hasBasePicker={!!onSelectBase && !!availableBranches}
-                activeBase={selectedBase}
-              />
-            </div>
-          )}
+    );
+  const renderEvoLogPicker = () =>
+    activeDiffType === "jj-evolog" &&
+    onSelectBase &&
+    hasText(selectedBase) &&
+    jjEvologs &&
+    jjEvologs.length >= 2 &&
+    hasText(detectedEvoBase) && (
+      <div className="border-border/30 flex items-center gap-2 border-b px-2 py-1.5">
+        <span className="text-muted-foreground flex-shrink-0 text-[10px] tracking-wide uppercase">
+          from evolution
+        </span>
+        <div className="min-w-0 flex-1">
+          <EvoLogPicker
+            entries={jjEvologs}
+            selectedCommitId={selectedBase}
+            detectedCommitId={detectedEvoBase}
+            onSelect={onSelectBase}
+            disabled={isLoadingDiff}
+          />
         </div>
-      )}
-
-      {/* Evolog picker — only shown when jj-evolog diff type is active */}
-      {activeDiffType === "jj-evolog" &&
-        onSelectBase &&
-        selectedBase &&
-        jjEvologs &&
-        jjEvologs.length >= 2 &&
-        detectedEvoBase && (
-          <div className="border-border/30 flex items-center gap-2 border-b px-2 py-1.5">
-            <span className="text-muted-foreground flex-shrink-0 text-[10px] tracking-wide uppercase">
-              from evolution
-            </span>
-            <div className="min-w-0 flex-1">
-              <EvoLogPicker
-                entries={jjEvologs}
-                selectedCommitId={selectedBase}
-                detectedCommitId={detectedEvoBase}
-                onSelect={onSelectBase}
-                disabled={isLoadingDiff}
-              />
-            </div>
-          </div>
-        )}
-
-      {/* Compare target picker — only relevant for base-dependent diff types (not evolog) */}
-      {activeDiffType !== "jj-evolog" &&
-        onSelectBase &&
-        selectedBase &&
-        detectedBase &&
-        availableBranches &&
-        activeDiffType &&
-        compareTarget?.diffTypes.includes(activeDiffType) && (
-          <div className="border-border/30 flex items-center gap-2 border-b px-2 py-1.5">
-            <span className="text-muted-foreground flex-shrink-0 text-[10px] tracking-wide uppercase">
-              {compareTarget.picker.rowLabel}
-            </span>
-            <div className="min-w-0 flex-1">
-              <BaseBranchPicker
-                availableBranches={availableBranches}
-                selectedBase={selectedBase}
-                detectedBase={detectedBase}
-                onSelectBase={onSelectBase}
-                disabled={isLoadingDiff}
-                copy={compareTarget.picker}
-                recentCommits={recentCommits}
-              />
-            </div>
-          </div>
-        )}
-
-      {/* File tree or search results */}
-      <OverlayScrollArea className="min-h-0 flex-1">
-        <div className="px-1 py-1">
-          {prOverviewNumber && prOverviewTitle && onSelectPROverview && (
+      </div>
+    );
+  const renderBaseBranchPicker = () =>
+    activeDiffType !== "jj-evolog" &&
+    onSelectBase &&
+    hasText(selectedBase) &&
+    hasText(detectedBase) &&
+    availableBranches &&
+    hasText(activeDiffType) &&
+    compareTarget?.diffTypes.includes(activeDiffType) === true && (
+      <div className="border-border/30 flex items-center gap-2 border-b px-2 py-1.5">
+        <span className="text-muted-foreground flex-shrink-0 text-[10px] tracking-wide uppercase">
+          {compareTarget.picker.rowLabel}
+        </span>
+        <div className="min-w-0 flex-1">
+          <BaseBranchPicker
+            availableBranches={availableBranches}
+            selectedBase={selectedBase}
+            detectedBase={detectedBase}
+            onSelectBase={onSelectBase}
+            disabled={isLoadingDiff}
+            copy={compareTarget.picker}
+            recentCommits={recentCommits}
+          />
+        </div>
+      </div>
+    );
+  const renderOverlayScrollArea = () => (
+    <OverlayScrollArea className="min-h-0 flex-1">
+      <div className="px-1 py-1">
+        {hasText(prOverviewNumber) &&
+          hasText(prOverviewTitle) &&
+          onSelectPROverview && (
             <SidebarActionRow
               active={isPROverviewActive}
               onClick={onSelectPROverview}
@@ -535,66 +544,73 @@ export const FileTree: React.FC<FileTreeProps> = ({
               </span>
             </SidebarActionRow>
           )}
-          {onSelectPRArtifacts && prArtifactCount !== undefined && (
-            <SidebarActionRow
-              active={isPRArtifactsActive}
-              onClick={onSelectPRArtifacts}
-              title="View attachments shared in this pull request or merge request"
-            >
-              <Paperclip className="h-3.5 w-3.5 flex-shrink-0" />
-              <span>Artifacts</span>
-              <span className="bg-muted text-muted-foreground ml-auto rounded px-1.5 py-0.5 font-mono text-[9px] tabular-nums">
-                {prArtifactCount}
-              </span>
-            </SidebarActionRow>
-          )}
-          {callFlowEnabled && onSelectCallFlow && (
-            <CallFlowRow
-              active={isCallFlowActive}
-              onClick={onSelectCallFlow}
-              count={callFlowCount}
-              loading={callFlowLoading}
-              error={callFlowError}
-            />
-          )}
-          {semanticDiffAvailable && onSelectSemanticDiff && (
-            <SemanticDiffRow
-              active={isSemanticDiffActive}
-              onClick={onSelectSemanticDiff}
-            />
-          )}
-          {onSelectAllFiles && (
-            <AllFilesRow
-              active={isAllFilesActive}
-              onClick={onSelectAllFiles}
-              additions={files.reduce((sum, file) => sum + file.additions, 0)}
-              deletions={files.reduce((sum, file) => sum + file.deletions, 0)}
-            />
-          )}
-          {panelControls}
-          {searchField}
+        {onSelectPRArtifacts && prArtifactCount !== undefined && (
+          <SidebarActionRow
+            active={isPRArtifactsActive}
+            onClick={onSelectPRArtifacts}
+            title="View attachments shared in this pull request or merge request"
+          >
+            <Paperclip className="h-3.5 w-3.5 flex-shrink-0" />
+            <span>Artifacts</span>
+            <span className="bg-muted text-muted-foreground ml-auto rounded px-1.5 py-0.5 font-mono text-[9px] tabular-nums">
+              {prArtifactCount}
+            </span>
+          </SidebarActionRow>
+        )}
+        {callFlowEnabled && onSelectCallFlow && (
+          <CallFlowRow
+            active={isCallFlowActive}
+            onClick={onSelectCallFlow}
+            count={callFlowCount}
+            loading={callFlowLoading}
+            error={callFlowError}
+          />
+        )}
+        {semanticDiffAvailable && onSelectSemanticDiff && (
+          <SemanticDiffRow
+            active={isSemanticDiffActive}
+            onClick={onSelectSemanticDiff}
+          />
+        )}
+        {onSelectAllFiles && (
+          <AllFilesRow
+            active={isAllFilesActive}
+            onClick={onSelectAllFiles}
+            additions={files.reduce((sum, file) => sum + file.additions, 0)}
+            deletions={files.reduce((sum, file) => sum + file.deletions, 0)}
+          />
+        )}
+        {panelControls}
+        {searchField}
 
-          {searchQuery.trim() ? (
-            isSearchPending ? (
+        {(() => {
+          if (searchQuery.trim()) {
+            const renderSearchResults = () =>
+              searchGroups.length > 0 ? (
+                searchGroups.map((group) => (
+                  <SearchFileGroup
+                    key={group.filePath}
+                    group={group}
+                    searchQuery={searchQuery}
+                    activeSearchMatchId={activeSearchMatchId ?? null}
+                    onSelectMatch={onSelectSearchMatch}
+                  />
+                ))
+              ) : (
+                <div className="text-muted-foreground/50 py-6 text-center text-xs">
+                  No matches found
+                </div>
+              );
+            return isSearchPending === true ? (
               <div className="text-muted-foreground/50 py-6 text-center text-xs">
                 Searching…
               </div>
-            ) : searchGroups.length > 0 ? (
-              searchGroups.map((group) => (
-                <SearchFileGroup
-                  key={group.filePath}
-                  group={group}
-                  searchQuery={searchQuery}
-                  activeSearchMatchId={activeSearchMatchId ?? null}
-                  onSelectMatch={onSelectSearchMatch}
-                />
-              ))
             ) : (
-              <div className="text-muted-foreground/50 py-6 text-center text-xs">
-                No matches found
-              </div>
-            )
-          ) : (
+              renderSearchResults()
+            );
+          }
+
+          return (
             <>
               {tree.map((node) => (
                 <FileTreeNodeItem
@@ -631,9 +647,70 @@ export const FileTree: React.FC<FileTreeProps> = ({
                 />
               ))}
             </>
-          )}
-        </div>
-      </OverlayScrollArea>
+          );
+        })()}
+      </div>
+    </OverlayScrollArea>
+  );
+  return (
+    <aside
+      className="border-border/50 bg-card/30 flex flex-shrink-0 flex-col overflow-hidden border-r"
+      style={{ width: width ?? 256 }}
+    >
+      {/* Header — the view toggle owns the entire top row (full width). The
+          controls that used to share it render as PanelControlsRow above the
+          tree, below the All files entry. */}
+      <div
+        className="border-border/50 flex items-center border-b px-3"
+        style={{ height: "var(--panel-header-h)" }}
+      >
+        {(() => {
+          if (searchQuery.trim()) {
+            return (
+              <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+                Results
+              </span>
+            );
+          }
+
+          if (onSwitchToSections || onSwitchToCommits) {
+            return (
+              <PanelViewToggle
+                view={panelView}
+                showSections={!!onSwitchToSections}
+                showCommits={!!onSwitchToCommits}
+                onSelect={(view) => {
+                  if (view === "sections") {
+                    onSwitchToSections?.();
+                  } else if (view === "commits") {
+                    onSwitchToCommits?.();
+                  } else {
+                    onSwitchToTree?.();
+                  }
+                }}
+              />
+            );
+          }
+
+          return (
+            <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+              Files
+            </span>
+          );
+        })()}
+      </div>
+
+      {/* Worktree + diff selectors — combined row when both present */}
+      {renderWorktreePicker()}
+
+      {/* Evolog picker — only shown when jj-evolog diff type is active */}
+      {renderEvoLogPicker()}
+
+      {/* Compare target picker — only relevant for base-dependent diff types (not evolog) */}
+      {renderBaseBranchPicker()}
+
+      {/* File tree or search results */}
+      {renderOverlayScrollArea()}
     </aside>
   );
 };
@@ -647,7 +724,7 @@ const highlightQuery = (text: string, query: string) => {
   }
   const regex = new RegExp(
     `(${trimmed.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")})`,
-    "gi"
+    "giu"
   );
   const parts = text.split(regex);
   // split with a capturing group puts matches at odd indices (1, 3, 5...)
@@ -669,7 +746,7 @@ export const SearchFileGroup: React.FC<{
   onSelectMatch?: ((matchId: string) => void) | undefined;
 }> = ({ group, searchQuery, activeSearchMatchId, onSelectMatch }) => {
   const [collapsed, setCollapsed] = useState(false);
-  const fileName = group.filePath.split("/").pop() || group.filePath;
+  const fileName = textOr(group.filePath.split("/").pop(), group.filePath);
   const dirPath = group.filePath.includes("/")
     ? group.filePath.slice(0, group.filePath.lastIndexOf("/"))
     : "";
@@ -678,6 +755,7 @@ export const SearchFileGroup: React.FC<{
     <div className="mb-1">
       {/* File header */}
       <button
+        type="button"
         className="hover:bg-muted group flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-xs transition-colors"
         onClick={() => {
           setCollapsed((prev) => !prev);
@@ -743,15 +821,22 @@ const SearchMatchRow: React.FC<{
   onSelect: () => void;
 }> = ({ match, searchQuery, isActive, onSelect }) => {
   const sideLabel = getReviewSearchSideLabel(match.side);
-  const sideColor =
-    match.side === "addition"
-      ? "text-success"
-      : match.side === "deletion"
-        ? "text-destructive"
-        : "text-muted-foreground/60";
+  const resolveSideColor = () => {
+    if (match.side === "addition") {
+      return "text-success";
+    }
+
+    if (match.side === "deletion") {
+      return "text-destructive";
+    }
+
+    return "text-muted-foreground/60";
+  };
+  const sideColor = resolveSideColor();
 
   return (
     <button
+      type="button"
       className={`flex w-full items-start gap-1.5 rounded-sm px-2 py-1 text-left font-mono text-xs transition-colors ${
         isActive
           ? "bg-primary/15 text-foreground"

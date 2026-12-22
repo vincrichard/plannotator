@@ -10,11 +10,11 @@
  */
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import { callArguments } from "../../../tests/helpers/source-text";
 
-const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf-8");
+const APP = readFileSync(path.join(import.meta.dir, "..", "app.tsx"), "utf-8");
 
 test("every /api/feedback post carries draftGeneration", () => {
   const calls = callArguments(APP, "fetch").filter((args) =>

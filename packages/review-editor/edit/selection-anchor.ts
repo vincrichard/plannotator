@@ -47,7 +47,7 @@ const countLines = (content: string): number => {
     return 0;
   }
   const lines = content.split("\n");
-  if (lines[lines.length - 1] === "") {
+  if (lines.at(-1) === "") {
     lines.pop();
   }
   return lines.length;
@@ -203,14 +203,9 @@ export const mapEditedRangeToPristine = (
           seg.origStart > 1 ? seg.origStart - 1 : clamp(seg.origStart);
         extend(anchor, anchor);
       }
-    } else if (hasOrigLines) {
-      // Pure deletion: occupies no edited lines. It sits strictly inside the
-      // selection only when highlighted lines exist on BOTH sides — i.e. the
-      // selection starts before the deletion point and ends at or after it.
-      if (s < seg.editStart && e >= seg.editStart) {
-        exact = false;
-        extend(seg.origStart, seg.origEnd);
-      }
+    } else if (hasOrigLines && s < seg.editStart && e >= seg.editStart) {
+      exact = false;
+      extend(seg.origStart, seg.origEnd);
     }
   }
 

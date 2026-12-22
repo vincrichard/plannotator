@@ -2,10 +2,12 @@ import type { CodeAnnotation } from "@plannotator/ui/types";
 import React, { useLayoutEffect, useRef, useState } from "react";
 
 import { commentCopyText } from "../utils/annotation-display";
+import { hasText } from "../utils/values";
 import { CommentActions } from "./comment-actions";
 import { CommentMeta } from "./comment-meta";
 import { DiscussionMarkdown } from "./discussion-response";
 import { FileNameChip } from "./file-name-chip";
+import { SelectableCard } from "./selectable-card";
 
 interface FileCommentBannerProps {
   /** File-scoped comments for ONE file (already filtered to scope === 'file'). */
@@ -55,7 +57,9 @@ export const FileCommentCard: React.FC<{
   // these cards live in Pierre's custom-header portal, whose height isn't auto-
   // observed; without this, expanding/editing overlaps the content below.
   const onHeightChangeRef = useRef(onHeightChange);
-  onHeightChangeRef.current = onHeightChange;
+  useLayoutEffect(() => {
+    onHeightChangeRef.current = onHeightChange;
+  });
   const prevLayoutRef = useRef({ collapsed, isEditing });
   // Layout effect (before paint) so the re-measure lands without a one-frame
   // overlap when the card grows/shrinks.
@@ -79,7 +83,8 @@ export const FileCommentCard: React.FC<{
   };
 
   return (
-    <div
+    <SelectableCard
+      actionLabel="Select comment"
       className={`review-comment group${isSelected ? " is-selected" : ""}`}
       data-annotation-id={comment.id}
       onClick={() => {
@@ -92,6 +97,8 @@ export const FileCommentCard: React.FC<{
             {/* Collapse toggle — always visible (primary affordance for reclaiming
                 space from a long comment), unlike the hover-revealed actions. */}
             <button
+              aria-label={collapsed ? "Expand comment" : "Collapse comment"}
+              type="button"
               className="text-muted-foreground hover:text-foreground hover:bg-muted -ml-0.5 flex-none rounded p-0.5 transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
@@ -135,59 +142,70 @@ export const FileCommentCard: React.FC<{
         </div>
       )}
 
-      {isEditing ? (
-        <div
-          className="mt-1"
-          onClick={(e) => {
-            e.stopPropagation();
-          }}
-        >
-          <textarea
-            autoFocus
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                setIsEditing(false);
-              } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                saveEdit();
-              }
-            }}
-            className="border-border bg-background focus:ring-primary/40 min-h-[80px] w-full resize-y rounded border p-2 text-xs leading-relaxed focus:ring-1 focus:outline-none"
-            placeholder="File comment (markdown supported)…"
-          />
-          <div className="mt-1 flex items-center justify-end gap-2">
-            <button
-              className="text-muted-foreground hover:text-foreground hover:bg-muted rounded px-2 py-1 text-xs"
-              onClick={() => {
-                setIsEditing(false);
+      {(() => {
+        if (isEditing) {
+          return (
+            <div
+              role="presentation"
+              className="mt-1"
+              onClick={(e) => {
+                e.stopPropagation();
               }}
             >
-              Cancel
-            </button>
-            <button
-              className="bg-primary/15 text-primary hover:bg-primary/25 rounded px-2 py-1 text-xs"
-              onClick={saveEdit}
-            >
-              Save
-            </button>
-          </div>
-        </div>
-      ) : comment.text ? (
-        collapsed ? (
-          <div className="review-comment-body text-muted-foreground/80 truncate">
-            {firstLine(comment.text)}
-          </div>
-        ) : (
-          <div className="max-h-[220px] overflow-y-auto">
-            <DiscussionMarkdown text={comment.text} />
-          </div>
-        )
-      ) : null}
+              <textarea
+                autoFocus
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setIsEditing(false);
+                  } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    saveEdit();
+                  }
+                }}
+                className="border-border bg-background focus:ring-primary/40 min-h-[80px] w-full resize-y rounded border p-2 text-xs leading-relaxed focus:ring-1 focus:outline-none"
+                placeholder="File comment (markdown supported)…"
+              />
+              <div className="mt-1 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted rounded px-2 py-1 text-xs"
+                  onClick={() => {
+                    setIsEditing(false);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="bg-primary/15 text-primary hover:bg-primary/25 rounded px-2 py-1 text-xs"
+                  onClick={saveEdit}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          );
+        }
+
+        if (hasText(comment.text)) {
+          return collapsed ? (
+            <div className="review-comment-body text-muted-foreground/80 truncate">
+              {firstLine(comment.text)}
+            </div>
+          ) : (
+            <div className="max-h-[220px] overflow-y-auto">
+              <DiscussionMarkdown text={comment.text} />
+            </div>
+          );
+        }
+
+        return null;
+      })()}
       {!isEditing && (
         <CommentActions
           onEdit={() => {
@@ -195,13 +213,15 @@ export const FileCommentCard: React.FC<{
             setIsEditing(true);
             setCollapsed(false);
           }}
-          copyText={comment.text ? commentCopyText(comment) : undefined}
+          copyText={
+            hasText(comment.text) ? commentCopyText(comment) : undefined
+          }
           onDelete={() => {
             onDelete(comment.id);
           }}
         />
       )}
-    </div>
+    </SelectableCard>
   );
 };
 

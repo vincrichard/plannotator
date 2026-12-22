@@ -4,9 +4,11 @@ import type { CommentAskAIHandler } from "@plannotator/ui/components/comment-pop
 
 import { buildContextualAIHandlers } from "./review-state-context";
 
+const onAskAIForComment: CommentAskAIHandler = () => {};
+
+const onAskAIForDescription: CommentAskAIHandler = () => {};
+
 describe("buildContextualAIHandlers", () => {
-  const onAskAIForDescription: CommentAskAIHandler = () => {};
-  const onAskAIForComment: CommentAskAIHandler = () => {};
   const handlers = { onAskAIForDescription, onAskAIForComment };
 
   test("omits contextual Ask AI actions when AI is unavailable", () => {

@@ -5,11 +5,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CallFlowInstallStatus } from "@plannotator/shared/call-flow-types";
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import {
+  repeatWhile,
+  requestUrl,
+  stubFetchFn,
+  must,
+  act,
+} from "../testing/helpers";
 import { useCallFlowInstall } from "./use-call-flow-install";
 
 const hasDom = typeof document !== "undefined";
@@ -40,17 +46,23 @@ const Harness = ({ onInstalled }: { onInstalled: () => Promise<void> }) => {
   );
 };
 
-async function render(onInstalled: () => Promise<void>) {
+const render = async (onInstalled: () => unknown) => {
   if (!host) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
-    root!.render(<Harness onInstalled={onInstalled} />);
+    must(root).render(
+      <Harness
+        onInstalled={async () => {
+          await onInstalled();
+        }}
+      />
+    );
     await Promise.resolve();
   });
-}
+};
 
 const clickInstall = async () => {
   await act(async () => {
@@ -60,13 +72,19 @@ const clickInstall = async () => {
 };
 
 const waitForState = async (state: string) => {
-  for (let attempt = 0; attempt < 300; attempt += 1) {
-    if (host?.querySelector("[data-state]")?.textContent === state) {
-      return;
+  const ready = () =>
+    host?.querySelector("[data-state]")?.textContent === state;
+  await repeatWhile(
+    300,
+    () => !ready(),
+    async () => {
+      await act(async () => {
+        await Bun.sleep(5);
+      });
     }
-    await act(async () => {
-      await Bun.sleep(5);
-    });
+  );
+  if (ready()) {
+    return;
   }
   throw new Error(`Timed out waiting for install state ${state}`);
 };
@@ -75,7 +93,7 @@ const jsonResponse = (
   payload: CallFlowInstallStatus | { error: string },
   status = 200
 ): Response =>
-  new Response(JSON.stringify(payload), {
+  Response.json(payload, {
     status,
     headers: { "content-type": "application/json" },
   });
@@ -83,7 +101,7 @@ const jsonResponse = (
 afterEach(async () => {
   globalThis.fetch = originalFetch;
   if (root) {
-    await act(async () => root?.unmount());
+    await act(() => root?.unmount());
   }
   root = null;
   host?.remove();
@@ -100,8 +118,8 @@ describe("useCallFlowInstall", () => {
         stage: "downloading",
         languageIds: ["javascript-typescript"],
       };
-      globalThis.fetch = stubFetchFn(async (input, init) => {
-        const url = String(input);
+      globalThis.fetch = stubFetchFn((input, init) => {
+        const url = requestUrl(input);
         requests.push({ url, method: init?.method ?? "GET" });
         if (url.includes("/api/call-flow/install-status")) {
           return jsonResponse(statusPayload);
@@ -114,7 +132,7 @@ describe("useCallFlowInstall", () => {
       });
 
       let installedCalls = 0;
-      await render(async () => {
+      await render(() => {
         installedCalls += 1;
       });
       expect(host?.querySelector("[data-state]")?.textContent).toBe("idle");
@@ -136,16 +154,15 @@ describe("useCallFlowInstall", () => {
         stage: "building",
         languageIds: ["javascript-typescript"],
       };
-      for (
-        let attempt = 0;
-        attempt < 300 &&
-        host?.querySelector("[data-stage]")?.textContent !== "building";
-        attempt += 1
-      ) {
-        await act(async () => {
-          await Bun.sleep(5);
-        });
-      }
+      await repeatWhile(
+        300,
+        () => host?.querySelector("[data-stage]")?.textContent !== "building",
+        async () => {
+          await act(async () => {
+            await Bun.sleep(5);
+          });
+        }
+      );
       expect(host?.querySelector("[data-stage]")?.textContent).toBe("building");
 
       statusPayload = { state: "done", languageIds: ["javascript-typescript"] };
@@ -170,8 +187,7 @@ describe("useCallFlowInstall", () => {
     "surfaces a failed start as error and retries with a fresh POST",
     async () => {
       let posts = 0;
-      globalThis.fetch = stubFetchFn(async (input, init) => {
-        const url = String(input);
+      globalThis.fetch = stubFetchFn((input, init) => {
         if ((init?.method ?? "GET") === "POST") {
           posts += 1;
           if (posts === 1) {
@@ -194,7 +210,7 @@ describe("useCallFlowInstall", () => {
       });
 
       let installedCalls = 0;
-      await render(async () => {
+      await render(() => {
         installedCalls += 1;
       });
       await clickInstall();
@@ -214,11 +230,11 @@ describe("useCallFlowInstall", () => {
   test.skipIf(!hasDom)(
     "retries the read-only advert handoff after a transient failure",
     async () => {
-      globalThis.fetch = stubFetchFn(async () =>
+      globalThis.fetch = stubFetchFn(() =>
         jsonResponse({ state: "done", languageIds: ["python"] })
       );
       let reconciliations = 0;
-      await render(async () => {
+      await render(() => {
         reconciliations += 1;
         if (reconciliations < 3) {
           throw new Error("transient refresh failure");
@@ -226,15 +242,15 @@ describe("useCallFlowInstall", () => {
       });
       await clickInstall();
       await waitForState("done");
-      for (
-        let attempt = 0;
-        attempt < 100 && reconciliations < 3;
-        attempt += 1
-      ) {
-        await act(async () => {
-          await Bun.sleep(5);
-        });
-      }
+      await repeatWhile(
+        100,
+        () => reconciliations < 3,
+        async () => {
+          await act(async () => {
+            await Bun.sleep(5);
+          });
+        }
+      );
       expect(reconciliations).toBe(3);
     }
   );
@@ -242,11 +258,11 @@ describe("useCallFlowInstall", () => {
   test.skipIf(!hasDom)(
     "stops reconciliation after ten failures and exposes a quiet retry state",
     async () => {
-      globalThis.fetch = stubFetchFn(async () =>
+      globalThis.fetch = stubFetchFn(() =>
         jsonResponse({ state: "done", languageIds: ["python"] })
       );
       let reconciliations = 0;
-      await render(async () => {
+      await render(() => {
         reconciliations += 1;
         throw new Error("store remains incomplete");
       });
@@ -267,7 +283,7 @@ describe("useCallFlowInstall", () => {
     "keeps polling after a transient non-2xx status response",
     async () => {
       let polls = 0;
-      globalThis.fetch = stubFetchFn(async (input, init) => {
+      globalThis.fetch = stubFetchFn((input, init) => {
         if ((init?.method ?? "GET") === "POST") {
           return jsonResponse({
             state: "running",
@@ -275,7 +291,7 @@ describe("useCallFlowInstall", () => {
             languageIds: ["python"],
           });
         }
-        if (String(input).includes("/api/call-flow/install-status")) {
+        if (requestUrl(input).includes("/api/call-flow/install-status")) {
           polls += 1;
           if (polls === 1) {
             return jsonResponse({ error: "temporary status failure" }, 500);
@@ -285,7 +301,7 @@ describe("useCallFlowInstall", () => {
         return jsonResponse({ state: "done", languageIds: ["python"] });
       });
       let installedCalls = 0;
-      await render(async () => {
+      await render(() => {
         installedCalls += 1;
       });
       await clickInstall();

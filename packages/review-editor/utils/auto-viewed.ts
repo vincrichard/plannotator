@@ -238,9 +238,9 @@ export class AutoViewedTracker {
 export const AUTO_VIEW_SYNC_BATCH_MS = 2000;
 
 export interface ViewedSyncBatcher {
-  add(paths: string[]): void;
-  flush(): void;
-  dispose(): void;
+  add: (paths: string[]) => void;
+  flush: () => void;
+  dispose: () => void;
 }
 
 export const createViewedSyncBatcher = (

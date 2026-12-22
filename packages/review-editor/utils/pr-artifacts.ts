@@ -4,6 +4,9 @@ import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
 import { marked } from "marked";
 import type { Token } from "marked";
 
+import { fnvHex } from "../../core/source-line";
+import { textOr } from "./values";
+
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "mov"]);
 const HTML_EXTENSIONS = new Set(["html", "htm"]);
@@ -61,10 +64,11 @@ interface HarvestSource {
 }
 
 const IMG_TAG_RE = /<img\b[^>]*>/giu;
-const SRC_ATTR_RE = /\bsrc\s*=\s*["']([^"']+)["']/iu;
-const ALT_ATTR_RE = /\balt\s*=\s*["']([^"']*)["']/iu;
-const VIDEO_SRC_RE = /<(?:video|source)\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/giu;
-const A_HREF_RE = /<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']/giu;
+const SRC_ATTR_RE = /\bsrc\s*=\s*["'](?<src>[^"']+)["']/iu;
+const ALT_ATTR_RE = /\balt\s*=\s*["'](?<alt>[^"']*)["']/iu;
+const VIDEO_SRC_RE =
+  /<(?:video|source)\b[^>]*?\bsrc\s*=\s*["'](?<src>[^"']+)["']/giu;
+const A_HREF_RE = /<a\b[^>]*?\bhref\s*=\s*["'](?<href>[^"']+)["']/giu;
 
 const decodeHtmlAttributeValue = (value: string): string =>
   value.replaceAll(/&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/giu, (entity) => {
@@ -86,7 +90,7 @@ const decodeHtmlAttributeValue = (value: string): string =>
     }
     const numeric = normalized.startsWith("&#x")
       ? Number.parseInt(normalized.slice(3, -1), 16)
-      : Number.parseInt(normalized.slice(2, -1), 10);
+      : Number(normalized.slice(2, -1));
     return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
       ? String.fromCodePoint(numeric)
       : entity;
@@ -128,26 +132,33 @@ const collectRefs = (markdown: string): RawArtifactRef[] => {
   }
   const refs: RawArtifactRef[] = [];
   const tokens = marked.lexer(markdown, { gfm: true });
-  marked.walkTokens(tokens, (token: Token) => {
+  void marked.walkTokens(tokens, (token: Token) => {
     switch (token.type) {
       case "image": {
         refs.push({
-          url: decodeHtmlAttributeValue(token.href),
-          label: token.text ?? "",
+          url: decodeHtmlAttributeValue(
+            typeof token.href === "string" ? token.href : ""
+          ),
+          label: typeof token.text === "string" ? token.text : "",
           authoredAs: "image",
         });
         break;
       }
       case "link": {
         refs.push({
-          url: decodeHtmlAttributeValue(token.href),
-          label: token.text ?? "",
+          url: decodeHtmlAttributeValue(
+            typeof token.href === "string" ? token.href : ""
+          ),
+          label: typeof token.text === "string" ? token.text : "",
           authoredAs: "link",
         });
         break;
       }
       case "html": {
         refs.push(...refsFromHtml(token.raw));
+        break;
+      }
+      default: {
         break;
       }
     }
@@ -199,8 +210,10 @@ const classifyArtifactUrl = (
   authoredAs: AuthoredAs,
   metadata: PRMetadata
 ): PRArtifactKind | null => {
-  const urlExtension = /\.([a-z0-9]+)$/u.exec(url.pathname.toLowerCase())?.[1];
-  const labelExtension = /\.([a-z0-9]+)$/u.exec(
+  const urlExtension = /\.(?<extension>[a-z0-9]+)$/u.exec(
+    url.pathname.toLowerCase()
+  )?.[1];
+  const labelExtension = /\.(?<extension>[a-z0-9]+)$/u.exec(
     label.trim().toLowerCase()
   )?.[1];
   const extension =
@@ -246,7 +259,7 @@ const classifyArtifactUrl = (
 const stripControlCharacters = (value: string): string => {
   let result = "";
   for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
+    const code = value.at(i)?.codePointAt(0) ?? 0;
     if (code > 0x1f && code !== 0x7f) {
       result += value[i];
     }
@@ -268,7 +281,7 @@ const artifactName = (ref: RawArtifactRef, url: URL): string => {
   if (label !== "" && label !== ref.url) {
     return sanitizeArtifactName(label);
   }
-  const filename = url.pathname.split("/").filter(Boolean).at(-1);
+  const filename = url.pathname.split("/").findLast((part) => part.length > 0);
   if (filename !== undefined) {
     try {
       return sanitizeArtifactName(decodeURIComponent(filename));
@@ -303,14 +316,7 @@ const artifactDedupeKey = (url: URL, metadata: PRMetadata): string => {
   return query === "" ? pathKey : `${pathKey}?${query}`;
 };
 
-const fnv1aHex = (input: string): string => {
-  let hash = 0x81_1c_9d_c5;
-  for (let index = 0; index < input.length; index += 1) {
-    hash ^= input.charCodeAt(index);
-    hash = Math.imul(hash, 0x01_00_01_93);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-};
+const fnv1aHex = (input: string) => fnvHex(input, 0x81_1c_9d_c5, 0x01_00_01_93);
 
 const conversationTimestamp = (source: HarvestSource): string =>
   source.provenance.surface === "description"
@@ -337,7 +343,7 @@ const buildSources = (metadata: PRMetadata, context: PRContext) => {
       provenance: {
         surface: "review",
         authorLogin: review.author,
-        sourceUrl: review.url || metadata.url,
+        sourceUrl: textOr(review.url, metadata.url),
         createdAt: review.submittedAt,
         refId: review.id,
       },
@@ -355,7 +361,7 @@ const buildSources = (metadata: PRMetadata, context: PRContext) => {
         },
       }))
     ),
-  ].sort(
+  ].toSorted(
     (left, right) =>
       conversationTimestamp(right).localeCompare(conversationTimestamp(left)) ||
       conversationRefId(right).localeCompare(conversationRefId(left))

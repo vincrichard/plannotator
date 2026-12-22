@@ -17,9 +17,9 @@ import { useReviewStateOptional } from "./review-state-context";
  * setting is global). Scoping it to the diff-bearing group is a later refinement
  * if splitting proves it noisy.
  */
-export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
-  props
-) => {
+export const ReviewDockRightActions: React.FC<
+  Pick<IDockviewHeaderActionsProps, "activePanel">
+> = (props) => {
   const storedDiffStyle = useConfigValue("diffStyle");
   const state = useReviewStateOptional();
 
@@ -28,7 +28,7 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
   // hit geometry overlap the first file header below. Keep this dense control
   // cluster on fine-pointer layouts; compact review exposes display settings
   // through the ordinary Settings surface instead.
-  if (state?.isCompactTouchLayout) {
+  if (state?.isCompactTouchLayout === true) {
     return null;
   }
 
@@ -45,10 +45,10 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
 
   return (
     <div className="flex h-full items-center gap-1 pr-2 pl-1">
-      {showCollapseAll && state && (
+      {showCollapseAll && (
         <button
           type="button"
-          onClick={state.onToggleAllFilesCollapsed}
+          {...{ onClick: state.onToggleAllFilesCollapsed }}
           className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-md p-1.5 transition-colors"
           title={
             state.allFilesAllCollapsed
@@ -86,6 +86,7 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
       )}
       <div className="bg-muted flex items-center gap-1 rounded-lg p-0.5">
         <button
+          type="button"
           onClick={() => {
             setDiffStyle("split");
           }}
@@ -98,6 +99,7 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
           Split
         </button>
         <button
+          type="button"
           onClick={() => {
             setDiffStyle("unified");
           }}

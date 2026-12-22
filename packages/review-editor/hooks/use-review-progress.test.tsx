@@ -1,47 +1,79 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
-import React, { act, useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-import { stubFetchFn } from "../testing/helpers";
+import {
+  inSequence,
+  requestObject,
+  requestUrl,
+  stubFetchFn,
+  must,
+  act,
+  actSync,
+} from "../testing/helpers";
+import { isRecord } from "../utils/values";
 import { useReviewProgress } from "./use-review-progress";
 
 const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
-let originalFetch: typeof fetch;
+let originalFetch: typeof fetch | undefined;
 let api: ReturnType<typeof useReviewProgress>;
 let viewed: Set<string>;
 let suppressed: Set<string>;
 const restoreMocks: (() => void)[] = [];
 
 const Harness = ({ id }: { id: string }) => {
-  const [files, setViewedFiles] = useState(new Set<string>());
+  const [files, setFiles] = useState(new Set<string>());
   const [suppressedFiles, setSuppressedFiles] = useState(new Set<string>());
-  viewed = files;
-  suppressed = suppressedFiles;
-  api = useReviewProgress({
+  const currentViewed = files;
+  useLayoutEffect(() => {
+    viewed = currentViewed;
+  });
+  const currentSuppressed = suppressedFiles;
+  useLayoutEffect(() => {
+    suppressed = currentSuppressed;
+  });
+  const currentApi = useReviewProgress({
     snapshotId: id,
     contextKey: "review",
     enabled: true,
-    setViewedFiles,
+    setViewedFiles: setFiles,
     setSuppressedFiles,
+  });
+  useLayoutEffect(() => {
+    api = currentApi;
   });
   return null;
 };
 
-async function render(id: string) {
+const render = async (id: string) => {
   if (!host) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   }
-  await act(async () => {
-    root!.render(<Harness id={id} />);
+  await act(() => {
+    must(root).render(<Harness id={id} />);
   });
-}
+};
 
+const requestChanges = (body: unknown): unknown[] => {
+  const { changes } = requestObject(body);
+  if (!Array.isArray(changes)) {
+    throw new TypeError("Expected progress changes");
+  }
+  return changes;
+};
+const viewedChange = (body: unknown) => {
+  const [change] = requestChanges(body);
+  if (!isRecord(change) || typeof change.viewed !== "boolean") {
+    throw new Error("Expected a viewed change");
+  }
+  return change.viewed;
+};
 const payload = (viewedFiles: string[] = []) => ({
   available: true,
   key: "scope",
@@ -52,14 +84,14 @@ const payload = (viewedFiles: string[] = []) => ({
 
 afterEach(async () => {
   if (root) {
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
   }
   root = null;
   host?.remove();
   host = null;
-  if (originalFetch) {
+  if (originalFetch !== undefined) {
     globalThis.fetch = originalFetch;
   }
   for (const restore of restoreMocks.splice(0)) {
@@ -67,22 +99,79 @@ afterEach(async () => {
   }
 });
 
+const testStalledLoad = (stalledAt: "headers" | "body") => {
+  test(`a load stalled at ${stalledAt} times out, preserves marks and can recover`, async () => {
+    originalFetch = globalThis.fetch;
+    const controllers: AbortController[] = [];
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      return controller.signal;
+    });
+    restoreMocks.push(() => {
+      timeout.mockRestore();
+    });
+    let stalled = false;
+    globalThis.fetch = stubFetchFn(
+      async (_url: unknown, options?: RequestInit) => {
+        if (!stalled) {
+          return Response.json(payload(["a.ts"]));
+        }
+        const { promise, reject } = Promise.withResolvers<Response>();
+        must(must(options).signal).addEventListener(
+          "abort",
+          () => {
+            reject(must(must(options).signal).reason);
+          },
+          { once: true }
+        );
+        const pending = promise;
+        if (stalledAt === "headers") {
+          return await pending;
+        }
+        return Object.assign(Response.json({}), {
+          json: async () => await pending,
+        });
+      }
+    );
+    await render("one");
+    stalled = true;
+    await render("two");
+    await act(async () => {
+      const flushed = api.flush();
+      must(controllers.at(-1)).abort(
+        new DOMException("Timed out", "TimeoutError")
+      );
+      await flushed;
+    });
+    expect(api.status).toBe("error");
+    expect([...viewed]).toEqual(["a.ts"]);
+    stalled = false;
+    await act(async () => {
+      await api.flush();
+    });
+    expect(api.status).toBe("ready");
+  });
+};
 describe.if(hasDom)("durable review progress binding", () => {
   test("a late restoration cannot undo a click made while loading, and flush includes its save", async () => {
     originalFetch = globalThis.fetch;
-    let resolveLoad!: (response: Response) => void;
-    const requests: any[] = [];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method === "POST") {
-        requests.push(JSON.parse(String(options.body)));
-        return Response.json({ ok: true });
-      }
-      return await new Promise<Response>((resolve) => {
+    let resolveLoad: (response: Response) => void;
+    const requests: unknown[] = [];
+    globalThis.fetch = stubFetchFn(
+      async (_url: unknown, options?: RequestInit) => {
+        if (options?.method === "POST") {
+          requests.push(requestObject(options.body));
+          return Response.json({ ok: true });
+        }
+        const { promise, resolve } = Promise.withResolvers<Response>();
         resolveLoad = resolve;
-      });
-    }) as typeof fetch;
+
+        return await promise;
+      }
+    );
     await render("one");
-    act(() => {
+    actSync(() => {
       api.persistViewed(["a.ts"], false);
     });
     await act(async () => {
@@ -101,19 +190,20 @@ describe.if(hasDom)("durable review progress binding", () => {
   test("old-snapshot loads cannot restore marks into the new review", async () => {
     originalFetch = globalThis.fetch;
     const loads = new Map<string, (response: Response) => void>();
-    globalThis.fetch = (async (url: string) =>
-      await new Promise<Response>((resolve) => {
-        loads.set(url, resolve);
-      })) as typeof fetch;
+    globalThis.fetch = stubFetchFn(async (input) => {
+      const { promise, resolve } = Promise.withResolvers<Response>();
+      loads.set(requestUrl(input), resolve);
+      return await promise;
+    });
     await render("one");
     await render("two");
-    await act(async () => {
-      loads.get("/api/review-progress?snapshot=two")!(
+    await act(() => {
+      must(loads.get("/api/review-progress?snapshot=two"))(
         Response.json(payload(["b.ts"]))
       );
     });
-    await act(async () => {
-      loads.get("/api/review-progress?snapshot=one")!(
+    await act(() => {
+      must(loads.get("/api/review-progress?snapshot=one"))(
         Response.json(payload(["a.ts"]))
       );
     });
@@ -122,22 +212,25 @@ describe.if(hasDom)("durable review progress binding", () => {
 
   test("rapid viewed/unviewed updates are written in order", async () => {
     originalFetch = globalThis.fetch;
-    let finishFirst!: (response: Response) => void;
+    let finishFirst: (response: Response) => void;
     const written: boolean[] = [];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") {
-        return Response.json(payload());
-      }
-      written.push(JSON.parse(String(options.body)).changes[0].viewed);
-      if (written.length === 1) {
-        return await new Promise<Response>((resolve) => {
+    globalThis.fetch = stubFetchFn(
+      async (_url: unknown, options?: RequestInit) => {
+        if (options?.method !== "POST") {
+          return Response.json(payload());
+        }
+        written.push(viewedChange(options.body));
+        if (written.length === 1) {
+          const { promise, resolve } = Promise.withResolvers<Response>();
           finishFirst = resolve;
-        });
+
+          return await promise;
+        }
+        return Response.json({ ok: true });
       }
-      return Response.json({ ok: true });
-    }) as typeof fetch;
+    );
     await render("one");
-    await act(async () => {
+    await act(() => {
       api.persistViewed(["a.ts"], true);
       api.persistViewed(["a.ts"], false);
     });
@@ -153,9 +246,9 @@ describe.if(hasDom)("durable review progress binding", () => {
     originalFetch = globalThis.fetch;
     let outcome: "ready" | "error" | "unsupported" = "ready";
     const writes: boolean[] = [];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
+    globalThis.fetch = stubFetchFn((_url: unknown, options?: RequestInit) => {
       if (options?.method === "POST") {
-        writes.push(JSON.parse(String(options.body)).changes[0].viewed);
+        writes.push(viewedChange(options.body));
         return Response.json({ ok: true });
       }
       if (outcome === "error") {
@@ -165,7 +258,7 @@ describe.if(hasDom)("durable review progress binding", () => {
         return Response.json({ available: false });
       }
       return Response.json(payload(["a.ts"]));
-    }) as typeof fetch;
+    });
     await render("one");
     outcome = "unsupported";
     await render("two");
@@ -175,7 +268,7 @@ describe.if(hasDom)("durable review progress binding", () => {
     await render("three");
     expect(api.status).toBe("error");
     expect([...viewed]).toEqual(["a.ts"]);
-    await act(async () => {
+    await act(() => {
       api.persistViewed(["a.ts"], false);
     });
     expect(api.status).toBe("error");
@@ -191,15 +284,15 @@ describe.if(hasDom)("durable review progress binding", () => {
   test("a failed write is retried before leaving, without reversing later edits", async () => {
     originalFetch = globalThis.fetch;
     const writes: boolean[] = [];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
+    globalThis.fetch = stubFetchFn((_url: unknown, options?: RequestInit) => {
       if (options?.method !== "POST") {
         return Response.json(payload());
       }
-      writes.push(JSON.parse(String(options.body)).changes[0].viewed);
+      writes.push(viewedChange(options.body));
       return new Response("", { status: writes.length === 1 ? 500 : 200 });
-    }) as typeof fetch;
+    });
     await render("one");
-    await act(async () => {
+    await act(() => {
       api.persistViewed(["a.ts"], false);
     });
     await act(async () => {
@@ -211,7 +304,7 @@ describe.if(hasDom)("durable review progress binding", () => {
   test("an explicit uncheck remains suppressed after an in-session content refresh", async () => {
     originalFetch = globalThis.fetch;
     let first = true;
-    globalThis.fetch = stubFetchFn(async () => {
+    globalThis.fetch = stubFetchFn(() => {
       const data = { ...payload(), suppressedFiles: first ? ["a.ts"] : [] };
       first = false;
       return Response.json(data);
@@ -223,58 +316,7 @@ describe.if(hasDom)("durable review progress binding", () => {
   });
 
   for (const stalledAt of ["headers", "body"] as const) {
-    test(`a load stalled at ${stalledAt} times out, preserves marks and can recover`, async () => {
-      originalFetch = globalThis.fetch;
-      const controllers: AbortController[] = [];
-      const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => {
-        const controller = new AbortController();
-        controllers.push(controller);
-        return controller.signal;
-      });
-      restoreMocks.push(() => {
-        timeout.mockRestore();
-      });
-      let stalled = false;
-      globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-        if (!stalled) {
-          return Response.json(payload(["a.ts"]));
-        }
-        const pending = new Promise<Response>((_resolve, reject) => {
-          options!.signal!.addEventListener(
-            "abort",
-            () => {
-              reject(options!.signal!.reason);
-            },
-            { once: true }
-          );
-        });
-        if (stalledAt === "headers") {
-          return await pending;
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: () => pending,
-        } as unknown as Response;
-      }) as typeof fetch;
-      await render("one");
-      stalled = true;
-      await render("two");
-      await act(async () => {
-        const flushed = api.flush();
-        controllers
-          .at(-1)!
-          .abort(new DOMException("Timed out", "TimeoutError"));
-        await flushed;
-      });
-      expect(api.status).toBe("error");
-      expect([...viewed]).toEqual(["a.ts"]);
-      stalled = false;
-      await act(async () => {
-        await api.flush();
-      });
-      expect(api.status).toBe("ready");
-    });
+    testStalledLoad(stalledAt);
   }
 
   test("flush has one deadline for a stalled write queue and keeps failed edits retryable", async () => {
@@ -282,17 +324,21 @@ describe.if(hasDom)("durable review progress binding", () => {
     const realSetTimeout = globalThis.setTimeout;
     let expireFlush: (() => void) | undefined;
     // Fire only the flush budget manually; React keeps its normal timers.
-    const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
-      callback: () => void,
-      delay?: number,
-      ...args: unknown[]
-    ) => {
-      if (delay === 5000) {
-        expireFlush = callback;
-        return realSetTimeout(() => {}, 60_000);
-      }
-      return realSetTimeout(callback, delay, ...args);
-    }) as typeof setTimeout);
+    const timer = spyOn(globalThis, "setTimeout").mockImplementation(
+      new Proxy(realSetTimeout, {
+        apply(target, receiver, args: unknown[]) {
+          const [notify, delay] = args;
+          if (delay === 5000 && typeof notify === "function") {
+            expireFlush = () => {
+              Reflect.apply(notify, undefined, []);
+            };
+            return target(() => {}, 60_000);
+          }
+          const timerId: unknown = Reflect.apply(target, receiver, args);
+          return timerId;
+        },
+      })
+    );
     restoreMocks.push(() => {
       timer.mockRestore();
     });
@@ -309,39 +355,42 @@ describe.if(hasDom)("durable review progress binding", () => {
     });
     let stalled = true;
     const writes: boolean[] = [];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") {
-        return Response.json(payload());
-      }
-      writes.push(JSON.parse(String(options.body)).changes[0].viewed);
-      if (!stalled) {
-        return Response.json({ ok: true });
-      }
-      return await new Promise<Response>((_resolve, reject) => {
-        options.signal!.addEventListener(
+    globalThis.fetch = stubFetchFn(
+      async (_url: unknown, options?: RequestInit) => {
+        if (options?.method !== "POST") {
+          return Response.json(payload());
+        }
+        writes.push(viewedChange(options.body));
+        if (!stalled) {
+          return Response.json({ ok: true });
+        }
+        const { promise, reject } = Promise.withResolvers<Response>();
+        must(options.signal).addEventListener(
           "abort",
           () => {
-            reject(options.signal!.reason);
+            reject(must(options.signal).reason);
           },
           { once: true }
         );
-      });
-    }) as typeof fetch;
+
+        return await promise;
+      }
+    );
     await render("one");
-    await act(async () => {
+    await act(() => {
       api.persistViewed(["a.ts"], true);
       api.persistViewed(["a.ts"], false);
     });
     await act(async () => {
       const flushed = api.flush();
-      expireFlush!();
+      must(expireFlush)();
       await flushed;
     });
     // The review action has been released even though the first POST is pending.
     expect(writes).toEqual([true]);
     stalled = false;
     await act(async () => {
-      abortRequest!();
+      must(abortRequest)();
       await api.flush();
     });
     expect(writes).toEqual([true, false]);
@@ -351,16 +400,16 @@ describe.if(hasDom)("durable review progress binding", () => {
     originalFetch = globalThis.fetch;
     const paths = Array.from({ length: 6000 }, (_, i) => `f${i}.ts`);
     const sizes: number[] = [];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
+    globalThis.fetch = stubFetchFn((_url: unknown, options?: RequestInit) => {
       if (options?.method === "POST") {
-        sizes.push(JSON.parse(String(options.body)).changes.length);
+        sizes.push(requestChanges(options.body).length);
         return Response.json({ ok: true });
       }
       return Response.json({
         ...payload(),
         fingerprints: Object.fromEntries(paths.map((p) => [p, p])),
       });
-    }) as typeof fetch;
+    });
     await render("one");
     await act(async () => {
       api.persistViewed(paths, true);
@@ -374,7 +423,7 @@ describe.if(hasDom)("durable review progress binding", () => {
   test("edits the server rejects as invalid are dropped, not retried forever", async () => {
     originalFetch = globalThis.fetch;
     let posts = 0;
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
+    globalThis.fetch = stubFetchFn((_url: unknown, options?: RequestInit) => {
       if (options?.method !== "POST") {
         return Response.json(payload());
       }
@@ -383,9 +432,9 @@ describe.if(hasDom)("durable review progress binding", () => {
         { error: "Invalid viewed-file update" },
         { status: 400 }
       );
-    }) as typeof fetch;
+    });
     await render("one");
-    await act(async () => {
+    await act(() => {
       api.persistViewed(["a.ts"], true);
     });
     await act(async () => {
@@ -405,24 +454,22 @@ describe.if(hasDom)("durable review progress binding", () => {
       errors.mockRestore();
     });
     const outcomes = [500, 200, 500];
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
+    globalThis.fetch = stubFetchFn((_url: unknown, options?: RequestInit) => {
       if (options?.method !== "POST") {
         return Response.json(payload());
       }
       return new Response("{}", { status: outcomes.shift() ?? 200 });
-    }) as typeof fetch;
+    });
     await render("one");
-    for (const viewed of [true, false, true]) {
+    await inSequence([true, false, true], async (isViewed) => {
       await act(async () => {
-        api.persistViewed(["b.ts"], viewed);
+        api.persistViewed(["b.ts"], isViewed);
         await Promise.resolve();
       });
       await act(async () => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 0);
-        });
+        await Bun.sleep(0);
       });
-    }
+    });
     expect(errors).toHaveBeenCalledTimes(2);
   });
 });

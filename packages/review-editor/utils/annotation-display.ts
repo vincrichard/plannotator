@@ -4,6 +4,8 @@ import type {
   DiffAnnotationMetadata,
 } from "@plannotator/ui/types";
 
+import { hasText } from "./values";
+
 /** A code annotation's scope, defaulting to 'line' for older/external data. */
 export const annotationScope = (a: CodeAnnotation): CodeAnnotationScope =>
   a.scope ?? "line";
@@ -36,7 +38,7 @@ export const commentCopyText = (
   a: CodeAnnotation,
   scope: CodeAnnotationScope = annotationScope(a)
 ): string =>
-  `${copyLocationPrefix(a, scope)}${a.text ?? ""}${a.reasoning ? `\n\nReasoning: ${a.reasoning}` : ""}`;
+  `${copyLocationPrefix(a, scope)}${a.text ?? ""}${hasText(a.reasoning) ? `\n\nReasoning: ${a.reasoning}` : ""}`;
 
 /**
  * Project a line-scoped CodeAnnotation into the @pierre/diffs line-annotation
@@ -67,5 +69,5 @@ export const lineAnnotationMetadata = (
     ? {}
     : { reviewProfileLabel: ann.reviewProfileLabel }),
   ...(ann.source === undefined ? {} : { source: ann.source }),
-  ...(ann.text ? { copyText: commentCopyText(ann) } : {}),
+  ...(hasText(ann.text) ? { copyText: commentCopyText(ann) } : {}),
 });

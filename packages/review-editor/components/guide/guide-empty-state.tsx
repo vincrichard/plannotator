@@ -11,7 +11,6 @@ import {
 } from "@plannotator/ui/components/agents-tab";
 import { ModelSourceHint } from "@plannotator/ui/components/model-source-hint";
 import type { AgentLaunchParams } from "@plannotator/ui/hooks/use-agent-jobs";
-import type { ReviewEngine } from "@plannotator/ui/hooks/use-agent-settings";
 // Claude/Codex options come from the same discovered catalogs AgentsTab and
 // Ask AI use (useGuideLaunch → useModelCatalogs).
 import {
@@ -22,7 +21,21 @@ import type { AgentCapabilities } from "@plannotator/ui/types";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
-import { useGuideLaunch } from "../../hooks/guide/use-guide-launch";
+import {
+  isGuideEngine,
+  useGuideLaunch,
+} from "../../hooks/guide/use-guide-launch";
+import { useOnChange } from "../../hooks/use-on-change";
+import { readObject } from "../../utils/api-responses";
+import {
+  isRecord,
+  readJson,
+  consume,
+  withCleanup,
+  noop,
+  runAsync,
+  hasText,
+} from "../../utils/values";
 
 interface Option {
   value: string;
@@ -99,7 +112,11 @@ const InlinePicker = ({
       <button
         type="button"
         onClick={() => {
-          open ? close() : setOpen(true);
+          if (open) {
+            close();
+          } else {
+            setOpen(true);
+          }
         }}
         className="border-border/50 bg-background hover:border-border flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
       >
@@ -114,7 +131,12 @@ const InlinePicker = ({
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-10" onClick={close} />
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="fixed inset-0 z-10"
+            onClick={close}
+          />
           <div
             className={`border-border/50 bg-popover absolute top-full left-0 z-20 mt-1 rounded-lg border shadow-xl ${
               searchable ? "w-[340px]" : "min-w-[140px]"
@@ -152,7 +174,7 @@ const InlinePicker = ({
               )}
               {grouped.map((group) => (
                 <React.Fragment key={group.label ?? "__flat"}>
-                  {group.label && (
+                  {hasText(group.label) && (
                     <div className="text-muted-foreground/40 px-2.5 pt-1.5 pb-0.5 font-mono text-[9px] tracking-wider uppercase">
                       {group.label}
                     </div>
@@ -218,6 +240,24 @@ interface GuideEmptyStateProps {
  * (the same persisted guide settings AgentsTab's launch panel edits), and a
  * primary Generate button.
  */
+const isSavedGuide = (value: unknown): value is SavedGuideListEntry =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.label === "string" &&
+  typeof value.title === "string" &&
+  typeof value.savedAt === "number" &&
+  isRecord(value.progress) &&
+  typeof value.progress.total === "number" &&
+  typeof value.progress.reviewed === "number" &&
+  typeof value.moved === "boolean";
+const putInstructions = (value: string) => {
+  void fetch("/api/agents/guide-instructions", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ instructions: value }),
+  }).catch(noop);
+};
+
 export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   capabilities,
   launchJob,
@@ -268,24 +308,24 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   const instructionsSaveTimer = React.useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  const putInstructions = (value: string) => {
-    void fetch("/api/agents/guide-instructions", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ instructions: value }),
-    }).catch(() => {});
-  };
-  useEffect(() => {
+
+  useOnChange(undefined, () => {
     let cancelled = false;
-    fetch("/api/agents/guide-instructions")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { instructions?: unknown } | null) => {
-        if (!cancelled && data && typeof data.instructions === "string") {
+    consume(
+      fetch("/api/agents/guide-instructions").then(async (r) =>
+        r.ok ? await readJson(r) : null
+      ),
+      (data) => {
+        if (
+          !cancelled &&
+          isRecord(data) &&
+          typeof data.instructions === "string"
+        ) {
           setInstructions(data.instructions);
           instructionsRef.current = data.instructions;
         }
-      })
-      .catch(() => {});
+      }
+    ).catch(noop);
     return () => {
       cancelled = true;
       // Flush a pending debounced save so the last keystrokes before
@@ -296,7 +336,7 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
         putInstructions(instructionsRef.current);
       }
     };
-  }, []);
+  });
   const handleInstructionsChange = (value: string) => {
     setInstructions(value);
     instructionsRef.current = value;
@@ -317,14 +357,16 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   );
   useEffect(() => {
     let alive = true;
-    fetch("/api/guides")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: SavedGuideListEntry[] | null) => {
-        if (alive && Array.isArray(data)) {
+    consume(
+      fetch("/api/guides").then(async (res) =>
+        res.ok ? await readJson(res) : null
+      ),
+      (data) => {
+        if (alive && Array.isArray(data) && data.every(isSavedGuide)) {
           setSavedGuides(data);
         }
-      })
-      .catch(() => {});
+      }
+    ).catch(noop);
     return () => {
       alive = false;
     };
@@ -357,29 +399,30 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useOnChange(failure?.jobId, () => {
     if (!failure) {
-      return;
+      return noop;
     }
     let alive = true;
-    fetch(`/api/guide/${encodeURIComponent(failure.jobId)}/output`)
-      .then(async (res) => {
+    consume(
+      fetch(`/api/guide/${encodeURIComponent(failure.jobId)}/output`),
+      async (res) => {
         if (!alive || !res.ok) {
           return;
         }
-        const data = await res.json().catch(() => null);
+        const data = await readObject(res).catch(() => null);
         if (data && typeof data.payload === "string") {
           setCapturedPayload(data.payload);
           setEditedPayload(data.payload);
         }
-      })
-      .catch(() => {
-        // 404/network error ⇒ no captured output to offer — leave hidden.
-      });
+      }
+    ).catch(() => {
+      // 404/network error ⇒ no captured output to offer — leave hidden.
+    });
     return () => {
       alive = false;
     };
-  }, [failure?.jobId]);
+  });
 
   const handleFixOutput = async () => {
     if (!failure || repairing) {
@@ -387,22 +430,29 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
     }
     setRepairing(true);
     setLaunchError(null);
-    try {
-      await launchJob({
-        provider: "guide",
-        label: "Guide Repair",
-        repairOf: failure.jobId,
-        ...(failure.engine ? { engine: failure.engine } : {}),
-      });
-      // A successful launch lands as a new running guide job — GuideScreen's
-      // existing running-job branch takes over from here automatically.
-    } catch (error) {
-      setLaunchError(
-        error instanceof Error ? error.message : "Could not start the repair."
-      );
-    } finally {
-      setRepairing(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          await launchJob({
+            provider: "guide",
+            label: "Guide Repair",
+            repairOf: failure.jobId,
+            ...(hasText(failure.engine) ? { engine: failure.engine } : {}),
+          });
+          // A successful launch lands as a new running guide job — GuideScreen's
+          // existing running-job branch takes over from here automatically.
+        } catch (error) {
+          setLaunchError(
+            error instanceof Error
+              ? error.message
+              : "Could not start the repair."
+          );
+        }
+      },
+      () => {
+        setRepairing(false);
+      }
+    );
   };
 
   const handleSubmitFixedOutput = async () => {
@@ -411,34 +461,39 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
     }
     setSubmitting(true);
     setSubmitError(null);
-    try {
-      const res = await fetch(
-        `/api/guide/${encodeURIComponent(failure.jobId)}/submit`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ payload: editedPayload }),
+    await withCleanup(
+      async () => {
+        try {
+          const res = await fetch(
+            `/api/guide/${encodeURIComponent(failure.jobId)}/submit`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ payload: editedPayload }),
+            }
+          );
+          if (res.ok) {
+            onOpenFixedGuide?.(failure.jobId);
+            return;
+          }
+          const data = await readObject(res).catch(() => null);
+          setSubmitError(
+            typeof data?.error === "string"
+              ? data.error
+              : "Could not submit the fixed output."
+          );
+        } catch (error) {
+          setSubmitError(
+            error instanceof Error
+              ? error.message
+              : "Could not submit the fixed output."
+          );
         }
-      );
-      if (res.ok) {
-        onOpenFixedGuide?.(failure.jobId);
-        return;
+      },
+      () => {
+        setSubmitting(false);
       }
-      const data = await res.json().catch(() => ({}));
-      setSubmitError(
-        typeof data.error === "string"
-          ? data.error
-          : "Could not submit the fixed output."
-      );
-    } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Could not submit the fixed output."
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    );
   };
 
   const {
@@ -461,58 +516,72 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   const loadingPicker = {
     value: "",
     options: [{ value: "", label: "Loading models…" }],
-    onChange: () => {},
+    onChange: noop,
+  };
+  const resolveModelPicker = (): {
+    value: string;
+    options: Option[];
+    onChange: (v: string) => void;
+  } => {
+    if (engine === "claude") {
+      if (catalogs.claude.settled) {
+        return {
+          value: guideClaudeModel,
+          options: modelSelectOptions(catalogs.claude.models, guideClaudeModel),
+          onChange: setGuideClaudeModel,
+        };
+      }
+
+      return loadingPicker;
+    }
+
+    if (engine === "codex") {
+      if (catalogs.codex.settled) {
+        return {
+          value: guideCodexModel,
+          options: modelSelectOptions(catalogs.codex.models, guideCodexModel),
+          onChange: setGuideCodexModel,
+        };
+      }
+
+      return loadingPicker;
+    }
+
+    if (engine === "cursor") {
+      return {
+        value: effectiveCursorModel,
+        options: cursorOptions,
+        onChange: setGuideCursorModel,
+      };
+    }
+
+    if (engine === "opencode") {
+      return {
+        value: effectiveOpencodeModel,
+        options: opencodeOptions,
+        onChange: setGuideOpencodeModel,
+      };
+    }
+
+    if (engine === "copilot") {
+      return {
+        value: effectiveCopilotModel,
+        options: copilotOptions,
+        onChange: setGuideCopilotModel,
+      };
+    }
+
+    return {
+      value: effectivePiModel,
+      options: piOptions,
+      onChange: setGuidePiModel,
+    };
   };
   const modelPicker: {
     value: string;
     options: Option[];
     onChange: (v: string) => void;
-  } =
-    engine === "claude"
-      ? catalogs.claude.settled
-        ? {
-            value: guideClaudeModel,
-            options: modelSelectOptions(
-              catalogs.claude.models,
-              guideClaudeModel
-            ),
-            onChange: setGuideClaudeModel,
-          }
-        : loadingPicker
-      : engine === "codex"
-        ? catalogs.codex.settled
-          ? {
-              value: guideCodexModel,
-              options: modelSelectOptions(
-                catalogs.codex.models,
-                guideCodexModel
-              ),
-              onChange: setGuideCodexModel,
-            }
-          : loadingPicker
-        : engine === "cursor"
-          ? {
-              value: effectiveCursorModel,
-              options: cursorOptions,
-              onChange: setGuideCursorModel,
-            }
-          : engine === "opencode"
-            ? {
-                value: effectiveOpencodeModel,
-                options: opencodeOptions,
-                onChange: setGuideOpencodeModel,
-              }
-            : engine === "copilot"
-              ? {
-                  value: effectiveCopilotModel,
-                  options: copilotOptions,
-                  onChange: setGuideCopilotModel,
-                }
-              : {
-                  value: effectivePiModel,
-                  options: piOptions,
-                  onChange: setGuidePiModel,
-                };
+  } = resolveModelPicker();
 
   const canLaunch = launch.canLaunch && !launching;
 
@@ -525,17 +594,183 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
     // Launch-param shapes live in useGuideLaunch (shared with GuideView's
     // Regenerate hint) and mirror AgentsTab's buildGuideLaunch exactly.
     const params: AgentLaunchParams = launch.buildParams(instructions);
-    try {
-      await launchJob(params);
-    } catch (error) {
-      setLaunchError(
-        error instanceof Error ? error.message : "Could not start the guide."
-      );
-    } finally {
-      setLaunching(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          await launchJob(params);
+        } catch (error) {
+          setLaunchError(
+            error instanceof Error
+              ? error.message
+              : "Could not start the guide."
+          );
+        }
+      },
+      () => {
+        setLaunching(false);
+      }
+    );
   };
 
+  const renderInlinePicker = () =>
+    !guideAvailable ||
+    (!launch.forkProvider && availableEngines.length === 0) ? (
+      <p className="text-muted-foreground/70 mt-8 text-xs">
+        Guided review needs an agent CLI (Claude, Codex, Cursor, OpenCode, Pi,
+        or Copilot) available on this machine.
+      </p>
+    ) : (
+      <>
+        {launch.forkProvider ? (
+          <p className="text-muted-foreground mt-6 text-xs">
+            Uses a fork of your {REVIEW_ENGINE_LABEL[launch.forkProvider]}{" "}
+            session with its conversation context.
+          </p>
+        ) : (
+          <div className="border-border/50 bg-card/50 mt-6 w-fit max-w-full rounded-lg border px-4 py-3.5">
+            <div className="text-muted-foreground/60 mb-2.5 font-mono text-[10px] tracking-widest uppercase">
+              Model defaults
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <InlinePicker
+                label="Engine"
+                value={engine}
+                options={availableEngines.map((e) => ({
+                  value: e,
+                  label: REVIEW_ENGINE_LABEL[e],
+                }))}
+                onChange={(v) => {
+                  if (isGuideEngine(v)) {
+                    setGuideEngine(v);
+                  }
+                }}
+              />
+              <InlinePicker label="Model" {...modelPicker} />
+              {engine === "claude" &&
+                effortSelectOptions(catalogs.claude.models, guideClaudeModel)
+                  .length > 0 && (
+                  <InlinePicker
+                    label="Effort"
+                    value={guideClaudeEffort}
+                    options={effortSelectOptions(
+                      catalogs.claude.models,
+                      guideClaudeModel
+                    )}
+                    onChange={setGuideClaudeEffort}
+                  />
+                )}
+              {engine === "codex" &&
+                effortSelectOptions(catalogs.codex.models, guideCodexModel)
+                  .length > 0 && (
+                  <InlinePicker
+                    label="Reasoning"
+                    value={guideCodexReasoning}
+                    options={effortSelectOptions(
+                      catalogs.codex.models,
+                      guideCodexModel
+                    )}
+                    onChange={setGuideCodexReasoning}
+                  />
+                )}
+              {engine === "pi" && (
+                <InlinePicker
+                  label="Thinking"
+                  value={guidePiThinking}
+                  options={PI_THINKING}
+                  onChange={setGuidePiThinking}
+                />
+              )}
+            </div>
+            {(engine === "claude" || engine === "codex") &&
+              catalogs[engine].settled && (
+                <ModelSourceHint
+                  tool={engine}
+                  info={catalogs[engine]}
+                  className="text-muted-foreground/60 mt-2.5 text-[11px] leading-snug"
+                />
+              )}
+            <p className="text-muted-foreground/60 mt-2.5 text-[11px] leading-snug">
+              Newer models with lower effort are recommended — guides generate
+              quicker.
+            </p>
+          </div>
+        )}
+
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => {
+              setShowInstructions((v) => !v);
+            }}
+            aria-expanded={showInstructions}
+            className="text-muted-foreground/70 hover:text-foreground flex items-center gap-1 rounded-md px-1 py-1 text-[11.5px] transition-colors"
+          >
+            <ChevronRight
+              className={`transition-transform ${showInstructions ? "rotate-90" : ""}`}
+              size={12}
+            />
+            Custom instructions
+            {hasInstructions && !showInstructions && (
+              <span className="border-border/50 bg-muted/40 text-muted-foreground/60 ml-1 rounded border px-1 py-px font-mono text-[9px] tracking-wider uppercase">
+                on
+              </span>
+            )}
+          </button>
+          {showInstructions && (
+            <div className="mt-1.5 max-w-[560px]">
+              <textarea
+                value={instructions}
+                onChange={(e) => {
+                  handleInstructionsChange(e.target.value);
+                }}
+                maxLength={GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS}
+                rows={3}
+                spellCheck={false}
+                placeholder='Standing preferences for guide generation, e.g. "prefer product vocabulary over internal codenames".'
+                className="border-border/50 bg-background text-foreground placeholder:text-muted-foreground/40 focus:border-border w-full resize-y rounded-md border p-2.5 text-xs leading-relaxed outline-none"
+              />
+              <p className="text-muted-foreground/60 mt-1 text-[11px] leading-snug">
+                Added on top of the built-in guide methodology for every guide
+                you generate. Saved for next time.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={runAsync(handleGenerate)}
+            disabled={!canLaunch}
+            className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-[12.5px] font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {(() => {
+              if (launching) {
+                return "Starting…";
+              }
+
+              if (failure) {
+                return "Regenerate guide";
+              }
+
+              return "Generate guide";
+            })()}
+          </button>
+          <button
+            type="button"
+            onClick={onBack}
+            className="border-border/50 text-muted-foreground hover:bg-muted/40 hover:text-foreground rounded-md border px-3 py-2 text-[12.5px] transition-colors"
+          >
+            Back to diff
+          </button>
+        </div>
+        {hasText(launchError) && (
+          <p className="text-destructive/80 mt-2 text-xs leading-snug">
+            {launchError}
+          </p>
+        )}
+      </>
+    );
   return (
     // Full-width page: this content sits in the header zone (where the guide
     // title lands once generated) rather than a centered island.
@@ -561,7 +796,7 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
             <div className="mt-2.5 flex items-center gap-3">
               <button
                 type="button"
-                onClick={handleFixOutput}
+                onClick={runAsync(handleFixOutput)}
                 disabled={repairing}
                 className="border-border/50 text-foreground hover:bg-muted/40 rounded-md border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -597,14 +832,14 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
               <div className="mt-2 flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleSubmitFixedOutput}
+                  onClick={runAsync(handleSubmitFixedOutput)}
                   disabled={submitting}
                   className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-3 py-1.5 text-[11.5px] font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting ? "Submitting…" : "Submit fixed output"}
                 </button>
               </div>
-              {submitError && (
+              {hasText(submitError) && (
                 <p className="text-destructive/80 mt-1.5 text-[11px] leading-snug">
                   {submitError}
                 </p>
@@ -614,156 +849,7 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
         </div>
       )}
 
-      {!guideAvailable ||
-      (!launch.forkProvider && availableEngines.length === 0) ? (
-        <p className="text-muted-foreground/70 mt-8 text-xs">
-          Guided review needs an agent CLI (Claude, Codex, Cursor, OpenCode, Pi,
-          or Copilot) available on this machine.
-        </p>
-      ) : (
-        <>
-          {launch.forkProvider ? (
-            <p className="text-muted-foreground mt-6 text-xs">
-              Uses a fork of your {REVIEW_ENGINE_LABEL[launch.forkProvider]}{" "}
-              session with its conversation context.
-            </p>
-          ) : (
-            <div className="border-border/50 bg-card/50 mt-6 w-fit max-w-full rounded-lg border px-4 py-3.5">
-              <div className="text-muted-foreground/60 mb-2.5 font-mono text-[10px] tracking-widest uppercase">
-                Model defaults
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <InlinePicker
-                  label="Engine"
-                  value={engine}
-                  options={availableEngines.map((e) => ({
-                    value: e,
-                    label: REVIEW_ENGINE_LABEL[e],
-                  }))}
-                  onChange={(v) => {
-                    setGuideEngine(v as ReviewEngine);
-                  }}
-                />
-                <InlinePicker label="Model" {...modelPicker} />
-                {engine === "claude" &&
-                  effortSelectOptions(catalogs.claude.models, guideClaudeModel)
-                    .length > 0 && (
-                    <InlinePicker
-                      label="Effort"
-                      value={guideClaudeEffort}
-                      options={effortSelectOptions(
-                        catalogs.claude.models,
-                        guideClaudeModel
-                      )}
-                      onChange={setGuideClaudeEffort}
-                    />
-                  )}
-                {engine === "codex" &&
-                  effortSelectOptions(catalogs.codex.models, guideCodexModel)
-                    .length > 0 && (
-                    <InlinePicker
-                      label="Reasoning"
-                      value={guideCodexReasoning}
-                      options={effortSelectOptions(
-                        catalogs.codex.models,
-                        guideCodexModel
-                      )}
-                      onChange={setGuideCodexReasoning}
-                    />
-                  )}
-                {engine === "pi" && (
-                  <InlinePicker
-                    label="Thinking"
-                    value={guidePiThinking}
-                    options={PI_THINKING}
-                    onChange={setGuidePiThinking}
-                  />
-                )}
-              </div>
-              {(engine === "claude" || engine === "codex") &&
-                catalogs[engine].settled && (
-                  <ModelSourceHint
-                    tool={engine}
-                    info={catalogs[engine]}
-                    className="text-muted-foreground/60 mt-2.5 text-[11px] leading-snug"
-                  />
-                )}
-              <p className="text-muted-foreground/60 mt-2.5 text-[11px] leading-snug">
-                Newer models with lower effort are recommended — guides generate
-                quicker.
-              </p>
-            </div>
-          )}
-
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={() => {
-                setShowInstructions((v) => !v);
-              }}
-              aria-expanded={showInstructions}
-              className="text-muted-foreground/70 hover:text-foreground flex items-center gap-1 rounded-md px-1 py-1 text-[11.5px] transition-colors"
-            >
-              <ChevronRight
-                className={`transition-transform ${showInstructions ? "rotate-90" : ""}`}
-                size={12}
-              />
-              Custom instructions
-              {hasInstructions && !showInstructions && (
-                <span className="border-border/50 bg-muted/40 text-muted-foreground/60 ml-1 rounded border px-1 py-px font-mono text-[9px] tracking-wider uppercase">
-                  on
-                </span>
-              )}
-            </button>
-            {showInstructions && (
-              <div className="mt-1.5 max-w-[560px]">
-                <textarea
-                  value={instructions}
-                  onChange={(e) => {
-                    handleInstructionsChange(e.target.value);
-                  }}
-                  maxLength={GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS}
-                  rows={3}
-                  spellCheck={false}
-                  placeholder='Standing preferences for guide generation, e.g. "prefer product vocabulary over internal codenames".'
-                  className="border-border/50 bg-background text-foreground placeholder:text-muted-foreground/40 focus:border-border w-full resize-y rounded-md border p-2.5 text-xs leading-relaxed outline-none"
-                />
-                <p className="text-muted-foreground/60 mt-1 text-[11px] leading-snug">
-                  Added on top of the built-in guide methodology for every guide
-                  you generate. Saved for next time.
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={!canLaunch}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-[12.5px] font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {launching
-                ? "Starting…"
-                : failure
-                  ? "Regenerate guide"
-                  : "Generate guide"}
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              className="border-border/50 text-muted-foreground hover:bg-muted/40 hover:text-foreground rounded-md border px-3 py-2 text-[12.5px] transition-colors"
-            >
-              Back to diff
-            </button>
-          </div>
-          {launchError && (
-            <p className="text-destructive/80 mt-2 text-xs leading-snug">
-              {launchError}
-            </p>
-          )}
-        </>
-      )}
+      {renderInlinePicker()}
 
       {savedGuides && savedGuides.length > 0 && (
         <div className="mt-10 max-w-[820px]">
@@ -804,7 +890,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDeleteSaved(entry.id)}
+                  onClick={runAsync(async () => {
+                    await handleDeleteSaved(entry.id);
+                  })}
                   aria-label={`Delete saved guide "${entry.title}"`}
                   className="text-muted-foreground/40 hover:text-destructive shrink-0 rounded px-1 text-sm leading-none transition-colors"
                 >

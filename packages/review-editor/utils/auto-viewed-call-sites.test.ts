@@ -14,11 +14,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import { callArguments } from "../../../tests/helpers/source-text";
 
-const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf-8");
+const APP = readFileSync(path.join(import.meta.dir, "..", "app.tsx"), "utf-8");
 
 /** Every `fetchDiffSwitch(...)` call in app.tsx, with its argument text. */
 const fetchDiffSwitchCalls = (): string[] =>

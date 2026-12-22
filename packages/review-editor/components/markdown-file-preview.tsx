@@ -12,7 +12,6 @@ import type {
   Annotation,
   Block,
   CodeAnnotation,
-  ImageAttachment,
   MarkdownPreviewAnchor,
 } from "@plannotator/ui/types";
 import { AnnotationType } from "@plannotator/ui/types";
@@ -41,6 +40,7 @@ import {
   renderedViewOf,
 } from "../hooks/use-markdown-preview";
 import type { MarkdownPreviewView } from "../hooks/use-markdown-preview";
+import { useOnLayoutChange } from "../hooks/use-on-change";
 import type { DiffFileStatus } from "../types";
 import {
   MARKDOWN_PREVIEW_SIZE_LIMIT,
@@ -53,6 +53,7 @@ import {
   resolveReviewRelativePath,
   utf8ByteLength,
 } from "../utils/markdown-preview";
+import { noop, instanceOrNull, hasNumber, hasText } from "../utils/values";
 
 // Mermaid and Graphviz fences render as code here, never as diagrams: the
 // single-file review build inlines every dynamic import, so importing a
@@ -174,13 +175,14 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   holdRemoteImages,
 }) => {
   const state = useReviewStateOptional();
-  const ownContents = useFileContents({
+  const getFileContentsOptions = (): Parameters<typeof useFileContents>[0] => ({
     filePath,
     ...(oldPath === undefined ? {} : { oldPath }),
     ...(reviewBase === undefined ? {} : { reviewBase }),
     ...(reviewSnapshotId === undefined ? {} : { reviewSnapshotId }),
     enabled: !providedContents,
   });
+  const ownContents = useFileContents(getFileContentsOptions());
   const {
     fileContents,
     loading,
@@ -226,15 +228,27 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
 
   // Added and deleted files have one side: nothing to compare, so they show
   // that side whole. Everything else offers both views.
-  const singleSide =
-    status === "added" ? "new" : status === "deleted" ? "old" : null;
-  const unchangedRename =
+  const resolveSingleSide = () => {
+    if (status === "added") {
+      return "new";
+    }
+
+    if (status === "deleted") {
+      return "old";
+    }
+
+    return null;
+  };
+  const singleSide = resolveSingleSide();
+  const resolveUnchangedRename = () =>
     !!ready && singleSide === null && ready.old === ready.new;
-  const effectiveView: MarkdownPreviewView =
+  const unchangedRename = resolveUnchangedRename();
+  const resolveEffectiveView = (): MarkdownPreviewView =>
     singleSide || unchangedRename ? "whole" : view;
-  const wholeText = ready
-    ? ((singleSide === "old" ? ready.old : ready.new) ?? "")
-    : "";
+  const effectiveView: MarkdownPreviewView = resolveEffectiveView();
+  const resolveWholeText = () =>
+    ready ? ((singleSide === "old" ? ready.old : ready.new) ?? "") : "";
+  const wholeText = resolveWholeText();
 
   const [acceptedLarge, setAcceptedLarge] = useState(false);
   const bytes = useMemo(() => {
@@ -266,7 +280,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         reviewFilePaths ??
         (state ? new Set(state.files.map((file) => file.path)) : undefined);
       const open = onOpenReviewFile ?? state?.openDiffFile;
-      if (target !== null && open && files?.has(target)) {
+      if (target !== null && open && files?.has(target) === true) {
         return {
           kind: "open",
           open: () => {
@@ -280,10 +294,13 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
     [docPath, reviewFilePaths, onOpenReviewFile, state]
   );
 
-  const snapshot = imageSnapshotId ?? state?.snapshotId;
-  const canLoadImages =
+  const resolveSnapshot = () => imageSnapshotId ?? state?.snapshotId;
+  const snapshot = resolveSnapshot();
+  const resolveCanLoadImages = () =>
     imagesAvailable || state?.imagePreviewAvailable === true;
-  const holdRemote = holdRemoteImages ?? !!state?.prMetadata;
+  const canLoadImages = resolveCanLoadImages();
+  const resolveHoldRemote = () => holdRemoteImages ?? !!state?.prMetadata;
+  const holdRemote = resolveHoldRemote();
   const [remoteImagesLoaded, setRemoteImagesLoaded] = useState(false);
   const holdingRemote = holdRemote && !remoteImagesLoaded;
   const makeImageResolver = useCallback(
@@ -359,12 +376,13 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
 
   // --- Comments -------------------------------------------------------------
 
-  const commentsEnabled =
+  const resolveCommentsEnabled = () =>
     !!state?.onAddMarkdownPreviewComment && !!state?.markdownPreview;
+  const commentsEnabled = resolveCommentsEnabled();
   const fileComments = useMemo(
     () =>
       (state?.allAnnotations ?? []).filter(
-        (ann) => ann.filePath === filePath && ann.markdownPreview
+        (ann) => ann.filePath === filePath && ann.markdownPreview !== undefined
       ),
     [state?.allAnnotations, filePath]
   );
@@ -373,11 +391,13 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       fileComments.map((ann) => toHighlighterAnnotation(ann, effectiveView)),
     [fileComments, effectiveView]
   );
-  const selectedId = state?.selectedAnnotationId ?? null;
-  const selectedHere =
-    selectedId && fileComments.some((ann) => ann.id === selectedId)
+  const resolveSelectedId = () => state?.selectedAnnotationId ?? null;
+  const selectedId = resolveSelectedId();
+  const resolveSelectedHere = () =>
+    hasText(selectedId) && fileComments.some((ann) => ann.id === selectedId)
       ? selectedId
       : null;
+  const selectedHere = resolveSelectedHere();
 
   const containerRef = useRef<HTMLDivElement>(null);
   // The highlighter (created below) for the new mark of a comment being saved.
@@ -387,26 +407,29 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const [unanchored, setUnanchored] = useState<ReadonlySet<string>>(
     () => new Set()
   );
-  const onRestoreReport = useCallback((report: AnnotationRestoreReport) => {
-    setUnanchored((current) => {
-      const next = new Set(current);
-      for (const id of report.attempted) {
-        next.delete(id);
-      }
-      for (const id of report.unanchored) {
-        next.add(id);
-      }
-      return next.size === current.size &&
-        [...next].every((id) => current.has(id))
-        ? current
-        : next;
-    });
-  }, []);
+  const onRestoreReport = useCallback(
+    (report: AnnotationRestoreReport) => {
+      setUnanchored((current) => {
+        const next = new Set(current);
+        for (const id of report.attempted) {
+          next.delete(id);
+        }
+        for (const id of report.unanchored) {
+          next.add(id);
+        }
+        return next.size === current.size &&
+          [...next].every((id) => current.has(id))
+          ? current
+          : next;
+      });
+    },
+    [setUnanchored]
+  );
 
   const handleAdd = useCallback(
     (ann: Annotation) => {
       const add = state?.onAddMarkdownPreviewComment;
-      if (!add || !ann.text?.trim()) {
+      if (!add || !hasText(ann.text?.trim())) {
         return;
       }
       const mark = highlighterRef.current?.current?.getDoms(ann.id)?.[0];
@@ -415,7 +438,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       add(filePath, {
         id: ann.id,
         text: ann.text,
-        ...(ann.images?.length ? { images: ann.images } : {}),
+        ...(hasNumber(ann.images?.length) ? { images: ann.images } : {}),
         anchor: {
           originalText: ann.originalText,
           view: effectiveView,
@@ -429,7 +452,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
     [state?.onAddMarkdownPreviewComment, filePath, effectiveView]
   );
 
-  const hook = useAnnotationHighlighter({
+  const getAnnotationHighlighterOptions = (): Parameters<
+    typeof useAnnotationHighlighter
+  >[0] => ({
     containerRef,
     annotations: highlighterAnnotations,
     onAddAnnotation: commentsEnabled ? handleAdd : undefined,
@@ -440,15 +465,18 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
     verifyRestoredContent: true,
     onRestoreReport,
   });
-  highlighterRef.current = hook.highlighterRef as unknown as {
-    current: { getDoms: (id: string) => HTMLElement[] | undefined } | null;
-  };
+  const hook = useAnnotationHighlighter(getAnnotationHighlighterOptions());
+  useLayoutEffect(() => {
+    highlighterRef.current = hook.highlighterRef;
+  });
 
   // Paint highlights off the store: new ones on, deleted ones off. Re-runs
   // when what is on screen changes (view, contents, a fold opening).
   const [renderEpoch, setRenderEpoch] = useState(0);
   const hookRef = useRef(hook);
-  hookRef.current = hook;
+  useLayoutEffect(() => {
+    hookRef.current = hook;
+  });
   const prevIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!commentsEnabled) {
@@ -474,10 +502,10 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   ]);
 
   // A switch of view remounts the content: the old view's marks are gone.
-  useLayoutEffect(() => {
+  useOnLayoutChange(effectiveView, () => {
     prevIdsRef.current = new Set();
     setUnanchored(new Set());
-  }, [effectiveView]);
+  });
 
   // How many remote images are held on screen (counted from the rendered
   // placeholders, so folds and both views are counted as shown).
@@ -499,7 +527,14 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
             (el) => el.getAttribute("title") === REMOTE_IMAGE_HELD_TITLE
           ).length;
     setHeldRemoteCount((current) => (current === count ? current : count));
-  }, [holdingRemote, effectiveView, wholeText, diffBlocks, renderEpoch]);
+  }, [
+    containerRef,
+    holdingRemote,
+    effectiveView,
+    wholeText,
+    diffBlocks,
+    renderEpoch,
+  ]);
 
   // --- Height reporting (all files) -----------------------------------------
 
@@ -510,7 +545,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       !rootRef.current ||
       typeof ResizeObserver === "undefined"
     ) {
-      return;
+      return noop;
     }
     let last = rootRef.current.getBoundingClientRect().height;
     const observer = new ResizeObserver(() => {
@@ -534,7 +569,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   // else is inert. `#heading` scrolls within the preview.
   const handleClickCapture = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      const target = event.target as Element | null;
+      const target = instanceOrNull(event.target, Element);
       const held = target?.closest?.("[data-image-unavailable]");
       if (held && held.getAttribute("title") === REMOTE_IMAGE_HELD_TITLE) {
         // A held remote image: a click on it loads the remote images (and
@@ -550,15 +585,16 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         });
         return;
       }
-      const anchor = target?.closest?.("a");
+      const resolveAnchor = () => target?.closest?.("a");
+      const anchor = resolveAnchor();
       if (!anchor || !event.currentTarget.contains(anchor)) {
         return;
       }
-      if (anchor.hasAttribute("data-local-link")) {
+      if (Object.hasOwn(anchor.dataset, "localLink")) {
         return;
       }
       const href = anchor.getAttribute("href");
-      if (!href) {
+      if (!hasText(href)) {
         return;
       }
       if (/^https?:/iu.test(href) || href.startsWith("//")) {
@@ -569,7 +605,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         window.open(href, "_blank", "noopener,noreferrer");
         return;
       }
-      if (/^(mailto|tel):/iu.test(href)) {
+      if (/^(?<scheme>mailto|tel):/iu.test(href)) {
         return;
       }
       event.preventDefault();
@@ -591,12 +627,12 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
 
   const handleAuxClickCapture = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      const anchor = (event.target as Element | null)?.closest?.("a");
+      const anchor = instanceOrNull(event.target, Element)?.closest?.("a");
       if (!anchor || !event.currentTarget.contains(anchor)) {
         return;
       }
       const href = anchor.getAttribute("href");
-      if (href && !/^https?:/iu.test(href) && !href.startsWith("//")) {
+      if (hasText(href) && !/^https?:/iu.test(href) && !href.startsWith("//")) {
         event.preventDefault();
       }
     },
@@ -625,24 +661,36 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   let body: React.ReactNode;
   if (!ready) {
     body = (
-      <div
-        role="status"
-        data-markdown-preview-state={
-          loading ? "loading" : isStale ? "stale" : "unavailable"
-        }
+      <output
+        data-markdown-preview-state={(() => {
+          if (loading) {
+            return "loading";
+          }
+
+          if (isStale) {
+            return "stale";
+          }
+
+          return "unavailable";
+        })()}
         className="border-border/60 bg-muted/20 text-muted-foreground mx-auto max-w-3xl rounded-md border p-4 text-sm"
       >
-        {loading
-          ? "Loading the full Markdown file…"
-          : isStale
-            ? "This file changed after the diff was captured. Refresh the diff to preview it."
-            : "The full file content is unavailable for this review. Switch back to Source to review the available changes."}
-      </div>
+        {(() => {
+          if (loading) {
+            return "Loading the full Markdown file…";
+          }
+
+          if (isStale) {
+            return "This file changed after the diff was captured. Refresh the diff to preview it.";
+          }
+
+          return "The full file content is unavailable for this review. Switch back to Source to review the available changes.";
+        })()}
+      </output>
     );
   } else if (tooLarge) {
     body = (
-      <div
-        role="status"
+      <output
         data-markdown-preview-large=""
         className="border-border/60 bg-muted/20 text-muted-foreground mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-md border p-4 text-sm"
       >
@@ -663,7 +711,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         >
           Preview anyway
         </button>
-      </div>
+      </output>
     );
   } else if (effectiveView === "diff" && diffBlocks) {
     body = (
@@ -679,13 +727,13 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   } else {
     body = (
       <div
-        className={
-          singleSide === "new"
-            ? "plan-diff-added"
-            : singleSide === "old"
-              ? "plan-diff-removed"
-              : undefined
-        }
+        className={(() => {
+          if (singleSide === "new") {
+            return "plan-diff-added";
+          }
+
+          return singleSide === "old" ? "plan-diff-removed" : undefined;
+        })()}
       >
         {wholeGroups.map((group) => {
           if (group.type === "list-group") {
@@ -722,18 +770,26 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
 
   // The header's status letter and the green or red rail already say "new"
   // or "deleted"; only a rename with no change needs a word.
-  const renamedNote =
-    ready && !tooLarge && unchangedRename
-      ? oldPath
-        ? `Renamed from ${oldPath} · contents unchanged.`
-        : "Renamed · contents unchanged."
-      : null;
-  const bothViews = !!ready && !tooLarge && !singleSide && !unchangedRename;
+  const resolveRenamedNote = () => {
+    if (ready && !tooLarge && unchangedRename) {
+      if (hasText(oldPath)) {
+        return `Renamed from ${oldPath} · contents unchanged.`;
+      }
+
+      return "Renamed · contents unchanged.";
+    }
+
+    return null;
+  };
+  const renamedNote = resolveRenamedNote();
+  const resolveBothViews = () =>
+    !!ready && !tooLarge && !singleSide && !unchangedRename;
+  const bothViews = resolveBothViews();
   const unanchoredCount = fileComments.filter((ann) =>
     unanchored.has(ann.id)
   ).length;
 
-  return (
+  const renderLocalLinkContextProvider = () => (
     <div
       ref={rootRef}
       className={
@@ -744,7 +800,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       data-markdown-preview=""
       data-markdown-preview-view={effectiveView}
     >
-      {renamedNote && (
+      {hasText(renamedNote) && (
         <div
           data-markdown-preview-renamed=""
           className="text-muted-foreground mx-auto mb-3 max-w-4xl text-xs"
@@ -753,8 +809,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         </div>
       )}
       {heldRemoteCount > 0 && (
-        <div
-          role="status"
+        <output
           data-markdown-preview-remote-images=""
           className="text-muted-foreground mx-auto mb-3 flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-1 text-xs"
         >
@@ -774,11 +829,10 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
           >
             Load remote images
           </button>
-        </div>
+        </output>
       )}
       {unanchoredCount > 0 && (
-        <div
-          role="status"
+        <output
           data-markdown-preview-unanchored=""
           className="text-muted-foreground mx-auto mb-3 max-w-4xl text-xs"
         >
@@ -798,7 +852,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
               {effectiveView === "diff" ? "Show in Read" : "Show in Changes"}
             </button>
           )}
-        </div>
+        </output>
       )}
       <div
         ref={containerRef}
@@ -835,4 +889,5 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         )}
     </div>
   );
+  return renderLocalLinkContextProvider();
 };

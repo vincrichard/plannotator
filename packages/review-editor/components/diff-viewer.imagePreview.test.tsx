@@ -15,26 +15,27 @@
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-import React, { act } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const realResolveSyntaxTheme = (
-  await import("@plannotator/ui/utils/syntax-theme")
-).resolveSyntaxTheme;
+import { requestUrl, stubFetchFn, must, act } from "../testing/helpers";
 
-mock.module("../worker-pool", () => ({
+const { resolveSyntaxTheme: realResolveSyntaxTheme } =
+  await import("@plannotator/ui/utils/syntax-theme");
+
+void mock.module("../worker-pool", () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module("../hooks/use-pierre-theme", () => ({
+void mock.module("../hooks/use-pierre-theme", () => ({
   buildLineBgOverrides: () => "",
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: "light", css: "" }),
 }));
 
-mock.module("./toolbar-host", () => ({
+void mock.module("./toolbar-host", () => ({
   ToolbarHost: React.forwardRef(() => null),
 }));
 
@@ -63,6 +64,15 @@ const PNG_B = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 4, 5, 6]);
 
 type Responder = (side: string) => Response | Promise<Response>;
 
+const image = (bytes: Uint8Array<ArrayBuffer>) =>
+  new Response(bytes, {
+    headers: {
+      "content-type": "image/png",
+      "x-image-width": "4",
+      "x-image-height": "3",
+    },
+  });
+
 describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
@@ -73,69 +83,83 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
 
   /** An IntersectionObserver the test drives; `autoIntersect` fires on observe. */
   const installObserver = (autoIntersect: boolean) => {
-    globalThis.IntersectionObserver = class {
-      private readonly cb: IntersectionObserverCallback;
-      constructor(cb: IntersectionObserverCallback) {
-        this.cb = cb;
+    globalThis.IntersectionObserver = class implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = "0px";
+      readonly thresholds = [0];
+      readonly scrollMargin = "0px";
+      private readonly notify: IntersectionObserverCallback;
+      private readonly pending: IntersectionObserverEntry[] = [];
+      constructor(notify: IntersectionObserverCallback) {
+        this.notify = notify;
       }
-      observe() {
+      observe(target: Element) {
         intersect = () => {
-          this.cb(
-            [{ isIntersecting: true } as IntersectionObserverEntry],
-            this as never
+          const box = target.getBoundingClientRect();
+          this.notify(
+            [
+              {
+                target,
+                isIntersecting: true,
+                boundingClientRect: box,
+                intersectionRect: box,
+                intersectionRatio: 1,
+                rootBounds: null,
+                time: performance.now(),
+              },
+            ],
+            this
           );
         };
         if (autoIntersect) {
           intersect();
         }
       }
-      disconnect() {}
-      unobserve() {}
-      takeRecords() {
-        return [];
+      disconnect() {
+        this.pending.length = 0;
       }
-    } as unknown as typeof IntersectionObserver;
+      unobserve() {
+        this.disconnect();
+      }
+      takeRecords() {
+        return this.pending.splice(0);
+      }
+    };
   };
 
   const installFetch = (respond: Responder) => {
-    globalThis.fetch = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit
-    ) => {
-      const url = String(input);
-      if (url.startsWith("/api/review-image")) {
-        imageRequests.push({
-          url,
-          ...(init?.signal === undefined ? {} : { signal: init.signal }),
-        });
-        return await respond(
-          new URL(url, "http://x").searchParams.get("side") ?? ""
+    globalThis.fetch = stubFetchFn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = requestUrl(input);
+        if (url.startsWith("/api/review-image")) {
+          imageRequests.push({
+            url,
+            ...(init?.signal === undefined ? {} : { signal: init.signal }),
+          });
+          return await respond(
+            new URL(url, "http://x").searchParams.get("side") ?? ""
+          );
+        }
+        return Response.json(
+          { oldContent: null, newContent: null },
+          {
+            headers: { "content-type": "application/json" },
+          }
         );
       }
-      return new Response(
-        JSON.stringify({ oldContent: null, newContent: null }),
-        {
-          headers: { "content-type": "application/json" },
-        }
-      );
-    }) as typeof fetch;
+    );
   };
 
-  const image = (bytes: Uint8Array<ArrayBuffer>) =>
-    new Response(bytes, {
-      headers: {
-        "content-type": "image/png",
-        "x-image-width": "4",
-        "x-image-height": "3",
-      },
-    });
-
-  async function render(patch: string, filePath: string, available: boolean) {
+  const render = async (
+    patch: string,
+    filePath: string,
+    available: boolean
+  ) => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(
+      must(root).render(
         <DiffViewer
           patch={patch}
           filePath={filePath}
@@ -155,12 +179,10 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
           onDeleteAnnotation={() => {}}
         />
       );
-      await new Promise((resolve) => {
-        setTimeout(resolve, 40);
-      });
+      await Bun.sleep(40);
     });
     return host;
-  }
+  };
 
   beforeEach(() => {
     imageRequests = [];
@@ -171,8 +193,8 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => {
-        root!.unmount();
+      await act(() => {
+        must(root).unmount();
       });
       root = null;
     }
@@ -215,12 +237,14 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
   });
 
   test("a file the server cannot show as an image falls back to the plain notice", async () => {
-    installFetch(
-      () =>
-        new Response(JSON.stringify({ reason: "not-image", error: "x" }), {
+    installFetch(() =>
+      Response.json(
+        { reason: "not-image", error: "x" },
+        {
           status: 415,
           headers: { "content-type": "application/json" },
-        })
+        }
+      )
     );
     const el = await render(MODIFIED, "assets/logo.png", true);
     expect(el.querySelector("[data-binary-file-notice]")).not.toBeNull();
@@ -235,14 +259,14 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
   });
 
   test("unmounting mid-fetch aborts the requests", async () => {
-    installFetch(() => new Promise<Response>(() => {}));
+    installFetch(async () => await Promise.withResolvers<Response>().promise);
     await render(MODIFIED, "assets/logo.png", true);
     expect(imageRequests).toHaveLength(2);
-    await act(async () => {
-      root!.unmount();
+    await act(() => {
+      must(root).unmount();
     });
     root = null;
-    expect(imageRequests.every((r) => r.signal?.aborted)).toBe(true);
+    expect(imageRequests.every((r) => r.signal?.aborted === true)).toBe(true);
   });
 
   test("nothing is fetched until the card is near the viewport", async () => {
@@ -251,10 +275,8 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
     await render(MODIFIED, "assets/logo.png", true);
     expect(imageRequests).toHaveLength(0);
     await act(async () => {
-      intersect!();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      must(intersect)();
+      await Bun.sleep(20);
     });
     expect(imageRequests).toHaveLength(2);
   });

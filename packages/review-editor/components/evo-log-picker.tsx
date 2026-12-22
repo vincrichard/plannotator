@@ -2,6 +2,8 @@ import { Popover } from "@base-ui/react/popover";
 import type { JjEvoLogEntry } from "@plannotator/shared/types";
 import React, { useState } from "react";
 
+import { hasText } from "../utils/values";
+
 interface EvoLogPickerProps {
   entries: JjEvoLogEntry[];
   /** Currently selected evolog commit ID. */
@@ -47,6 +49,7 @@ export const EvoLogPicker: React.FC<EvoLogPickerProps> = ({
       <Popover.Trigger
         render={
           <button
+            aria-label={`Compare against evolog entry: ${selectedCommitId}`}
             type="button"
             disabled={disabled}
             title={`Compare against evolog entry: ${selectedCommitId}`}
@@ -64,7 +67,7 @@ export const EvoLogPicker: React.FC<EvoLogPickerProps> = ({
         <span className="flex-1 truncate text-left font-mono">
           {(selected?.commitId ?? selectedCommitId).slice(0, 8)}
         </span>
-        {selected?.age && (
+        {hasText(selected?.age) && (
           <span className="text-muted-foreground truncate text-[10px]">
             {selected.age}
           </span>
@@ -107,7 +110,11 @@ export const EvoLogPicker: React.FC<EvoLogPickerProps> = ({
                     key={entry.commitId}
                     type="button"
                     disabled={isCurrent}
-                    onClick={() => !isCurrent && handleSelect(entry.commitId)}
+                    onClick={() => {
+                      if (!isCurrent) {
+                        handleSelect(entry.commitId);
+                      }
+                    }}
                     className={`focus:bg-muted flex w-full items-start gap-2 px-3 py-2 text-left text-xs transition-colors focus:outline-none ${
                       isCurrent
                         ? "cursor-default opacity-40"
@@ -142,7 +149,7 @@ export const EvoLogPicker: React.FC<EvoLogPickerProps> = ({
                       )}
                     </span>
                     <span className="flex max-w-[40%] flex-shrink-0 flex-col items-end gap-1">
-                      {entry.age && (
+                      {hasText(entry.age) && (
                         <span className="text-muted-foreground max-w-full truncate text-[10px]">
                           {entry.age}
                         </span>

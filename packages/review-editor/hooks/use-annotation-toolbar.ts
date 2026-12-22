@@ -17,11 +17,20 @@ import {
   composerDraftVersion,
   createComposerDraftStore,
 } from "@plannotator/ui/utils/composer-drafts";
-import { useState, useCallback, useRef, useEffect } from "react";
+import {
+  useMemo,
+  useLayoutEffect,
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+} from "react";
 
 import { annotationRange } from "../utils/annotation-range";
 import { diffKey } from "../utils/patch-files";
 import { extractLinesFromPatch } from "../utils/patch-parser";
+import { hasText, textOr } from "../utils/values";
+import { useOnChange } from "./use-on-change";
 
 export interface TokenMeta {
   lineNumber: number;
@@ -143,40 +152,46 @@ export const useAnnotationToolbar = ({
     conventionalLabel,
     decorations,
   });
-  formRef.current = {
-    commentText,
-    suggestedCode,
-    showSuggestedCode,
-    conventionalLabel,
-    decorations,
-  };
+  useLayoutEffect(() => {
+    formRef.current = {
+      commentText,
+      suggestedCode,
+      showSuggestedCode,
+      conventionalLabel,
+      decorations,
+    };
+  });
   const toolbarStateRef = useRef(toolbarState);
-  toolbarStateRef.current = toolbarState;
+  useLayoutEffect(() => {
+    toolbarStateRef.current = toolbarState;
+  });
   const editingRef = useRef(editingAnnotationId);
-  editingRef.current = editingAnnotationId;
+  useLayoutEffect(() => {
+    editingRef.current = editingAnnotationId;
+  });
   const currentDraftKeyRef = useRef<string | null>(null);
   const wasFocusedRef = useRef(isFocused);
 
   const saveDraft = useCallback(() => {
     const range = toolbarStateRef.current?.range;
-    if (!range || (editingRef.current && !composerDraftVersion())) {
+    if (!range || (hasText(editingRef.current) && !composerDraftVersion())) {
       return;
     }
     const form = formRef.current;
-    const key = editingRef.current
+    const key = hasText(editingRef.current)
       ? `edit:${editingRef.current}`
       : draftKey(diff, range);
     if (
-      editingRef.current ||
+      hasText(editingRef.current) ||
       form.commentText.trim() ||
       form.suggestedCode.trim() ||
-      form.conventionalLabel
+      hasText(form.conventionalLabel)
     ) {
-      const editingAnnotationId = editingRef.current ?? undefined;
+      const editingId = editingRef.current ?? undefined;
       const tokenSelection = toolbarStateRef.current?.tokenSelection;
       draftStore.set(key, {
         ...form,
-        ...(editingAnnotationId === undefined ? {} : { editingAnnotationId }),
+        ...(editingId === undefined ? {} : { editingAnnotationId: editingId }),
         range,
         position: toolbarStateRef.current?.position ?? { top: 0, left: 0 },
         ...(tokenSelection === undefined ? {} : { tokenSelection }),
@@ -195,7 +210,7 @@ export const useAnnotationToolbar = ({
     if (!range) {
       return;
     }
-    const key = editingRef.current
+    const key = hasText(editingRef.current)
       ? `edit:${editingRef.current}`
       : draftKey(diff, range);
     draftStore.delete(key);
@@ -206,9 +221,21 @@ export const useAnnotationToolbar = ({
   }, [diff]);
 
   // Keep the recovery export current even when the server ends with a composer open.
-  useEffect(() => {
-    saveDraft();
-  }, [commentText, suggestedCode, conventionalLabel, decorations, saveDraft]);
+  useOnChange(
+    useMemo(
+      () => [
+        commentText,
+        suggestedCode,
+        conventionalLabel,
+        decorations,
+        saveDraft,
+      ],
+      [commentText, suggestedCode, conventionalLabel, decorations, saveDraft]
+    ),
+    () => {
+      saveDraft();
+    }
+  );
 
   // Save draft on unmount (e.g. file switch)
   useEffect(
@@ -219,9 +246,9 @@ export const useAnnotationToolbar = ({
   );
 
   // Clear token anchor on file switch
-  useEffect(() => {
+  useOnChange(diff, () => {
     tokenAnchorRef.current = null;
-  }, [diff]);
+  });
 
   const resetForm = useCallback(() => {
     setToolbarState(null);
@@ -348,7 +375,7 @@ export const useAnnotationToolbar = ({
     const original =
       hasCode && selectedOriginalCode ? selectedOriginalCode : undefined;
 
-    if (editingAnnotationId) {
+    if (hasText(editingAnnotationId)) {
       // Edit path: pass null explicitly so a cleared label is removed from the annotation
       onEditAnnotation(
         editingAnnotationId,
@@ -401,15 +428,15 @@ export const useAnnotationToolbar = ({
       setEditingAnnotationId(annotation.id);
       setCommentText(saved?.commentText ?? annotation.text ?? "");
       setSuggestedCode(saved?.suggestedCode ?? annotation.suggestedCode ?? "");
-      setSelectedOriginalCode(annotation.originalCode || "");
+      setSelectedOriginalCode(textOr(annotation.originalCode, ""));
       setShowSuggestedCode(
-        saved?.showSuggestedCode ?? !!annotation.suggestedCode
+        saved?.showSuggestedCode ?? hasText(annotation.suggestedCode)
       );
       setAskAIMode(false);
       setShowCodeModal(false);
       setShowCommentModal(expandedComposerRequired);
       setConventionalLabel(
-        saved ? saved.conventionalLabel : annotation.conventionalLabel || null
+        saved ? saved.conventionalLabel : (annotation.conventionalLabel ?? null)
       );
       setDecorations(saved?.decorations ?? annotation.decorations ?? []);
 
@@ -453,57 +480,69 @@ export const useAnnotationToolbar = ({
     onDismiss: handleDismiss,
   });
 
-  useEffect(() => {
-    if (toolbarState && expandedComposerRequired && !showCodeModal) {
-      setShowCommentModal(true);
-    }
-  }, [expandedComposerRequired, showCodeModal, toolbarState]);
-
-  useEffect(() => {
-    const wasFocused = wasFocusedRef.current;
-    wasFocusedRef.current = isFocused;
-
-    if (wasFocused && !isFocused) {
-      const key = currentDraftKeyRef.current;
-      if (key && draftStore.has(key)) {
-        restoreDraftKeyByDiff.set(diff, key);
+  useOnChange(
+    useMemo(
+      () => [expandedComposerRequired, showCodeModal, toolbarState],
+      [expandedComposerRequired, showCodeModal, toolbarState]
+    ),
+    () => {
+      if (toolbarState && expandedComposerRequired && !showCodeModal) {
+        setShowCommentModal(true);
       }
-      return;
     }
+  );
 
-    if (!wasFocused && isFocused && !toolbarStateRef.current) {
-      const key = restoreDraftKeyByDiff.get(diff);
-      const draft = key ? draftStore.get(key) : undefined;
-      if (!key || !draft) {
+  useOnChange(
+    useMemo(
+      () => [expandedComposerRequired, diff, isFocused, onLineSelection, patch],
+      [expandedComposerRequired, diff, isFocused, onLineSelection, patch]
+    ),
+    () => {
+      const wasFocused = wasFocusedRef.current;
+      wasFocusedRef.current = isFocused;
+
+      if (wasFocused && !isFocused) {
+        const key = currentDraftKeyRef.current;
+        if (hasText(key) && draftStore.has(key)) {
+          restoreDraftKeyByDiff.set(diff, key);
+        }
         return;
       }
 
-      setCommentText(draft.commentText);
-      setSuggestedCode(draft.suggestedCode);
-      setShowSuggestedCode(draft.showSuggestedCode);
-      setConventionalLabel(draft.conventionalLabel);
-      setDecorations(draft.decorations);
-      setEditingAnnotationId(draft.editingAnnotationId ?? null);
-      setAskAIMode(false);
-      setShowCodeModal(false);
-      setShowCommentModal(expandedComposerRequired);
-      setToolbarState({
-        position: draft.position,
-        range: draft.range,
-        ...(draft.tokenSelection === undefined
-          ? {}
-          : { tokenSelection: draft.tokenSelection }),
-      });
-      currentDraftKeyRef.current = key;
-      restoreDraftKeyByDiff.delete(diff);
+      if (!wasFocused && isFocused && !toolbarStateRef.current) {
+        const key = restoreDraftKeyByDiff.get(diff);
+        const draft = hasText(key) ? draftStore.get(key) : undefined;
+        if (!hasText(key) || !draft) {
+          return;
+        }
 
-      const side = draft.range.side === "additions" ? "new" : "old";
-      const start = Math.min(draft.range.start, draft.range.end);
-      const end = Math.max(draft.range.start, draft.range.end);
-      setSelectedOriginalCode(extractLinesFromPatch(patch, start, end, side));
-      onLineSelection(draft.range);
+        setCommentText(draft.commentText);
+        setSuggestedCode(draft.suggestedCode);
+        setShowSuggestedCode(draft.showSuggestedCode);
+        setConventionalLabel(draft.conventionalLabel);
+        setDecorations(draft.decorations);
+        setEditingAnnotationId(draft.editingAnnotationId ?? null);
+        setAskAIMode(false);
+        setShowCodeModal(false);
+        setShowCommentModal(expandedComposerRequired);
+        setToolbarState({
+          position: draft.position,
+          range: draft.range,
+          ...(draft.tokenSelection === undefined
+            ? {}
+            : { tokenSelection: draft.tokenSelection }),
+        });
+        currentDraftKeyRef.current = key;
+        restoreDraftKeyByDiff.delete(diff);
+
+        const side = draft.range.side === "additions" ? "new" : "old";
+        const start = Math.min(draft.range.start, draft.range.end);
+        const end = Math.max(draft.range.start, draft.range.end);
+        setSelectedOriginalCode(extractLinesFromPatch(patch, start, end, side));
+        onLineSelection(draft.range);
+      }
     }
-  }, [expandedComposerRequired, diff, isFocused, onLineSelection, patch]);
+  );
 
   // Handle single token click — opens toolbar for one token
   const handleTokenClick = useCallback(
