@@ -13,10 +13,14 @@ import { createHash } from "node:crypto";
 import tls from "node:tls";
 
 export class PinMismatchError extends Error {
-  constructor(readonly presented: string) {
+  override readonly name = "PinMismatchError";
+  readonly presented: string;
+
+  constructor(presented: string) {
     super(
       `The server's certificate does not match the pinned fingerprint (it presented ${presented}).`
     );
+    this.presented = presented;
   }
 }
 
@@ -29,32 +33,29 @@ export interface PinnedAnswer {
 }
 
 /** Connect, check the pin, then hand back the open socket. Rejects with PinMismatchError on a wrong certificate. */
-export const pinnedSocket = (
+export const pinnedSocket = async (
   address: string,
   fingerprint: string
 ): Promise<tls.TLSSocket> => {
   const at = address.lastIndexOf(":");
   const host = address.slice(0, at);
   const port = Number(address.slice(at + 1));
-  return new Promise((resolve, reject) => {
-    // The phone holds a fingerprint, not a CA: the pin below replaces the chain check (contract section 3).
-    // nosemgrep: plannotator.network.tls-verification-disabled
-    const socket = tls.connect(
-      { host, port, rejectUnauthorized: false },
-      () => {
-        const presented = createHash("sha256")
-          .update(socket.getPeerCertificate().raw)
-          .digest("hex");
-        if (presented !== fingerprint) {
-          socket.destroy();
-          reject(new PinMismatchError(presented));
-          return;
-        }
-        resolve(socket);
-      }
-    );
-    socket.once("error", reject);
+  const connected = Promise.withResolvers<tls.TLSSocket>();
+  // The phone holds a fingerprint, not a CA: the pin below replaces the chain check (contract section 3).
+  // nosemgrep: plannotator.network.tls-verification-disabled
+  const socket = tls.connect({ host, port, rejectUnauthorized: false }, () => {
+    const presented = createHash("sha256")
+      .update(socket.getPeerCertificate().raw)
+      .digest("hex");
+    if (presented !== fingerprint) {
+      socket.destroy();
+      connected.reject(new PinMismatchError(presented));
+      return;
+    }
+    connected.resolve(socket);
   });
+  socket.once("error", connected.reject);
+  return await connected.promise;
 };
 
 const decodeChunked = (body: Buffer): Buffer => {
@@ -142,27 +143,27 @@ export const pinnedRequest = async (
       },
     };
   };
-  return await new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    // A whole answer (by Content-Length) ends the exchange even when the server keeps the socket open.
-    socket.on("data", (chunk: Buffer) => {
-      chunks.push(chunk);
-      if (parse(Buffer.concat(chunks))?.complete) {
-        socket.destroy();
-      }
-    });
-    socket.once("error", reject);
-    socket.once("close", () => {
-      const raw = Buffer.concat(chunks);
-      const parsed = parse(raw);
-      if (!parsed) {
-        reject(
-          new Error(`No HTTP answer: ${raw.toString("latin1").slice(0, 200)}`)
-        );
-        return;
-      }
-      resolve(parsed.answer);
-    });
-    socket.write(init.body === undefined ? head : head + init.body);
+  const answered = Promise.withResolvers<PinnedAnswer>();
+  const chunks: Buffer[] = [];
+  // A whole answer (by Content-Length) ends the exchange even when the server keeps the socket open.
+  socket.on("data", (chunk: Buffer) => {
+    chunks.push(chunk);
+    if (parse(Buffer.concat(chunks))?.complete === true) {
+      socket.destroy();
+    }
   });
+  socket.once("error", answered.reject);
+  socket.once("close", () => {
+    const raw = Buffer.concat(chunks);
+    const parsed = parse(raw);
+    if (!parsed) {
+      answered.reject(
+        new Error(`No HTTP answer: ${raw.toString("latin1").slice(0, 200)}`)
+      );
+      return;
+    }
+    answered.resolve(parsed.answer);
+  });
+  socket.write(init.body === undefined ? head : head + init.body);
+  return await answered.promise;
 };

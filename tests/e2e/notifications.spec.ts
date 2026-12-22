@@ -18,16 +18,11 @@
  */
 
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { once } from "node:events";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Server } from "node:net";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -37,6 +32,18 @@ import {
   SimAgent,
   scratchProject,
 } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  hasText,
+  isNumber,
+  isOptional,
+  isRecord,
+  isShape,
+  isText,
+  readJsonFile,
+  required,
+} from "../helpers/values";
 import {
   inboxScratch,
   rememberInboxOf,
@@ -44,7 +51,9 @@ import {
   stopScratchInbox,
 } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -86,20 +95,24 @@ const recordNotifications = (): void => {
   // request runs, and the context's grant stands in for the person's Allow.
   const prompts: string[] = [];
   const realRequest = Real.requestPermission.bind(Real);
-  RecordedNotification.requestPermission = () =>
-    new Promise<NotificationPermission>((answer) => {
-      prompts.push(location.origin);
-      void realRequest().then(answer);
-      void navigator.permissions
-        .query({ name: "notifications" })
-        .then((status) => {
-          status.addEventListener("change", () => {
-            if (status.state !== "prompt") {
-              answer(status.state === "granted" ? "granted" : "denied");
-            }
-          });
-        });
-    });
+  RecordedNotification.requestPermission = async () => {
+    prompts.push(location.origin);
+    const { promise, resolve: answer } =
+      Promise.withResolvers<NotificationPermission>();
+    void realRequest().then(answer);
+    const watchPermission = async () => {
+      const status = await navigator.permissions.query({
+        name: "notifications",
+      });
+      status.addEventListener("change", () => {
+        if (status.state !== "prompt") {
+          answer(status.state === "granted" ? "granted" : "denied");
+        }
+      });
+    };
+    void watchPermission();
+    return await promise;
+  };
   window.Notification = RecordedNotification;
   window.__notifications = { calls, instances, prompts };
   const front = { visible: true, focused: true };
@@ -126,6 +139,8 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const registry = (): {
   pid: number;
@@ -133,10 +148,21 @@ const registry = (): {
   serverSession: string;
   url: string;
 } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+  readJsonFile(
+    isShape({
+      pid: isNumber,
+      port: isNumber,
+      serverSession: isText,
+      url: isText,
+    }),
+    join(world.dataDir, "inbox", "inbox.json")
+  );
 
-const config = (): { inboxNotifications?: Record<string, unknown> } =>
-  JSON.parse(readFileSync(join(world.dataDir, "config.json"), "utf-8"));
+const config = () =>
+  readJsonFile(
+    isShape({ inboxNotifications: isOptional(isRecord) }),
+    join(world.dataDir, "config.json")
+  );
 
 const startInbox = (): string => {
   const started = spawnSync(binary, ["inbox", "--background"], {
@@ -169,9 +195,8 @@ const moveInbox = async (): Promise<string> => {
     socket.on("error", () => {});
     socket.destroy();
   });
-  await new Promise<void>((done) => {
-    blocker.listen(before.port, "127.0.0.1", done);
-  });
+  blocker.listen(before.port, "127.0.0.1");
+  await once(blocker, "listening");
   world.blockers.push(blocker);
   const url = startInbox();
   expect(new URL(url).port).not.toBe(String(before.port));
@@ -181,7 +206,7 @@ const moveInbox = async (): Promise<string> => {
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -198,8 +223,8 @@ const agent = async (name: string, host: string): Promise<SimAgent> => {
   return sim;
 };
 
-const calls = (): Promise<Recorded[]> =>
-  world.page.evaluate(() => window.__notifications.calls);
+const calls = async (): Promise<Recorded[]> =>
+  await world.page.evaluate(() => window.__notifications.calls);
 
 /** Put the tab in front or away, with the events a browser fires when that happens. */
 const setFront = async (visible: boolean, focused: boolean): Promise<void> => {
@@ -239,7 +264,7 @@ const question = (prompt: string, line?: string) =>
     "",
     ":::question",
     prompt,
-    ...(line ? [line] : []),
+    ...(hasText(line) ? [line] : []),
     "",
     "- [ ] Yes",
     "- [ ] No",
@@ -284,15 +309,20 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     errors,
     blockers: [],
   };
-  world.url = startInbox();
+  const url = startInbox();
+  world.url = url;
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    await Promise.all(
+      world.agents.map(async (a) => {
+        await a.close().catch(() => {});
+      })
+    );
     await world.context.close();
     for (const blocker of world.blockers) {
       blocker.close();
@@ -419,7 +449,7 @@ test('Settings turns them on; after a port change the line returns once as "move
   const url = await moveInbox();
   await page.goto(url);
   expect(await page.evaluate(() => Notification.permission)).toBe("default");
-  const claude = world.agents[0];
+  const [claude] = world.agents;
   if (!claude) {
     throw new Error("Expected Claude agent");
   }
@@ -435,7 +465,7 @@ test('Settings turns them on; after a port change the line returns once as "move
   // Turn on raises the browser's own prompt; the context answers Allow for this origin.
   await ask.getByRole("button", { name: "Turn on" }).click();
   await expect
-    .poll(() => page.evaluate(() => window.__notifications.prompts))
+    .poll(async () => await page.evaluate(() => window.__notifications.prompts))
     .toEqual([new URL(url).origin]);
   await context.grantPermissions(["notifications"], {
     origin: new URL(url).origin,
@@ -453,7 +483,8 @@ test("with permission, a Stopped thread raises exactly one notification with the
     page.locator(".ib-lbody [data-thread-id]").first()
   ).toBeVisible();
   await setFront(false, false);
-  const before = (await calls()).length;
+  const earlier = await calls();
+  const before = earlier.length;
   const pi = await agent("Pi", "pi");
   // Two items in one message (a Stopped line and a Holds up line): one notification for the thread.
   const sent = await pi.send({
@@ -461,7 +492,8 @@ test("with permission, a Stopped thread raises exactly one notification with the
     body: DEMO_MESSAGES.stopped,
   });
   await pageSaw(sent.thread_id);
-  const raised = (await calls()).slice(before);
+  const later = await calls();
+  const raised = later.slice(before);
   expect(raised).toEqual([
     {
       title: "billing-svc: Pi stopped on you",
@@ -477,17 +509,23 @@ test("with permission, a Stopped thread raises exactly one notification with the
 });
 
 test("a second item in the same thread replaces the first, and the title follows the thread's section", async () => {
-  const pi = world.agents.at(-1)!;
+  const pi = required(world.agents.at(-1));
   const before = await calls();
   const next = await pi.send({
     project_path: world.billing,
     body: question("Also cap the retries at the worker?"),
   });
   expect(next.thread_id).toBe(stoppedThread);
-  await expect.poll(async () => (await calls()).length).toBe(before.length + 1);
+  await expect
+    .poll(async () => {
+      const raisedSoFar = await calls();
+      return raisedSoFar.length;
+    })
+    .toBe(before.length + 1);
   await world.page.waitForTimeout(400);
   // The new question is a plain one, but the thread is still Stopped on you.
-  expect((await calls()).slice(before.length)).toEqual([
+  const later = await calls();
+  expect(later.slice(before.length)).toEqual([
     {
       title: "billing-svc: Pi stopped on you",
       body: "Which way should the worker go on a Stripe 409?",
@@ -499,7 +537,8 @@ test("a second item in the same thread replaces the first, and the title follows
 test("a focused, visible Inbox raises nothing", async () => {
   const { page } = world;
   await setFront(true, true);
-  const before = (await calls()).length;
+  const earlier = await calls();
+  const before = earlier.length;
   const codex = await agent("Codex", "codex");
   const sent = await codex.send({
     project_path: world.docs,
@@ -509,7 +548,8 @@ test("a focused, visible Inbox raises nothing", async () => {
     ),
   });
   await pageSaw(sent.thread_id);
-  expect((await calls()).length).toBe(before);
+  const later = await calls();
+  expect(later.length).toBe(before);
   await expect(page.locator("[data-inbox-notice]")).toBeVisible();
   await shot("6.3-focused-silent");
 });
@@ -517,18 +557,25 @@ test("a focused, visible Inbox raises nothing", async () => {
 test("a click on the notification focuses the tab and opens the thread", async () => {
   const { page } = world;
   await setFront(false, false);
-  const codex = world.agents.at(-1)!;
+  const codex = required(world.agents.at(-1));
   const sent = await codex.send({
     project_path: world.docs,
     body: question("Move the changelog under docs/?"),
   });
   await expect
-    .poll(async () => (await calls()).at(-1)?.title)
+    .poll(async () => {
+      const raisedSoFar = await calls();
+      return raisedSoFar.at(-1)?.title;
+    })
     .toBe("docs-site: Codex stopped on you");
-  await page.evaluate(() =>
-    window.__notifications.instances.at(-1)!.dispatchEvent(new Event("click"))
-  );
-  await expect(page).toHaveURL(new RegExp(`#thread=${sent.thread_id}$`));
+  await page.evaluate(() => {
+    const latest = window.__notifications.instances.at(-1);
+    if (!latest) {
+      throw new Error("Missing latest");
+    }
+    return latest.dispatchEvent(new Event("click"));
+  });
+  await expect(page).toHaveURL(new RegExp(`#thread=${sent.thread_id}$`, "u"));
   // The thread this agent opened a moment ago (its session's thread), with the new question in it.
   await expect(page.locator("section.ib-pane")).toContainText(
     "Move the changelog under docs/?"
@@ -541,34 +588,50 @@ test('a burst becomes one notice, "3 waiting in 2 projects", and its click opens
   // In front and away again: a new burst starts.
   await setFront(true, true);
   await setFront(false, false);
-  const before = (await calls()).length;
+  const earlier = await calls();
+  const before = earlier.length;
   const claude = await agent("Claude Code", "claude-code");
   const first = await claude.send({
     project_path: world.docs,
     body: DEMO_MESSAGES.holding,
   });
   // One thread so far: its own banner. A Holds up thread reads "is waiting on you".
-  await expect.poll(async () => (await calls()).length).toBe(before + 1);
-  expect((await calls()).at(-1)).toEqual({
+  await expect
+    .poll(async () => {
+      const raisedSoFar = await calls();
+      return raisedSoFar.length;
+    })
+    .toBe(before + 1);
+  const afterFirst = await calls();
+  expect(afterFirst.at(-1)).toEqual({
     title: "docs-site: Claude Code is waiting on you",
     body: "Detect the installed agents, or ask the reader to pick?",
     tag: TAG,
   });
-  const second = await (
-    await agent("OpenCode", "opencode")
-  ).send({
+  const opencode = await agent("OpenCode", "opencode");
+  const second = await opencode.send({
     project_path: world.billing,
     body: question("Drop the old refunds table?"),
   });
-  await expect.poll(async () => (await calls()).length).toBe(before + 2);
-  const third = await (
-    await agent("Pi", "pi")
-  ).send({
+  await expect
+    .poll(async () => {
+      const raisedSoFar = await calls();
+      return raisedSoFar.length;
+    })
+    .toBe(before + 2);
+  const pi = await agent("Pi", "pi");
+  const third = await pi.send({
     project_path: world.billing,
     body: question("Rotate the webhook secret now?"),
   });
-  await expect.poll(async () => (await calls()).length).toBe(before + 3);
-  const raised = (await calls()).slice(before);
+  await expect
+    .poll(async () => {
+      const raisedSoFar = await calls();
+      return raisedSoFar.length;
+    })
+    .toBe(before + 3);
+  const afterThird = await calls();
+  const raised = afterThird.slice(before);
   // Each replaces the last on the one tag: the browser shows only the summary.
   expect(raised.map((c) => c.tag)).toEqual([TAG, TAG, TAG]);
   expect(raised.slice(1)).toEqual([
@@ -588,14 +651,18 @@ test('a burst becomes one notice, "3 waiting in 2 projects", and its click opens
     `${JSON.stringify(raised, null, 2)}\n`
   );
 
-  await page.evaluate(() =>
-    window.__notifications.instances.at(-1)!.dispatchEvent(new Event("click"))
-  );
+  await page.evaluate(() => {
+    const newest = window.__notifications.instances.at(-1);
+    if (!newest) {
+      throw new Error("Missing latest");
+    }
+    return newest.dispatchEvent(new Event("click"));
+  });
   // The list at rest, as it now is: no thread open, nothing held behind "N new".
   await expect(page).not.toHaveURL(/#thread=/u);
   await expect(page.locator("section.ib-pane")).toHaveCount(0);
   await expect(page.locator("[data-inbox-notice]")).toHaveCount(0);
-  for (const sent of [first, second, third]) {
+  for await (const sent of inOrder([first, second, third])) {
     await expect(
       page.locator(`.ib-lbody [data-thread-id="${sent.thread_id}"]`)
     ).toBeVisible();
@@ -613,7 +680,8 @@ test("the Settings switch off raises nothing", async () => {
   await main.click();
   await expect(main).toHaveAttribute("aria-checked", "false");
   await expect.poll(() => config().inboxNotifications?.enabled).toBe(false);
-  const before = (await calls()).length;
+  const earlier = await calls();
+  const before = earlier.length;
   const codex = await agent("Codex", "codex");
   const off = await codex.send({
     project_path: world.billing,
@@ -623,14 +691,16 @@ test("the Settings switch off raises nothing", async () => {
     ),
   });
   await expect
-    .poll(async () =>
-      (
-        await page.request.get(`${world.url}api/inbox/threads/${off.thread_id}`)
-      ).status()
-    )
+    .poll(async () => {
+      const response = await page.request.get(
+        `${world.url}api/inbox/threads/${off.thread_id}`
+      );
+      return response.status();
+    })
     .toBe(200);
   await page.waitForTimeout(800);
-  expect((await calls()).length).toBe(before);
+  const later = await calls();
+  expect(later.length).toBe(before);
 
   // Back on, the next item in that thread notifies: the switch was the only thing holding it.
   await main.click();
@@ -639,8 +709,14 @@ test("the Settings switch off raises nothing", async () => {
     project_path: world.billing,
     body: question("And keep the weekly one?"),
   });
-  await expect.poll(async () => (await calls()).length).toBe(before + 1);
-  expect((await calls()).at(-1)).toMatchObject({
+  await expect
+    .poll(async () => {
+      const raisedSoFar = await calls();
+      return raisedSoFar.length;
+    })
+    .toBe(before + 1);
+  const afterStop = await calls();
+  expect(afterStop.at(-1)).toMatchObject({
     title: "billing-svc: Codex stopped on you",
     tag: TAG,
   });

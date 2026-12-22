@@ -7,6 +7,7 @@ import {
   CLASSIC_FAVICON_SVG,
   FAVICON_PNG_BYTES,
 } from "../packages/core/favicon";
+import { inOrder } from "./helpers/in-order";
 import { normalizeSource } from "./helpers/source-text";
 
 // The two server-served entry points declare no type/sizes: their /favicon.png
@@ -43,6 +44,32 @@ const paethPredictor = (
     return left;
   }
   return aboveDistance <= upperLeftDistance ? above : upperLeft;
+};
+
+/** What PNG row filter `filter` predicts for a byte. */
+const predict = (
+  filter: number,
+  left: number,
+  above: number,
+  upperLeft: number
+): number => {
+  switch (filter) {
+    case 1: {
+      return left;
+    }
+    case 2: {
+      return above;
+    }
+    case 3: {
+      return Math.floor((left + above) / 2);
+    }
+    case 4: {
+      return paethPredictor(left, above, upperLeft);
+    }
+    default: {
+      return 0;
+    }
+  }
 };
 
 const inspectRgbaPng = (bytes: Uint8Array): PngStats => {
@@ -87,18 +114,9 @@ const inspectRgbaPng = (bytes: Uint8Array): PngStats => {
         y > 0 && x >= bytesPerPixel
           ? (pixels[(y - 1) * stride + x - bytesPerPixel] ?? 0)
           : 0;
-      const predictor =
-        filter === 1
-          ? left
-          : filter === 2
-            ? above
-            : filter === 3
-              ? Math.floor((left + above) / 2)
-              : filter === 4
-                ? paethPredictor(left, above, upperLeft)
-                : 0;
+      const predictor = predict(filter ?? 0, left, above, upperLeft);
       const raw = inflated[inputOffset] ?? 0;
-      pixels[y * stride + x] = (raw + predictor) & 0xff;
+      pixels[y * stride + x] = (raw + predictor) % 256;
       inputOffset += 1;
     }
   }
@@ -106,8 +124,8 @@ const inspectRgbaPng = (bytes: Uint8Array): PngStats => {
   let transparentPixels = 0;
   let partialAlphaPixels = 0;
   let opaquePixels = 0;
-  for (let offset = 3; offset < pixels.length; offset += bytesPerPixel) {
-    const alpha = pixels[offset];
+  for (let at = 3; at < pixels.length; at += bytesPerPixel) {
+    const alpha = pixels[at];
     if (alpha === 0) {
       transparentPixels += 1;
     } else if (alpha === 0xff) {
@@ -123,33 +141,35 @@ const inspectRgbaPng = (bytes: Uint8Array): PngStats => {
 const readRepoFile = async (path: string): Promise<Buffer> =>
   await readFile(new URL(`../${path}`, import.meta.url));
 
+/** A source file's text, without its quotes and line breaks. */
+const readSource = async (path: string): Promise<string> => {
+  const bytes = await readRepoFile(path);
+  return normalizeSource(bytes.toString());
+};
+
 describe("favicon surfaces", () => {
   test("every product HTML entry point references the expected favicon", async () => {
-    for (const path of [
+    for await (const path of inOrder([
       "apps/hook/index.html",
       "apps/review/index.html",
       "apps/inbox/index.html",
-    ]) {
-      const html = normalizeSource((await readRepoFile(path)).toString());
+    ])) {
+      const html = await readSource(path);
       expect(html).toContain(normalizeSource(SERVED_FAVICON_LINK));
       expect(html).not.toContain(normalizeSource('rel="icon" type='));
     }
 
-    expect(
-      normalizeSource((await readRepoFile("apps/portal/index.html")).toString())
-    ).toContain(normalizeSource(STATIC_FAVICON_LINK));
+    expect(await readSource("apps/portal/index.html")).toContain(
+      normalizeSource(STATIC_FAVICON_LINK)
+    );
 
-    expect(
-      normalizeSource(
-        (await readRepoFile("apps/marketing/src/layouts/base.astro")).toString()
-      )
-    ).toContain(normalizeSource(MARKETING_FAVICON_LINK));
+    expect(await readSource("apps/marketing/src/layouts/base.astro")).toContain(
+      normalizeSource(MARKETING_FAVICON_LINK)
+    );
   });
 
   test("the share portal emits its favicon from the shared application asset", async () => {
-    const portalConfig = normalizeSource(
-      (await readRepoFile("apps/portal/vite.config.ts")).toString()
-    );
+    const portalConfig = await readSource("apps/portal/vite.config.ts");
     expect(portalConfig).toContain("fileName:'favicon.png'");
     expect(portalConfig).toContain("source:FAVICON_PNG_BYTES");
   });

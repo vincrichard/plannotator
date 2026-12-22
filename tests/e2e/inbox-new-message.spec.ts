@@ -19,11 +19,10 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -37,9 +36,25 @@ import {
 } from "../../packages/shared/inbox/connection";
 import type { InboxReplyCommand } from "../../packages/shared/inbox/connection";
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder, stepsWhile } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  isListOf,
+  isNullable,
+  isNumber,
+  isOptional,
+  isShape,
+  isText,
+  readJsonFile,
+  required,
+} from "../helpers/values";
+import { waitFor } from "../helpers/wait-for";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -66,9 +81,14 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const registry = (): { pid: number; port: number; token: string } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+  readJsonFile(
+    isShape({ pid: isNumber, port: isNumber, token: isText }),
+    join(world.dataDir, "inbox", "inbox.json")
+  );
 
 /**
  * One agent session's connection, as the mod, the Pi extension and the
@@ -80,21 +100,29 @@ class Connection {
   readonly commands: InboxReplyCommand[] = [];
   private stopped = false;
   private readonly loop: Promise<void>;
+  readonly session: string;
+  readonly startedAt: number;
+  private readonly projectPath: string;
+  private busy: boolean;
   constructor(
-    readonly session: string,
-    private readonly projectPath: string,
-    readonly startedAt: number,
-    private busy: boolean
+    session: string,
+    projectPath: string,
+    startedAt: number,
+    busy: boolean
   ) {
+    this.session = session;
+    this.startedAt = startedAt;
+    this.projectPath = projectPath;
+    this.busy = busy;
     this.loop = this.run();
   }
 
-  private bridge(
+  private async bridge(
     path: string,
     body: Record<string, unknown>
   ): Promise<Response> {
     const { port, token } = registry();
-    return fetch(`http://127.0.0.1:${port}${path}`, {
+    return await fetch(`http://127.0.0.1:${port}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -105,7 +133,7 @@ class Connection {
   }
 
   private async run(): Promise<void> {
-    while (!this.stopped) {
+    for await (const _step of stepsWhile(() => !this.stopped)) {
       const response = await this.bridge(INBOX_BRIDGE_POLL_PATH, {
         waitMs: 1000,
         project_path: this.projectPath,
@@ -116,7 +144,9 @@ class Connection {
       if (!response) {
         continue;
       }
-      for (const command of parseInboxBridgeCommands(await response.text())) {
+      for await (const command of inOrder(
+        parseInboxBridgeCommands(await response.text())
+      )) {
         if (!this.commands.some((known) => known.id === command.id)) {
           this.commands.push(command);
         }
@@ -126,17 +156,19 @@ class Connection {
 
   async setBusy(busy: boolean): Promise<void> {
     this.busy = busy;
-    expect(
-      (await this.bridge(INBOX_BRIDGE_EVENT_PATH, { type: "state", busy }))
-        .status
-    ).toBe(200);
+    const answer = await this.bridge(INBOX_BRIDGE_EVENT_PATH, {
+      type: "state",
+      busy,
+    });
+    expect(answer.status).toBe(200);
   }
 
   async deliver(id: string): Promise<void> {
-    expect(
-      (await this.bridge(INBOX_BRIDGE_EVENT_PATH, { type: "delivered", id }))
-        .status
-    ).toBe(200);
+    const answer = await this.bridge(INBOX_BRIDGE_EVENT_PATH, {
+      type: "delivered",
+      id,
+    });
+    expect(answer.status).toBe(200);
   }
 
   async stop(): Promise<void> {
@@ -145,11 +177,11 @@ class Connection {
   }
 }
 
-const connect = async (
+const connect = (
   session: string,
   startedAt: number,
   busy = false
-): Promise<Connection> => {
+): Connection => {
   const connection = new Connection(session, world.ledger, startedAt, busy);
   world.connections.push(connection);
   return connection;
@@ -157,7 +189,7 @@ const connect = async (
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -168,38 +200,22 @@ const shot = async (name: string): Promise<void> => {
   });
 };
 
-const waitFor = async <T>(
-  what: string,
-  check: () => T | null | undefined | false,
-  timeoutMs = 15_000
-): Promise<T> => {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
-    }
-    await new Promise((r) => {
-      setTimeout(r, 100);
-    });
-  }
-};
+/** A message as the thread route returns it: who wrote it, and to which session. */
+const isThreadMessage = isShape({
+  id: isText,
+  author: isShape({ kind: isText, session: isOptional(isText) }),
+  to: isOptional(isNullable(isShape({ host: isText, session: isText }))),
+});
 
-const threadMessages = async (): Promise<
-  {
-    id: string;
-    author: { kind: string };
-    to?: { host: string; session: string } | null;
-  }[]
-> => {
+const threadMessages = async () => {
   const response = await fetch(
     `http://127.0.0.1:${registry().port}/api/inbox/threads/${world.threadId}`
   );
-  return ((await response.json()) as { thread: { messages: never[] } }).thread
-    .messages;
+  const answer = await bodyAs(
+    isShape({ thread: isShape({ messages: isListOf(isThreadMessage) }) }),
+    response
+  );
+  return answer.thread.messages;
 };
 
 const clock = (ms: number) =>
@@ -264,18 +280,20 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     connections: [],
   };
   const [root0] = await threadMessages();
-  world.writer = (
-    root0 as unknown as { author: { session: string } }
-  ).author.session;
+  world.writer = required(root0?.author.session);
   expect(world.writer).toMatch(/^ses_/u);
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.connections.map((c) => c.stop()));
+    await Promise.all(
+      world.connections.map(async (c) => {
+        await c.stop();
+      })
+    );
     await world.pi.close().catch(() => {});
     await world.context.close();
     const names = [
@@ -284,7 +302,7 @@ test.afterAll(async () => {
           .filter((f) => f.endsWith("-light.png"))
           .map((f) => f.replace(/-light\.png$/u, ""))
       ),
-    ].sort();
+    ].toSorted();
     writeFileSync(
       join(proofDir, "index.html"),
       `<!doctype html><meta charset="utf-8"><title>Plannotator Inbox New message: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:12px}.pair img{width:calc(50% - 6px);box-shadow:0 0 0 1px #0002;border-radius:6px}</style><h1>Plannotator Inbox New message: every proved state, light and dark, 1440 by 900</h1>${names
@@ -329,7 +347,7 @@ test("no live session: the button greys and says why (5.3), sends nothing, and R
 test("one live session: the box opens addressed to it (5.1); Send delivers once through the wake path, and the thread says Delivered", async () => {
   const { page } = world;
   const startedAt = Date.now() - 60 * 60_000;
-  const writer = await connect(world.writer, startedAt);
+  const writer = connect(world.writer, startedAt);
   const pane = page.locator("section.ib-pane");
   const button = pane.locator("[data-new-message]");
   await expect(button).toHaveAttribute("data-live", "some", {
@@ -390,12 +408,12 @@ test("one live session: the box opens addressed to it (5.1); Send delivers once 
 
 test("two live sessions: New message opens the list, the writer first (5.2); the picked session gets it, the other nothing", async () => {
   const { page } = world;
-  const writer = world.connections[0];
+  const [writer] = world.connections;
   if (!writer) {
     throw new Error("Expected writer connection");
   }
   const laterStart = Date.now() - 5 * 60_000;
-  const second = await connect("pi-session-two", laterStart, true);
+  const second = connect("pi-session-two", laterStart, true);
   const pane = page.locator("section.ib-pane");
   const button = pane.locator("[data-new-message]");
   // The list is read when the button is pressed: the second session is in it once it polled.
@@ -440,7 +458,8 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
   expect(command).toMatchObject({ type: "message", body: words });
   await page.waitForTimeout(2000);
   expect(writer.commands).toHaveLength(1);
-  expect((await threadMessages()).at(-1)).toMatchObject({
+  const afterDelivery = await threadMessages();
+  expect(afterDelivery.at(-1)).toMatchObject({
     id: command.id,
     to: { host: "pi", session: "pi-session-two" },
   });
@@ -456,7 +475,7 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
 
 test("a session that stops polling leaves the list; the page logged no errors", async () => {
   const { page } = world;
-  for (const connection of world.connections) {
+  for await (const connection of inOrder(world.connections)) {
     await connection.stop();
   }
   world.connections = [];

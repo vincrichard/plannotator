@@ -25,15 +25,28 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  checked,
+  isListOf,
+  isOptional,
+  isShape,
+  isText,
+  required,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -132,10 +145,12 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -146,26 +161,40 @@ const shot = async (name: string): Promise<void> => {
   });
 };
 
-const post = async (
-  path: string,
-  body: unknown
-): Promise<Record<string, any>> => {
+const post = async (path: string, body: unknown): Promise<Response> => {
   const response = await fetch(`${world.url.replace(/\/$/u, "")}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   expect(response.status, await response.clone().text()).toBe(200);
-  return (await response.json()) as Record<string, any>;
+  return response;
 };
 
-interface Sent {
-  message_id: string;
-  thread_id: string;
-  questions: { key: string; prompt: string; kind: string }[];
-  attachments?: { id: string }[];
-}
-const answer = (q: Sent["questions"][number], selected: string[]) => ({
+/** The person's Send on a message; returns the reply's id. */
+const replyTo = async (messageId: string, body: unknown): Promise<string> => {
+  const sent = await bodyAs(
+    isShape({ reply: isShape({ id: isText }) }),
+    await post(`/api/inbox/messages/${messageId}/reply`, body)
+  );
+  return sent.reply.id;
+};
+
+const isAskedQuestion = isShape({
+  key: isText,
+  kind: isText,
+  prompt: isText,
+});
+const isSent = isShape({
+  attachments: isOptional(isListOf(isShape({ id: isText }))),
+  message_id: isText,
+  questions: isListOf(isAskedQuestion),
+  thread_id: isText,
+});
+const answer = (
+  q: { key: string; kind: string; prompt: string },
+  selected: string[]
+) => ({
   key: q.key,
   revision: 0,
   answer: { v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected },
@@ -174,7 +203,16 @@ const answer = (q: Sent["questions"][number], selected: string[]) => ({
 const pane = () => world.page.locator("section.ib-pane");
 const article = (id: string) =>
   pane().locator(`[data-message-article="${id}"]`);
-const top = async (id: string) => (await article(id).boundingBox())!.y;
+/** The message the focus is in. */
+const focusedArticle = async (page: Page): Promise<string | null> =>
+  await page
+    .locator(":focus")
+    .evaluate(
+      (el) =>
+        el.closest<HTMLElement>("[data-message-article]")?.dataset
+          .messageArticle ?? null
+    );
+const top = async (id: string) => required(await article(id).boundingBox()).y;
 
 test.describe.configure({ mode: "serial" });
 
@@ -242,17 +280,20 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
 
   // 1. Claude Code asks two questions; 2. the person answers both.
-  const ask = (await claude.send({
-    project_path: docs,
-    subject: "Search for the docs site",
-    body: ASK,
-  })) as Sent;
+  const ask = checked(
+    isSent,
+    await claude.send({
+      project_path: docs,
+      subject: "Search for the docs site",
+      body: ASK,
+    })
+  );
   world.threadId = ask.thread_id;
   const [index, sections] = ask.questions;
   if (!index || !sections) {
     throw new Error("Expected two questions in ask");
   }
-  const r1 = await post(`/api/inbox/messages/${ask.message_id}/reply`, {
+  const r1 = await replyTo(ask.message_id, {
     idempotency_key: "r1",
     // No words of its own: its folded line shows the answers it sent.
     questions: [
@@ -261,17 +302,20 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     ],
   });
   // 3. The plan as a file, one more question; 4. the person answers with two annotations on it.
-  const plan = (await claude.send({
-    project_path: docs,
-    body: PLAN,
-    reply_to: ask.message_id,
-    attachments: ["search-plan.md"],
-  })) as Sent;
+  const plan = checked(
+    isSent,
+    await claude.send({
+      project_path: docs,
+      body: PLAN,
+      reply_to: ask.message_id,
+      attachments: ["search-plan.md"],
+    })
+  );
   const planAttachment = plan.attachments?.[0];
   if (!planAttachment) {
     throw new Error("Expected plan attachment");
   }
-  for (const id of ["ann-1", "ann-2"]) {
+  for await (const id of inOrder(["ann-1", "ann-2"])) {
     await post("/api/inbox/annotations", {
       attachment_id: planAttachment.id,
       version: "current",
@@ -287,11 +331,11 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
       },
     });
   }
-  const planQuestion = plan.questions[0];
+  const [planQuestion] = plan.questions;
   if (!planQuestion) {
     throw new Error("Expected plan question");
   }
-  const r2 = await post(`/api/inbox/messages/${plan.message_id}/reply`, {
+  const r2 = await replyTo(plan.message_id, {
     idempotency_key: "r2",
     words: "The plan is close. Two notes on the file.",
     questions: [answer(planQuestion, ["/ and ⌘K"])],
@@ -301,13 +345,13 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   });
   // 5. A guided review of the change; 6. the person's reply. The agent reads every reply.
   const { example } = await claude.guideBrief();
-  const guide = (await claude.submitGuide({
+  const guide = await claude.submitGuide({
     project_path: docs,
     ...example,
     body: "Both notes are in: results show the section path. Ready for a read, file by file.",
     reply_to: ask.message_id,
-  })) as Sent;
-  const r3 = await post(`/api/inbox/messages/${guide.message_id}/reply`, {
+  });
+  const r3 = await replyTo(guide.message_id, {
     idempotency_key: "r3",
     words:
       'Read it, looks good. One thing: an empty result says only "No results".',
@@ -315,25 +359,28 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await claude.readThread(ask.thread_id);
   // The person looks at the thread (the window's look), then 7. one more message arrives: new since that look.
   await post(`/api/inbox/threads/${ask.thread_id}/seen`, {});
-  const latest = (await claude.send({
-    project_path: docs,
-    body: LATEST,
-    reply_to: ask.message_id,
-  })) as Sent;
+  const latest = checked(
+    isSent,
+    await claude.send({
+      project_path: docs,
+      body: LATEST,
+      reply_to: ask.message_id,
+    })
+  );
   world.ids = [
     ask.message_id,
-    r1.reply.id,
+    r1,
     plan.message_id,
-    r2.reply.id,
+    r2,
     guide.message_id,
-    r3.reply.id,
+    r3,
     latest.message_id,
   ];
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.claude.close().catch(() => {});
@@ -380,10 +427,10 @@ test('opened, the thread lands at "New since you looked" with the last read line
 
 test('the read run folds: first and last two as lines, the middle behind "3 earlier messages"; each line says what its message holds', async () => {
   const { ids } = world;
-  for (const id of [ids[0], ids[4], ids[5]]) {
+  for await (const id of inOrder([ids[0], ids[4], ids[5]])) {
     await expect(article(id)).toHaveAttribute("data-folded", "");
   }
-  for (const id of [ids[1], ids[2], ids[3]]) {
+  for await (const id of inOrder([ids[1], ids[2], ids[3]])) {
     await expect(article(id)).toHaveCount(0);
   }
   await expect(pane().locator("[data-middle-fold]")).toHaveText(
@@ -400,10 +447,10 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
     "title",
     `${LONG_PLAIN}: Pagefind; Which sections go in the index: Guides, API reference`
   );
-  const line = (await answers.boundingBox())!;
-  const answer = (await answers.locator("b").first().boundingBox())!;
-  expect(answer.x).toBeGreaterThanOrEqual(line.x);
-  expect(answer.x + answer.width).toBeLessThanOrEqual(line.x + line.width);
+  const line = required(await answers.boundingBox());
+  const shown = required(await answers.locator("b").first().boundingBox());
+  expect(shown.x).toBeGreaterThanOrEqual(line.x);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(line.x + line.width);
   await expect(first.locator("[data-holding]")).toHaveText(["2 answered"]);
   await expect(article(ids[4]).locator('[data-snippet="words"]')).toHaveText(
     /^Both notes are in: results show the section path/u
@@ -446,7 +493,7 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
 
 test("opening and folding a line keeps it where it was", async () => {
   const { page, ids } = world;
-  const id = ids[4];
+  const id = required(ids.at(4));
   const before = await top(id);
   await article(id).locator("[data-fold-head]").click();
   await expect(article(id)).toHaveAttribute("data-open", "");
@@ -475,40 +522,13 @@ test("keys: n goes to the first new message, k and j move between messages; neve
     /^Claude Code, .*, new\. Fold this message$/u
   );
   await page.keyboard.press("k");
-  await expect(page.locator(":focus")).toHaveAttribute(
-    "aria-label",
-    new RegExp(`^You, `)
-  );
-  expect(
-    await page
-      .locator(":focus")
-      .evaluate((el) =>
-        el
-          .closest("[data-message-article]")
-          ?.getAttribute("data-message-article")
-      )
-  ).toBe(ids[5]);
+  await expect(page.locator(":focus")).toHaveAttribute("aria-label", /^You, /u);
+  expect(await focusedArticle(page)).toBe(ids[5]);
   await page.keyboard.press("k");
-  expect(
-    await page
-      .locator(":focus")
-      .evaluate((el) =>
-        el
-          .closest("[data-message-article]")
-          ?.getAttribute("data-message-article")
-      )
-  ).toBe(ids[4]);
+  expect(await focusedArticle(page)).toBe(ids[4]);
   await page.keyboard.press("j");
   await page.keyboard.press("j");
-  expect(
-    await page
-      .locator(":focus")
-      .evaluate((el) =>
-        el
-          .closest("[data-message-article]")
-          ?.getAttribute("data-message-article")
-      )
-  ).toBe(ids[6]);
+  expect(await focusedArticle(page)).toBe(ids[6]);
   // Enter folds the focused message; Enter again opens it.
   await page.keyboard.press("Enter");
   await expect(article(ids[6])).toHaveAttribute("data-folded", "");
@@ -536,7 +556,7 @@ test("Expand all gives back today's fully open thread; scrolled up, the pill poi
   const { page, ids } = world;
   await pane().locator("[data-expand-all]").click();
   await expect(pane().locator("[data-expand-all]")).toHaveText("Fold all");
-  for (const id of ids) {
+  for await (const id of inOrder(ids)) {
     await expect(article(id)).toHaveAttribute("data-open", "");
   }
   await expect(pane().locator("[data-folded]")).toHaveCount(0);
@@ -563,7 +583,7 @@ test("Expand all gives back today's fully open thread; scrolled up, the pill poi
   );
   await shot("4-expanded-pill");
   // A real click where the pill floats (a locator click would scroll the sticky pill's own spot into view first).
-  const box = (await pill.boundingBox())!;
+  const box = required(await pill.boundingBox());
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(pane().locator("[data-new-divider]")).toBeInViewport();
   await expect(pill).toHaveAttribute("data-off", "");

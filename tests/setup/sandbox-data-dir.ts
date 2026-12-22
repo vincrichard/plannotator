@@ -15,18 +15,21 @@
  */
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   isScratchDataDir,
   refuseRealDataDir,
   TEST_SANDBOX_ENV,
 } from "../helpers/real-data-dir";
+import { hasText } from "../helpers/values";
+
+const { join } = nodePath;
 
 const current = process.env.PLANNOTATOR_DATA_DIR?.trim();
-if (!current || !isScratchDataDir(current)) {
+if (!hasText(current) || !isScratchDataDir(current)) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-test-")));
-  if (current) {
+  if (hasText(current)) {
     process.stderr.write(
       `tests/setup/sandbox-data-dir.ts: PLANNOTATOR_DATA_DIR=${current} is not a scratch folder; using ${dir} instead.\n`
     );

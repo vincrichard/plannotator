@@ -21,16 +21,20 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { devices, expect, test, webkit } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
 import { E2E_MAGIC, fakeTailscale } from "./fake-tailscale";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -50,9 +54,11 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (page: Page, name: string): Promise<void> => {
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -120,7 +126,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.context.close();
@@ -129,18 +135,21 @@ test.afterAll(async () => {
   }
 });
 
-const sidebarState = (page: Page) =>
-  page.locator("[data-collapsible]").first().getAttribute("data-state");
-const sidebarCookie = async (context: BrowserContext) =>
-  (await context.cookies()).find(
-    (c) => c.name === "plannotator-inbox-sidebar-open"
-  )?.value ?? null;
+const sidebarState = async (page: Page) =>
+  await page.locator("[data-collapsible]").first().getAttribute("data-state");
+const sidebarCookie = async (context: BrowserContext) => {
+  const cookies = await context.cookies();
+  return (
+    cookies.find((c) => c.name === "plannotator-inbox-sidebar-open")?.value ??
+    null
+  );
+};
 
 test("desktop: a focused page with a section nav; addresses, keyboard, focus, Back and Forward, and ← Inbox back to the thread with the sidebar", async () => {
   const { page, context } = world;
   await page.goto(`${world.url}#thread=${world.thread}`);
   await expect(page.locator("section.ib-pane h2.ib-subject")).toBeVisible();
-  await expect.poll(() => sidebarState(page)).toBe("expanded");
+  await expect.poll(async () => await sidebarState(page)).toBe("expanded");
   const cookieBefore = await sidebarCookie(context);
 
   await page.locator(".ib-setrow .ib-nav").click();
@@ -148,7 +157,7 @@ test("desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   await expect(
     page.getByRole("heading", { name: "General", level: 1 })
   ).toBeVisible();
-  await expect.poll(() => sidebarState(page)).toBe("collapsed");
+  await expect.poll(async () => await sidebarState(page)).toBe("collapsed");
   expect(await sidebarCookie(context)).toBe(cookieBefore);
   const nav = page.getByRole("navigation", { name: "Settings sections" });
   await expect(nav.getByRole("link")).toHaveText([
@@ -180,12 +189,12 @@ test("desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   );
   await shot(page, "agents");
 
-  for (const [name, check] of [
+  for await (const [name, check] of inOrder([
     ["Devices", "[data-settings-phones]"],
     ["Archived", "[data-settings-archived]"],
     ["Storage", "[data-store-bytes]"],
     ["About", "[data-settings-about]"],
-  ] as const) {
+  ] as const)) {
     await nav.getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name, level: 1 })).toBeFocused();
     await expect(page.locator(check).first()).toBeVisible();
@@ -198,8 +207,8 @@ test("desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   await page.goForward();
   await expect(page).toHaveURL(/#settings\/about$/u);
   await page.locator("[data-settings-back]").click();
-  await expect(page).toHaveURL(new RegExp(`#thread=${world.thread}$`));
-  await expect.poll(() => sidebarState(page)).toBe("expanded");
+  await expect(page).toHaveURL(new RegExp(`#thread=${world.thread}$`, "u"));
+  await expect.poll(async () => await sidebarState(page)).toBe("expanded");
   expect(await sidebarCookie(context)).toBe(cookieBefore);
 
   // Deep links, and an old `#settings` link.

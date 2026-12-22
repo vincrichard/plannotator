@@ -13,7 +13,9 @@
  * PATH does not need node.
  */
 import { chmodSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+const { join } = nodePath;
 
 export const FAKE_CODEX_MODEL = "gpt-fake-discovered";
 

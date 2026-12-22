@@ -30,15 +30,26 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  fetchAs,
+  isListOf,
+  isOptional,
+  isShape,
+  isText,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const builtBinary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -108,10 +119,12 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(350);
     await page.screenshot({ path: join(shotsDir, `${name}-${scheme}.png`) });
@@ -126,7 +139,7 @@ const pane = () => world.page.locator("[data-attachment-pane]");
 const label = () => world.page.locator("[data-step-label]");
 const nextButton = () => world.page.locator("[data-step-next]");
 const htmlFrame = () =>
-  world.page.frameLocator("[data-attachment-pane] iframe").first();
+  world.page.locator("[data-attachment-pane] iframe").first().contentFrame();
 
 /** "2 of 5, checkout-flow.html": the open file as the stepper names it. */
 const expectAt = async (position: number, name: string): Promise<void> => {
@@ -232,7 +245,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.claude.close().catch(() => {});
@@ -261,10 +274,7 @@ test("one agent sends five files of five kinds across two messages of one thread
   });
   expect(second.thread_id).toBe(first.thread_id);
   world.threadId = first.thread_id;
-  for (const a of [...first.attachments, ...second.attachments] as {
-    name: string;
-    id: string;
-  }[]) {
+  for (const a of [...first.attachments, ...second.attachments]) {
     world.ids[a.name] = a.id;
   }
   expect(Object.keys(world.ids)).toEqual([
@@ -303,12 +313,16 @@ test('beside the thread: "1 of 5 · SCOPE.md" in the bar, the name gone from the
   await expect(tile).toContainText("Open beside");
   // The bar is a row of the pane under the file, never over it.
   const geometry = await page.evaluate(() => {
-    const body = document
-      .querySelector("[data-attachment-pane] .ib-vbody")!
-      .getBoundingClientRect();
-    const bar = document
-      .querySelector("[data-view-foot]")!
-      .getBoundingClientRect();
+    const vbody = document.querySelector("[data-attachment-pane] .ib-vbody");
+    if (!vbody) {
+      throw new Error("Missing [data-attachment-pane] .ib-vbody");
+    }
+    const body = vbody.getBoundingClientRect();
+    const viewFoot = document.querySelector("[data-view-foot]");
+    if (!viewFoot) {
+      throw new Error("Missing [data-view-foot]");
+    }
+    const bar = viewFoot.getBoundingClientRect();
     return { bodyBottom: body.bottom, barTop: bar.top };
   });
   expect(geometry.barTop).toBeGreaterThanOrEqual(geometry.bodyBottom - 0.5);
@@ -333,8 +347,8 @@ test("] and › step in thread order, keep full screen, and replace the route; i
   // (A click would pin the field while armed: focus it the way Tab would.)
   await htmlFrame()
     .locator("#promo")
-    .evaluate((el) => {
-      (el as HTMLElement).focus();
+    .evaluate((el: HTMLElement) => {
+      el.focus();
     });
   await page.keyboard.type("a]b[");
   await expect(htmlFrame().locator("#promo")).toHaveValue("a]b[");
@@ -347,9 +361,9 @@ test("] and › step in thread order, keep full screen, and replace the route; i
   );
   await htmlFrame()
     .locator("header")
-    .evaluate((el) => {
+    .evaluate((el: HTMLElement) => {
       el.setAttribute("tabindex", "-1");
-      (el as HTMLElement).focus();
+      el.focus();
     });
   await page.keyboard.press("]");
   await expectAt(3, "retry-states.mmd");
@@ -365,9 +379,9 @@ test("] and › step in thread order, keep full screen, and replace the route; i
   );
   await htmlFrame()
     .locator("header")
-    .evaluate((el) => {
+    .evaluate((el: HTMLElement) => {
       el.setAttribute("tabindex", "-1");
-      (el as HTMLElement).focus();
+      el.focus();
     });
   await page.keyboard.press("]");
   await page.waitForTimeout(400);
@@ -409,12 +423,16 @@ test("the list opens upward, grouped by message, and jumps; focus returns to the
     list.getByRole("menuitemradio", { checked: true })
   ).toContainText("refund-policy.pdf");
   const placement = await page.evaluate(() => {
-    const menu = document
-      .querySelector("[data-step-list]")!
-      .getBoundingClientRect();
-    const bar = document
-      .querySelector("[data-view-foot]")!
-      .getBoundingClientRect();
+    const stepList = document.querySelector("[data-step-list]");
+    if (!stepList) {
+      throw new Error("Missing [data-step-list]");
+    }
+    const menu = stepList.getBoundingClientRect();
+    const foot = document.querySelector("[data-view-foot]");
+    if (!foot) {
+      throw new Error("Missing [data-view-foot]");
+    }
+    const bar = foot.getBoundingClientRect();
     return { menuBottom: menu.bottom, barTop: bar.top };
   });
   expect(placement.menuBottom).toBeLessThanOrEqual(placement.barTop);
@@ -441,10 +459,11 @@ test("a file read before opens where it was left: scroll is kept per file until 
   await page.keyboard.press("[");
   await expectAt(1, "SCOPE.md");
   await expect
-    .poll(() =>
-      pane()
-        .locator(".ib-docscroll")
-        .evaluate((el) => el.scrollTop)
+    .poll(
+      async () =>
+        await pane()
+          .locator(".ib-docscroll")
+          .evaluate((el) => el.scrollTop)
     )
     .toBeGreaterThan(560);
 });
@@ -494,13 +513,17 @@ test("a typed image comment asks before stepping: Keep writing returns to it, Sa
   await expectAt(5, "refund-policy.pdf");
   await expect
     .poll(async () => {
-      const model = (await (
-        await fetch(
-          new URL(`/api/inbox/threads/${world.threadId}/attachments`, world.url)
-        )
-      ).json()) as {
-        annotations: { attachment_id: string; annotation: { text?: string } }[];
-      };
+      const model = await fetchAs(
+        isShape({
+          annotations: isListOf(
+            isShape({
+              attachment_id: isText,
+              annotation: isShape({ text: isOptional(isText) }),
+            })
+          ),
+        }),
+        new URL(`/api/inbox/threads/${world.threadId}/attachments`, world.url)
+      );
       return model.annotations
         .filter((a) => a.attachment_id === world.ids["checkout-mobile.png"])
         .map((a) => a.annotation.text);
@@ -569,14 +592,21 @@ test("a phone at an end: the note shows in the bar in place of the count, and no
   await expect(note).toHaveText("First attachment in this thread");
   await expect(label()).not.toContainText("1 of 2");
   const layout = await page.evaluate(() => {
-    const iframe = document.querySelector("[data-attachment-pane] iframe")!;
+    const iframe = document.querySelector("[data-attachment-pane] iframe");
+    if (!iframe) {
+      throw new Error("Missing [data-attachment-pane] iframe");
+    }
     const frame = iframe.getBoundingClientRect();
-    const bar = document
-      .querySelector("[data-view-foot]")!
-      .getBoundingClientRect();
-    const noteBox = document
-      .querySelector("[data-step-end-note]")!
-      .getBoundingClientRect();
+    const foot = document.querySelector("[data-view-foot]");
+    if (!foot) {
+      throw new Error("Missing [data-view-foot]");
+    }
+    const bar = foot.getBoundingClientRect();
+    const stepEndNote = document.querySelector("[data-step-end-note]");
+    if (!stepEndNote) {
+      throw new Error("Missing [data-step-end-note]");
+    }
+    const noteBox = stepEndNote.getBoundingClientRect();
     // What sits on top at a grid of points over the page: only the frame itself.
     const covered: string[] = [];
     for (
@@ -614,6 +644,6 @@ test("a phone at an end: the note shows in the bar in place of the count, and no
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("no page errors along the way", async () => {
+test("no page errors along the way", () => {
   expect(world.errors).toEqual([]);
 });

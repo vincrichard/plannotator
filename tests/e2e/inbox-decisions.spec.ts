@@ -30,7 +30,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -40,9 +40,21 @@ import {
   SimAgent,
   scratchProject,
 } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  checked,
+  isNumber,
+  isShape,
+  isText,
+  parseAs,
+  required,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -76,33 +88,31 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
+
+/** One line of decisions.jsonl: a full snapshot of one decision. */
+const isDecisionLine = isShape({
+  seq: isNumber,
+  id: isText,
+  record: isShape({ id: isText }),
+});
 
 /** Every line of the project's decisions.jsonl, as written. */
-const decisionLines = (): {
-  seq: number;
-  id: string;
-  record: Record<string, any>;
-}[] => {
+const decisionLines = () => {
   const projects = join(world.dataDir, "inbox", "projects");
-  const out: { seq: number; id: string; record: Record<string, any> }[] = [];
-  for (const key of readdirSync(projects)) {
-    const file = join(projects, key, "decisions.jsonl");
-    if (!existsSync(file)) {
-      continue;
-    }
-    for (const line of readFileSync(file, "utf-8").split("\n")) {
-      if (line.trim()) {
-        out.push(JSON.parse(line));
-      }
-    }
-  }
-  return out;
+  return readdirSync(projects)
+    .map((key) => join(projects, key, "decisions.jsonl"))
+    .filter((file) => existsSync(file))
+    .flatMap((file) => readFileSync(file, "utf-8").split("\n"))
+    .filter((line) => line.trim() !== "")
+    .map((line) => parseAs(isDecisionLine, line));
 };
 
 /** The current snapshot per decision id. */
-const decisionsOnDisk = (): Map<string, Record<string, any>> => {
-  const out = new Map<string, Record<string, any>>();
-  for (const line of decisionLines().sort((a, b) => a.seq - b.seq)) {
+const decisionsOnDisk = () => {
+  const out = new Map<string, { id: string }>();
+  for (const line of decisionLines().toSorted((a, b) => a.seq - b.seq)) {
     out.set(line.id, line.record);
   }
   return out;
@@ -110,7 +120,7 @@ const decisionsOnDisk = (): Map<string, Record<string, any>> => {
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -164,7 +174,7 @@ const expectEyebrowPillsAligned = async (page: Page): Promise<void> => {
   expect(rows.length).toBeGreaterThan(0);
   for (const pills of rows) {
     expect(pills.length, JSON.stringify(pills)).toBeGreaterThan(1);
-    const firstPill = pills[0];
+    const [firstPill] = pills;
     if (!firstPill) {
       continue;
     }
@@ -179,14 +189,13 @@ const expectEyebrowPillsAligned = async (page: Page): Promise<void> => {
   }
 };
 
+/** One question of the first message, as the agent reads it. */
 const questionOf = async (
   agent: SimAgent,
   key: string
-): Promise<Record<string, any>> => {
+): Promise<Record<string, unknown>> => {
   const thread = await agent.readThread(world.threadId);
-  return thread.messages[0].questions.find(
-    (q: { key: string }) => q.key === key
-  );
+  return thread.messages[0].questions.find((q) => q.key === key);
 };
 
 test.describe.configure({ mode: "serial" });
@@ -256,7 +265,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await Promise.all([
@@ -270,7 +279,7 @@ test.afterAll(async () => {
           .filter((f) => f.endsWith("-light.png"))
           .map((f) => f.replace(/-light\.png$/u, ""))
       ),
-    ].sort();
+    ].toSorted();
     writeFileSync(
       join(proofDir, "index.html"),
       `<!doctype html><meta charset="utf-8"><title>Plannotator Inbox decisions: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:12px}.pair img{width:calc(50% - 6px);box-shadow:0 0 0 1px #0002;border-radius:6px}</style><h1>Plannotator Inbox decisions: every proved state, light and dark, 1440 by 900</h1>${names
@@ -307,12 +316,10 @@ test("the tag is on for a `Decision: when answered` question and off for a plain
   // On beside Open and off beside Open: one row of equal pills.
   await expectEyebrowPillsAligned(page);
   // The record says so too, and the sidebar counts the one that waits.
-  expect((await questionOf(world.claude, world.q1)).decision_recording).toBe(
-    true
-  );
-  expect((await questionOf(world.claude, world.q2)).decision_recording).toBe(
-    false
-  );
+  const firstQuestion = await questionOf(world.claude, world.q1);
+  expect(firstQuestion.decision_recording).toBe(true);
+  const secondQuestion = await questionOf(world.claude, world.q2);
+  expect(secondQuestion.decision_recording).toBe(false);
   await expect(
     side(page).getByRole("button", { name: /^Decisions/u })
   ).toContainText("1");
@@ -326,9 +333,10 @@ test("switching it off hides the row and holds across a reload", async () => {
     pane(page).getByText("Answering this records a decision")
   ).toHaveCount(0);
   await expect
-    .poll(
-      async () => (await questionOf(world.claude, world.q1)).decision_recording
-    )
+    .poll(async () => {
+      const question = await questionOf(world.claude, world.q1);
+      return question.decision_recording;
+    })
     .toBe(false);
   await expect(
     side(page).getByRole("button", { name: /^Decisions/u })
@@ -342,9 +350,10 @@ test("switching it off hides the row and holds across a reload", async () => {
   await switches(page).nth(0).click();
   await expect(switches(page).nth(0)).toHaveAttribute("aria-pressed", "true");
   await expect
-    .poll(
-      async () => (await questionOf(world.claude, world.q1)).decision_recording
-    )
+    .poll(async () => {
+      const question = await questionOf(world.claude, world.q1);
+      return question.decision_recording;
+    })
     .toBe(true);
 });
 
@@ -365,8 +374,8 @@ test("the tag's words open the card under the tag, drafted answer first", async 
   const card = page.getByRole("dialog", { name: "Record as a decision" });
   await expect(card).toBeVisible();
   // Anchored: just under the tag's words, right edges aligned (the record's 3.1).
-  const tag = (await words(page).nth(0).boundingBox())!;
-  const box = (await card.boundingBox())!;
+  const tag = required(await words(page).nth(0).boundingBox());
+  const box = required(await card.boundingBox());
   expect(box.y).toBeGreaterThanOrEqual(tag.y + tag.height);
   expect(box.y - (tag.y + tag.height)).toBeLessThan(12);
   expect(Math.abs(box.x + box.width - (tag.x + tag.width))).toBeLessThan(2);
@@ -395,7 +404,10 @@ test("Done keeps the edits, on the question record", async () => {
   await card.getByRole("button", { name: "Done" }).click();
   await expect(card).toHaveCount(0);
   await expect
-    .poll(async () => (await questionOf(world.claude, world.q1)).decision_draft)
+    .poll(async () => {
+      const question = await questionOf(world.claude, world.q1);
+      return question.decision_draft;
+    })
     .toEqual({ text: EDITED, reason: null });
   await page.reload();
   await words(page).nth(0).click();
@@ -415,12 +427,13 @@ test('Send records a decision only where the switch is on, and the thread says "
   await expect(pane(page).getByText(/^Picked .*, not sent$/u)).toHaveCount(2);
   const reply = world.claude.waitForReply(world.threadId, 50);
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
-  expect((await reply).status).toBe("replied");
+  const answered = await reply;
+  expect(answered.status).toBe("replied");
 
   // On disk: one decision, the switched-on question's, in the card's words.
   const onDisk = [...decisionsOnDisk().values()];
   expect(onDisk).toHaveLength(1);
-  const decision = onDisk[0];
+  const [decision] = onDisk;
   expect(decision).toMatchObject({
     text: EDITED,
     reason: `Asked by Claude Code: ${Q1}`,
@@ -440,10 +453,10 @@ test('Send records a decision only where the switch is on, and the thread says "
   expect(decision.id).toMatch(/^dec_[0-9A-Z]{26}$/u);
   world.decisionId = decision.id;
   // The answered question names it; the switched-off one recorded nothing.
-  expect((await questionOf(world.claude, world.q1)).decision_id).toBe(
-    decision.id
-  );
-  expect((await questionOf(world.claude, world.q2)).decision_id).toBeNull();
+  const recorded = await questionOf(world.claude, world.q1);
+  expect(recorded.decision_id).toBe(decision.id);
+  const unrecorded = await questionOf(world.claude, world.q2);
+  expect(unrecorded.decision_id).toBeNull();
 
   const settled = pane(page).locator("[data-question-settled]");
   await expect(settled).toHaveCount(1);
@@ -487,7 +500,7 @@ test("the Decisions page: Waiting, then Settled; the Settled link opens the row 
   });
   await pane(page).locator("[data-question-settled] a").click();
   await expect(page).toHaveURL(
-    new RegExp(`#decisions=prj_[0-9A-Z]{26}&decision=${world.decisionId}$`)
+    new RegExp(`#decisions=prj_[0-9A-Z]{26}&decision=${world.decisionId}$`, "u")
   );
   const detail = page.locator(`[data-decision-pane="${world.decisionId}"]`);
   await expect(detail.getByRole("heading", { name: EDITED })).toBeVisible();
@@ -568,9 +581,11 @@ test("record_decision from the simulation appears in the list, live and once", a
 
 test('Retire moves it to the folded "Replaced or retired" group', async () => {
   const { page } = world;
-  const id = (await world.claude.listDecisions(world.billing)).find(
-    (d) => d.text === AGENT_DECISION
-  )!.id as string;
+  const listed = await world.claude.listDecisions(world.billing);
+  const { id } = checked(
+    isShape({ id: isText }),
+    listed.find((d) => d.text === AGENT_DECISION)
+  );
   await page.locator(`[data-decision-id="${id}"]`).click();
   const detail = page.locator(`[data-decision-pane="${id}"]`);
   await detail.getByRole("button", { name: "Retire" }).click();
@@ -608,8 +623,11 @@ test("Replace writes a new decision and keeps the old one as replaced", async ()
   await detail.getByRole("button", { name: "Replace" }).click();
 
   const all = await world.claude.listDecisions(world.billing, "all");
-  const old = all.find((d) => d.id === world.decisionId)!;
-  const next = all.find((d) => d.text === REPLACED)!;
+  const old = required(all.find((d) => d.id === world.decisionId));
+  const next = checked(
+    isShape({ id: isText }),
+    all.find((d) => d.text === REPLACED)
+  );
   expect(old).toMatchObject({
     state: "replaced",
     replacement_id: next.id,
@@ -622,9 +640,8 @@ test("Replace writes a new decision and keeps the old one as replaced", async ()
     version: 1,
     source: { kind: "person" },
   });
-  expect(
-    (await world.claude.listDecisions(world.billing)).map((d) => d.text)
-  ).toEqual([REPLACED]);
+  const currentDecisions = await world.claude.listDecisions(world.billing);
+  expect(currentDecisions.map((d) => d.text)).toEqual([REPLACED]);
 
   const opened = page.locator(`[data-decision-pane="${next.id}"]`);
   await expect(opened.getByRole("heading", { name: REPLACED })).toBeVisible();
@@ -673,9 +690,8 @@ test("read-only per question: in a half-sent message the sent card has a plain t
       ":::",
     ].join("\n"),
   });
-  const [first, second] = asked.questions.map(
-    (q: { key: string }) => q.key
-  ) as [string, string];
+  const first = asked.questions[0].key;
+  const second = asked.questions[1].key;
   await page.goto(`${world.url}#thread=${asked.thread_id}`);
   const sentCard = pane(page).locator(`[data-question-key="${first}"]`);
   const openCard = pane(page).locator(`[data-question-key="${second}"]`);
@@ -732,6 +748,6 @@ test("read-only per question: in a half-sent message the sent card has a plain t
   await shot("3.1-half-sent");
 });
 
-test("no page errors and no CSP refusals along the way", async () => {
+test("no page errors and no CSP refusals along the way", () => {
   expect(world.errors).toEqual([]);
 });

@@ -8,13 +8,52 @@
  * text) exactly as a provider would have received it.
  */
 
+import {
+  bodyAs,
+  isAnything,
+  isListOf,
+  isOptional,
+  isRecord,
+  isShape,
+  isText,
+} from "./values";
+
 export interface ScriptedRequest {
   /** The tool names offered with the request. */
   tools: string[];
   /** The tool definitions as sent. */
   toolDefinitions: { name: string; description: string; parameters: unknown }[];
-  messages: { role: string; content: unknown; tool_call_id?: string }[];
+  messages: {
+    role: string;
+    content: unknown;
+    tool_call_id?: string | undefined;
+  }[];
 }
+
+const isChatRequest = isShape({
+  tools: isOptional(
+    isListOf(
+      isShape({
+        function: isOptional(
+          isShape({
+            name: isOptional(isText),
+            description: isOptional(isText),
+            parameters: isAnything,
+          })
+        ),
+      })
+    )
+  ),
+  messages: isOptional(
+    isListOf(
+      isShape({
+        role: isText,
+        content: isAnything,
+        tool_call_id: isOptional(isText),
+      })
+    )
+  ),
+});
 
 export type ScriptedTurn =
   | { text: string; hold?: Promise<void> }
@@ -26,7 +65,7 @@ export type ScriptedTurn =
 export interface ScriptedModel {
   baseUrl: string;
   requests: ScriptedRequest[];
-  stop(): void;
+  stop: () => void;
 }
 
 /** The text of a chat message's content (a string, or text parts). */
@@ -38,10 +77,8 @@ export const messageText = (content: unknown): string => {
     return "";
   }
   return content
-    .map((part) =>
-      part && typeof part === "object" && typeof part.text === "string"
-        ? part.text
-        : ""
+    .map((part: unknown) =>
+      isRecord(part) && typeof part.text === "string" ? part.text : ""
     )
     .join("");
 };
@@ -53,7 +90,7 @@ export const lastMessage = (
   role: string;
   text: string;
 } => {
-  const last = request.messages[request.messages.length - 1];
+  const last = request.messages.at(-1);
   return { role: last?.role ?? "", text: messageText(last?.content) };
 };
 
@@ -77,16 +114,7 @@ export const startScriptedModel = (
       if (!url.pathname.endsWith("/chat/completions")) {
         return new Response("not found", { status: 404 });
       }
-      const body = (await req.json()) as {
-        tools?: {
-          function?: {
-            name?: string;
-            description?: string;
-            parameters?: unknown;
-          };
-        }[];
-        messages?: ScriptedRequest["messages"];
-      };
+      const body = await bodyAs(isChatRequest, req);
       const toolDefinitions = (body.tools ?? []).map((tool) => ({
         name: tool.function?.name ?? "",
         description: tool.function?.description ?? "",
@@ -99,7 +127,8 @@ export const startScriptedModel = (
       };
       requests.push(request);
       const turn = script(request);
-      const id = `chatcmpl-${++calls}`;
+      calls += 1;
+      const id = `chatcmpl-${calls}`;
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
         async start(controller) {
@@ -159,6 +188,8 @@ export const startScriptedModel = (
   return {
     baseUrl: `http://127.0.0.1:${server.port}/v1`,
     requests,
-    stop: () => server.stop(true),
+    stop: () => {
+      void server.stop(true);
+    },
   };
 };

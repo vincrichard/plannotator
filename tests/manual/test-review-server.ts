@@ -16,6 +16,7 @@ import {
 } from "@plannotator/server/review";
 
 import html from "../../apps/review/dist/index.html" with { type: "text" };
+import { checked, isText } from "../helpers/values";
 
 // Sample git diff for testing
 const sampleDiff = `diff --git a/src/utils/parser.ts b/src/utils/parser.ts
@@ -94,9 +95,10 @@ const server = await startReviewServer({
   rawPatch: sampleDiff,
   gitRef: "working tree",
   origin: "opencode",
-  htmlContent: html as unknown as string,
-  onReady: (url, isRemote, port) =>
-    handleReviewServerReady(url, isRemote, port),
+  htmlContent: checked(isText, html),
+  onReady: async (url, isRemote, port) => {
+    await handleReviewServerReady(url, isRemote, port);
+  },
 });
 
 const result = await server.waitForDecision();

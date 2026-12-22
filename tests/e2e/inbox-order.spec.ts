@@ -15,15 +15,20 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -49,10 +54,12 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -67,9 +74,7 @@ const shot = async (name: string): Promise<void> => {
 const sectionOrder = async (page: Page, section: string): Promise<string[]> =>
   await page
     .locator(`[data-section-id="${section}"] [data-thread-id]`)
-    .evaluateAll((rows) =>
-      rows.map((row) => row.getAttribute("data-thread-id") ?? "")
-    );
+    .evaluateAll((rows) => rows.map((row) => row.dataset.threadId ?? ""));
 
 test.describe.configure({ mode: "serial" });
 
@@ -124,17 +129,13 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     subject: "Keep the CSV header row?",
     body: question("Keep the CSV header row?"),
   });
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  });
+  await sleep(20);
   const b = await opencode.send({
     project_path: ledger,
     subject: "Ship the export behind a flag?",
     body: question("Ship the export behind a flag?"),
   });
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  });
+  await sleep(20);
   const c = await claude.send({
     project_path: ledger,
     subject: "Rerun the March ledger?",
@@ -156,10 +157,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    await Promise.all(
+      world.agents.map(async (a) => {
+        await a.close().catch(() => {});
+      })
+    );
     await world.context.close();
   } finally {
     // Every Inbox this spec started, then its folders (inbox-scratch.ts).
@@ -206,7 +211,7 @@ test("a reply to A moves A to Sent; Waiting keeps C, B", async () => {
   await page.keyboard.press("Escape");
   await expect(pane).toHaveCount(0);
   await expect
-    .poll(() => sectionOrder(page, "waiting"))
+    .poll(async () => await sectionOrder(page, "waiting"))
     .toEqual([threads.claude, threads.opencode]);
   expect(await sectionOrder(page, "sent")).toEqual([threads.pi]);
   await shot("2-reply-moves-a-to-sent");
@@ -231,7 +236,7 @@ test('a newer agent message waits behind "N new"; shown, its row is first in its
   expect(await sectionOrder(page, "waiting")).toEqual(before);
   await page.locator("[data-inbox-notice]").click();
   await expect
-    .poll(() => sectionOrder(page, "waiting"))
+    .poll(async () => await sectionOrder(page, "waiting"))
     .toEqual([threads.opencode, threads.claude]);
   await shot("3-newer-message-first");
   expect(world.errors).toEqual([]);

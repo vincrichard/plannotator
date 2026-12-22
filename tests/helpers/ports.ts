@@ -1,41 +1,23 @@
+import { once } from "node:events";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 
-const bindServer = (server: Server, port: number): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const cleanup = () => {
-      server.removeListener("error", onError);
-      server.removeListener("listening", onListening);
-    };
-    const onError = (error: Error) => {
-      cleanup();
-      reject(error);
-    };
-    const onListening = () => {
-      cleanup();
-      resolve();
-    };
+import { inOrder, stepsWhile } from "./in-order";
 
-    server.once("error", onError);
-    server.once("listening", onListening);
-    try {
-      server.listen(port, "127.0.0.1");
-    } catch (error: unknown) {
-      cleanup();
-      reject(error);
-    }
-  });
+const bindServer = async (server: Server, port: number): Promise<void> => {
+  const listening = once(server, "listening");
+  server.listen(port, "127.0.0.1");
+  await listening;
+};
 
 /** Close a listening test server, or resolve immediately if it is already closed. */
-export const closeServer = (server: Server): Promise<void> => {
+export const closeServer = async (server: Server): Promise<void> => {
   if (!server.listening) {
-    return Promise.resolve();
+    return;
   }
-  return new Promise((resolve, reject) => {
-    server.close((error) => {
-      error ? reject(error) : resolve();
-    });
-  });
+  const closed = once(server, "close");
+  server.close();
+  await closed;
 };
 
 /**
@@ -52,28 +34,34 @@ export const occupyConsecutivePorts = async (
     throw new Error("Test port range length must be a positive integer");
   }
 
-  for (let attempt = 0; attempt < 25; attempt += 1) {
+  for await (const _step of stepsWhile((attempt) => attempt < 25)) {
     const servers: Server[] = [];
     try {
       const first = createServer();
       servers.push(first);
       await bindServer(first, 0);
       const address = first.address();
-      if (!address || typeof address === "string") {
+      if (address === null || typeof address === "string") {
         throw new Error("Test server did not expose a TCP port");
       }
       if (address.port + count - 1 > 65_535) {
         throw new Error("Ephemeral port is too close to the upper bound");
       }
 
-      for (let offset = 1; offset < count; offset += 1) {
+      for await (const offset of inOrder(
+        Array.from({ length: count - 1 }, (_, i) => i + 1)
+      )) {
         const server = createServer();
         servers.push(server);
         await bindServer(server, address.port + offset);
       }
       return { start: address.port, servers };
     } catch {
-      await Promise.all(servers.map(closeServer));
+      await Promise.all(
+        servers.map(async (server) => {
+          await closeServer(server);
+        })
+      );
     }
   }
 

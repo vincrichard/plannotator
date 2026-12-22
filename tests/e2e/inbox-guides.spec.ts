@@ -12,16 +12,17 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -31,6 +32,19 @@ import {
   FIXTURE_PATCH_TS_JSON,
 } from "../../packages/core/guide-format-fixtures";
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  checked,
+  isAnything,
+  isListOf,
+  isNumber,
+  isShape,
+  isText,
+  readJsonFile,
+  required,
+} from "../helpers/values";
 import {
   inboxScratch,
   rememberInboxOf,
@@ -38,7 +52,9 @@ import {
   stopScratchInbox,
 } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -46,6 +62,30 @@ const proofDir = join(
   resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, ".local/proof")),
   "guides"
 );
+
+interface SentGuide {
+  thread_id: string;
+  message_id: string;
+  guide: {
+    sha256: string;
+    sections: number;
+    files: number;
+    additions: number;
+    deletions: number;
+  };
+}
+
+const isSentGuide = isShape({
+  thread_id: isText,
+  message_id: isText,
+  guide: isShape({
+    sha256: isText,
+    sections: isNumber,
+    files: isNumber,
+    additions: isNumber,
+    deletions: isNumber,
+  }),
+});
 
 interface World {
   root: string;
@@ -58,26 +98,28 @@ interface World {
   context: BrowserContext;
   page: Page;
   errors: string[];
-  authored: {
-    thread_id: string;
-    message_id: string;
-    guide: Record<string, number | string>;
-  };
-  snapshot: {
-    thread_id: string;
-    message_id: string;
-    guide: Record<string, number | string>;
-  };
+  /** Both are submitted by the first test. */
+  authored: SentGuide | null;
+  snapshot: SentGuide | null;
 }
 
 let world: World;
+const authoredGuide = (): SentGuide =>
+  required(world.authored, "the authored guide");
+const snapshotGuide = (): SentGuide =>
+  required(world.snapshot, "the snapshot guide");
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const registry = (): { pid: number; port: number } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+  readJsonFile(
+    isShape({ pid: isNumber, port: isNumber }),
+    join(world.dataDir, "inbox", "inbox.json")
+  );
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -138,14 +180,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     context,
     page,
     errors,
-    authored: null as never,
-    snapshot: null as never,
+    authored: null,
+    snapshot: null,
   };
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await Promise.all([
@@ -159,7 +201,7 @@ test.afterAll(async () => {
           .filter((f) => f.endsWith("-light.png"))
           .map((f) => f.replace(/-light\.png$/u, ""))
       ),
-    ].sort();
+    ].toSorted();
     writeFileSync(
       join(proofDir, "index.html"),
       `<!doctype html><meta charset="utf-8"><title>Plannotator Inbox guided reviews: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:12px}.pair img{width:calc(50% - 6px);box-shadow:0 0 0 1px #0002;border-radius:6px}</style><h1>Plannotator Inbox guided reviews: every proved state, light and dark, 1440 by 900</h1>${names
@@ -186,7 +228,11 @@ test("get_guide_brief returns the method, the shape, the diff steps, the rules a
   ]);
   expect(brief.diff_steps).toContain("git diff <merge-base>");
   expect(brief.rules.join("\n")).toContain("never place it twice");
-  expect(Object.keys(brief.example).sort()).toEqual(["body", "guide", "patch"]);
+  expect(Object.keys(brief.example).toSorted()).toEqual([
+    "body",
+    "guide",
+    "patch",
+  ]);
 });
 
 test("the AUTHORED guide plus patch and a shipped snapshot land as rows with the Guided review mark", async () => {
@@ -233,13 +279,13 @@ test("the AUTHORED guide plus patch and a shipped snapshot land as rows with the
     deletions: 2,
   });
   expect(snapshot.thread_id).not.toBe(authored.thread_id);
-  world.authored = authored as World["authored"];
-  world.snapshot = snapshot as World["snapshot"];
+  world.authored = checked(isSentGuide, authored);
+  world.snapshot = checked(isSentGuide, snapshot);
 
   // Opened after both sends: a list already on screen holds a later arrival
   // behind "N new" (held order), so opening first raced the two sends.
   await page.goto(world.url);
-  for (const sent of [authored, snapshot]) {
+  for await (const sent of inOrder([authored, snapshot])) {
     const row = page.locator(`.ib-row[data-thread-id="${sent.thread_id}"]`);
     await expect(row).toBeVisible();
     await expect(row.locator("[data-guide-mark]")).toHaveText("Guided review");
@@ -249,8 +295,8 @@ test("the AUTHORED guide plus patch and a shipped snapshot land as rows with the
 
 test("the thread shows the guide at the foot of its message, and Open renders sections, files and the diff", async () => {
   const { page } = world;
-  const { guide } = world.snapshot;
-  await page.locator(`[data-thread-id="${world.snapshot.thread_id}"]`).click();
+  const { guide } = snapshotGuide();
+  await page.locator(`[data-thread-id="${snapshotGuide().thread_id}"]`).click();
   const pane = page.locator("section.ib-pane");
   await expect(
     pane.getByRole("heading", {
@@ -268,7 +314,8 @@ test("the thread shows the guide at the foot of its message, and Open renders se
   await card.click();
   await expect(page).toHaveURL(
     new RegExp(
-      `#thread=${world.snapshot.thread_id}&guide=${world.snapshot.message_id}$`
+      `#thread=${snapshotGuide().thread_id}&guide=${snapshotGuide().message_id}$`,
+      "u"
     )
   );
   const viewer = page.getByRole("region", {
@@ -284,7 +331,7 @@ test("the thread shows the guide at the foot of its message, and Open renders se
   await expect(
     viewer.getByText("Harden the refresh path and bump the package version.")
   ).toBeVisible();
-  for (const section of FIXTURE_V1_LOCAL.guide.sections) {
+  for await (const section of inOrder(FIXTURE_V1_LOCAL.guide.sections)) {
     await expect(
       viewer.getByText(section.title, { exact: true })
     ).toBeVisible();
@@ -319,13 +366,21 @@ test("a reviewed tick is kept with the thread, across a restart on another port;
   // Kept on the message in the store, not in the page.
   await expect
     .poll(async () => {
-      const answer = await (
-        await page.request.get(
-          `${world.url}api/inbox/threads/${world.snapshot.thread_id}`
-        )
-      ).json();
+      const response = await page.request.get(
+        `${world.url}api/inbox/threads/${snapshotGuide().thread_id}`
+      );
+      const answer = await bodyAs(
+        isShape({
+          thread: isShape({
+            messages: isListOf(
+              isShape({ id: isText, guide_reviewed: isAnything })
+            ),
+          }),
+        }),
+        response
+      );
       return answer.thread.messages.find(
-        (m: { id: string }) => m.id === world.snapshot.message_id
+        (m) => m.id === snapshotGuide().message_id
       )?.guide_reviewed;
     })
     .toEqual([true, true]);
@@ -337,9 +392,8 @@ test("a reviewed tick is kept with the thread, across a restart on another port;
   const mark = world.errors.length;
   await stopScratchInbox(world.dataDir);
   const squatter = createServer();
-  await new Promise<void>((done) => {
-    squatter.listen(before.port, "127.0.0.1", done);
-  });
+  squatter.listen(before.port, "127.0.0.1");
+  await once(squatter, "listening");
   try {
     const restarted = spawnSync(binary, ["inbox", "--background"], {
       env: world.env,
@@ -354,7 +408,7 @@ test("a reviewed tick is kept with the thread, across a restart on another port;
     squatter.close();
   }
   await page.goto(
-    `${world.url}#thread=${world.snapshot.thread_id}&guide=${world.snapshot.message_id}`
+    `${world.url}#thread=${snapshotGuide().thread_id}&guide=${snapshotGuide().message_id}`
   );
   await expect(
     page
@@ -368,7 +422,7 @@ test("a reviewed tick is kept with the thread, across a restart on another port;
       .slice(mark)
       .filter(
         (e) =>
-          !/^Failed to load resource: net::ERR_(CONNECTION_REFUSED|CONNECTION_RESET|INCOMPLETE_CHUNKED_ENCODING)$/u.test(
+          !/^Failed to load resource: net::ERR_(?:CONNECTION_REFUSED|CONNECTION_RESET|INCOMPLETE_CHUNKED_ENCODING)$/u.test(
             e
           )
       )
@@ -414,7 +468,7 @@ test("a reviewed tick is kept with the thread, across a restart on another port;
 test('the authored guide opens with its file left out under "Everything else"', async () => {
   const { page } = world;
   await page
-    .locator(`.ib-nrow[data-thread-id="${world.authored.thread_id}"]`)
+    .locator(`.ib-nrow[data-thread-id="${authoredGuide().thread_id}"]`)
     .click();
   await page.locator("section.ib-pane [data-guide-card]").click();
   const viewer = page.getByRole("region", {
@@ -446,9 +500,7 @@ test("a guide naming a file not in the patch, or a file twice, is refused by nam
   await expect
     .poll(async () => {
       const first = await rows.count();
-      await new Promise((r) => {
-        setTimeout(r, 250);
-      });
+      await sleep(250);
       const settling = await page.evaluate(() =>
         document.getAnimations().some((a) => a.id === "ib-settle")
       );
@@ -456,7 +508,7 @@ test("a guide naming a file not in the patch, or a file twice, is refused by nam
     })
     .toBe(true);
   const rowsBefore = await rows.count();
-  const section = example.guide.sections[0];
+  const [section] = example.guide.sections;
 
   await expect(
     pi.submitGuide({
@@ -540,15 +592,16 @@ test("deleting a thread removes its guide blob only when no other record uses it
   await remove(a.thread_id);
   // twin-b's guide still names the blob: kept.
   expect(existsSync(blob)).toBe(true);
-  expect(
-    (
-      await (
-        await page.request.get(
-          `${world.url}api/inbox/messages/${b.message_id}/guide`
-        )
-      ).json()
-    ).snapshot.guide.title
-  ).toBe("Twin guide");
+  const guideResponse = await page.request.get(
+    `${world.url}api/inbox/messages/${b.message_id}/guide`
+  );
+  const kept = await bodyAs(
+    isShape({
+      snapshot: isShape({ guide: isShape({ title: isText }) }),
+    }),
+    guideResponse
+  );
+  expect(kept.snapshot.guide.title).toBe("Twin guide");
 
   await remove(b.thread_id);
   // No record names it any more: removed.
@@ -556,22 +609,12 @@ test("deleting a thread removes its guide blob only when no other record uses it
   // The other guides' blobs are untouched.
   expect(
     existsSync(
-      join(
-        world.dataDir,
-        "inbox",
-        "blobs",
-        world.snapshot.guide.sha256 as string
-      )
+      join(world.dataDir, "inbox", "blobs", snapshotGuide().guide.sha256)
     )
   ).toBe(true);
   expect(
     existsSync(
-      join(
-        world.dataDir,
-        "inbox",
-        "blobs",
-        world.authored.guide.sha256 as string
-      )
+      join(world.dataDir, "inbox", "blobs", authoredGuide().guide.sha256)
     )
   ).toBe(true);
 });
@@ -609,8 +652,8 @@ test("a comment on the guide's diffs: a line and a range, listed beside the guid
   await expect(added(2)).toBeVisible({ timeout: 30_000 });
 
   // A range: drag across the new side's line numbers 2 to 3, as in the review app.
-  const from = (await added(2).boundingBox())!;
-  const to = (await added(3).boundingBox())!;
+  const from = required(await added(2).boundingBox());
+  const to = required(await added(3).boundingBox());
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
@@ -644,17 +687,24 @@ test("a comment on the guide's diffs: a line and a range, listed beside the guid
   await shot("4.3-guide-comments-in-the-panel");
 
   // Kept in the store with the thread's annotations, keyed to the message and the file.
-  const model = (await (
+  const model = await bodyAs(
+    isShape({
+      annotations: isListOf(
+        isShape({
+          message_id: isText,
+          path: isText,
+          guide: isShape({
+            side: isText,
+            line_start: isNumber,
+            line_end: isNumber,
+          }),
+        })
+      ),
+    }),
     await page.request.get(
       `${world.url}api/inbox/threads/${sent.thread_id}/attachments`
     )
-  ).json()) as {
-    annotations: {
-      message_id: string;
-      path: string;
-      guide: { side: string; line_start: number; line_end: number };
-    }[];
-  };
+  );
   expect(
     model.annotations.map((r) => [
       r.message_id,
@@ -748,7 +798,7 @@ test("a comment on the guide's diffs: a line and a range, listed beside the guid
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   const reply = await waiting;
   expect(reply.status).toBe("replied");
-  const body = reply.reply.body as string;
+  const { body } = reply.reply;
   expect(body.indexOf("Two notes on the diff.")).toBeLessThan(
     body.indexOf("# Feedback on the guided review")
   );
@@ -767,11 +817,12 @@ test("a comment on the guide's diffs: a line and a range, listed beside the guid
   }
   // Sent with the reply: no longer waiting, and the guide's panel is empty again.
   await expect(chip).toHaveCount(0);
-  const after = (await (
+  const after = await bodyAs(
+    isShape({ annotations: isListOf(isAnything) }),
     await page.request.get(
       `${world.url}api/inbox/threads/${sent.thread_id}/attachments`
     )
-  ).json()) as { annotations: unknown[] };
+  );
   expect(after.annotations).toHaveLength(0);
   await page.locator("section.ib-pane [data-guide-card]").click();
   await expect(
@@ -791,7 +842,7 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
   ];
   expect(names.map((n) => n.length)).toEqual([35, 120]);
   const threads: string[] = [];
-  for (const name of names) {
+  for await (const name of inOrder(names)) {
     const sent = await claude.submitGuide({
       project_path: world.ledger,
       snapshot: {
@@ -804,11 +855,17 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
     });
     threads.push(sent.thread_id);
   }
-  const projects = (
-    await (await page.request.get(`${world.url}api/inbox/projects`)).json()
-  ).projects as { id: string; name: string }[];
-  const ledger = projects.find((p) => p.name === "ledger")!;
-  for (const [i, name] of names.entries()) {
+  const projectsResponse = await page.request.get(
+    `${world.url}api/inbox/projects`
+  );
+  const { projects } = await bodyAs(
+    isShape({
+      projects: isListOf(isShape({ id: isText, name: isText })),
+    }),
+    projectsResponse
+  );
+  const ledger = required(projects.find((p) => p.name === "ledger"));
+  for await (const [i, name] of inOrder([...names.entries()])) {
     // Every project below 900px of list draws the two-line row; one project
     // keeps the wide row. Both are measured the same way: the subject line is
     // the wide row's subject cell or the two-line row's second line. Below
@@ -816,24 +873,24 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
     // (inbox-mobile.spec.ts): its chips line holds the chip and the mark, and
     // the subject has a line of its own.
     const row = page.locator(`.ib-lbody [data-thread-id="${threads[i]}"]`);
-    for (const route of ["", `#project=${ledger.id}`]) {
+    for await (const route of inOrder(["", `#project=${ledger.id}`])) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${world.url}${route}`);
       await expect(row).toBeVisible();
       await expect(row.locator(".ib-key")).toHaveText(name);
       await expect(row.locator("[data-guide-mark]")).toHaveCount(1);
       // One project keeps the wide row down to a phone's width, then the mail row: also 360, 500 and 520px there.
-      for (const width of route
-        ? [360, 500, 520, 556, 656, 820]
-        : [556, 656, 820]) {
+      for await (const width of inOrder(
+        route ? [360, 500, 520, 556, 656, 820] : [556, 656, 820]
+      )) {
         await page.setViewportSize({ width, height: 900 });
         await expect(row).toBeVisible();
         // Measure the settled layout: below 768px the sidebar leaves the row
         // (off-canvas) a moment after the resize, and every project's rows change
         // shape at 900px of list; wait for the list to stop moving. Read from the
         // list itself: a row element is replaced when its shape changes.
-        const listWidth = () =>
-          page.locator(".ib-lbody").evaluate((el) => el.clientWidth);
+        const listWidth = async () =>
+          await page.locator(".ib-lbody").evaluate((el) => el.clientWidth);
         if (width < 768) {
           await expect.poll(listWidth).toBe(width);
         }
@@ -845,18 +902,34 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
           })
           .toBe(true);
         const measured = await row.evaluate((el) => {
-          const body = el.closest(".ib-lbody")!;
+          const body = el.closest(".ib-lbody");
+          if (!body) {
+            throw new Error("Missing .ib-lbody");
+          }
           const wideRow = el.querySelector(".ib-subj") !== null;
-          const line = (el.querySelector(".ib-subj") ??
+          const element =
+            el.querySelector(".ib-subj") ??
             el.querySelector(".ib-l2") ??
-            el.querySelector(".ib-m3"))!.getBoundingClientRect();
-          const box = (sel: string) =>
-            el.querySelector(sel)!.getBoundingClientRect();
+            el.querySelector(".ib-m3");
+          if (!element) {
+            throw new Error("Missing element");
+          }
+          const line = element.getBoundingClientRect();
+          const box = (sel: string) => {
+            const match = el.querySelector(sel);
+            if (!match) {
+              throw new Error("Missing element");
+            }
+            return match.getBoundingClientRect();
+          };
           // A mail row's subject is its own line (.ib-m2); the others share the line with the chip.
           const subject = box(el.querySelector(".ib-s") ? ".ib-s" : ".ib-m2");
           const nameEl =
             el.querySelector<HTMLElement>(".ib-keyt") ??
-            el.querySelector<HTMLElement>(".ib-key")!;
+            el.querySelector<HTMLElement>(".ib-key");
+          if (!nameEl) {
+            throw new Error("Missing .ib-key");
+          }
           return {
             listOverflow: body.scrollWidth - body.clientWidth,
             rowOverflow: el.scrollWidth - el.clientWidth,
@@ -911,6 +984,6 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("no page errors and no CSP refusals along the way", async () => {
+test("no page errors and no CSP refusals along the way", () => {
   expect(world.errors).toEqual([]);
 });

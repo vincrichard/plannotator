@@ -6,7 +6,9 @@
  * is real, so a phone reaches it on 127.0.0.1 at that proxy's port.
  */
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+const { join } = nodePath;
 
 export const E2E_MAGIC = "e2e-mac.tail0000.ts.net";
 const MAGIC = E2E_MAGIC;

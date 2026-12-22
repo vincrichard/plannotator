@@ -9,11 +9,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 /** Real desktop review, isolated repository/data directory; never opens or replaces a user's session. */
 import { chromium, firefox, webkit, expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
+
+import { inOrder } from "../helpers/in-order";
+import {
+  bodyAs,
+  checked,
+  isAnything,
+  isListOf,
+  isOptional,
+  isRecord,
+  isShape,
+  isText,
+  parseAs,
+  required,
+} from "../helpers/values";
+
+const { join, resolve } = nodePath;
 
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
@@ -24,18 +40,268 @@ const proofDir = resolve(
 const definition = ":1 export function widget(value: number) {";
 const otherReference = ":2 export const next = widget(2);";
 
-const review = async (
+declare global {
+  interface Window {
+    /** How many lines each diff sent to the highlight worker had. */
+    __highlightSizes: number[];
+  }
+}
+
+type Methods = boolean | "go";
+type Guided = boolean | "running" | "rich" | "layout" | "docstring";
+
+/** The method file's changed lines start here. */
+const methodLineOf = (methods: Methods) => (methods === "go" ? 53 : 54);
+const methodFileOf = (methods: Methods) =>
+  methods === "go" ? "methods.go" : "methods.py";
+
+/** A long file with one method, before and after the change under review. */
+const methodSources = (methods: Methods): { before: string; after: string } => {
+  if (methods === "go") {
+    const goSource = `package example\n${"// before method\n".repeat(
+      19
+    )}type Runner struct{}\nfunc (r *Runner) Run(value int) int {\n${Array.from(
+      { length: 240 },
+      (_, i) => `  v${i} := ${i}; _ = v${i}\n`
+    ).join("")}  return value\n}\n${"// unrelated tail\n".repeat(80)}`;
+    return {
+      before: goSource,
+      after: goSource
+        .replace("v30 := 30", "added := 1; _ = added\n  v30 := 300")
+        .replace("v190 := 190", "v190 := 1900"),
+    };
+  }
+  const methodSource = `${"# before method\n".repeat(
+    20
+  )}class Runner:\n    @staticmethod\n    def run(value):\n${Array.from(
+    { length: 240 },
+    (_, i) => `        v${i} = ${i}\n`
+  ).join("")}        return value\n${"# unrelated tail\n".repeat(80)}`;
+  return {
+    before: methodSource,
+    after: methodSource
+      .replace("v30 = 30", "v30 = 300\n        added = 1")
+      .replace("v190 = 190", "v190 = 1900"),
+  };
+};
+
+/** `addedLines` lines of a new file, with one call near line 240. */
+const addedSource = (addedLines: number): string =>
+  Array.from({ length: addedLines }, (_, i) => {
+    if (i === 9) {
+      return "\n";
+    }
+    return i === Math.min(239, addedLines - 1)
+      ? "const result = widget(7);\n"
+      : `export const row${i} = { name: 'cold reference row ${i}', value: ${i}, enabled: true };\n`;
+  }).join("");
+
+/** The guide the fake organizer answers with. */
+const walkthrough = (methods: Methods, addedLines: number, guided: Guided) => {
+  const methodLine = methodLineOf(methods);
+  const methodFile = methodFileOf(methods);
+  const explanation =
+    "**Lifecycle**\n\n| Step | Result |\n| --- | --- |\n| Start | Ready |\n\n```mermaid\nflowchart TD\n  Start[client replays carrier] --> O[filterToolCallMessages: ownership]\n  O -->|own carrier| F{filterReasoningForStep}\n  F --> Finish\n```";
+  return {
+    focused: true,
+    title: "Reference navigation walkthrough",
+    intent: "Follow the calls to their implementation.",
+    sections: [
+      ...(guided === "layout"
+        ? [
+            {
+              title: "Lifecycle overview",
+              overview:
+                "Start with the feature lifecycle before reading its implementation.",
+              diffs: [],
+            },
+          ]
+        : []),
+      {
+        title: "Callers",
+        overview: guided === "rich" ? explanation : "Existing call sites.",
+        diffs: ["a-main.ts", "b-other.ts", "c-distant.ts"].map((file) => ({
+          id: file,
+          kind: "diff",
+          file,
+          ...(guided === "rich" && file === "a-main.ts"
+            ? { summary: explanation }
+            : {}),
+          oldRange: { start: 1, end: file === "c-distant.ts" ? 3 : 2 },
+          newRange: { start: 1, end: file === "a-main.ts" ? 2 : 3 },
+        })),
+      },
+      {
+        title: "New calls",
+        overview: "Read each part of the added file.",
+        diffs: [0, 1, 2, 3].map((i) => ({
+          id: `part-${i}`,
+          kind: "diff",
+          file: "d-added.ts",
+          newRange: {
+            start: i * 250 + 1,
+            end: Math.min((i + 1) * 250, addedLines),
+          },
+        })),
+      },
+      ...(methods === false
+        ? []
+        : [
+            {
+              title: "Method changes",
+              overview: "Read the changes inside the method.",
+              diffs: [
+                {
+                  id: "method-start",
+                  kind: "diff",
+                  file: methodFile,
+                  oldRange: { start: methodLine, end: methodLine },
+                  newRange: { start: methodLine, end: methodLine + 1 },
+                },
+                {
+                  id: "method-end",
+                  kind: "diff",
+                  file: methodFile,
+                  oldRange: {
+                    start: methodLine + 160,
+                    end: methodLine + 160,
+                  },
+                  newRange: {
+                    start: methodLine + 161,
+                    end: methodLine + 161,
+                  },
+                },
+              ],
+            },
+          ]),
+      ...(guided === "docstring"
+        ? [
+            {
+              title: "Docstring",
+              overview: "An excerpt that starts inside a docstring.",
+              diffs: [
+                {
+                  id: "docstring",
+                  kind: "diff",
+                  file: "e-doc.py",
+                  oldRange: { start: 4, end: 7 },
+                  newRange: { start: 4, end: 7 },
+                },
+              ],
+            },
+          ]
+        : []),
+      {
+        title: "Implementation",
+        overview: "The unchanged implementation.",
+        diffs: [
+          {
+            id: "implementation",
+            kind: "context",
+            file: "helper.ts",
+            newRange:
+              methods === false ? { start: 1, end: 3 } : { start: 42, end: 42 },
+          },
+        ],
+      },
+    ],
+  };
+};
+
+/** The review server's agent jobs, as the Agents tab lists them. */
+const agentJobs = async (page: Page, url: string) => {
+  const answer = await bodyAs(
+    isShape({
+      jobs: isListOf(
+        isShape({
+          id: isText,
+          provider: isText,
+          status: isText,
+          error: isOptional(isText),
+        })
+      ),
+    }),
+    await page.request.get(new URL("/api/agents/jobs", url).href)
+  );
+  return answer.jobs;
+};
+
+/** The status of the guide job, which must be there. */
+const guideStatus = async (page: Page, url: string): Promise<string> => {
+  const jobs = await agentJobs(page, url);
+  return required(jobs.find((job) => job.provider === "guide")).status;
+};
+
+/** The diff on screen's snapshot id. */
+const snapshotOf = async (page: Page, url: string): Promise<string> => {
+  const diff = await bodyAs(
+    isShape({ snapshotId: isText }),
+    await page.request.get(new URL("/api/diff", url).href)
+  );
+  return diff.snapshotId;
+};
+
+/** Launch the guide job, and wait for it unless the test holds it running. */
+const organizeGuide = async (
   page: Page,
-  staged = false,
-  contextLines = 60,
-  addedReference = false,
-  methods: boolean | "go" = false,
-  addedLines = 1000,
-  guided: boolean | "running" | "rich" | "layout" | "docstring" = false
-) => {
-  const root = mkdtempSync(join(tmpdir(), "plannotator-references-"));
-  const repo = join(root, "repo");
-  mkdirSync(repo);
+  root: string,
+  url: string,
+  guided: Guided
+): Promise<void> => {
+  if (guided === "rich") {
+    mkdirSync(join(root, "data", "review_prompts"), { recursive: true });
+    writeFileSync(
+      join(root, "data", "review_prompts", "guided-review.md"),
+      "EDITABLE_GUIDE_PROMPT: explain the lifecycle using tables and diagrams."
+    );
+  }
+  const launched = await page.request.post(
+    new URL("/api/agents/jobs", url).href,
+    { data: { provider: "guide", engine: "claude" } }
+  );
+  expect(launched.ok()).toBe(true);
+  const { job } = await bodyAs(
+    isShape({ job: isShape({ id: isText }) }),
+    launched
+  );
+  if (guided !== "running") {
+    await expect
+      .poll(
+        async () => {
+          const jobs = await agentJobs(page, url);
+          const current = jobs.find((item) => item.id === job.id);
+          if (current?.status === "failed") {
+            throw new Error(current.error);
+          }
+          return current?.status;
+        },
+        { timeout: 30_000 }
+      )
+      .toBe("done");
+  }
+};
+
+interface Reviewed {
+  staged: boolean;
+  contextLines: number;
+  addedReference: boolean;
+  methods: Methods;
+  addedLines: number;
+  guided: Guided;
+}
+
+/** Make the repository under review: a base commit, then the changes a test asks for. */
+const prepareRepository = (
+  repo: string,
+  {
+    staged,
+    contextLines,
+    addedReference,
+    methods,
+    addedLines,
+    guided,
+  }: Reviewed
+): void => {
   const git = (...args: string[]) => {
     const result = spawnSync("git", ["-C", repo, ...args], {
       encoding: "utf-8",
@@ -61,7 +327,9 @@ const review = async (
   writeFileSync(
     join(repo, "helper.ts"),
     `export function widget(value: number) {\n${
-      methods && guided ? "  // unchanged method context\n".repeat(80) : ""
+      methods !== false && guided !== false
+        ? "  // unchanged method context\n".repeat(80)
+        : ""
     }  return value * 2;\n}\n`
   );
   const distant = `import { widget } from './helper';\nexport const setting = 1;\n${Array.from(
@@ -76,23 +344,10 @@ const review = async (
       : ""
   }`;
   writeFileSync(join(repo, "c-distant.ts"), distant);
-  const methodSource = `${"# before method\n".repeat(
-    20
-  )}class Runner:\n    @staticmethod\n    def run(value):\n${Array.from(
-    { length: 240 },
-    (_, i) => `        v${i} = ${i}\n`
-  ).join("")}        return value\n${"# unrelated tail\n".repeat(80)}`;
-  const methodFile = methods === "go" ? "methods.go" : "methods.py";
-  const goSource = `package example\n${"// before method\n".repeat(
-    19
-  )}type Runner struct{}\nfunc (r *Runner) Run(value int) int {\n${Array.from(
-    { length: 240 },
-    (_, i) => `  v${i} := ${i}; _ = v${i}\n`
-  ).join("")}  return value\n}\n${"// unrelated tail\n".repeat(80)}`;
-  if (methods) {
+  if (methods !== false) {
     writeFileSync(
-      join(repo, methodFile),
-      methods === "go" ? goSource : methodSource
+      join(repo, methodFileOf(methods)),
+      methodSources(methods).before
     );
   }
   const docSource =
@@ -102,16 +357,10 @@ const review = async (
   }
   git("add", ".");
   git("commit", "-m", "base");
-  if (methods) {
+  if (methods !== false) {
     writeFileSync(
-      join(repo, methodFile),
-      methods === "go"
-        ? goSource
-            .replace("v30 := 30", "added := 1; _ = added\n  v30 := 300")
-            .replace("v190 := 190", "v190 := 1900")
-        : methodSource
-            .replace("v30 = 30", "v30 = 300\n        added = 1")
-            .replace("v190 = 190", "v190 = 1900")
+      join(repo, methodFileOf(methods)),
+      methodSources(methods).after
     );
   }
   writeFileSync(
@@ -135,16 +384,7 @@ const review = async (
     "import { widget } from './helper';\nexport const next = widget(2);\nexport const extra = widget(3);\n"
   );
   if (addedReference) {
-    writeFileSync(
-      join(repo, "d-added.ts"),
-      Array.from({ length: addedLines }, (_, i) =>
-        i === 9
-          ? "\n"
-          : i === Math.min(239, addedLines - 1)
-            ? "const result = widget(7);\n"
-            : `export const row${i} = { name: 'cold reference row ${i}', value: ${i}, enabled: true };\n`
-      ).join("")
-    );
+    writeFileSync(join(repo, "d-added.ts"), addedSource(addedLines));
     git("add", "d-added.ts");
   }
   if (staged) {
@@ -159,113 +399,30 @@ const review = async (
       "import { widget } from './helper';\nexport const workingOnly = widget(99);\n"
     );
   }
-  if (guided) {
-    const methodLine = methods === "go" ? 53 : 54;
-    const explanation =
-      "**Lifecycle**\n\n| Step | Result |\n| --- | --- |\n| Start | Ready |\n\n```mermaid\nflowchart TD\n  Start[client replays carrier] --> O[filterToolCallMessages: ownership]\n  O -->|own carrier| F{filterReasoningForStep}\n  F --> Finish\n```";
-    const guide = {
-      focused: true,
-      title: "Reference navigation walkthrough",
-      intent: "Follow the calls to their implementation.",
-      sections: [
-        ...(guided === "layout"
-          ? [
-              {
-                title: "Lifecycle overview",
-                overview:
-                  "Start with the feature lifecycle before reading its implementation.",
-                diffs: [],
-              },
-            ]
-          : []),
-        {
-          title: "Callers",
-          overview: guided === "rich" ? explanation : "Existing call sites.",
-          diffs: ["a-main.ts", "b-other.ts", "c-distant.ts"].map((file) => ({
-            id: file,
-            kind: "diff",
-            file,
-            ...(guided === "rich" && file === "a-main.ts"
-              ? { summary: explanation }
-              : {}),
-            oldRange: { start: 1, end: file === "c-distant.ts" ? 3 : 2 },
-            newRange: { start: 1, end: file === "a-main.ts" ? 2 : 3 },
-          })),
-        },
-        {
-          title: "New calls",
-          overview: "Read each part of the added file.",
-          diffs: [0, 1, 2, 3].map((i) => ({
-            id: `part-${i}`,
-            kind: "diff",
-            file: "d-added.ts",
-            newRange: {
-              start: i * 250 + 1,
-              end: Math.min((i + 1) * 250, addedLines),
-            },
-          })),
-        },
-        ...(methods
-          ? [
-              {
-                title: "Method changes",
-                overview: "Read the changes inside the method.",
-                diffs: [
-                  {
-                    id: "method-start",
-                    kind: "diff",
-                    file: methodFile,
-                    oldRange: { start: methodLine, end: methodLine },
-                    newRange: { start: methodLine, end: methodLine + 1 },
-                  },
-                  {
-                    id: "method-end",
-                    kind: "diff",
-                    file: methodFile,
-                    oldRange: {
-                      start: methodLine + 160,
-                      end: methodLine + 160,
-                    },
-                    newRange: {
-                      start: methodLine + 161,
-                      end: methodLine + 161,
-                    },
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...(guided === "docstring"
-          ? [
-              {
-                title: "Docstring",
-                overview: "An excerpt that starts inside a docstring.",
-                diffs: [
-                  {
-                    id: "docstring",
-                    kind: "diff",
-                    file: "e-doc.py",
-                    oldRange: { start: 4, end: 7 },
-                    newRange: { start: 4, end: 7 },
-                  },
-                ],
-              },
-            ]
-          : []),
-        {
-          title: "Implementation",
-          overview: "The unchanged implementation.",
-          diffs: [
-            {
-              id: "implementation",
-              kind: "context",
-              file: "helper.ts",
-              newRange: methods ? { start: 42, end: 42 } : { start: 1, end: 3 },
-            },
-          ],
-        },
-      ],
-    };
+};
+
+const review = async (
+  page: Page,
+  staged = false,
+  contextLines = 60,
+  addedReference = false,
+  methods: Methods = false,
+  addedLines = 1000,
+  guided: Guided = false
+) => {
+  const root = mkdtempSync(join(tmpdir(), "plannotator-references-"));
+  const repo = join(root, "repo");
+  mkdirSync(repo);
+  prepareRepository(repo, {
+    staged,
+    contextLines,
+    addedReference,
+    methods,
+    addedLines,
+    guided,
+  });
+  if (guided !== false) {
+    const guide = walkthrough(methods, addedLines, guided);
     mkdirSync(join(root, "bin"));
     writeFileSync(
       join(root, "guide.json"),
@@ -302,15 +459,16 @@ const review = async (
     ],
     {
       env: {
-        PATH: guided
-          ? `${join(root, "bin")}:${process.env.PATH}`
-          : process.env.PATH,
+        PATH:
+          guided === false
+            ? process.env.PATH
+            : `${join(root, "bin")}:${process.env.PATH}`,
         PLANNOTATOR_DATA_DIR: join(root, "data"),
         PLANNOTATOR_READY_FILE: ready,
         PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
         PLANNOTATOR_REMOTE: "0",
         PLANNOTATOR_PORT: "0",
-        PLANNOTATOR_AI: guided ? undefined : "disabled",
+        PLANNOTATOR_AI: guided === false ? "disabled" : undefined,
         PLANNOTATOR_SHARE: "disabled",
         PLANNOTATOR_UPDATE_CHECK: "0",
         GIT_CONFIG_GLOBAL: "/dev/null",
@@ -321,10 +479,10 @@ const review = async (
   );
   let stderr = "";
   let stdout = "";
-  child.stdout!.on("data", (data) => {
+  required(child.stdout).on("data", (data) => {
     stdout += data;
   });
-  child.stderr!.on("data", (data) => {
+  required(child.stderr).on("data", (data) => {
     stderr += data;
   });
   try {
@@ -333,11 +491,11 @@ const review = async (
         timeout: 30_000,
       })
       .toContain('"url"');
-    const readyLine = readFileSync(ready, "utf-8").trim().split("\n")[0];
+    const [readyLine] = readFileSync(ready, "utf-8").trim().split("\n");
     if (readyLine === undefined) {
       throw new Error("Expected ready line");
     }
-    const { url } = JSON.parse(readyLine) as { url: string };
+    const { url } = parseAs(isShape({ url: isText }), readyLine);
     const cookies: readonly [string, string][] = [
       ["plannotator-plan-look-choice-resolved", "true"],
       ["plannotator-guide-intro-seen", "2"],
@@ -350,57 +508,22 @@ const review = async (
     await page
       .context()
       .addCookies(cookies.map(([name, value]) => ({ name, value, url })));
-    if (guided) {
-      if (guided === "rich") {
-        mkdirSync(join(root, "data", "review_prompts"), { recursive: true });
-        writeFileSync(
-          join(root, "data", "review_prompts", "guided-review.md"),
-          "EDITABLE_GUIDE_PROMPT: explain the lifecycle using tables and diagrams."
-        );
-      }
-      const launched = await page.request.post(
-        new URL("/api/agents/jobs", url).href,
-        { data: { provider: "guide", engine: "claude" } }
-      );
-      expect(launched.ok()).toBe(true);
-      const { job } = await launched.json();
-      if (guided !== "running") {
-        await expect
-          .poll(
-            async () => {
-              const { jobs } = await (
-                await page.request.get(new URL("/api/agents/jobs", url).href)
-              ).json();
-              const current = jobs.find(
-                (item: { id: string }) => item.id === job.id
-              );
-              if (current?.status === "failed") {
-                throw new Error(current.error);
-              }
-              return current?.status;
-            },
-            { timeout: 30_000 }
-          )
-          .toBe("done");
-      }
+    if (guided !== false) {
+      await organizeGuide(page, root, url, guided);
     }
     await page.goto(url);
-    if (guided && guided !== "running") {
-      await expect(
-        page.getByRole("heading", {
-          name: "Reference navigation walkthrough",
-          exact: true,
-        })
-      ).toBeVisible();
-    } else {
-      await expect(
-        page
-          .locator("diffs-container")
-          .first()
-          .locator('[data-line="2"]')
-          .first()
-      ).toBeVisible();
-    }
+    const shown =
+      guided !== false && guided !== "running"
+        ? page.getByRole("heading", {
+            name: "Reference navigation walkthrough",
+            exact: true,
+          })
+        : page
+            .locator("diffs-container")
+            .first()
+            .locator('[data-line="2"]')
+            .first();
+    await expect(shown).toBeVisible();
     return {
       repo,
       url,
@@ -485,11 +608,18 @@ const selectAddedRange = async (
     .boundingBox();
   expect(from).not.toBeNull();
   expect(to).not.toBeNull();
-  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  await page.mouse.move(
+    required(from).x + required(from).width / 2,
+    required(from).y + required(from).height / 2
+  );
   await page.mouse.down();
-  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, {
-    steps: 5,
-  });
+  await page.mouse.move(
+    required(to).x + required(to).width / 2,
+    required(to).y + required(to).height / 2,
+    {
+      steps: 5,
+    }
+  );
   await page.mouse.up();
   await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
 };
@@ -499,10 +629,34 @@ const comment = async (page: Page, text: string) => {
   await page.getByRole("button", { name: "Add Comment", exact: true }).click();
 };
 
-const annotations = async (page: Page) =>
-  await page.evaluate(
-    async () => (await (await fetch("/api/draft")).json()).codeAnnotations ?? []
+/** Where an element is, and how far every scrolling box around it is scrolled (called in the page). */
+const placeOf = (el: Element) => {
+  const scroll: number[] = [];
+  let parent: Element | null = el;
+  while (parent) {
+    if (
+      parent.scrollHeight > parent.clientHeight &&
+      /auto|scroll/u.test(getComputedStyle(parent).overflowY)
+    ) {
+      scroll.push(parent.scrollTop);
+    }
+    const base = parent.getRootNode();
+    parent =
+      parent.parentElement ?? (base instanceof ShadowRoot ? base.host : null);
+  }
+  return { top: el.getBoundingClientRect().top, scroll };
+};
+
+const annotations = async (page: Page): Promise<unknown> => {
+  const draft = await page.evaluate(async (): Promise<unknown> => {
+    const response = await fetch("/api/draft");
+    return await response.json();
+  });
+  return (
+    checked(isShape({ codeAnnotations: isAnything }), draft).codeAnnotations ??
+    []
   );
+};
 
 test.use({
   viewport: { width: 1600, height: 1000 },
@@ -568,7 +722,7 @@ test("references use review diffs, keep per-file drafts, and persist/export old 
     await comment(page, "main comment");
 
     await expect
-      .poll(() => annotations(page))
+      .poll(async () => await annotations(page))
       .toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -621,7 +775,11 @@ test("references use review diffs, keep per-file drafts, and persist/export old 
         request.url().endsWith("/api/feedback") && request.method() === "POST"
     );
     await page.getByRole("button", { name: "Send Feedback" }).click();
-    const payload = (await sent).postDataJSON();
+    const decision = await sent;
+    const payload = checked(
+      isShape({ annotations: isAnything, feedback: isAnything }),
+      decision.postDataJSON()
+    );
     expect(payload.annotations).toHaveLength(4);
     expect(payload.feedback).toContain("helper.ts");
     expect(payload.feedback).toContain("removed reference");
@@ -663,7 +821,7 @@ test("working-tree search locations are checked against staged contents, without
     await selectLine(page, side, 2, "additions");
     await comment(page, "reviewed index line");
     await expect
-      .poll(() => annotations(page))
+      .poll(async () => await annotations(page))
       .toEqual([
         expect.objectContaining({
           filePath: "b-other.ts",
@@ -716,12 +874,18 @@ for (const browserName of ["chromium", "firefox"] as const) {
           .getByPlaceholder("Leave feedback...")
           .fill("keep this draft in place");
         await expect
-          .poll(() => line.evaluate((el) => el.getBoundingClientRect().top))
+          .poll(
+            async () =>
+              await line.evaluate((el) => el.getBoundingClientRect().top)
+          )
           .toBeCloseTo(top, 0);
         await page.keyboard.press("Escape");
         await expect(page.getByPlaceholder("Leave feedback...")).toBeHidden();
         await expect
-          .poll(() => line.evaluate((el) => el.getBoundingClientRect().top))
+          .poll(
+            async () =>
+              await line.evaluate((el) => el.getBoundingClientRect().top)
+          )
           .toBeCloseTo(top, 0);
         await selectLine(page, side, 603, "additions");
         await expect(page.getByPlaceholder("Leave feedback...")).toHaveValue(
@@ -741,7 +905,7 @@ for (const browserName of ["chromium", "firefox"] as const) {
 test("recovers native scroll resets in embedded WebKit without affecting Chromium", async () => {
   const browser = await chromium.launch();
   try {
-    for (const embeddedWebKit of [true, false]) {
+    for await (const embeddedWebKit of inOrder([true, false])) {
       const page = await browser.newPage({
         viewport: { width: 1600, height: 1000 },
         ...(embeddedWebKit
@@ -779,10 +943,10 @@ test("recovers native scroll resets in embedded WebKit without affecting Chromiu
               getComputedStyle(viewport).overflowY === "auto"
             )
           ) {
+            const base = viewport.getRootNode();
             viewport =
               viewport.parentElement ??
-              (viewport.getRootNode() as ShadowRoot).host ??
-              null;
+              (base instanceof ShadowRoot ? base.host : null);
           }
           if (!viewport) {
             throw new Error("Reference scroll viewport missing");
@@ -815,17 +979,19 @@ test("references take most of the dock and close shortcuts target the focused re
     const widthFraction = async () => {
       const bounds = await panel.boundingBox();
       const parent = await page.locator(".dv-dockview").boundingBox();
-      return bounds!.width / parent!.width;
+      return required(bounds).width / required(parent).width;
     };
     await expect.poll(widthFraction).toBeGreaterThan(0.65);
     await expect.poll(widthFraction).toBeLessThan(0.75);
     const codeBounds = await side.boundingBox();
     const listBounds = await page.getByLabel("Symbol locations").boundingBox();
-    expect(listBounds!.x).toBeGreaterThanOrEqual(
-      codeBounds!.x + codeBounds!.width - 1
+    expect(required(listBounds).x).toBeGreaterThanOrEqual(
+      required(codeBounds).x + required(codeBounds).width - 1
     );
-    expect(Math.abs(listBounds!.y - codeBounds!.y)).toBeLessThan(2);
-    expect(codeBounds!.height).toBeGreaterThan(600);
+    expect(
+      Math.abs(required(listBounds).y - required(codeBounds).y)
+    ).toBeLessThan(2);
+    expect(required(codeBounds).height).toBeGreaterThan(600);
     await page.screenshot({ path: join(proofDir, "reference-focus.png") });
     await openReferences(page);
     await expect.poll(widthFraction).toBeGreaterThan(0.65);
@@ -879,7 +1045,8 @@ test("references take most of the dock and close shortcuts target the focused re
     );
     expect(metaCancelled).toBe(true);
     await expect(side).toHaveCount(0);
-    expect((await page.request.get(`${session.url}/api/diff`)).ok()).toBe(true);
+    const diffResponse = await page.request.get(`${session.url}/api/diff`);
+    expect(diffResponse.ok()).toBe(true);
   } finally {
     await session.close();
   }
@@ -909,25 +1076,27 @@ test("WebKit reaches a cold added-file reference without a second click", async 
       ).toBeVisible();
       await page.waitForTimeout(1000);
       await expect
-        .poll(() =>
-          side
-            .locator('[data-line="240"]')
-            .first()
-            .evaluate((el) => {
-              const bounds =
-                el.getRootNode() instanceof ShadowRoot
-                  ? (el.getRootNode() as ShadowRoot).host
-                      .closest("[data-reference-file]")
-                      ?.getBoundingClientRect()
-                  : null;
-              const line = el.getBoundingClientRect();
-              return (
-                !!bounds &&
-                line.height > 0 &&
-                line.top >= bounds.top &&
-                line.bottom <= bounds.bottom
-              );
-            })
+        .poll(
+          async () =>
+            await side
+              .locator('[data-line="240"]')
+              .first()
+              .evaluate((el) => {
+                const base = el.getRootNode();
+                const bounds =
+                  base instanceof ShadowRoot
+                    ? base.host
+                        .closest("[data-reference-file]")
+                        ?.getBoundingClientRect()
+                    : null;
+                const line = el.getBoundingClientRect();
+                return (
+                  !!bounds &&
+                  line.height > 0 &&
+                  line.top >= bounds.top &&
+                  line.bottom <= bounds.bottom
+                );
+              })
         )
         .toBe(true);
     } finally {
@@ -951,14 +1120,14 @@ test("line jumps recover interrupted rendering and yield to manual scrolling", a
     await page.waitForTimeout(1000);
     // Model the measured WebKit failure: row replacement interrupts a jump
     // at a nonzero offset. The older zero-reset guardian cannot recover it.
-    const interrupt = () =>
-      line.evaluate((el) => {
+    const interrupt = async () => {
+      await line.evaluate((el) => {
         let viewport: Element | null = el;
         while (viewport && getComputedStyle(viewport).overflowY !== "auto") {
+          const base = viewport.getRootNode();
           viewport =
             viewport.parentElement ??
-            (viewport.getRootNode() as ShadowRoot).host ??
-            null;
+            (base instanceof ShadowRoot ? base.host : null);
         }
         if (!viewport) {
           throw new Error("Reference viewport missing");
@@ -967,10 +1136,11 @@ test("line jumps recover interrupted rendering and yield to manual scrolling", a
         viewport.scrollTop -= 900;
         viewport.dispatchEvent(new Event("scroll"));
       });
+    };
     await interrupt();
     await expect(line).toBeInViewport();
     const bounds = await side.boundingBox();
-    await page.mouse.move(bounds!.x + 100, bounds!.y + 100);
+    await page.mouse.move(required(bounds).x + 100, required(bounds).y + 100);
     await page.mouse.wheel(0, -900);
     await expect(line).not.toBeInViewport();
     await interrupt();
@@ -989,7 +1159,7 @@ test("reference history restores nested lookups and preserves a manually resized
     await openReferences(page);
     const side = page.locator("[data-reference-file]");
     const group = page.locator(".dv-groupview").filter({ has: side });
-    const before = (await group.boundingBox())!;
+    const before = required(await group.boundingBox());
     await page.mouse.move(before.x - 2, before.y + before.height / 2);
     await page.mouse.down();
     await page.mouse.move(before.x + 180, before.y + before.height / 2, {
@@ -997,9 +1167,9 @@ test("reference history restores nested lookups and preserves a manually resized
     });
     await page.mouse.up();
     await expect
-      .poll(async () => (await group.boundingBox())!.width)
+      .poll(async () => required(await group.boundingBox()).width)
       .toBeLessThan(before.width - 100);
-    const resized = (await group.boundingBox())!.width;
+    const resized = required(await group.boundingBox()).width;
     await choose(page, otherReference);
     await side
       .locator('[data-additions] [data-line="2"] [data-char]')
@@ -1016,19 +1186,19 @@ test("reference history restores nested lookups and preserves a manually resized
     // Meta and Control, including the shifted '_' emitted by Mac keyboards.
     const jump = async (forward = false, meta = false) => {
       const handled = await page.evaluate(
-        ({ forward, meta }) =>
+        (held) =>
           !window.dispatchEvent(
             new KeyboardEvent("keydown", {
-              key: forward ? "_" : "-",
+              key: held.shift ? "_" : "-",
               code: "Minus",
-              metaKey: meta,
-              ctrlKey: !meta,
-              shiftKey: forward,
+              metaKey: held.meta,
+              ctrlKey: !held.meta,
+              shiftKey: held.shift,
               bubbles: true,
               cancelable: true,
             })
           ),
-        { forward, meta }
+        { shift: forward, meta }
       );
       expect(handled).toBe(true);
     };
@@ -1057,7 +1227,9 @@ test("reference history restores nested lookups and preserves a manually resized
     await openReferences(page);
     await expect(side).toHaveAttribute("data-reference-file", "helper.ts");
     await expect
-      .poll(async () => Math.abs((await group.boundingBox())!.width - resized))
+      .poll(async () =>
+        Math.abs(required(await group.boundingBox()).width - resized)
+      )
       .toBeLessThan(3);
     await selectLine(page, side, 2, "unified");
     await page
@@ -1092,14 +1264,14 @@ test("back past the first reference closes its pane; forward restores width and 
     await openReferences(page);
     const side = page.locator("[data-reference-file]");
     const group = page.locator(".dv-groupview").filter({ has: side });
-    const before = (await group.boundingBox())!;
+    const before = required(await group.boundingBox());
     await page.mouse.move(before.x - 2, before.y + before.height / 2);
     await page.mouse.down();
     await page.mouse.move(before.x + 140, before.y + before.height / 2, {
       steps: 8,
     });
     await page.mouse.up();
-    const { width } = (await group.boundingBox())!;
+    const { width } = required(await group.boundingBox());
     await selectLine(page, side, 2, "unified");
     await page
       .getByPlaceholder("Leave feedback...")
@@ -1117,7 +1289,9 @@ test("back past the first reference closes its pane; forward restores width and 
     await page.keyboard.press("Control+Shift+-");
     await expect(side).toHaveAttribute("data-reference-file", "helper.ts");
     await expect
-      .poll(async () => Math.abs((await group.boundingBox())!.width - width))
+      .poll(async () =>
+        Math.abs(required(await group.boundingBox()).width - width)
+      )
       .toBeLessThan(3);
     await selectLine(page, side, 2, "unified");
     await expect(page.getByPlaceholder("Leave feedback...")).toHaveValue(
@@ -1215,7 +1389,7 @@ for (const language of ["python", "go"] as const) {
       await selectLine(page, single, 150, "unified");
       await comment(page, "expanded method context");
       await expect
-        .poll(() => annotations(page))
+        .poll(async () => await annotations(page))
         .toEqual(
           expect.arrayContaining([
             expect.objectContaining({
@@ -1247,7 +1421,9 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
 }) => {
   await page.route(
     "**/api/{external-annotations,agents/jobs}/stream",
-    (route) => route.fulfill({ status: 503, body: "Use snapshot polling" })
+    async (route) => {
+      await route.fulfill({ status: 503, body: "Use snapshot polling" });
+    }
   );
   const session = await review(page, false, 60, true, false, 100);
   try {
@@ -1288,18 +1464,25 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
     await token.hover();
     await expect(token).toHaveClass(/pn-token-nav/u);
     const underlineStable = await token.evaluate(async (element) => {
-      for (let i = 0; i < 40; i += 1) {
+      const { promise, resolve: done } = Promise.withResolvers<boolean>();
+      let looks = 0;
+      const look = () => {
+        if (looks === 40) {
+          done(true);
+          return;
+        }
         if (
           !element.isConnected ||
           !element.classList.contains("pn-token-nav")
         ) {
-          return false;
+          done(false);
+          return;
         }
-        await new Promise((resolve) => {
-          setTimeout(resolve, 50);
-        });
-      }
-      return true;
+        looks += 1;
+        setTimeout(look, 50);
+      };
+      look();
+      return await promise;
     });
     expect(underlineStable).toBe(true);
     await page.keyboard.up("ControlOrMeta");
@@ -1311,18 +1494,25 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
     await expect(plus).toBeVisible();
     expect(
       await plus.evaluate(async (element) => {
-        for (let i = 0; i < 40; i += 1) {
+        const { promise, resolve: done } = Promise.withResolvers<boolean>();
+        let looks = 0;
+        const look = () => {
+          if (looks === 40) {
+            done(true);
+            return;
+          }
           if (
             !element.isConnected ||
             getComputedStyle(element).visibility === "hidden"
           ) {
-            return false;
+            done(false);
+            return;
           }
-          await new Promise((resolve) => {
-            setTimeout(resolve, 50);
-          });
-        }
-        return true;
+          looks += 1;
+          setTimeout(look, 50);
+        };
+        look();
+        return await promise;
       })
     ).toBe(true);
     const offsets = await side
@@ -1343,14 +1533,19 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
         }
         viewport.scrollTop = 120;
         viewport.dispatchEvent(new Event("scroll"));
-        const offsets: number[] = [];
-        for (let i = 0; i < 40; i += 1) {
-          offsets.push(viewport.scrollTop);
-          await new Promise((resolve) => {
-            setTimeout(resolve, 50);
-          });
-        }
-        return offsets;
+        const scrolled = viewport;
+        const { promise, resolve: done } = Promise.withResolvers<number[]>();
+        const seen: number[] = [];
+        const look = () => {
+          if (seen.length === 40) {
+            done(seen);
+            return;
+          }
+          seen.push(scrolled.scrollTop);
+          setTimeout(look, 50);
+        };
+        look();
+        return await promise;
       });
     expect(Math.min(...offsets)).toBe(120);
     expect(Math.max(...offsets)).toBe(120);
@@ -1376,10 +1571,10 @@ for (const modifier of ["Meta", "Control"] as const) {
         .getByTitle("Expand", { exact: true })
         .filter({ hasText: "Callers" });
       await expect(collapsed).toBeVisible();
-      for (const [id, line, side] of [
+      for await (const [id, line, side] of inOrder([
         ["part-0", 240, "additions"],
         ["implementation", 1, "unified"],
-      ] as const) {
+      ] as const)) {
         const block = page.locator(`[data-guide-block="${id}"]`);
         await block.scrollIntoViewIfNeeded();
         if (id === "part-0") {
@@ -1410,30 +1605,20 @@ for (const modifier of ["Meta", "Control"] as const) {
         await expect(token).toBeInViewport();
         // Let pointer activation and the virtualized header finish measuring.
         await token.evaluate(async () => {
-          for (let frame = 0; frame < 5; frame += 1) {
-            await new Promise(requestAnimationFrame);
-          }
-        });
-        const before = await token.evaluate((el) => {
-          const scroll: number[] = [];
-          for (
-            let parent: Element | null = el;
-            parent;
-            parent =
-              parent.parentElement ??
-              (parent.getRootNode() instanceof ShadowRoot
-                ? (parent.getRootNode() as ShadowRoot).host
-                : null)
-          ) {
-            if (
-              parent.scrollHeight > parent.clientHeight &&
-              /auto|scroll/u.test(getComputedStyle(parent).overflowY)
-            ) {
-              scroll.push(parent.scrollTop);
+          const { promise, resolve: done } = Promise.withResolvers<boolean>();
+          let frames = 0;
+          const tick = () => {
+            if (frames === 5) {
+              done(true);
+              return;
             }
-          }
-          return { top: el.getBoundingClientRect().top, scroll };
+            frames += 1;
+            requestAnimationFrame(tick);
+          };
+          tick();
+          await promise;
         });
+        const before = await token.evaluate(placeOf);
         expect(before.scroll.some((position) => position > 100)).toBe(true);
         await token.click({ modifiers: [modifier] });
         const locations = page.getByLabel("Symbol locations");
@@ -1466,34 +1651,15 @@ for (const modifier of ["Meta", "Control"] as const) {
             )
           )
           .toBeLessThan(2);
-        const afterScroll = await token.evaluate((el) => {
-          const scroll: number[] = [];
-          for (
-            let parent: Element | null = el;
-            parent;
-            parent =
-              parent.parentElement ??
-              (parent.getRootNode() instanceof ShadowRoot
-                ? (parent.getRootNode() as ShadowRoot).host
-                : null)
-          ) {
-            if (
-              parent.scrollHeight > parent.clientHeight &&
-              /auto|scroll/u.test(getComputedStyle(parent).overflowY)
-            ) {
-              scroll.push(parent.scrollTop);
-            }
-          }
-          return scroll;
-        });
+        const { scroll: afterScroll } = await token.evaluate(placeOf);
         expect(afterScroll).toHaveLength(before.scroll.length);
-        afterScroll.forEach((position, index) => {
+        for (const [index, position] of afterScroll.entries()) {
           const prev = before.scroll[index];
           if (prev === undefined) {
             throw new Error(`Missing previous scroll position at ${index}`);
           }
           expect(Math.abs(position - prev)).toBeLessThan(2);
-        });
+        }
       }
     } finally {
       await session.close();
@@ -1562,8 +1728,8 @@ for (const state of ["done", "running"] as const) {
       });
       await expect(back).toBeInViewport();
       const size = await back.boundingBox();
-      expect(size!.width).toBeGreaterThanOrEqual(44);
-      expect(size!.height).toBeGreaterThanOrEqual(44);
+      expect(required(size).width).toBeGreaterThanOrEqual(44);
+      expect(required(size).height).toBeGreaterThanOrEqual(44);
       await back.click();
       await expect(heading).not.toBeVisible();
       await expect(
@@ -1573,25 +1739,12 @@ for (const state of ["done", "running"] as const) {
         })
       ).toBeVisible();
       if (state === "running") {
-        const { jobs } = await (
-          await page.request.get(new URL("/api/agents/jobs", session.url).href)
-        ).json();
-        expect(
-          jobs.find((job: { provider: string }) => job.provider === "guide")
-            .status
-        ).toMatch(/starting|running/u);
+        expect(await guideStatus(page, session.url)).toMatch(
+          /starting|running/u
+        );
         session.completeGuide();
         await expect
-          .poll(async () => {
-            const { jobs: completed } = await (
-              await page.request.get(
-                new URL("/api/agents/jobs", session.url).href
-              )
-            ).json();
-            return completed.find(
-              (job: { provider: string }) => job.provider === "guide"
-            ).status;
-          })
+          .poll(async () => await guideStatus(page, session.url))
           .toBe("done");
         // The completed job card proves the browser processed its SSE update.
         await page
@@ -1664,25 +1817,28 @@ test.describe("mobile inline discussion layout", () => {
     test(`threads use the line-number gutter with ${overflow} in guided and regular reviews`, async ({
       page,
     }) => {
-      await page.addInitScript((value) => {
-        document.cookie = `plannotator-diff-overflow=${value}; path=/`;
-      }, overflow);
+      await page.context().addCookies([
+        {
+          name: "plannotator-diff-overflow",
+          value: overflow,
+          domain: "localhost",
+          path: "/",
+        },
+      ]);
       const session = await review(page, false, 60, true, false, 1000, true);
       try {
-        const diff = await (
-          await page.request.get(new URL("/api/diff", session.url).href)
-        ).json();
-        await page.route("**/api/review-discussions", (route) =>
-          route.fulfill({
+        const snapshotId = await snapshotOf(page, session.url);
+        await page.route("**/api/review-discussions", async (route) => {
+          await route.fulfill({
             json: {
               supported: true,
               available: true,
-              snapshotId: diff.snapshotId,
+              snapshotId,
               version: 1,
               threads: [
                 {
                   id: "wide-thread",
-                  snapshotId: diff.snapshotId,
+                  snapshotId,
                   status: "answered",
                   createdAt: 1,
                   updatedAt: 1,
@@ -1704,9 +1860,9 @@ test.describe("mobile inline discussion layout", () => {
                 },
               ],
             },
-          })
-        );
-        for (const guided of [true, false]) {
+          });
+        });
+        for await (const guided of inOrder([true, false])) {
           if (!guided) {
             await page
               .getByRole("button", {
@@ -1723,22 +1879,43 @@ test.describe("mobile inline discussion layout", () => {
           );
           await expect(thread).toBeVisible();
           await thread.scrollIntoViewIfNeeded();
-          const insets = () =>
-            thread.evaluate((el) => {
-              const code = el
-                .closest("diffs-container")!
-                .shadowRoot!.querySelector("[data-code]")!;
+          const insets = async () =>
+            await thread.evaluate((el) => {
+              const diffsContainer = el.closest("diffs-container");
+              if (!diffsContainer) {
+                throw new Error("Missing diffs-container");
+              }
+              const shadow = diffsContainer.shadowRoot;
+              if (!shadow) {
+                throw new Error("Missing shadowRoot");
+              }
+              const code = shadow.querySelector("[data-code]");
+              if (!code) {
+                throw new Error("Missing [data-code]");
+              }
               const pane = code.getBoundingClientRect();
               const card = el.getBoundingClientRect();
-              const line = code.querySelector("[data-line]")!;
+              const line = code.querySelector("[data-line]");
+              if (!line) {
+                throw new Error("Missing [data-line]");
+              }
               const stage = el.closest<HTMLElement>(
                 "[data-pn-compact-review-shell]"
-              )!;
+              );
+              if (!stage) {
+                throw new Error("Missing [data-pn-compact-review-shell]");
+              }
               const right =
                 stage.getBoundingClientRect().right -
-                Number.parseFloat(getComputedStyle(stage).paddingRight);
+                Number(
+                  getComputedStyle(stage).paddingRight.replace(/px$/u, "")
+                );
+              const codeBlock = code.parentElement;
+              if (!codeBlock) {
+                throw new Error("Missing parentElement");
+              }
               return {
-                overflow: code.parentElement!.getAttribute("data-overflow"),
+                overflow: codeBlock.dataset.overflow ?? null,
                 threadLeft: Math.round(card.left - pane.left),
                 threadRight: Math.round(right - card.right),
                 codeRight: Math.round(right - pane.right),
@@ -1772,7 +1949,9 @@ test.describe("mobile inline discussion layout", () => {
           ).toHaveCSS("padding-right", "18px");
           await expect.poll(insets).toEqual(expected);
           await cutout.evaluate((style) => {
-            style.parentNode?.removeChild(style);
+            if (style instanceof Element) {
+              style.remove();
+            }
           });
         }
       } finally {
@@ -1787,20 +1966,18 @@ test("opening a long inline thread lets the reader scroll the guided review", as
 }) => {
   const session = await review(page, false, 60, true, false, 1000, true);
   try {
-    const diff = await (
-      await page.request.get(new URL("/api/diff", session.url).href)
-    ).json();
-    await page.route("**/api/review-discussions", (route) =>
-      route.fulfill({
+    const snapshotId = await snapshotOf(page, session.url);
+    await page.route("**/api/review-discussions", async (route) => {
+      await route.fulfill({
         json: {
           supported: true,
           available: true,
-          snapshotId: diff.snapshotId,
+          snapshotId,
           version: 1,
           threads: [
             {
               id: "long-answer",
-              snapshotId: diff.snapshotId,
+              snapshotId,
               status: "answered",
               createdAt: 1,
               updatedAt: 2,
@@ -1830,13 +2007,13 @@ test("opening a long inline thread lets the reader scroll the guided review", as
             },
           ],
         },
-      })
-    );
+      });
+    });
     const block = page.locator('[data-guide-block="a-main.ts"]');
     const thread = block.locator('[data-discussion-id="long-answer"]');
     const toggle = thread.getByRole("button", { name: /^Discussion/u });
-    const height = () => block.evaluate((el) => el.clientHeight);
-    for (const width of [1440, 390]) {
+    const height = async () => await block.evaluate((el) => el.clientHeight);
+    for await (const width of inOrder([1440, 390])) {
       await page.setViewportSize({ width, height: 800 });
       await expect(toggle).toBeVisible();
       const closed = await height();
@@ -1844,7 +2021,8 @@ test("opening a long inline thread lets the reader scroll the guided review", as
       const reply = thread.getByRole("textbox", { name: "Follow-up question" });
       await expect.poll(height).toBeGreaterThan(closed + 800);
       await toggle.hover();
-      const top = () => block.evaluate((el) => el.getBoundingClientRect().top);
+      const top = async () =>
+        await block.evaluate((el) => el.getBoundingClientRect().top);
       const before = await top();
       const distance = await reply.evaluate(
         (el) => el.getBoundingClientRect().top - window.innerHeight / 2
@@ -1860,14 +2038,32 @@ test("opening a long inline thread lets the reader scroll the guided review", as
   }
 });
 
+/** What Ask agent posts: the question, where it was asked, and what the agent gets to read. */
+const isAskedQuestion = isShape({
+  id: isText,
+  snapshotId: isText,
+  anchor: isRecord,
+  text: isText,
+  guideContext: isText,
+  codeContext: isText,
+});
+interface AskedQuestion {
+  id: string;
+  snapshotId: string;
+  anchor: Record<string, unknown>;
+  text: string;
+  guideContext: string;
+  codeContext: string;
+}
+
 test("guided questions retain chapter context and file badges follow comments and answer status", async ({
   page,
 }) => {
-  let submitted: Record<string, any> | undefined;
+  let submitted: AskedQuestion | undefined;
   let status = "answering";
   await page.route("**/api/review-discussions", async (route) => {
     if (route.request().method() === "POST") {
-      submitted = route.request().postDataJSON();
+      submitted = checked(isAskedQuestion, route.request().postDataJSON());
       await route.fulfill({ status: 201, json: { thread: {} } });
     } else {
       await route.fulfill({
@@ -1959,9 +2155,11 @@ test("guided questions retain chapter context and file badges follow comments an
     await expect(question).toHaveClass(/text-orange-600/u);
     await expect(question).toHaveAttribute("title", /1 answered, 0 answering/u);
     await expect
-      .poll(() => question.evaluate((el) => getComputedStyle(el).color))
+      .poll(
+        async () => await question.evaluate((el) => getComputedStyle(el).color)
+      )
       .not.toBe(pendingColor);
-    for (const width of [1600, 390]) {
+    for await (const width of inOrder([1600, 390])) {
       await page.setViewportSize({ width, height: 1000 });
       await chip.scrollIntoViewIfNeeded();
       await expect(question).toBeVisible();
@@ -2008,13 +2206,13 @@ for (const singleFile of [false, true]) {
         ["export const main = widget(10);", "a-main.ts"],
         ["export const previous = widget(1);", "b-other.ts"],
       ];
-      for (const [snippet, path] of matches) {
+      for await (const [snippet, path] of inOrder(matches)) {
         await page.getByRole("button").filter({ hasText: snippet }).click();
         await expect(mark.first()).toBeVisible();
         await expect(mark.first()).toHaveText("widget");
         await expect(mark.first()).toHaveAttribute(
           "data-review-search-match",
-          new RegExp(path.replace(".", "\\."))
+          new RegExp(path.replace(".", "\\."), "u")
         );
       }
       await search.fill("no_matching_word");
@@ -2164,15 +2362,19 @@ test("focused guided excerpt starting inside a docstring highlights code after i
     await expect(
       block.locator('[data-additions] [data-line="4"]')
     ).toContainText("lessons");
-    const color = (line: number, word: string) =>
-      block
+    const color = async (line: number, word: string) =>
+      await block
         .locator(`[data-additions] [data-line="${line}"]`)
         .first()
-        .evaluate((row, word) => {
+        .evaluate((row, searched) => {
           const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
           for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            if (node.textContent!.includes(word)) {
-              return getComputedStyle(node.parentElement!).color;
+            if (node.textContent?.includes(searched) === true) {
+              const owner = node.parentElement;
+              if (!owner) {
+                throw new Error("Missing parentElement");
+              }
+              return getComputedStyle(owner).color;
             }
           }
           return null;
@@ -2201,9 +2403,9 @@ test("guided explanations render tables, emphasis and Mermaid using the editable
       block.locator("strong").filter({ hasText: "Lifecycle" })
     ).toHaveCount(1);
     await expect(page.locator('[data-diagram-block="mermaid"]')).toHaveCount(2);
-    for (const diagram of await page
-      .locator('[data-diagram-block="mermaid"]')
-      .all()) {
+    for await (const diagram of inOrder(
+      await page.locator('[data-diagram-block="mermaid"]').all()
+    )) {
       await expect(
         diagram.locator("svg").filter({ hasText: "Finish" })
       ).toBeVisible();
@@ -2215,7 +2417,10 @@ test("guided explanations render tables, emphasis and Mermaid using the editable
         .evaluateAll((objects) =>
           objects
             .filter((object) => {
-              const label = object.firstElementChild as HTMLElement;
+              const label = object.firstElementChild;
+              if (!label) {
+                throw new Error("Missing diagram label");
+              }
               return (
                 label.scrollWidth > Number(object.getAttribute("width")) + 1 ||
                 label.scrollHeight > Number(object.getAttribute("height")) + 1
@@ -2224,12 +2429,15 @@ test("guided explanations render tables, emphasis and Mermaid using the editable
             .map((object) => object.textContent)
         )
     ).toEqual([]);
-    for (const width of [1600, 390]) {
+    for await (const width of inOrder([1600, 390])) {
       await page.setViewportSize({ width, height: 1000 });
       await expect(block.locator("table")).toBeVisible();
       await expect
-        .poll(() =>
-          page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        .poll(
+          async () =>
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth
+            )
         )
         .toBeLessThan(2);
     }
@@ -2260,22 +2468,24 @@ for (const guided of [false, true]) {
       await expect(mark).toBeVisible();
       expect(await mark.textContent()).toBe("");
       const box = await mark.boundingBox();
-      expect(box!.width).toBeGreaterThanOrEqual(44);
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+      expect(required(box).width).toBeGreaterThanOrEqual(44);
+      expect(required(box).height).toBeGreaterThanOrEqual(44);
+      expect(required(box).x + required(box).width).toBeLessThanOrEqual(390);
       await mark.tap();
-      const progress = () =>
-        page.evaluate(async () => {
-          const { snapshotId } = await (await fetch("/api/diff")).json();
-          return await (
-            await fetch(
-              `/api/review-progress?snapshot=${encodeURIComponent(snapshotId)}`
-            )
-          ).json();
-        });
-      await expect
-        .poll(async () => (await progress()).viewedFiles)
-        .toContain("a-main.ts");
+      const viewedFiles = async () => {
+        const snapshot = await snapshotOf(page, session.url);
+        const progress = await bodyAs(
+          isShape({ viewedFiles: isListOf(isText) }),
+          await page.request.get(
+            new URL(
+              `/api/review-progress?snapshot=${encodeURIComponent(snapshot)}`,
+              session.url
+            ).href
+          )
+        );
+        return progress.viewedFiles;
+      };
+      await expect.poll(viewedFiles).toContain("a-main.ts");
       await page.reload();
       const unmark = scope
         .getByRole("button", { name: "Mark file as not viewed", exact: true })
@@ -2283,9 +2493,7 @@ for (const guided of [false, true]) {
       await expect(unmark).toHaveAttribute("aria-pressed", "true");
       await unmark.scrollIntoViewIfNeeded();
       await unmark.tap();
-      await expect
-        .poll(async () => (await progress()).viewedFiles)
-        .not.toContain("a-main.ts");
+      await expect.poll(viewedFiles).not.toContain("a-main.ts");
     } finally {
       await context.close();
       await session.close();
@@ -2340,7 +2548,7 @@ test("focused guided Go blocks expand previous lines and named methods without a
     await selectLine(page, context.locator("diffs-container"), 1, "unified");
     await comment(page, "Expanded unchanged signature");
     await expect
-      .poll(() => annotations(page))
+      .poll(async () => await annotations(page))
       .toContainEqual(
         expect.objectContaining({
           filePath: "helper.ts",
@@ -2373,8 +2581,9 @@ test("guided explanations span the file list and code, with a hideable resizable
     await expect(prose.locator("[data-guide-code]")).toHaveCount(0);
     await expect(prose.locator('[role="separator"]')).toHaveCount(0);
     expect(
-      (await prose.locator("[data-guide-explanation]").boundingBox())!.width
-    ).toBeGreaterThan((await prose.boundingBox())!.width - 2);
+      required(await prose.locator("[data-guide-explanation]").boundingBox())
+        .width
+    ).toBeGreaterThan(required(await prose.boundingBox()).width - 2);
     const section = page
       .locator('[data-guide-section-layout="stacked"]')
       .first();
@@ -2383,28 +2592,28 @@ test("guided explanations span the file list and code, with a hideable resizable
     const code = section.locator("[data-guide-code]");
     const divider = section.getByRole("separator");
     await section.locator("h3").scrollIntoViewIfNeeded();
-    const textBox = (await explanation.boundingBox())!;
-    const filesBox = (await files.boundingBox())!;
-    const initialCode = (await code.boundingBox())!;
+    const textBox = required(await explanation.boundingBox());
+    const filesBox = required(await files.boundingBox());
+    const initialCode = required(await code.boundingBox());
     expect(textBox.width).toBeGreaterThan(
-      (await section.boundingBox())!.width - 2
+      required(await section.boundingBox()).width - 2
     );
     expect(filesBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height - 1);
     expect(initialCode.y).toBe(filesBox.y);
     expect(initialCode.x).toBeGreaterThan(filesBox.x + filesBox.width);
-    const bar = (await divider.boundingBox())!;
+    const bar = required(await divider.boundingBox());
     const y = Math.max(90, bar.y + 40);
     await page.mouse.move(bar.x + bar.width / 2, y);
     await page.mouse.down();
     await page.mouse.move(bar.x + 134, y, { steps: 8 });
     await page.mouse.up();
     await expect
-      .poll(async () => (await files.boundingBox())!.width)
+      .poll(async () => required(await files.boundingBox()).width)
       .toBeGreaterThan(filesBox.width + 75);
-    expect((await code.boundingBox())!.width).toBeLessThan(
+    expect(required(await code.boundingBox()).width).toBeLessThan(
       initialCode.width - 75
     );
-    expect((await explanation.boundingBox())!.width).toBe(textBox.width);
+    expect(required(await explanation.boundingBox()).width).toBe(textBox.width);
     await divider.focus();
     await divider.press("Home");
     await expect(divider).toHaveAttribute("aria-valuenow", "15");
@@ -2419,7 +2628,7 @@ test("guided explanations span the file list and code, with a hideable resizable
     await section.getByRole("button", { name: "Hide file list" }).click();
     await expect(files).toHaveCount(0);
     await expect(divider).toHaveCount(0);
-    expect((await code.boundingBox())!.width).toBe(textBox.width);
+    expect(required(await code.boundingBox()).width).toBe(textBox.width);
     await expect(section.locator("diffs-container").first()).toBeVisible();
     await section.getByRole("button", { name: "Show file list" }).click();
     await expect(files).toBeVisible();
@@ -2430,9 +2639,9 @@ test("guided explanations span the file list and code, with a hideable resizable
     await page.setViewportSize({ width: 390, height: 844 });
     await section.locator("h3").scrollIntoViewIfNeeded();
     await expect(divider).toBeHidden();
-    const mobileText = (await explanation.boundingBox())!;
-    const mobileFiles = (await files.boundingBox())!;
-    const mobileCode = (await code.boundingBox())!;
+    const mobileText = required(await explanation.boundingBox());
+    const mobileFiles = required(await files.boundingBox());
+    const mobileCode = required(await code.boundingBox());
     expect(mobileFiles.y).toBeGreaterThanOrEqual(
       mobileText.y + mobileText.height - 1
     );
@@ -2444,7 +2653,7 @@ test("guided explanations span the file list and code, with a hideable resizable
     await page.screenshot({ path: join(proofDir, "guide-stacked-mobile.png") });
     await section.getByRole("button", { name: "Hide file list" }).click();
     await expect(files).toHaveCount(0);
-    expect((await code.boundingBox())!.width).toBe(mobileText.width);
+    expect(required(await code.boundingBox()).width).toBe(mobileText.width);
     await expect(prose.locator("[data-guide-code]")).toHaveCount(0);
   } finally {
     await session.close();
@@ -2464,15 +2673,15 @@ test("a long guided chapter can be marked reviewed from its footer and folds wit
       name: "Un-mark as reviewed",
       exact: true,
     });
-    for (const [name, width, height] of [
+    for await (const [name, width, height] of inOrder([
       ["desktop", 1440, 900],
       ["mobile", 390, 844],
-    ] as const) {
+    ] as const)) {
       await page.setViewportSize({ width, height });
       await footer.scrollIntoViewIfNeeded();
       // The footer closes the card: nothing of the chapter sits below it.
-      const card = (await chapter.boundingBox())!;
-      const bar = (await footer.boundingBox())!;
+      const card = required(await chapter.boundingBox());
+      const bar = required(await footer.boundingBox());
       expect(
         Math.abs(card.y + card.height - (bar.y + bar.height))
       ).toBeLessThan(2);
@@ -2505,8 +2714,14 @@ test("a large source keeps changed lines navigable without sending all its folde
   // Count work instead of setting a CPU-dependent wall-clock threshold.
   await page.addInitScript(() => {
     const sizes: number[] = [];
-    Object.assign(window, { reviewHighlightSizes: sizes });
-    const post = Worker.prototype.postMessage;
+    window.__highlightSizes = sizes;
+    const post: unknown = Object.getOwnPropertyDescriptor(
+      Worker.prototype,
+      "postMessage"
+    )?.value;
+    if (typeof post !== "function") {
+      throw new TypeError("Missing Worker.prototype.postMessage");
+    }
     Worker.prototype.postMessage = function postMessage(
       this: Worker,
       message: unknown,
@@ -2552,9 +2767,7 @@ test("a large source keeps changed lines navigable without sending all its folde
         .getByLabel("Symbol locations")
         .getByRole("heading", { name: "Definitions", exact: true })
     ).toBeVisible();
-    const sizes: number[] = await page.evaluate(() =>
-      Reflect.get(window, "reviewHighlightSizes")
-    );
+    const sizes = await page.evaluate(() => window.__highlightSizes);
     expect(sizes.length).toBeGreaterThan(0);
     expect(Math.max(...sizes)).toBeLessThan(6500);
   } finally {

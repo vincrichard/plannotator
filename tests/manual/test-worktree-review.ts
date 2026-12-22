@@ -50,13 +50,15 @@ import {
 import { $ } from "bun";
 
 import html from "../../apps/review/dist/index.html" with { type: "text" };
+import { inOrder } from "../helpers/in-order";
+import { checked, hasText, isText } from "../helpers/values";
 
 const KEEP = process.argv.includes("--keep");
 
 // --- Load fixtures ---
 const FIXTURES_DIR = path.join(import.meta.dir, "fixtures");
-const fixture = (name: string) =>
-  Bun.file(path.join(FIXTURES_DIR, name)).text();
+const fixture = async (name: string) =>
+  await Bun.file(path.join(FIXTURES_DIR, name)).text();
 
 // --- Setup temp repo with worktrees ---
 
@@ -335,7 +337,7 @@ const files: Record<string, string> = {
   "src/utils/string-utils.ts": await fixture("string-utils.ts"),
 };
 
-for (const [filePath, content] of Object.entries(files)) {
+for await (const [filePath, content] of inOrder(Object.entries(files))) {
   const fullPath = path.join(mainRepo, filePath);
   await $`mkdir -p ${path.dirname(fullPath)}`.quiet();
   await Bun.write(fullPath, content);
@@ -946,9 +948,8 @@ console.error(
 // getWorktrees() returns branch=null and the dropdown label should use
 // the directory basename ("wt-detached") instead of a branch name.
 const wt4 = path.join(sandbox, "wt-detached");
-const headSha = (await $`git rev-parse HEAD`.quiet().cwd(mainRepo))
-  .text()
-  .trim();
+const head = await $`git rev-parse HEAD`.quiet().cwd(mainRepo);
+const headSha = head.text().trim();
 await $`git worktree add --detach ${wt4} ${headSha}`.quiet().cwd(mainRepo);
 
 // Hotfix: patch the router to handle 404s and add request logging
@@ -1098,7 +1099,9 @@ console.error(
 if (gitContext.worktrees.length > 0) {
   console.error(`  Worktrees:`);
   for (const wt of gitContext.worktrees) {
-    console.error(`    ${wt.branch || wt.path.split("/").pop()} (${wt.path})`);
+    console.error(
+      `    ${hasText(wt.branch) ? wt.branch : wt.path.split("/").pop()} (${wt.path})`
+    );
   }
 }
 console.error("");
@@ -1166,9 +1169,10 @@ const server = await startReviewServer({
   diffType: "uncommitted",
   gitContext,
   sharingEnabled: false,
-  htmlContent: html as unknown as string,
-  onReady: (url, isRemote, port) =>
-    handleReviewServerReady(url, isRemote, port),
+  htmlContent: checked(isText, html),
+  onReady: async (url, isRemote, port) => {
+    await handleReviewServerReady(url, isRemote, port);
+  },
 });
 
 const result = await server.waitForDecision();
@@ -1181,13 +1185,12 @@ console.log(JSON.stringify(result, null, 2));
 
 // --- Cleanup ---
 
+console.error("");
 if (KEEP) {
-  console.error("");
   console.error(`Sandbox kept at: ${sandbox}`);
   console.error("To clean up manually:");
   console.error(`  rm -rf ${sandbox}`);
 } else {
-  console.error("");
   console.error("Cleaning up sandbox...");
   // Remove worktrees before deleting the directory
   await $`git worktree remove ${wt1} --force`.quiet().cwd(mainRepo).nothrow();

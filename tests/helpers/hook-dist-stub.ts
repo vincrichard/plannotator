@@ -15,7 +15,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+
+import { errorCode } from "./values";
+
+const { join, resolve } = nodePath;
 
 export const HOOK_DIST_DIR = resolve(
   import.meta.dirname,
@@ -45,7 +49,7 @@ export const stubHookDistHtml = (): string[] => {
       writeFileSync(path, STUB_HTML, { flag: "wx" });
       made.push(path);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      if (errorCode(error) !== "EEXIST") {
         throw error;
       }
     }

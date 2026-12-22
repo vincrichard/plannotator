@@ -13,14 +13,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-} from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import nodePath from "node:path";
 
 import { chromium, expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -30,9 +24,14 @@ import {
   SimAgent,
   scratchProject,
 } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import { required } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const builtBinary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -47,6 +46,13 @@ const LIST_MIN = 380;
 const PANE_MIN = 480;
 const WIDE_ROWS = 900;
 
+declare global {
+  interface Window {
+    /** The first aria-valuemax the list's separator carried. */
+    __firstMax?: string | null;
+  }
+}
+
 interface World {
   root: string;
   dataDir: string;
@@ -60,22 +66,28 @@ interface World {
 }
 
 let world: World;
-
-const registry = (): { pid: number } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const list = (page: Page) => page.locator(".ib-listcol");
 const edge = (page: Page) =>
   page.getByRole("separator", { name: "List width" });
-const width = (page: Page, selector: string) =>
-  page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
+const width = async (page: Page, selector: string) =>
+  await page
+    .locator(selector)
+    .evaluate((el) => el.getBoundingClientRect().width);
 
-const cookie = async (page: Page, name: string): Promise<string | undefined> =>
-  (await page.context().cookies()).find((c) => c.name === name)?.value;
+const cookie = async (
+  page: Page,
+  name: string
+): Promise<string | undefined> => {
+  const cookies = await page.context().cookies();
+  return cookies.find((c) => c.name === name)?.value;
+};
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(150);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -149,7 +161,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     subject: "Token refresh guide",
     thread: "token-refresh",
   });
-  const guideThread = String(guide.thread_id);
+  const guideThread = guide.thread_id;
   const context = await browser.newContext({
     viewport: VIEWPORT,
     colorScheme: "light",
@@ -167,7 +179,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.agent.close().catch(() => {});
@@ -186,15 +198,14 @@ test("the full list has no edge; an open thread narrows it to 380px with the edg
   await shot("full-list");
   // The first aria-valuemax the separator ever carries: measured before paint, not corrected after it.
   await page.evaluate(() => {
-    const w = window as unknown as { firstMax?: string | null };
     const observer = new MutationObserver(() => {
       const sep = document.querySelector(
         '[role="separator"][aria-label="List width"]'
       );
-      if (!sep || w.firstMax !== undefined) {
+      if (!sep || window.__firstMax !== undefined) {
         return;
       }
-      w.firstMax = sep.getAttribute("aria-valuemax");
+      window.__firstMax = sep.getAttribute("aria-valuemax");
       observer.disconnect();
     });
     observer.observe(document.body, {
@@ -211,27 +222,25 @@ test("the full list has no edge; an open thread narrows it to 380px with the edg
     "aria-valuemax",
     String(VIEWPORT.width - SIDEBAR - PANE_MIN)
   );
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { firstMax?: string }).firstMax
-    )
-  ).toBe(String(VIEWPORT.width - SIDEBAR - PANE_MIN));
+  expect(await page.evaluate(() => window.__firstMax)).toBe(
+    String(VIEWPORT.width - SIDEBAR - PANE_MIN)
+  );
   // Each edge names the panel it resizes.
   const listId = await list(page).getAttribute("id");
   expect(listId).toBeTruthy();
-  await expect(edge(page)).toHaveAttribute("aria-controls", listId!);
+  await expect(edge(page)).toHaveAttribute("aria-controls", required(listId));
   const panelId = await page.locator(".ib-sb-panel").getAttribute("id");
   expect(panelId).toBeTruthy();
   await expect(
     page.getByRole("separator", { name: "Sidebar width" })
-  ).toHaveAttribute("aria-controls", panelId!);
+  ).toHaveAttribute("aria-controls", required(panelId));
   expect(await width(page, ".ib-listcol")).toBe(LIST_MIN);
   expect(await page.locator(".ib-lbody .ib-row").count()).toBe(0);
   expect(await page.locator(".ib-lbody .ib-nrow").count()).toBeGreaterThan(0);
   // The handle's grab area starts on the column's right edge and lies over the
   // pane's side, with the sidebar's col-resize cursor.
   const hit = page.locator(".ib-listedge .ib-handle-hit");
-  const box = (await hit.boundingBox())!;
+  const box = required(await hit.boundingBox());
   expect(Math.abs(box.x - (SIDEBAR + LIST_MIN - 1))).toBeLessThanOrEqual(1);
   expect(box.width).toBe(12);
   expect(
@@ -247,28 +256,28 @@ test("a drag widens it; the rows switch to the wide shape once, as it crosses 90
   const x0 = SIDEBAR + LIST_MIN + 4;
   const target = 1000;
   // Every frame of the drag: the list's width and which row shape is drawn.
-  const sampling = page.evaluate(
-    () =>
-      new Promise<[number, boolean][]>((done) => {
-        const out: [number, boolean][] = [];
-        const t0 = performance.now();
-        const tick = () => {
-          const el = document.querySelector(".ib-listcol");
-          if (el) {
-            out.push([
-              el.getBoundingClientRect().width,
-              el.querySelector(".ib-lbody .ib-row") !== null,
-            ]);
-          }
-          if (performance.now() - t0 < 2500) {
-            requestAnimationFrame(tick);
-          } else {
-            done(out);
-          }
-        };
+  const sampling = page.evaluate(async () => {
+    const { promise, resolve: done } =
+      Promise.withResolvers<[number, boolean][]>();
+    const out: [number, boolean][] = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const el = document.querySelector(".ib-listcol");
+      if (el) {
+        out.push([
+          el.getBoundingClientRect().width,
+          el.querySelector(".ib-lbody .ib-row") !== null,
+        ]);
+      }
+      if (performance.now() - t0 < 2500) {
         requestAnimationFrame(tick);
-      })
-  );
+      } else {
+        done(out);
+      }
+    };
+    requestAnimationFrame(tick);
+    return await promise;
+  });
   await page.mouse.move(x0, 500);
   await page.mouse.down();
   await page.mouse.move(SIDEBAR + target + 4, 500, { steps: 60 });
@@ -332,8 +341,8 @@ test("the width survives a reload; the keyboard resizes it within the range", as
   await expect(page.locator(".ib-lbody .ib-nrow").first()).toBeVisible();
   await page.keyboard.press("End");
   await expect(edge(page)).toHaveAttribute("aria-valuenow", String(max));
-  await edge(page).evaluate((el) => {
-    (el as HTMLElement).blur();
+  await edge(page).evaluate((el: HTMLElement) => {
+    el.blur();
   });
 });
 
@@ -341,7 +350,7 @@ test("a narrower window draws it clamped, keeping the thread pane its 480px", as
   const { page } = world;
   await page.setViewportSize({ width: 1280, height: 900 });
   const room = 1280 - SIDEBAR;
-  await expect.poll(() => width(page, ".ib-pane")).toBe(PANE_MIN);
+  await expect.poll(async () => await width(page, ".ib-pane")).toBe(PANE_MIN);
   expect(await width(page, ".ib-listcol")).toBe(room - PANE_MIN);
   await expect(edge(page)).toHaveAttribute(
     "aria-valuenow",
@@ -393,26 +402,31 @@ test("with a classic scrollbar on the list, the whole scrollbar stays the listâ€
       content:
         ".ib-listcol .ib-lbody { scrollbar-width: auto; scrollbar-color: auto; } .ib-listcol .ib-lbody::-webkit-scrollbar { width: 15px; background: #ddd; } .ib-listcol .ib-lbody::-webkit-scrollbar-thumb { background: #888; }",
     });
-    const bar = await page.locator(".ib-listcol .ib-lbody").evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return {
-        right: r.right,
-        top: r.top,
-        width:
-          (el as HTMLElement).offsetWidth - (el as HTMLElement).clientWidth,
-        scrolls: el.scrollHeight > el.clientHeight,
-      };
-    });
+    const bar = await page
+      .locator(".ib-listcol .ib-lbody")
+      .evaluate((el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        return {
+          right: r.right,
+          top: r.top,
+          width: el.offsetWidth - el.clientWidth,
+          scrolls: el.scrollHeight > el.clientHeight,
+        };
+      });
     expect(bar.scrolls).toBe(true);
     expect(bar.width).toBe(15);
     expect(bar.right).toBe(SIDEBAR + LIST_MIN - 1);
     const y = Math.round(bar.top + 40);
-    const at = (x: number) =>
-      page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [
-        x,
-        y,
-      ] as const);
-    for (let x = bar.right - bar.width; x < bar.right; x += 1) {
+    const at = async (x: number) =>
+      await page.evaluate(
+        ([left, top]) => document.elementFromPoint(left, top)?.className,
+        [x, y] as const
+      );
+    const across = Array.from(
+      { length: Math.ceil(bar.width) },
+      (_, i) => bar.right - bar.width + i
+    );
+    for await (const x of inOrder(across)) {
       expect(await at(x), `x=${x}`).toBe("ib-lbody");
     }
     // Just past the line, over the thread pane's side, the edge takes the pointer.
@@ -429,18 +443,26 @@ test("a guided review card fits a 480px thread pane", async () => {
   await expect(card).toBeVisible();
   await edge(page).focus();
   await page.keyboard.press("End");
-  await expect.poll(() => width(page, ".ib-pane")).toBe(PANE_MIN);
+  await expect.poll(async () => await width(page, ".ib-pane")).toBe(PANE_MIN);
   const fit = await card.evaluate((el) => {
-    const pane = el.closest(".ib-pane")!.getBoundingClientRect();
-    const parent = el.parentElement!.getBoundingClientRect();
+    const paneElement = el.closest(".ib-pane");
+    if (!paneElement) {
+      throw new Error("Missing .ib-pane");
+    }
+    const pane = paneElement.getBoundingClientRect();
+    const { parentElement } = el;
+    if (!parentElement) {
+      throw new Error("Missing parentElement");
+    }
+    const parent = parentElement.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     return { right: r.right, parentRight: parent.right, paneRight: pane.right };
   });
   expect(fit.right).toBeLessThanOrEqual(fit.parentRight + 0.5);
   expect(fit.right).toBeLessThanOrEqual(fit.paneRight);
   await shot("guide-card-480");
-  await edge(page).evaluate((el) => {
-    (el as HTMLElement).blur();
+  await edge(page).evaluate((el: HTMLElement) => {
+    el.blur();
   });
 });
 
@@ -450,17 +472,17 @@ test("closing the thread gives the list its full width back; a phone gets no edg
   await expect(page.locator(".ib-pane")).toHaveCount(0);
   await expect(edge(page)).toHaveCount(0);
   expect(await width(page, ".ib-listcol")).toBe(VIEWPORT.width - SIDEBAR);
-  expect(
-    await list(page).evaluate((el) => (el as HTMLElement).style.width)
-  ).toBe("");
+  expect(await list(page).evaluate((el: HTMLElement) => el.style.width)).toBe(
+    ""
+  );
 
   await page.setViewportSize({ width: 600, height: 900 });
   await page.locator(".ib-lbody [data-thread-id]").first().click();
   await expect(page.locator(".ib-pane")).toBeVisible();
   await expect(edge(page)).toHaveCount(0);
-  expect(
-    await list(page).evaluate((el) => (el as HTMLElement).style.width)
-  ).toBe("");
+  expect(await list(page).evaluate((el: HTMLElement) => el.style.width)).toBe(
+    ""
+  );
   await page.setViewportSize(VIEWPORT);
   expect(world.errors).toEqual([]);
 });

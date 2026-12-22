@@ -27,15 +27,28 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  fetchAs,
+  isListOf,
+  isNullable,
+  isOptional,
+  isShape,
+  isText,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -104,13 +117,15 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (
   name: string,
   schemes: readonly ("light" | "dark")[] = ["dark"]
 ): Promise<void> => {
   const { page } = world;
-  for (const scheme of schemes) {
+  for await (const scheme of inOrder(schemes)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -127,9 +142,9 @@ const sections = async (
 ): Promise<{ id: string; rows: string[] }[]> =>
   await page.locator(".ib-lbody [data-section-id]").evaluateAll((groups) =>
     groups.map((g) => ({
-      id: g.getAttribute("data-section-id") ?? "",
-      rows: [...g.querySelectorAll("[data-row]")].map(
-        (r) => r.getAttribute("data-row") ?? ""
+      id: g.dataset.sectionId ?? "",
+      rows: [...g.querySelectorAll<HTMLElement>("[data-row]")].map(
+        (r) => r.dataset.row ?? ""
       ),
     }))
   );
@@ -137,8 +152,10 @@ const sections = async (
 const sectionOf = async (
   page: Page,
   threadId: string
-): Promise<string | null> =>
-  (await sections(page)).find((s) => s.rows.includes(threadId))?.id ?? null;
+): Promise<string | null> => {
+  const listed = await sections(page);
+  return listed.find((s) => s.rows.includes(threadId))?.id ?? null;
+};
 
 const openQuiet = async (page: Page) => {
   const band = page.locator('[data-section-id="quiet"] .ib-band');
@@ -200,25 +217,19 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     thread: "worker",
     body: WORKER,
   });
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  });
+  await sleep(20);
   const news = await pi.send({
     project_path: project,
     subject: "Nightly build is green",
     body: "The nightly build is green again.",
   });
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  });
+  await sleep(20);
   const search = await codex.send({
     project_path: project,
     subject: "Search for the docs site",
     body: SEARCH,
   });
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  });
+  await sleep(20);
   const invoices = await claude.send({
     project_path: project,
     subject: "Invoice list: cards or a table?",
@@ -235,22 +246,24 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     page,
     errors,
     threads: {
-      invoices: invoices.thread_id as string,
-      search: search.thread_id as string,
-      worker: worker.thread_id as string,
-      news: news.thread_id as string,
+      invoices: invoices.thread_id,
+      search: search.thread_id,
+      worker: worker.thread_id,
+      news: news.thread_id,
     },
-    searchMessage: search.message_id as string,
+    searchMessage: search.message_id,
   };
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await Promise.all(
-      Object.values(world.agents).map((a) => a.close().catch(() => {}))
+      Object.values(world.agents).map(async (a) => {
+        await a.close().catch(() => {});
+      })
     );
     await world.context.close();
   } finally {
@@ -265,9 +278,8 @@ test("the list before: Stopped, Waiting, then New", async () => {
   await expect(
     page.locator(`.ib-lbody [data-row="${threads.invoices}"]`)
   ).toBeVisible();
-  const order = (await sections(page))
-    .filter((s) => s.rows.length > 0)
-    .map((s) => s.id);
+  const listed = await sections(page);
+  const order = listed.filter((s) => s.rows.length > 0).map((s) => s.id);
   expect(order).toEqual(["stopped", "waiting", "new"]);
   expect(await sectionOf(page, threads.invoices)).toBe("waiting");
   await shot("01-list-before", ["light", "dark"]);
@@ -315,10 +327,11 @@ test("a words-only reply keeps the questions open by default; switched to skip, 
   // Leaving the thread: the row is in Sent, below New since you looked.
   await page.keyboard.press("Escape");
   await expect(pane).toHaveCount(0);
-  await expect.poll(() => sectionOf(page, threads.invoices)).toBe("sent");
-  const order = (await sections(page))
-    .filter((s) => s.rows.length > 0)
-    .map((s) => s.id);
+  await expect
+    .poll(async () => await sectionOf(page, threads.invoices))
+    .toBe("sent");
+  const listed = await sections(page);
+  const order = listed.filter((s) => s.rows.length > 0).map((s) => s.id);
   expect(order.indexOf("sent")).toBeGreaterThan(order.indexOf("new"));
   expect(order[0]).toBe("stopped");
   await shot("04-list-after-reply", ["light", "dark"]);
@@ -333,25 +346,27 @@ test("one session asked, then posted an update: a words-only Send writes exactly
   });
   await agents.claude.send({
     project_path: project,
-    reply_to: asked.message_id as string,
+    reply_to: asked.message_id,
     body: "Update: the status page builds now.",
   });
-  const threadId = asked.thread_id as string;
-  interface Model {
-    thread: {
-      messages: {
-        author: { kind: string };
-        reply_to: string | null;
-        body: string;
-      }[];
-    };
-  }
-  const persons = async () =>
-    (
-      (await (
-        await fetch(new URL(`/api/inbox/threads/${threadId}`, world.url))
-      ).json()) as Model
-    ).thread.messages.filter((m) => m.author.kind === "person");
+  const threadId = asked.thread_id;
+  const persons = async () => {
+    const answer = await fetchAs(
+      isShape({
+        thread: isShape({
+          messages: isListOf(
+            isShape({
+              author: isShape({ kind: isText }),
+              reply_to: isNullable(isText),
+              body: isText,
+            })
+          ),
+        }),
+      }),
+      new URL(`/api/inbox/threads/${threadId}`, world.url)
+    );
+    return answer.thread.messages.filter((m) => m.author.kind === "person");
+  };
   expect(await persons()).toHaveLength(0);
   await page.goto(`${world.url}#thread=${threadId}`);
   const pane = page.locator("section.ib-pane");
@@ -398,7 +413,7 @@ test("a words-only reply left as it is: the questions stay open, and the agent g
     thread: "pricing",
     body: INVOICES.replace("invoice list", "pricing page"),
   });
-  const threadId = asked.thread_id as string;
+  const threadId = asked.thread_id;
   await page.goto(`${world.url}#thread=${threadId}`);
   const pane = page.locator("section.ib-pane");
   await expect(
@@ -421,15 +436,21 @@ test("a words-only reply left as it is: the questions stay open, and the agent g
   await expect(pane.getByText(/^Skipped with your reply/u)).toHaveCount(0);
   await shot("04c-words-only-keeps-open");
   const waited = await agents.codex.waitForReply(threadId, 5);
-  expect((waited.reply as { body: string }).body).toBe(
+  expect(waited.reply.body).toBe(
     "Received, I'll answer these after lunch.\n\nNo questions answered yet; all 3 are still open. Don't re-ask them; the person will answer in the Inbox."
   );
-  interface Model {
-    thread: { messages: { questions?: { state: string }[] }[] };
-  }
-  const model = (await (
-    await fetch(new URL(`/api/inbox/threads/${threadId}`, world.url))
-  ).json()) as Model;
+  const model = await fetchAs(
+    isShape({
+      thread: isShape({
+        messages: isListOf(
+          isShape({
+            questions: isOptional(isListOf(isShape({ state: isText }))),
+          })
+        ),
+      }),
+    }),
+    new URL(`/api/inbox/threads/${threadId}`, world.url)
+  );
   expect(
     model.thread.messages.flatMap((m) => m.questions ?? []).map((q) => q.state)
   ).toEqual(["open", "open", "open"]);
@@ -454,7 +475,9 @@ test('Mark read moves the thread to Quiet ("Read"); a new agent message brings i
   await shot("05-thread-read");
   await page.keyboard.press("Escape");
   await openQuiet(page);
-  await expect.poll(() => sectionOf(page, threads.search)).toBe("quiet");
+  await expect
+    .poll(async () => await sectionOf(page, threads.search))
+    .toBe("quiet");
   await expect(
     page.locator(`.ib-lbody [data-row="${threads.search}"] .ib-c`)
   ).toHaveText("Read");
@@ -479,7 +502,9 @@ test('Mark read moves the thread to Quiet ("Read"); a new agent message brings i
     "1 new in billing"
   );
   await page.locator("[data-inbox-notice]").click();
-  await expect.poll(() => sectionOf(page, threads.search)).toBe("waiting");
+  await expect
+    .poll(async () => await sectionOf(page, threads.search))
+    .toBe("waiting");
 });
 
 test("Mark read on a thread an agent is stopped on warns with Reply; Z undoes it", async () => {
@@ -505,7 +530,9 @@ test("Mark read on a thread an agent is stopped on warns with Reply; Z undoes it
   );
   await expect(toast).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect.poll(() => sectionOf(page, threads.worker)).toBe("stopped");
+  await expect
+    .poll(async () => await sectionOf(page, threads.worker))
+    .toBe("stopped");
 });
 
 test("the row hover action marks read without opening the thread; its Undo puts the row back; no page errors", async () => {
@@ -517,11 +544,15 @@ test("the row hover action marks read without opening the thread; its Undo puts 
   await shot("08-row-hover-action", ["light"]);
   await action.click();
   await expect(page.locator("section.ib-pane")).toHaveCount(0);
-  await expect.poll(() => sectionOf(page, threads.news)).toBe("quiet");
+  await expect
+    .poll(async () => await sectionOf(page, threads.news))
+    .toBe("quiet");
   await page
     .locator("[data-inbox-toast]")
     .getByRole("button", { name: /Undo/u })
     .click();
-  await expect.poll(() => sectionOf(page, threads.news)).toBe("new");
+  await expect
+    .poll(async () => await sectionOf(page, threads.news))
+    .toBe("new");
   expect(world.errors).toEqual([]);
 });

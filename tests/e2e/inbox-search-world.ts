@@ -9,9 +9,14 @@
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { bodyAs, fetchAs, isShape, isText } from "../helpers/values";
+
+const { join } = nodePath;
 
 export interface SearchWorld {
   agents: SimAgent[];
@@ -68,9 +73,10 @@ const personReply = async (
   messageId: string,
   words: string
 ): Promise<string> => {
-  const health = (await (
-    await fetch(new URL("/api/inbox/health", url))
-  ).json()) as { serverSession: string };
+  const health = await fetchAs(
+    isShape({ serverSession: isText }),
+    new URL("/api/inbox/health", url)
+  );
   const response = await fetch(
     new URL(`/api/inbox/messages/${messageId}/reply`, url),
     {
@@ -86,7 +92,11 @@ const personReply = async (
   if (!response.ok) {
     throw new Error(`reply: ${response.status} ${await response.text()}`);
   }
-  return ((await response.json()) as { reply: { id: string } }).reply.id;
+  const sent = await bodyAs(
+    isShape({ reply: isShape({ id: isText }) }),
+    response
+  );
+  return sent.reply.id;
 };
 
 const windowPost = async (
@@ -94,9 +104,10 @@ const windowPost = async (
   path: string,
   body: Record<string, unknown> = {}
 ): Promise<void> => {
-  const health = (await (
-    await fetch(new URL("/api/inbox/health", url))
-  ).json()) as { serverSession: string };
+  const health = await fetchAs(
+    isShape({ serverSession: isText }),
+    new URL("/api/inbox/health", url)
+  );
   const response = await fetch(new URL(path, url), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -106,6 +117,12 @@ const windowPost = async (
     throw new Error(`${path}: ${response.status}`);
   }
 };
+
+const pause = async () => {
+  await sleep(15);
+};
+const id = (sent: { thread_id: string }) => sent.thread_id;
+const msg = (sent: { message_id: string }) => sent.message_id;
 
 export const seedSearchWorld = async (input: {
   binary: string;
@@ -144,12 +161,6 @@ export const seedSearchWorld = async (input: {
     name: "OpenCode",
     host: "opencode",
   });
-  const pause = () =>
-    new Promise((r) => {
-      setTimeout(r, 15);
-    });
-  const id = (sent: Record<string, unknown>) => sent.thread_id as string;
-  const msg = (sent: Record<string, unknown>) => sent.message_id as string;
 
   const release = await claude.send({
     project_path: projects.plannotator,
@@ -316,7 +327,7 @@ export const seedSearchWorld = async (input: {
     resolved: true,
   });
   // Looked at: the Recent group of an empty query.
-  for (const t of [id(schema), id(retry), id(relay)]) {
+  for await (const t of inOrder([id(schema), id(retry), id(relay)])) {
     await windowPost(input.url, `/api/inbox/threads/${t}/seen`);
   }
 

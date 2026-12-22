@@ -8,11 +8,28 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 /** Real review routes and browser, with a deterministic headless agent instead of a paid model. */
 import { expect, test } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
+
+import {
+  bodyAs,
+  checked,
+  isAnything,
+  isListOf,
+  isNullable,
+  isOptional,
+  isRecord,
+  isShape,
+  isText,
+  parseAs,
+  readJsonFile,
+  required,
+} from "../helpers/values";
+
+const { join, resolve } = nodePath;
 
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
@@ -23,10 +40,60 @@ const proofDir = resolve(
 const parentId = "11111111-1111-4111-8111-111111111111";
 const openCodeParentId = "ses_review_parent";
 
+declare global {
+  interface Window {
+    /** Set only if a thread's HTML ever ran. */
+    threadHtmlExecuted?: boolean;
+  }
+}
+
+type LongFile = boolean | "deleted" | "offset";
+
+/** main.ts before (`value` 1) and after (2) the change under review. */
+const mainFile = (longFile: LongFile, value: number): string => {
+  if (longFile === "offset") {
+    const inserted =
+      value === 2
+        ? Array.from(
+            { length: 10 },
+            (_, i) => `export const inserted${i} = true;\n`
+          )
+        : [];
+    const values = Array.from(
+      { length: 60 },
+      (_, i) =>
+        `export const value${i + 1} = ${i === 17 || i === 18 ? value : 1};\n`
+    );
+    return [...inserted, ...values].join("");
+  }
+  if (longFile === false) {
+    return `import { widget } from './helper';\nexport const result = widget(${value});\n`;
+  }
+  return Array.from(
+    { length: 160 },
+    (_, i) => `export const value${i + 1} = ${value};\n`
+  ).join("");
+};
+
+/** One request the fake agent recorded: Codex's JSON-RPC, or OpenCode's API call. */
+const isRequest = isShape({
+  method: isOptional(isText),
+  path: isOptional(isText),
+  input: isOptional(isShape({ text: isOptional(isText) })),
+  params: isOptional(
+    isNullable(
+      isShape({
+        threadId: isOptional(isText),
+        input: isOptional(isListOf(isShape({ text: isOptional(isText) }))),
+      })
+    )
+  ),
+});
+
 const review = async (
   page: Page,
   answerText?: string,
-  longFile: boolean | "deleted" | "offset" = false,
+  longFile: LongFile = false,
   provider: "codex" | "opencode" = "codex"
 ) => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-discussions-"));
@@ -47,28 +114,7 @@ const review = async (
   git("init", "-b", "main");
   git("config", "user.name", "Discussion test");
   git("config", "user.email", "discussion@example.invalid");
-  const contents = (value: number) =>
-    longFile === "offset"
-      ? `${
-          (value === 2
-            ? `${Array.from(
-                { length: 10 },
-                (_, i) => `export const inserted${i} = true;`
-              ).join("\n")}\n`
-            : "") +
-          Array.from(
-            { length: 60 },
-            (_, i) =>
-              `export const value${i + 1} = ${i === 17 || i === 18 ? value : 1};`
-          ).join("\n")
-        }\n`
-      : longFile
-        ? `${Array.from(
-            { length: 160 },
-            (_, i) => `export const value${i + 1} = ${value};`
-          ).join("\n")}\n`
-        : `import { widget } from './helper';\nexport const result = widget(${value});\n`;
-  writeFileSync(join(repo, "main.ts"), contents(1));
+  writeFileSync(join(repo, "main.ts"), mainFile(longFile, 1));
   writeFileSync(
     join(repo, "helper.ts"),
     "export function widget(value: number) {\n  return value * 2;\n}\n"
@@ -77,14 +123,14 @@ const review = async (
   git("commit", "-m", "base");
   writeFileSync(
     join(repo, "main.ts"),
-    longFile === "deleted" ? "" : contents(2)
+    longFile === "deleted" ? "" : mainFile(longFile, 2)
   );
   if (provider === "opencode") {
     writeFileSync(
       join(repo, "z-context.ts"),
       Array.from(
         { length: 4000 },
-        (_, i) => `export const unrelated${i} = \"UNRELATED_CONTEXT ${i}\";`
+        (_, i) => `export const unrelated${i} = "UNRELATED_CONTEXT ${i}";`
       ).join("\n")
     );
     git("add", "z-context.ts");
@@ -233,11 +279,11 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
         timeout: 30_000,
       })
       .toContain('"url"');
-    const readyLine = readFileSync(ready, "utf-8").trim().split("\n")[0];
+    const [readyLine] = readFileSync(ready, "utf-8").trim().split("\n");
     if (readyLine === undefined) {
       throw new Error("Expected ready line");
     }
-    const { url } = JSON.parse(readyLine) as { url: string };
+    const { url } = parseAs(isShape({ url: isText }), readyLine);
     const cookies: readonly [string, string][] = [
       ["plannotator-plan-look-choice-resolved", "true"],
       ["plannotator-guide-intro-seen", "2"],
@@ -265,7 +311,7 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
           ? readFileSync(join(root, "requests.jsonl"), "utf-8")
               .trim()
               .split("\n")
-              .map((line) => JSON.parse(line))
+              .map((line) => parseAs(isRequest, line))
           : [],
     };
   } catch (error) {
@@ -292,12 +338,62 @@ const selectLine = async (
   await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
 };
 
-const snapshot = (page: Page) =>
-  page.evaluate(
-    async () => await (await fetch("/api/review-discussions")).json()
+/** The page's own read of the review's discussions. */
+const snapshot = async (page: Page) => {
+  const answer = await page.evaluate(async (): Promise<unknown> => {
+    const response = await fetch("/api/review-discussions");
+    return await response.json();
+  });
+  return checked(
+    isShape({
+      provider: isAnything,
+      threads: isListOf(
+        isShape({
+          id: isText,
+          status: isText,
+          anchor: isShape({ filePath: isAnything }),
+          conversionSaved: isAnything,
+          messages: isListOf(isAnything),
+          activity: isOptional(
+            isNullable(
+              isShape({
+                lastActivityAt: isAnything,
+                waitRequestedAt: isAnything,
+              })
+            )
+          ),
+        })
+      ),
+    }),
+    answer
   );
-const draft = (page: Page) =>
-  page.evaluate(async () => await (await fetch("/api/draft")).json());
+};
+/** What a post to the review must name: this server, and the diff on screen. */
+const reviewedDiff = async (page: Page) =>
+  await bodyAs(
+    isShape({ serverSession: isText, snapshotId: isText }),
+    await page.request.get(new URL("/api/diff", page.url()).href)
+  );
+/** The threads in one state. */
+const threadsIn = async (page: Page, status: string) => {
+  const { threads } = await snapshot(page);
+  return threads.filter((thread) => thread.status === status);
+};
+/** The comments the review's draft holds; none before the first save. */
+const savedComments = async (page: Page) => {
+  const answer = await page.evaluate(async (): Promise<unknown> => {
+    const response = await fetch("/api/draft");
+    return await response.json();
+  });
+  const isDraft = isShape({ codeAnnotations: isOptional(isListOf(isRecord)) });
+  return checked(isDraft, answer).codeAnnotations;
+};
+/** What Send Feedback posted. */
+const feedbackOf = (request: Request) =>
+  checked(
+    isShape({ annotations: isListOf(isRecord), feedback: isText }),
+    request.postDataJSON()
+  );
 const askOnLine = async (page: Page, text: string) => {
   await selectLine(
     page,
@@ -320,7 +416,9 @@ const expandThread = async (thread: Locator) => {
   await expect(header).toHaveAttribute("aria-expanded", "true");
 };
 
-test.beforeAll(() => mkdirSync(proofDir, { recursive: true }));
+test.beforeAll(() => {
+  mkdirSync(proofDir, { recursive: true });
+});
 test.use({
   viewport: { width: 1600, height: 1000 },
   actionTimeout: 15_000,
@@ -333,7 +431,10 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
   const session = await review(page, undefined, false, "opencode");
   try {
     await expect
-      .poll(async () => (await snapshot(page)).provider)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.provider;
+      })
       .toBe("opencode");
     await selectLine(
       page,
@@ -365,13 +466,14 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
         () =>
           session
             .requests()
-            .filter((request) => request.path.endsWith("/prompt")).length
+            .filter((request) => request.path?.endsWith("/prompt") === true)
+            .length
       )
       .toBe(1);
     await page.getByTitle("Annotations", { exact: true }).click();
     await expect(thread).toBeVisible();
     await expect(thread).toContainText("Answering");
-    expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
+    expect((await savedComments(page)) ?? []).toEqual([]);
     expect(JSON.stringify(await snapshot(page))).not.toContain("PRIVATE_");
     await expect(page.locator("body")).not.toContainText("PRIVATE_");
 
@@ -391,32 +493,33 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
     await expect(thread).toContainText("Completed follow-up answer.");
     const state = await snapshot(page);
     expect(state.threads).toHaveLength(1);
-    expect(state.threads[0].id).toBe(id);
-    expect(state.threads[0].messages).toHaveLength(4);
+    expect(state.threads[0]?.id).toBe(id);
+    expect(state.threads[0]?.messages).toHaveLength(4);
     const requests = session.requests();
     expect(
-      requests.filter((request) => request.path.endsWith("/fork"))
+      requests.filter((request) => request.path?.endsWith("/fork") === true)
     ).toEqual([
       expect.objectContaining({
         method: "post",
         path: `/api/session/${openCodeParentId}/fork`,
       }),
     ]);
-    const prompts = requests.filter((request) =>
-      request.path.endsWith("/prompt")
+    const prompts = requests.filter(
+      (request) => request.path?.endsWith("/prompt") === true
     );
     expect(prompts).toHaveLength(2);
-    expect(prompts[0].path).toBe(prompts[1].path);
-    expect(prompts[0].path).not.toContain(openCodeParentId);
-    expect(prompts[0].input.text).toContain("main.ts:2-2 (new)");
-    expect(prompts[0].input.text).toContain(
+    const [firstPrompt, secondPrompt] = prompts;
+    expect(firstPrompt?.path).toBe(secondPrompt?.path);
+    expect(firstPrompt?.path).not.toContain(openCodeParentId);
+    expect(firstPrompt?.input?.text).toContain("main.ts:2-2 (new)");
+    expect(firstPrompt?.input?.text).toContain(
       "- 2 | +export const result = widget(2);"
     );
-    expect(prompts[0].input.text).not.toContain("UNRELATED_CONTEXT");
-    expect(Buffer.byteLength(JSON.stringify(prompts[0].input))).toBeLessThan(
+    expect(firstPrompt?.input?.text).not.toContain("UNRELATED_CONTEXT");
+    expect(Buffer.byteLength(JSON.stringify(firstPrompt?.input))).toBeLessThan(
       4000
     );
-    expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
+    expect((await savedComments(page)) ?? []).toEqual([]);
     await page.screenshot({
       path: join(
         proofDir,
@@ -435,7 +538,7 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
       .click();
     await expect(thread).toHaveCount(0);
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations)
+      .poll(async () => await savedComments(page))
       .toEqual([
         expect.objectContaining({
           filePath: "main.ts",
@@ -448,9 +551,9 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
         request.url().endsWith("/api/feedback") && request.method() === "POST"
     );
     await page.getByRole("button", { name: /^Send feedback/iu }).click();
-    const payload = (await sent).postDataJSON();
+    const payload = feedbackOf(await sent);
     expect(payload.annotations).toHaveLength(1);
-    expect(payload.annotations[0].text).toBe(
+    expect(payload.annotations[0]?.text).toBe(
       "Document the OpenCode call change."
     );
     expect(payload.feedback).not.toMatch(
@@ -477,9 +580,7 @@ for (const mobile of [false, true]) {
       const second = await page.context().newPage();
       try {
         await second.goto(page.url());
-        const diff = await (
-          await page.request.get(new URL("/api/diff", page.url()).href)
-        ).json();
+        const diff = await reviewedDiff(page);
         const endpoint = new URL("/api/review-discussions", page.url()).href;
         const opening = {
           id: "agent-opening",
@@ -495,24 +596,21 @@ for (const mobile of [false, true]) {
             scope: "line",
           },
         };
-        expect(
-          (await page.request.post(endpoint, { data: opening })).status()
-        ).toBe(201);
-        expect(
-          (await page.request.post(endpoint, { data: opening })).status()
-        ).toBe(200);
-        expect(
-          (
-            await page.request.post(endpoint, {
-              data: {
-                ...opening,
-                id: "agent-to-resolve",
-                text: "Agent finding to dismiss.",
-                anchor: { ...opening.anchor, side: "new" },
-              },
-            })
-          ).status()
-        ).toBe(201);
+        const opened = await page.request.post(endpoint, { data: opening });
+        expect(opened.status()).toBe(201);
+        const openedAgain = await page.request.post(endpoint, {
+          data: opening,
+        });
+        expect(openedAgain.status()).toBe(200);
+        const openedSecond = await page.request.post(endpoint, {
+          data: {
+            ...opening,
+            id: "agent-to-resolve",
+            text: "Agent finding to dismiss.",
+            anchor: { ...opening.anchor, side: "new" },
+          },
+        });
+        expect(openedSecond.status()).toBe(201);
         expect(session.requests()).toEqual([]);
         const firstThread = page.locator(
           '[data-discussion-id="agent-opening"]'
@@ -526,7 +624,7 @@ for (const mobile of [false, true]) {
         await expect(
           secondThread.getByText("Agent", { exact: true })
         ).toBeVisible();
-        expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
+        expect((await savedComments(page)) ?? []).toEqual([]);
         await secondThread
           .getByLabel("Follow-up question", { exact: true })
           .fill("Explain further: which behavior changes?");
@@ -543,8 +641,8 @@ for (const mobile of [false, true]) {
               session.requests().filter((r) => r.method === "turn/start").length
           )
           .toBe(1);
-        const prompt = session.requests().find((r) => r.method === "turn/start")
-          .params.input[0].text;
+        const turn = session.requests().find((r) => r.method === "turn/start");
+        const prompt = turn?.params?.input?.[0]?.text;
         expect(prompt).toContain(opening.text);
         expect(prompt).toContain("Reviewed patch");
         expect(prompt).toContain("main.ts:2-2 (old)");
@@ -575,7 +673,7 @@ for (const mobile of [false, true]) {
         await expect(firstThread).toHaveCount(0);
         await expect(secondThread).toHaveCount(0);
         await expect
-          .poll(async () => (await draft(page)).codeAnnotations)
+          .poll(async () => await savedComments(page))
           .toEqual([
             expect.objectContaining({
               filePath: "main.ts",
@@ -607,7 +705,7 @@ for (const mobile of [false, true]) {
             .click();
         }
         await page.getByRole("button", { name: /^Send feedback/iu }).click();
-        const payload = (await sent).postDataJSON();
+        const payload = feedbackOf(await sent);
         expect(payload.annotations).toHaveLength(1);
         expect(payload.annotations[0]).toMatchObject({
           filePath: "main.ts",
@@ -676,7 +774,10 @@ test("questions run separately while reviewing; only converted requests enter pe
     ).toHaveCount(0);
     await expect(page.getByTitle("Ask agent", { exact: true })).toHaveCount(0);
     await expect
-      .poll(async () => (await snapshot(page)).threads.length)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads.length;
+      })
       .toBe(1);
     const questionBadge = page
       .locator(".file-tree-item")
@@ -701,12 +802,10 @@ test("questions run separately while reviewing; only converted requests enter pe
       .fill("Why multiply in the helper?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect
-      .poll(
-        async () =>
-          (await snapshot(page)).threads.filter(
-            (thread: any) => thread.status === "answering"
-          ).length
-      )
+      .poll(async () => {
+        const found = await threadsIn(page, "answering");
+        return found.length;
+      })
       .toBe(2);
     await expect
       .poll(
@@ -716,7 +815,7 @@ test("questions run separately while reviewing; only converted requests enter pe
             .filter((request) => request.method === "turn/start").length
       )
       .toBe(2);
-    expect((await draft(page)).codeAnnotations ?? []).toEqual([]);
+    expect((await savedComments(page)) ?? []).toEqual([]);
     expect(session.output()).toBe("");
     await selectLine(page, main, 2, "additions");
     await page
@@ -730,17 +829,18 @@ test("questions run separately while reviewing; only converted requests enter pe
     );
     await expect(page.locator("body")).not.toContainText("PRIVATE_");
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .poll(async () => {
+        const comments = await savedComments(page);
+        return comments?.length;
+      })
       .toBe(1);
     await page.reload();
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect
-      .poll(
-        async () =>
-          (await snapshot(page)).threads.filter(
-            (thread: any) => thread.status === "answering"
-          ).length
-      )
+      .poll(async () => {
+        const found = await threadsIn(page, "answering");
+        return found.length;
+      })
       .toBe(2);
     expect(
       session.requests().filter((request) => request.method === "turn/start")
@@ -748,19 +848,17 @@ test("questions run separately while reviewing; only converted requests enter pe
 
     session.release();
     await expect
-      .poll(
-        async () =>
-          (await snapshot(page)).threads.filter(
-            (thread: any) => thread.status === "answered"
-          ).length
-      )
+      .poll(async () => {
+        const found = await threadsIn(page, "answered");
+        return found.length;
+      })
       .toBe(2);
     const { threads } = await snapshot(page);
-    const old = threads.find(
-      (thread: any) => thread.anchor.filePath === "main.ts"
+    const old = required(
+      threads.find((thread) => thread.anchor.filePath === "main.ts")
     );
-    const helper = threads.find(
-      (thread: any) => thread.anchor.filePath === "helper.ts"
+    const helper = required(
+      threads.find((thread) => thread.anchor.filePath === "helper.ts")
     );
     expect(old.anchor).toMatchObject({ lineStart: 2, lineEnd: 2, side: "old" });
     expect(helper.anchor).toMatchObject({
@@ -818,14 +916,14 @@ test("questions run separately while reviewing; only converted requests enter pe
     expect(
       requests
         .filter((request) => request.method === "thread/fork")
-        .every((request) => request.params.threadId === parentId)
+        .every((request) => request.params?.threadId === parentId)
     ).toBe(true);
     expect(
       requests.filter((request) => request.method === "thread/resume")
     ).toHaveLength(1);
     expect(
-      requests.find((request) => request.method === "thread/resume").params
-        .threadId
+      requests.find((request) => request.method === "thread/resume")?.params
+        ?.threadId
     ).not.toBe(parentId);
 
     // An answer and follow-ups do not resolve the thread.
@@ -852,7 +950,7 @@ test("questions run separately while reviewing; only converted requests enter pe
       .click();
     await expect(helperThread).toHaveCount(0);
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations)
+      .poll(async () => await savedComments(page))
       .toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -872,30 +970,28 @@ test("questions run separately while reviewing; only converted requests enter pe
         ])
       );
     await expect
-      .poll(
-        async () =>
-          (await snapshot(page)).threads.find(
-            (thread: any) => thread.id === helper.id
-          ).conversionSaved
-      )
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads.find((thread) => thread.id === helper.id)
+          ?.conversionSaved;
+      })
       .toBe(true);
     expect(session.output()).toBe("");
 
     await page.reload();
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect
-      .poll(async () =>
-        (await snapshot(page)).threads
-          .map((thread: any) => thread.status)
-          .sort()
-      )
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads.map((thread) => thread.status).toSorted();
+      })
       .toEqual(["converted", "resolved"]);
     const sent = page.waitForRequest(
       (request) =>
         request.url().endsWith("/api/feedback") && request.method() === "POST"
     );
     await page.getByRole("button", { name: "Send Feedback" }).click();
-    const payload = (await sent).postDataJSON();
+    const payload = feedbackOf(await sent);
     expect(payload.annotations).toHaveLength(2);
     expect(payload.annotations).toEqual(
       expect.arrayContaining([
@@ -940,14 +1036,23 @@ test("interrupted conversion preserves existing draft; deleting a saved converte
       .getByRole("button", { name: "Add Comment", exact: true })
       .click();
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .poll(async () => {
+        const comments = await savedComments(page);
+        return comments?.length;
+      })
       .toBe(1);
     await askOnLine(page, "What should change here?");
     session.release();
     await expect
-      .poll(async () => (await snapshot(page)).threads[0]?.status)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.status;
+      })
       .toBe("answered");
-    const { id } = (await snapshot(page)).threads[0];
+    const {
+      threads: [asked],
+    } = await snapshot(page);
+    const { id } = required(asked);
     const thread = page.locator(`[data-discussion-id="${id}"]`);
     await expandThread(thread);
     await thread
@@ -957,14 +1062,19 @@ test("interrupted conversion preserves existing draft; deleting a saved converte
       .getByLabel("Change request", { exact: true })
       .fill("Disposable converted request.");
     // Simulate losing the browser after conversion is durable but before the ordinary draft saves.
-    await page.route("**/api/draft", (route) =>
-      route.request().method() === "POST" ? route.abort() : route.continue()
-    );
+    await page.route("**/api/draft", async (route) => {
+      await (route.request().method() === "POST"
+        ? route.abort()
+        : route.continue());
+    });
     await thread
       .getByRole("button", { name: "Save change request", exact: true })
       .click();
     await expect
-      .poll(async () => (await snapshot(page)).threads[0]?.status)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.status;
+      })
       .toBe("converted");
     await page.reload();
     await expect(
@@ -973,15 +1083,21 @@ test("interrupted conversion preserves existing draft; deleting a saved converte
     await page.unroute("**/api/draft");
     // Let the normal draft debounce expire while the person has not chosen Restore yet.
     await page.waitForTimeout(1500);
-    expect((await draft(page)).codeAnnotations).toEqual([
+    expect(await savedComments(page)).toEqual([
       expect.objectContaining({ text: "Preserve my ordinary comment." }),
     ]);
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .poll(async () => {
+        const comments = await savedComments(page);
+        return comments?.length;
+      })
       .toBe(2);
     await expect
-      .poll(async () => (await snapshot(page)).threads[0]?.conversionSaved)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.conversionSaved;
+      })
       .toBe(true);
     await page.getByTitle("Annotations", { exact: true }).click();
     const card = page
@@ -990,15 +1106,19 @@ test("interrupted conversion preserves existing draft; deleting a saved converte
     await card.hover();
     await card.getByTitle("Delete", { exact: true }).click();
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations?.length)
+      .poll(async () => {
+        const comments = await savedComments(page);
+        return comments?.length;
+      })
       .toBe(1);
     await page.reload();
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await page.waitForTimeout(1500);
-    expect((await draft(page)).codeAnnotations).toEqual([
+    expect(await savedComments(page)).toEqual([
       expect.objectContaining({ text: "Preserve my ordinary comment." }),
     ]);
-    expect((await snapshot(page)).threads[0].conversionSaved).toBe(true);
+    const blocked = await snapshot(page);
+    expect(blocked.threads[0]?.conversionSaved).toBe(true);
     expect(session.output()).toBe("");
   } finally {
     await session.close();
@@ -1008,24 +1128,33 @@ test("interrupted conversion preserves existing draft; deleting a saved converte
 test("failed initial draft read blocks conversion until saved comments load successfully", async ({
   page,
 }) => {
-  await page.route("**/api/draft", (route) =>
-    route.request().method() === "GET" ? route.abort() : route.continue()
-  );
+  await page.route("**/api/draft", async (route) => {
+    await (route.request().method() === "GET"
+      ? route.abort()
+      : route.continue());
+  });
   const session = await review(page);
   try {
     await askOnLine(page, "Can we clarify this review?");
     session.release();
     await expect
-      .poll(async () => (await snapshot(page)).threads[0]?.status)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.status;
+      })
       .toBe("answered");
-    const { id } = (await snapshot(page)).threads[0];
+    const {
+      threads: [asked],
+    } = await snapshot(page);
+    const { id } = required(asked);
     const thread = page.locator(`[data-discussion-id="${id}"]`);
     await expandThread(thread);
     await expect(
       thread.getByRole("button", { name: "Request change", exact: true })
     ).toBeDisabled();
     await expect(thread).toContainText(/reload before requesting changes/iu);
-    expect((await snapshot(page)).threads[0].status).toBe("answered");
+    const reloaded = await snapshot(page);
+    expect(reloaded.threads[0]?.status).toBe("answered");
     await page.unroute("**/api/draft");
     await page.reload();
     await expandThread(thread);
@@ -1042,7 +1171,7 @@ test("failed initial draft read blocks conversion until saved comments load succ
       .getByRole("button", { name: "Save change request", exact: true })
       .click();
     await expect
-      .poll(async () => (await draft(page)).codeAnnotations)
+      .poll(async () => await savedComments(page))
       .toEqual([
         expect.objectContaining({
           filePath: "main.ts",
@@ -1053,7 +1182,10 @@ test("failed initial draft read blocks conversion until saved comments load succ
         }),
       ]);
     await expect
-      .poll(async () => (await snapshot(page)).threads[0].conversionSaved)
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.conversionSaved;
+      })
       .toBe(true);
     expect(session.output()).toBe("");
   } finally {
@@ -1084,15 +1216,15 @@ for (const failure of ["ended", "disconnected"] as const) {
         .click();
       const input = page.getByPlaceholder("Ask about this code...");
       await input.fill("Unsent initial question");
-      await page.route("**/api/review-discussions**", (route) =>
-        failure === "ended"
+      await page.route("**/api/review-discussions**", async (route) => {
+        await (failure === "ended"
           ? route.fulfill({
               status: 410,
               contentType: "text/plain",
               body: "Review has ended or is unavailable",
             })
-          : route.abort()
-      );
+          : route.abort());
+      });
       await page.getByRole("button", { name: "Ask", exact: true }).click();
       await expect(
         page
@@ -1112,7 +1244,10 @@ for (const failure of ["ended", "disconnected"] as const) {
         .getByRole("button", { name: "Download saved questions", exact: true })
         .click();
       const download = await downloading;
-      const saved = JSON.parse(readFileSync(await download.path(), "utf-8"));
+      const saved = readJsonFile(
+        isShape({ questions: isRecord }),
+        await download.path()
+      );
       expect(JSON.stringify(saved)).toContain("Unsent initial question");
       expect(JSON.stringify(saved)).toContain("Unsent follow-up");
       expect(Object.values(saved.questions)).toEqual(
@@ -1192,7 +1327,10 @@ for (const width of [390, 1440]) {
           await graph.locator("foreignObject").evaluateAll((objects) =>
             objects
               .filter((object) => {
-                const label = object.firstElementChild as HTMLElement;
+                const label = object.firstElementChild;
+                if (!label) {
+                  throw new Error("Missing diagram label");
+                }
                 return (
                   label.scrollWidth >
                     Number(object.getAttribute("width")) + 1 ||
@@ -1208,14 +1346,13 @@ for (const width of [390, 1440]) {
         );
         await expect(thread.locator("script, [onerror]")).toHaveCount(0);
         expect(
-          await page.evaluate(
-            () =>
-              (window as unknown as { threadHtmlExecuted?: boolean })
-                .threadHtmlExecuted
-          )
+          await page.evaluate(() => window.threadHtmlExecuted)
         ).toBeUndefined();
         await expect
-          .poll(() => thread.evaluate((el) => el.scrollWidth - el.clientWidth))
+          .poll(
+            async () =>
+              await thread.evaluate((el) => el.scrollWidth - el.clientWidth)
+          )
           .toBeLessThanOrEqual(1);
         await graph.scrollIntoViewIfNeeded();
         await page.screenshot({
@@ -1229,15 +1366,15 @@ for (const width of [390, 1440]) {
         await thread
           .getByRole("button", { name: "Copy response", exact: true })
           .click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-          answer
-        );
+        expect(
+          await page.evaluate(async () => await navigator.clipboard.readText())
+        ).toBe(answer);
         await thread
           .getByRole("button", { name: "Copy draft", exact: true })
           .click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-          draftText
-        );
+        expect(
+          await page.evaluate(async () => await navigator.clipboard.readText())
+        ).toBe(draftText);
       } finally {
         await session.close();
       }
@@ -1274,20 +1411,26 @@ for (const width of [390, 1440]) {
         await thread
           .getByRole("button", { name: "Copy response", exact: true })
           .click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-          answer
-        );
+        expect(
+          await page.evaluate(async () => await navigator.clipboard.readText())
+        ).toBe(answer);
         await thread
           .getByRole("button", { name: "Copy draft", exact: true })
           .click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-          draftText
-        );
+        expect(
+          await page.evaluate(async () => await navigator.clipboard.readText())
+        ).toBe(draftText);
         await thread
           .getByLabel("Follow-up question", { exact: true })
           .fill("Explain further");
-        await page.route("**/api/review-discussions/*/messages", (route) =>
-          route.fulfill({ status: 503, json: { error: "Please retry" } })
+        await page.route(
+          "**/api/review-discussions/*/messages",
+          async (route) => {
+            await route.fulfill({
+              status: 503,
+              json: { error: "Please retry" },
+            });
+          }
         );
         await thread
           .getByRole("button", { name: "Send question", exact: true })
@@ -1303,7 +1446,10 @@ for (const width of [390, 1440]) {
           .press("Control+Enter");
         await expect(header).toHaveAttribute("aria-expanded", "false");
         await expect
-          .poll(async () => (await snapshot(page)).threads[0].messages.length)
+          .poll(async () => {
+            const current = await snapshot(page);
+            return current.threads[0]?.messages.length;
+          })
           .toBe(4);
         await expect(header).toHaveAttribute("aria-expanded", "false");
         await expandThread(thread);
@@ -1340,21 +1486,28 @@ for (const width of [390, 1440]) {
         await expect(
           thread.getByLabel("Follow-up question", { exact: true })
         ).toBeVisible();
-        const fits = () =>
-          thread.evaluate((el) => ({
+        const fits = async () =>
+          await thread.evaluate((el) => ({
             overflow: el.scrollWidth - el.clientWidth,
             width: el.getBoundingClientRect().width,
             viewport: window.innerWidth,
           }));
         await expect
-          .poll(async () => (await fits()).overflow)
+          .poll(async () => {
+            const { overflow } = await fits();
+            return overflow;
+          })
           .toBeLessThanOrEqual(1);
-        expect((await fits()).width).toBeLessThan(width);
+        const drawn = await fits();
+        expect(drawn.width).toBeLessThan(width);
         session.release();
         await expect(thread).toContainText("Answered");
         await expect(thread.locator("pre")).toBeVisible();
         await expect
-          .poll(async () => (await fits()).overflow)
+          .poll(async () => {
+            const { overflow } = await fits();
+            return overflow;
+          })
           .toBeLessThanOrEqual(1);
         const code = thread.locator("pre");
         expect(
@@ -1372,7 +1525,10 @@ for (const width of [390, 1440]) {
           height: 900,
         });
         await expect
-          .poll(async () => (await fits()).overflow)
+          .poll(async () => {
+            const { overflow } = await fits();
+            return overflow;
+          })
           .toBeLessThanOrEqual(1);
         await expect(
           thread.getByLabel("Follow-up question", { exact: true })
@@ -1408,11 +1564,17 @@ test.describe("touch annotation actions", () => {
       const edit = card.getByTitle("Edit", { exact: true });
       // A transparent action is still technically clickable; assert it can be seen without hover.
       expect(
-        await edit.evaluate((el) => getComputedStyle(el.parentElement!).opacity)
+        await edit.evaluate((el) => {
+          const parent = el.parentElement;
+          if (!parent) {
+            throw new Error("Missing parentElement");
+          }
+          return getComputedStyle(parent).opacity;
+        })
       ).toBe("1");
       const size = await edit.boundingBox();
-      expect(size!.width).toBeGreaterThanOrEqual(44);
-      expect(size!.height).toBeGreaterThanOrEqual(44);
+      expect(required(size).width).toBeGreaterThanOrEqual(44);
+      expect(required(size).height).toBeGreaterThanOrEqual(44);
       await edit.tap();
       await page
         .getByPlaceholder("Leave feedback...")
@@ -1423,7 +1585,10 @@ test.describe("touch annotation actions", () => {
       await page.getByPlaceholder("Leave feedback...").fill("Updated comment");
       await page.getByRole("button", { name: "Update", exact: true }).tap();
       await expect
-        .poll(async () => (await draft(page)).codeAnnotations?.[0]?.text)
+        .poll(async () => {
+          const comments = await savedComments(page);
+          return comments?.[0]?.text;
+        })
         .toBe("Updated comment");
       await edit.tap();
       await page
@@ -1432,7 +1597,10 @@ test.describe("touch annotation actions", () => {
       await expect(card).toHaveCount(0);
       await expect(page.getByPlaceholder("Leave feedback...")).toHaveCount(0);
       await expect
-        .poll(async () => (await draft(page)).codeAnnotations ?? [])
+        .poll(async () => {
+          const comments = await savedComments(page);
+          return comments ?? [];
+        })
         .toEqual([]);
     } finally {
       await session.close();
@@ -1472,28 +1640,39 @@ test("guided review forks the launching session and keeps normal guide persisten
       )
       .toBe(1);
     const fork = session.requests().find((r) => r.method === "thread/fork");
-    expect(fork.params.threadId).toBe(parentId);
+    expect(fork?.params?.threadId).toBe(parentId);
     expect(session.requests().some((r) => r.method === "thread/start")).toBe(
       false
     );
     session.release();
     await expect(page.getByText("Adjust widget input").first()).toBeVisible();
-    const completed = await page.evaluate(
-      async () => await (await fetch("/api/agents/jobs")).json()
+    const completed = await bodyAs(
+      isShape({
+        jobs: isListOf(
+          isShape({ id: isText, provider: isText, status: isText })
+        ),
+      }),
+      await page.request.get(new URL("/api/agents/jobs", page.url()).href)
     );
-    const job = completed.jobs.find(
-      (job: { provider: string }) => job.provider === "guide"
+    const guideJob = required(
+      completed.jobs.find((job) => job.provider === "guide")
     );
-    expect(job.status).toBe("done");
-    const saved = await page.evaluate(
-      async (id) => await (await fetch(`/api/guide/${id}`)).json(),
-      job.id
+    expect(guideJob.status).toBe("done");
+    const saved = await bodyAs(
+      isShape({
+        sections: isListOf(
+          isShape({ diffs: isListOf(isShape({ file: isText })) })
+        ),
+      }),
+      await page.request.get(
+        new URL(`/api/guide/${guideJob.id}`, page.url()).href
+      )
     );
-    expect(saved.sections[0].diffs[0].file).toBe("main.ts");
+    expect(saved.sections[0]?.diffs[0]?.file).toBe("main.ts");
     const exported = await page.evaluate(async (id) => {
       const response = await fetch(`/api/guide/${id}/export`);
       return { status: response.status, text: await response.text() };
-    }, job.id);
+    }, guideJob.id);
     expect(exported.status).toBe(200);
     expect(exported.text).toContain("Session context guide");
     await page.screenshot({
@@ -1575,17 +1754,11 @@ test.describe("last-line touch comments", () => {
           await expect(composer).toBeVisible();
           await composer.fill("Comment on the very last line");
           // Firefox already ignores touch backdrop dismissal; Escape exercises draft retention there.
-          if (browserName === "firefox") {
-            await page.keyboard.press("Escape");
-          } else {
-            await page.touchscreen.tap(195, 690);
-          }
+          await (browserName === "firefox"
+            ? page.keyboard.press("Escape")
+            : page.touchscreen.tap(195, 690));
           await expect(composer).not.toBeVisible();
-          if (surface === "file") {
-            await line.tap();
-          } else {
-            await open();
-          }
+          await (surface === "file" ? line.tap() : open());
           await expect(composer).toHaveValue("Comment on the very last line");
           await page.screenshot({
             path: join(
@@ -1597,15 +1770,16 @@ test.describe("last-line touch comments", () => {
             .getByRole("button", { name: "Add Comment", exact: true })
             .tap();
           await expect
-            .poll(async () =>
-              (await draft(page)).codeAnnotations?.map((a: any) => ({
+            .poll(async () => {
+              const comments = await savedComments(page);
+              return comments?.map((a) => ({
                 filePath: a.filePath,
                 lineStart: a.lineStart,
                 lineEnd: a.lineEnd,
                 side: a.side,
                 text: a.text,
-              }))
-            )
+              }));
+            })
             .toEqual([
               {
                 filePath: "main.ts",
@@ -1630,18 +1804,23 @@ test("quiet answers keep waiting, finish late or cancel without losing the quest
   try {
     await askOnLine(page, "Why is this still running?");
     await expect
-      .poll(
-        async () => (await snapshot(page)).threads[0]?.activity?.lastActivityAt
-      )
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.activity?.lastActivityAt;
+      })
       .toBeTruthy();
-    const first = (await snapshot(page)).threads[0];
+    const {
+      threads: [firstThread],
+    } = await snapshot(page);
+    const first = required(firstThread);
     const thread = page.locator(`[data-discussion-id="${first.id}"]`).first();
     await expandThread(thread);
     await page.clock.setFixedTime(Date.now() + 20 * 60_000);
     await expect(
       thread.getByRole("button", { name: "Keep waiting", exact: true })
     ).toBeVisible();
-    expect((await snapshot(page)).threads[0].status).toBe("answering");
+    const quiet = await snapshot(page);
+    expect(quiet.threads[0]?.status).toBe("answering");
     expect(await thread.textContent()).not.toContain("PRIVATE_");
     await page.screenshot({
       path: join(proofDir, `quiet-answer-${testInfo.project.name}.png`),
@@ -1650,12 +1829,18 @@ test("quiet answers keep waiting, finish late or cancel without losing the quest
       .getByRole("button", { name: "Keep waiting", exact: true })
       .click();
     await expect
-      .poll(
-        async () => (await snapshot(page)).threads[0]?.activity?.waitRequestedAt
-      )
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.activity?.waitRequestedAt;
+      })
       .toBeTruthy();
-    const waiting = (await snapshot(page)).threads[0];
-    expect(waiting.activity.lastActivityAt).toBe(first.activity.lastActivityAt);
+    const {
+      threads: [waitingThread],
+    } = await snapshot(page);
+    const waiting = required(waitingThread);
+    expect(waiting.activity?.lastActivityAt).toBe(
+      first.activity?.lastActivityAt
+    );
     expect(
       session.requests().filter((r) => r.method === "thread/fork")
     ).toHaveLength(1);
@@ -1685,18 +1870,23 @@ test("quiet answers keep waiting, finish late or cancel without losing the quest
   try {
     await askOnLine(page, "Please explain the guard");
     await expect
-      .poll(
-        async () => (await snapshot(page)).threads[0]?.activity?.lastActivityAt
-      )
+      .poll(async () => {
+        const current = await snapshot(page);
+        return current.threads[0]?.activity?.lastActivityAt;
+      })
       .toBeTruthy();
-    const first = (await snapshot(page)).threads[0];
+    const {
+      threads: [firstThread],
+    } = await snapshot(page);
+    const first = required(firstThread);
     const thread = page.locator(`[data-discussion-id="${first.id}"]`).first();
     await expandThread(thread);
     await thread
       .getByRole("button", { name: "Cancel answer", exact: true })
       .click();
     await expect(thread.getByRole("alert")).toContainText("cancelled");
-    expect((await snapshot(page)).threads[0].messages).toHaveLength(1);
+    const afterCancel = await snapshot(page);
+    expect(afterCancel.threads[0]?.messages).toHaveLength(1);
     await thread
       .getByRole("textbox", { name: "Follow-up question", exact: true })
       .fill("Explain further");
@@ -1719,7 +1909,8 @@ test("quiet answers keep waiting, finish late or cancel without losing the quest
     await expect(
       thread.getByText("Completed follow-up answer.", { exact: true })
     ).toBeVisible();
-    expect((await snapshot(page)).threads[0].messages).toHaveLength(3);
+    const afterFollowUp = await snapshot(page);
+    expect(afterFollowUp.threads[0]?.messages).toHaveLength(3);
   } finally {
     await cancelled.close();
   }
@@ -1731,28 +1922,30 @@ for (const surface of ["all", "file"] as const) {
   }) => {
     const session = await review(page, undefined, "offset");
     try {
-      const seeded = await page.evaluate(async () => {
-        const diff = await (await fetch("/api/diff")).json();
-        const response = await fetch("/api/review-discussions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            serverSession: diff.serverSession,
-            snapshotId: diff.snapshotId,
-            id: "legacy-range",
-            role: "assistant",
-            text: "Existing range explanation",
-            anchor: {
-              filePath: "main.ts",
-              lineStart: 18,
-              lineEnd: 28,
-              side: "old",
-              scope: "line",
-            },
-          }),
-        });
-        return response.status;
-      });
+      const seeded = await page.evaluate(
+        async (diff) => {
+          const response = await fetch("/api/review-discussions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              serverSession: diff.serverSession,
+              snapshotId: diff.snapshotId,
+              id: "legacy-range",
+              role: "assistant",
+              text: "Existing range explanation",
+              anchor: {
+                filePath: "main.ts",
+                lineStart: 18,
+                lineEnd: 28,
+                side: "old",
+                scope: "line",
+              },
+            }),
+          });
+          return response.status;
+        },
+        await reviewedDiff(page)
+      );
       expect(seeded).toBe(201);
       if (surface === "file") {
         await page
@@ -1767,20 +1960,42 @@ for (const surface of ["all", "file"] as const) {
       await page.evaluate(() => {
         const host = [...document.querySelectorAll("diffs-container")].find(
           (node) => node.shadowRoot?.querySelector('[data-line="28"]')
-        )!;
-        const root = host.shadowRoot!;
+        );
+        if (!host) {
+          throw new Error("Missing match");
+        }
+        const root = host.shadowRoot;
+        if (!root) {
+          throw new Error("Missing shadowRoot");
+        }
         const first = root.querySelector(
           '[data-content] [data-line="18"][data-line-type="change-deletion"]'
-        )!;
+        );
+        if (!first) {
+          throw new Error(
+            'Missing [data-content] [data-line="18"][data-line-type="change-deletion"]'
+          );
+        }
         const last = root.querySelector(
           '[data-content] [data-line="28"][data-line-type="change-addition"]'
-        )!;
+        );
+        if (!last) {
+          throw new Error(
+            'Missing [data-content] [data-line="28"][data-line-type="change-addition"]'
+          );
+        }
         const range = document.createRange();
         range.setStart(first, 0);
         range.setEnd(last, last.childNodes.length);
-        const selection = (
-          root as ShadowRoot & { getSelection(): Selection }
-        ).getSelection();
+        // Chromium's own ShadowRoot.getSelection: the DOM types leave it out.
+        const getSelection: unknown = Reflect.get(root, "getSelection");
+        const selection: unknown =
+          typeof getSelection === "function"
+            ? Reflect.apply(getSelection, root, [])
+            : null;
+        if (!(selection instanceof Selection)) {
+          throw new TypeError("Missing the shadow root's selection");
+        }
         selection.removeAllRanges();
         selection.addRange(range);
         host.dispatchEvent(
@@ -1799,9 +2014,9 @@ for (const surface of ["all", "file"] as const) {
       await expect(question).toBeVisible();
       const state = await snapshot(page);
       const added = state.threads.find(
-        (thread: { id: string }) => thread.id !== "legacy-range"
+        (thread) => thread.id !== "legacy-range"
       );
-      expect(added.anchor).toMatchObject({
+      expect(added?.anchor).toMatchObject({
         lineStart: 28,
         lineEnd: 28,
         side: "new",

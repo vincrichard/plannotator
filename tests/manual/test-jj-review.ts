@@ -51,6 +51,7 @@ import {
   resolveInitialDiffType,
   runVcsDiff,
 } from "../../packages/server/vcs";
+import { checked, isText } from "../helpers/values";
 
 const SETUP_ONLY = process.argv.includes("--setup-only");
 const WITH_EVOLOG = process.argv.includes("--with-evolog");
@@ -132,7 +133,7 @@ const createSeedGitRemote = async (): Promise<void> => {
       "",
       "  return {",
       "    start() {",
-      "      logger.info(`listening on ${config.port}`);",
+      `      logger.info(\`listening on \${config.port}\`);`,
       "    },",
       "  };",
       "}",
@@ -163,7 +164,7 @@ const createSeedGitRemote = async (): Promise<void> => {
       "  private routes = new Map<string, Handler>();",
       "",
       "  get(path: string, handler: Handler) {",
-      "    this.routes.set(`GET ${path}`, handler);",
+      `    this.routes.set(\`GET \${path}\`, handler);`,
       "  }",
       "",
       "  list() {",
@@ -183,7 +184,7 @@ const createSeedGitRemote = async (): Promise<void> => {
       "}",
       "",
       "export function truncate(value: string, maxLength: number): string {",
-      "  return value.length <= maxLength ? value : `${value.slice(0, maxLength - 3)}...`;",
+      `  return value.length <= maxLength ? value : \`\${value.slice(0, maxLength - 3)}...\`;`,
       "}",
     ])
   );
@@ -230,7 +231,7 @@ const createSeedGitRemote = async (): Promise<void> => {
       "  });",
       "",
       "  if (!response.ok) {",
-      "    throw new Error(`Request failed: ${response.status}`);",
+      `    throw new Error(\`Request failed: \${response.status}\`);`,
       "  }",
       "",
       "  return response.json() as Promise<T>;",
@@ -317,7 +318,7 @@ const createSeedGitRemote = async (): Promise<void> => {
       "import type { Project } from '../domain/project';",
       "",
       "export function renderProjectSummary(project: Project): string {",
-      "  return `${project.name} (${project.status})`;",
+      `  return \`\${project.name} (\${project.status})\`;`,
       "}",
     ])
   );
@@ -327,7 +328,7 @@ const createSeedGitRemote = async (): Promise<void> => {
       "import type { Project } from '../domain/project';",
       "",
       "export function exportProjectCsv(projects: Project[]): string {",
-      "  return projects.map((project) => `${project.id},${project.name},${project.status}`).join('\\n');",
+      `  return projects.map((project) => \`\${project.id},\${project.name},\${project.status}\`).join('\\n');`,
       "}",
     ])
   );
@@ -394,7 +395,7 @@ const createJjWorkspace = async (): Promise<void> => {
       "  return {",
       "    start() {",
       "      const context = createRequestContext('startup');",
-      "      logger.info(`listening on ${config.port}`, context);",
+      `      logger.info(\`listening on \${config.port}\`, context);`,
       "    },",
       "  };",
       "}",
@@ -410,7 +411,7 @@ const createJjWorkspace = async (): Promise<void> => {
       "",
       "export function createRequestContext(prefix = 'req'): RequestContext {",
       "  return {",
-      "    requestId: `${prefix}-${crypto.randomUUID()}`,",
+      `    requestId: \`\${prefix}-\${crypto.randomUUID()}\`,`,
       "    startedAt: Date.now(),",
       "  };",
       "}",
@@ -562,7 +563,7 @@ const createJjWorkspace = async (): Promise<void> => {
       "",
       "export function truncate(value: string, maxLength: number): string {",
       "  if (maxLength < 4) return value.slice(0, maxLength);",
-      "  return value.length <= maxLength ? value : `${value.slice(0, maxLength - 3)}...`;",
+      `  return value.length <= maxLength ? value : \`\${value.slice(0, maxLength - 3)}...\`;`,
       "}",
       "",
       "export function slugify(value: string): string {",
@@ -655,8 +656,8 @@ const createJjWorkspace = async (): Promise<void> => {
       "    displayName: project.name,",
       "    status: project.status,",
       "    links: {",
-      "      self: `/api/v1/projects/${project.slug}`,",
-      "      report: `/api/v1/projects/${project.slug}/report`,",
+      `      self: \`/api/v1/projects/\${project.slug}\`,`,
+      `      report: \`/api/v1/projects/\${project.slug}/report\`,`,
       "    },",
       "  };",
       "}",
@@ -672,7 +673,7 @@ const createJjWorkspace = async (): Promise<void> => {
       "export async function exportProjectReport(request: ProjectReportRequest): Promise<ProjectReportResponse> {",
       "  const project = await findProjectBySlug(request.slug);",
       "  if (!project) {",
-      "    throw new Error(`Project not found: ${request.slug}`);",
+      `    throw new Error(\`Project not found: \${request.slug}\`);`,
       "  }",
       "",
       "  const serialized = serializeProject(project);",
@@ -768,7 +769,7 @@ const createJjWorkspace = async (): Promise<void> => {
       "    });",
       "",
       "    if (!response.ok) {",
-      "        throw new Error(`Request failed: ${response.status}`);",
+      `        throw new Error(\`Request failed: \${response.status}\`);`,
       "    }",
       "",
       "    return response.json() as Promise<T>;",
@@ -789,7 +790,7 @@ const createJjWorkspace = async (): Promise<void> => {
       "",
       "export function renderProjectSummaryCard(project: Project): string {",
       "  const badge = project.status === 'active' ? 'green' : 'gray';",
-      '  return `<article data-status="${project.status}" data-badge="${badge}">${project.name}</article>`;',
+      `  return \`<article data-status="\${project.status}" data-badge="\${badge}">\${project.name}</article>\`;`,
       "}",
     ])
   );
@@ -867,7 +868,7 @@ const createEvologHistory = async (): Promise<void> => {
       "export function loadConfig(): Config {",
       "  const rawLogLevel = process.env.LOG_LEVEL ?? 'info';",
       "  if (!VALID_LOG_LEVELS.has(rawLogLevel)) {",
-      "    throw new Error(`Invalid LOG_LEVEL: ${rawLogLevel}`);",
+      `    throw new Error(\`Invalid LOG_LEVEL: \${rawLogLevel}\`);`,
       "  }",
       "",
       "  return {",
@@ -934,7 +935,7 @@ const createEvologHistory = async (): Promise<void> => {
       "export function loadConfig(): Config {",
       "  const rawLogLevel = process.env.LOG_LEVEL ?? 'info';",
       "  if (!VALID_LOG_LEVELS.has(rawLogLevel)) {",
-      "    throw new Error(`Invalid LOG_LEVEL: ${rawLogLevel}`);",
+      `    throw new Error(\`Invalid LOG_LEVEL: \${rawLogLevel}\`);`,
       "  }",
       "",
       "  return {",
@@ -1027,7 +1028,7 @@ const createEvologHistory = async (): Promise<void> => {
       "  });",
       "",
       "  if (!response.ok) {",
-      "    throw new Error(`Request failed: ${response.status} ${response.statusText}`);",
+      `    throw new Error(\`Request failed: \${response.status} \${response.statusText}\`);`,
       "  }",
       "",
       "  return response.json() as Promise<T>;",
@@ -1286,7 +1287,8 @@ const printSandboxSummary = async (): Promise<void> => {
   console.error("");
 };
 
-if (!(await $`command -v jj`.quiet().nothrow()).stdout.length) {
+const jj = await $`command -v jj`.quiet().nothrow();
+if (!jj.stdout.length) {
   console.error(
     "jj is required for this manual sandbox but was not found on PATH."
   );
@@ -1356,9 +1358,10 @@ const server = await startReviewServer({
   diffType: initialDiffType,
   gitContext,
   sharingEnabled: false,
-  htmlContent: html as unknown as string,
-  onReady: (url, isRemote, port) =>
-    handleReviewServerReady(url, isRemote, port),
+  htmlContent: checked(isText, html),
+  onReady: async (url, isRemote, port) => {
+    await handleReviewServerReady(url, isRemote, port);
+  },
 });
 
 const result = await server.waitForDecision();
@@ -1369,13 +1372,12 @@ console.error("");
 console.error("Feedback received:");
 console.log(JSON.stringify(result, null, 2));
 
+console.error("");
 if (KEEP) {
-  console.error("");
   console.error(`Sandbox kept at: ${sandbox}`);
   console.error("To clean up manually:");
   console.error(`  rm -rf ${sandbox}`);
 } else {
-  console.error("");
   console.error("Cleaning up sandbox...");
   await rm(sandbox, { recursive: true, force: true });
   console.error("Done.");

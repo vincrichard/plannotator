@@ -24,13 +24,12 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -40,9 +39,25 @@ import {
   SimAgent,
   scratchProject,
 } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  isAnything,
+  isListOf,
+  isNumber,
+  isRecord,
+  isShape,
+  isText,
+  parseAs,
+  readJsonFile,
+  required,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const builtBinary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -66,6 +81,8 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const registry = (): {
   pid: number;
@@ -73,7 +90,15 @@ const registry = (): {
   serverSession: string;
   url: string;
 } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+  readJsonFile(
+    isShape({
+      pid: isNumber,
+      port: isNumber,
+      serverSession: isText,
+      url: isText,
+    }),
+    join(world.dataDir, "inbox", "inbox.json")
+  );
 
 /**
  * One PNG per proved state, light then dark, at 1440 by 900. Taken under
@@ -81,7 +106,7 @@ const registry = (): {
  */
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -111,9 +136,27 @@ const side = (page: Page) =>
 const rowOrder = async (page: Page): Promise<string[]> =>
   await page
     .locator(".ib-lbody [data-thread-id]")
-    .evaluateAll((rows) =>
-      rows.map((row) => row.getAttribute("data-thread-id") ?? "")
-    );
+    .evaluateAll((rows) => rows.map((row) => row.dataset.threadId ?? ""));
+
+const writeContactSheet = (): void => {
+  const names = [
+    ...new Set(
+      readdirSync(proofDir)
+        .filter((f) => f.endsWith("-light.png"))
+        .map((f) => f.replace(/-light\.png$/u, ""))
+    ),
+  ].toSorted();
+  const rows = names
+    .map(
+      (n) =>
+        `<section><h2>${n}</h2><div class="pair"><img src="${n}-light.png" alt="${n} light"><img src="${n}-dark.png" alt="${n} dark"></div></section>`
+    )
+    .join("\n");
+  writeFileSync(
+    join(proofDir, "index.html"),
+    `<!doctype html><meta charset="utf-8"><title>Plannotator Inbox window: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:12px}.pair img{width:calc(50% - 6px);box-shadow:0 0 0 1px #0002;border-radius:6px}</style><h1>Plannotator Inbox window: every proved state, light and dark, 1440 by 900</h1>${rows}`
+  );
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -190,10 +233,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    await Promise.all(
+      world.agents.map(async (a) => {
+        await a.close().catch(() => {});
+      })
+    );
     await world.context.close();
     writeContactSheet();
   } finally {
@@ -201,26 +248,6 @@ test.afterAll(async () => {
     await removeInboxScratch();
   }
 });
-
-function writeContactSheet(): void {
-  const names = [
-    ...new Set(
-      readdirSync(proofDir)
-        .filter((f) => f.endsWith("-light.png"))
-        .map((f) => f.replace(/-light\.png$/u, ""))
-    ),
-  ].sort();
-  const rows = names
-    .map(
-      (n) =>
-        `<section><h2>${n}</h2><div class="pair"><img src="${n}-light.png" alt="${n} light"><img src="${n}-dark.png" alt="${n} dark"></div></section>`
-    )
-    .join("\n");
-  writeFileSync(
-    join(proofDir, "index.html"),
-    `<!doctype html><meta charset="utf-8"><title>Plannotator Inbox window: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:12px}.pair img{width:calc(50% - 6px);box-shadow:0 0 0 1px #0002;border-radius:6px}</style><h1>Plannotator Inbox window: every proved state, light and dark, 1440 by 900</h1>${rows}`
-  );
-}
 
 /** Every visible code box shows its whole text: wrapped, never clipped or scrolled under Copy. */
 const expectCodeUnclipped = async (page: Page): Promise<void> => {
@@ -267,14 +294,15 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
 
   // The Tater mark is Workspaces' sprite: 24 frames over 3.5 s, its first frame under reduced motion.
   const tater = page.locator('[data-sprite="tater-sidebar"]');
-  const motion = () =>
-    tater.evaluate((el) => {
+  const motion = async () =>
+    await tater.evaluate((el) => {
       const style = getComputedStyle(el);
       return `${style.animationName} ${style.animationDuration} ${style.animationTimingFunction} ${style.animationPlayState}`;
     });
   expect(await motion()).toBe("ib-tater-sidebar 3.5s steps(24) running");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect((await motion()).startsWith("none ")).toBe(true);
+  const reducedMotion = await motion();
+  expect(reducedMotion.startsWith("none ")).toBe(true);
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   const byHand = empty.getByRole("button", {
@@ -301,9 +329,9 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
   await shot("1.3-first-run-codex");
   await panel.getByRole("button", { name: "Copy" }).click();
   await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    command
-  );
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe(command);
 
   // One rhythm: the same gap between the heading, Try it, the fold and the picker.
   const boxes = await empty.evaluate((el) =>
@@ -340,14 +368,14 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
   await page.getByRole("tab", { name: "Codex" }).click();
 
   // Headers carry no comma: every heading and label, on every tab.
-  for (const tab of await page.getByRole("tab").all()) {
+  for await (const tab of inOrder(await page.getByRole("tab").all())) {
     await tab.click();
     const panelNow = page.getByRole("tabpanel");
     expect(
       await panelNow.locator("p.ib-cnote").count(),
       "one short note per tab"
     ).toBeLessThanOrEqual(1);
-    for (const label of await firstRunLabels(page)) {
+    for await (const label of inOrder(await firstRunLabels(page))) {
       expect(label, `a heading or label with a comma: ${label}`).not.toContain(
         ","
       );
@@ -362,11 +390,11 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
       "cursor://anysphere.cursor-deeplink/mcp/install?name=plannotator-inbox&config="
     )
   ).toBe(true);
-  const encodedConfig = href.split("config=")[1];
+  const [, encodedConfig] = href.split("config=");
   if (encodedConfig === undefined) {
     throw new Error("Expected config query parameter in Cursor deeplink");
   }
-  const config = JSON.parse(
+  const config: unknown = JSON.parse(
     Buffer.from(decodeURIComponent(encodedConfig), "base64").toString("utf-8")
   );
   expect(config).toEqual({ command: binary, args: ["inbox", "mcp"] });
@@ -374,7 +402,8 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
 
   await page.getByRole("tab", { name: "Claude app" }).click();
   const claudeApp = page.getByRole("tabpanel", { name: "Claude app" });
-  const json = JSON.parse(
+  const json = parseAs(
+    isShape({ mcpServers: isRecord }),
     (await claudeApp.locator("pre").textContent()) ?? "{}"
   );
   // The one note: merge, not replace; and the claude.ai connectors trap.
@@ -415,10 +444,12 @@ test("agents write three threads in two projects; the rows land in the six secti
   };
 
   // The server answers all six sections, in the approved order.
-  const list = await (
-    await page.request.get(`${world.url}api/inbox/threads`)
-  ).json();
-  expect(list.sections.map((s: { label: string }) => s.label)).toEqual([
+  const response = await page.request.get(`${world.url}api/inbox/threads`);
+  const list = await bodyAs(
+    isShape({ sections: isListOf(isShape({ label: isText })) }),
+    response
+  );
+  expect(list.sections.map((s) => s.label)).toEqual([
     "Stopped on you",
     "Holding up work",
     "Waiting on you",
@@ -478,7 +509,7 @@ test("agents write three threads in two projects; the rows land in the six secti
 const leftOf = async (page: Page, selector: string): Promise<number> => {
   const box = await page.locator(selector).first().boundingBox();
   expect(box, `no box for ${selector}`).not.toBeNull();
-  return Math.round(box!.x);
+  return Math.round(required(box).x);
 };
 
 test("a project folder filters the list and the sections still apply", async () => {
@@ -498,7 +529,7 @@ test("a project folder filters the list and the sections still apply", async () 
   await expect(
     page.getByRole("heading", { level: 1, name: "docs-site" })
   ).toBeVisible();
-  await expect(page.locator(".ib-path")).toHaveText(new RegExp(`docs-site$`));
+  await expect(page.locator(".ib-path")).toHaveText(/docs-site$/u);
   await expect(page.locator(".ib-lbody [data-thread-id]")).toHaveCount(1);
   await expect(page.locator(".ib-band")).toHaveText([/^Holding up work\s*1$/u]);
 
@@ -518,9 +549,9 @@ test("a project folder filters the list and the sections still apply", async () 
   await expect(page.locator(".ib-row .ib-p")).toHaveCount(0);
   expect(await leftOf(page, `${named} .ib-mk`)).toBe(labelLeft);
   expect(await leftOf(page, `${stoppedRow} .ib-badge`)).toBe(labelLeft);
-  const badgeBox = (await page
-    .locator(`${stoppedRow} .ib-badge`)
-    .boundingBox())!;
+  const badgeBox = required(
+    await page.locator(`${stoppedRow} .ib-badge`).boundingBox()
+  );
   expect(await leftOf(page, `${stoppedRow} .ib-mk`)).toBeLessThan(
     Math.round(badgeBox.x + badgeBox.width) + 16
   );
@@ -546,7 +577,9 @@ test("a row opens the thread as an email with the question cards; the decision t
   await expect(pane.getByText("Question 1 of 2")).toBeVisible();
   await expect(pane.getByText("Question 2 of 2")).toBeVisible();
   await expect(pane.getByText("Waiting on this answer")).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`#thread=${world.threads.stopped}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`#thread=${world.threads.stopped}$`, "u")
+  );
   // Opening is a look: the row is no longer new to the person.
   await expect(
     page.locator(`.ib-nrow[data-thread-id="${world.threads.stopped}"]`)
@@ -604,7 +637,7 @@ test("a pick is saved at once and the agent reads it through read_thread", async
   await expect
     .poll(async () => {
       const thread = await claude.readThread(world.threads.stopped);
-      const q = thread.messages[0].questions[0];
+      const [q] = thread.messages[0].questions;
       return `${q.state}:${q.answer?.selected?.join("|")}`;
     })
     .toBe("picked:Retry with the same idempotency key");
@@ -634,40 +667,48 @@ test("a pick is saved at once and the agent reads it through read_thread", async
   const wide = page.locator(
     `.ib-lbody [data-thread-id="${world.threads.stopped}"]`
   );
-  const textGap = () =>
-    wide.evaluate((el) => {
+  const textGap = async () =>
+    await wide.evaluate((el) => {
+      const range = document.createRange();
       const rect = (cell: Element) => {
-        const range = document.createRange();
         range.selectNodeContents(cell);
         return range.getBoundingClientRect();
       };
-      const count = rect(el.querySelector(".ib-c")!);
-      const time = rect(el.querySelector(".ib-t")!);
+      const cElement = el.querySelector(".ib-c");
+      if (!cElement) {
+        throw new Error("Missing .ib-c");
+      }
+      const count = rect(cElement);
+      const tElement = el.querySelector(".ib-t");
+      if (!tElement) {
+        throw new Error("Missing .ib-t");
+      }
+      const time = rect(tElement);
       return {
-        shape: el.className.split(" ")[0],
-        text: el.querySelector(".ib-c")!.textContent,
+        shape: el.classList.item(0),
+        text: cElement.textContent,
         gap: time.left - count.right,
         sameLine: Math.abs(count.top - time.top) < 4,
       };
     });
-  for (const [folder, narrowShape] of [
+  const rowShape = async () => {
+    const measured = await textGap();
+    return measured.shape;
+  };
+  for await (const [folder, narrowShape] of inOrder([
     [/^Inbox/u, "ib-nrow"],
     [/^billing-svc/u, "ib-row"],
-  ] as const) {
+  ] as const)) {
     await side(page).getByRole("button", { name: folder }).click();
-    for (const width of [1440, 1000, 820]) {
+    for await (const width of inOrder([1440, 1000, 820])) {
       await page.setViewportSize({ width, height: 900 });
       await expect(wide).toBeVisible();
       const where = `at ${width}px (${folder})`;
       if (width === 1440) {
-        await expect
-          .poll(async () => (await textGap()).shape, where)
-          .toBe("ib-row");
+        await expect.poll(rowShape, where).toBe("ib-row");
       }
       if (width === 820) {
-        await expect
-          .poll(async () => (await textGap()).shape, where)
-          .toBe(narrowShape);
+        await expect.poll(rowShape, where).toBe(narrowShape);
       }
       // The folder click closes the thread and the list re-renders (and may
       // switch between the wide and the two-line row): measure once the row's
@@ -790,7 +831,7 @@ test('"N new" waits behind the notice, and the list moves only on an action', as
 // reload, while the thread beside it had moved on.
 test("a Sent row follows the agent's read in place, without an action: its state changes, the order does not", async () => {
   const { page } = world;
-  const claude2 = world.agents[2];
+  const claude2 = world.agents.at(2);
   if (!claude2) {
     throw new Error("Expected second Claude agent");
   }
@@ -907,8 +948,9 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
   await expect
     .poll(() => {
       try {
-        return JSON.parse(
-          readFileSync(join(world.dataDir, "config.json"), "utf-8")
+        return readJsonFile(
+          isShape({ inboxTool: isAnything }),
+          join(world.dataDir, "config.json")
         ).inboxTool;
       } catch {
         return null;
@@ -924,7 +966,7 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
 
 // Before the restart, whose gap (the old Inbox gone, the new one not yet up)
 // the page's health polls see as refused connections, by design.
-test("no page errors and no CSP refusals along the way", async () => {
+test("no page errors and no CSP refusals along the way", () => {
   expect(world.errors).toEqual([]);
 });
 

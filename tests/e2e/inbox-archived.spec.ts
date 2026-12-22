@@ -23,15 +23,28 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  fetchAs,
+  isListOf,
+  isNullable,
+  isShape,
+  isText,
+  required,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -68,13 +81,15 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (
   name: string,
   schemes: readonly ("light" | "dark")[] = ["light", "dark"]
 ): Promise<void> => {
   const { page } = world;
-  for (const scheme of schemes) {
+  for await (const scheme of inOrder(schemes)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -89,7 +104,7 @@ const shot = async (
 const listed = async (page: Page): Promise<string[]> =>
   await page
     .locator(".ib-lbody [data-row]")
-    .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-row") ?? ""));
+    .evaluateAll((rows) => rows.map((r) => r.dataset.row ?? ""));
 
 const openQuiet = async (page: Page) => {
   const band = page.locator('[data-section-id="quiet"] .ib-band');
@@ -101,22 +116,33 @@ const openQuiet = async (page: Page) => {
   }
 };
 
+/** A moment between two messages, so their times differ. */
+const pause = async () => {
+  await sleep(20);
+};
+
+/** The running Inbox's nonce, which every change from a page names. */
+const serverSession = async (): Promise<string> => {
+  const health = await fetchAs(
+    isShape({ serverSession: isText }),
+    new URL("/api/inbox/health", world.url)
+  );
+  return health.serverSession;
+};
+
 /** Archive a thread through the window's own route (the thread id is its first message's). */
 const archive = async (page: Page, threadId: string): Promise<void> => {
-  const status = await page.evaluate(async (id) => {
-    const health = (await (await fetch("/api/inbox/health")).json()) as {
-      serverSession: string;
-    };
-    const res = await fetch(`/api/inbox/messages/${id}/resolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        resolved: true,
-        serverSession: health.serverSession,
-      }),
-    });
-    return res.status;
-  }, threadId);
+  const status = await page.evaluate(
+    async ({ id, session }) => {
+      const res = await fetch(`/api/inbox/messages/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resolved: true, serverSession: session }),
+      });
+      return res.status;
+    },
+    { id: threadId, session: await serverSession() }
+  );
   expect(status).toBe(200);
   await page.waitForTimeout(20);
 };
@@ -167,10 +193,6 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     name: "Codex",
     host: "codex",
   });
-  const pause = () =>
-    new Promise((r) => {
-      setTimeout(r, 20);
-    });
   const notes = await claude.send({
     project_path: billing,
     subject: "Release notes drafted",
@@ -213,21 +235,25 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     page,
     errors,
     threads: {
-      search: search.thread_id as string,
-      build: build.thread_id as string,
-      deploy: deploy.thread_id as string,
-      notes: notes.thread_id as string,
-      read: read.thread_id as string,
+      search: search.thread_id,
+      build: build.thread_id,
+      deploy: deploy.thread_id,
+      notes: notes.thread_id,
+      read: read.thread_id,
     },
   };
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    await Promise.all(
+      world.agents.map(async (a) => {
+        await a.close().catch(() => {});
+      })
+    );
     await world.context.close();
   } finally {
     await removeInboxScratch();
@@ -252,16 +278,16 @@ test("the archived open thread keeps its row until the person leaves; then no se
     page.locator(`.ib-lbody [data-row="${threads.search}"]`)
   ).toBeVisible();
   // Mark read (stays in Quiet) and archive three others from behind the window, through its own routes.
-  await page.evaluate(async (id) => {
-    const health = (await (await fetch("/api/inbox/health")).json()) as {
-      serverSession: string;
-    };
-    await fetch(`/api/inbox/threads/${id}/read`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ serverSession: health.serverSession }),
-    });
-  }, threads.read);
+  await page.evaluate(
+    async ({ id, session }) => {
+      await fetch(`/api/inbox/threads/${id}/read`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ serverSession: session }),
+      });
+    },
+    { id: threads.read, session: await serverSession() }
+  );
   await page.reload();
   await openQuiet(page);
   await expect(
@@ -309,9 +335,7 @@ test("Settings lists the archived threads newest first, grouped by project with 
   await expect(block.locator("[data-archived-thread]")).toHaveCount(3);
   const order = await block
     .locator("[data-archived-thread]")
-    .evaluateAll((rows) =>
-      rows.map((r) => r.getAttribute("data-archived-thread"))
-    );
+    .evaluateAll((rows) => rows.map((r) => r.dataset.archivedThread ?? null));
   // Grouped by project (newest archived project first), newest archived first inside each.
   expect(order).toEqual([threads.notes, threads.build, threads.deploy]);
   await expect(block.locator("[data-archived-count]")).toHaveText(
@@ -328,7 +352,7 @@ test("Settings lists the archived threads newest first, grouped by project with 
     .locator("[data-archived-thread]");
   expect(
     await billing.evaluateAll((rows) =>
-      rows.map((r) => r.getAttribute("data-archived-thread"))
+      rows.map((r) => r.dataset.archivedThread ?? null)
     )
   ).toEqual([threads.notes, threads.build]);
   await expect(block.locator("[data-archived-group]").nth(1)).toContainText(
@@ -345,7 +369,7 @@ test("Unarchive opens the thread back in the main list", async () => {
     .locator(`[data-archived-thread="${threads.deploy}"]`)
     .getByRole("button", { name: "Unarchive Preview deploy is up" })
     .click();
-  await expect(page).toHaveURL(new RegExp(`#thread=${threads.deploy}$`));
+  await expect(page).toHaveURL(new RegExp(`#thread=${threads.deploy}$`, "u"));
   await expect(
     page
       .locator("section.ib-pane")
@@ -374,7 +398,7 @@ test("an agent's reply into an archived thread brings it back to the list and ou
   await expect(
     block.locator(`[data-archived-thread="${threads.build}"]`)
   ).toBeVisible();
-  const claude = world.agents[0];
+  const [claude] = world.agents;
   if (!claude) {
     throw new Error("Expected first agent");
   }
@@ -409,20 +433,22 @@ test("an agent's reply into an archived thread brings it back to the list and ou
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   await expect(pane.getByText(/^Sent /u).first()).toBeVisible();
   await shot("09-came-back-answered", ["light"]);
-  const thread = await page.evaluate(
-    async (id) =>
-      (await (await fetch(`/api/inbox/threads/${id}`)).json()) as {
-        thread: {
-          resolved_at: string | null;
-          messages: { author: { kind: string }; body: string }[];
-        };
-      },
-    threads.build
+  const answer = await fetchAs(
+    isShape({
+      thread: isShape({
+        resolved_at: isNullable(isText),
+        messages: isListOf(
+          isShape({ author: isShape({ kind: isText }), body: isText })
+        ),
+      }),
+    }),
+    new URL(`/api/inbox/threads/${threads.build}`, world.url)
   );
-  expect(thread.thread.resolved_at).not.toBeNull();
-  expect(thread.thread.messages.at(-1)).toMatchObject({
+  const { thread } = answer;
+  expect(thread.resolved_at).not.toBeNull();
+  expect(thread.messages.at(-1)).toMatchObject({
     author: { kind: "person" },
   });
-  expect(thread.thread.messages.at(-1)!.body).toContain("Yes");
+  expect(required(thread.messages.at(-1)).body).toContain("Yes");
   expect(world.errors).toEqual([]);
 });

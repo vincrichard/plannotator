@@ -34,7 +34,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { isListOf, isShape, isText, parseAs, readJsonFile } from "./values";
+
+const { join } = nodePath;
+
+const isCall = isShape({ name: isText, args: isListOf(isText) });
 
 export const FAKE_AGENT_BINS = [
   "codex",
@@ -57,18 +63,18 @@ export interface FakeAgents {
   /** The environment every process of the test runs with. */
   env: Record<string, string>;
   /** Put these fakes on PATH (the others are absent: the agent is not installed). */
-  install(...bins: FakeAgentBin[]): void;
+  install: (...bins: FakeAgentBin[]) => void;
   /** Every recorded call: `{ name, args }`. */
-  calls(): { name: string; args: string[] }[];
+  calls: () => { name: string; args: string[] }[];
   /** The fake processes still running (zombies count as gone): `{ pid, name, args }`. */
-  live(): { pid: number; name: string; args: string[] }[];
+  live: () => { pid: number; name: string; args: string[] }[];
   /** Kill every fake process still running (only this root's); returns what was running. */
-  stopAll(): { pid: number; name: string; args: string[] }[];
+  stopAll: () => { pid: number; name: string; args: string[] }[];
   /**
    * Waits briefly for the fakes to end, kills any still running, removes the
    * root, and throws when one had to be killed: nothing may outlive a test.
    */
-  remove(): void;
+  remove: () => void;
 }
 
 const sleepSync = (ms: number): void => {
@@ -224,7 +230,7 @@ export const createFakeAgents = (
       return readFileSync(log, "utf-8")
         .split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as { name: string; args: string[] });
+        .map((line) => parseAs(isCall, line));
     },
     live() {
       const found: { pid: number; name: string; args: string[] }[] = [];
@@ -250,11 +256,9 @@ export const createFakeAgents = (
         if (stat.startsWith("Z") || !command.join(" ").includes(script)) {
           continue;
         }
-        let call = { name: "?", args: [] as string[] };
+        let call: { name: string; args: string[] } = { name: "?", args: [] };
         try {
-          call = JSON.parse(
-            readFileSync(join(pids, entry), "utf-8")
-          ) as typeof call;
+          call = readJsonFile(isCall, join(pids, entry));
         } catch {
           // Written as it started; the pid alone is enough.
         }

@@ -8,7 +8,11 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { required } from "../helpers/values";
+
+const { join } = nodePath;
 
 const ROOT = join(import.meta.dir, "../..");
 
@@ -18,12 +22,10 @@ const ROOT = join(import.meta.dir, "../..");
 const extractInlineRoutes = (filePath: string): string[] => {
   const src = readFileSync(filePath, "utf-8");
   const routes: string[] = [];
-  const re = /url\.pathname\s*(?:===|\.startsWith\()\s*["'`]([^"'`]+)["'`]/gu;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src)) !== null) {
-    if (m[1]) {
-      routes.push(m[1]);
-    }
+  const re =
+    /url\.pathname\s*(?:===|\.startsWith\()\s*["'`](?<route>[^"'`]+)["'`]/gu;
+  for (const m of src.matchAll(re)) {
+    routes.push(required(m.groups?.route));
   }
   return routes;
 };
@@ -32,17 +34,14 @@ const extractInlineRoutes = (filePath: string): string[] => {
 const extractAIEndpointKeys = (filePath: string): string[] => {
   const src = readFileSync(filePath, "utf-8");
   const routes: string[] = [];
-  const re = /"(\/api\/ai\/[^"]+)"\s*:\s*async/gu;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src)) !== null) {
-    if (m[1]) {
-      routes.push(m[1]);
-    }
+  const re = /"(?<route>\/api\/ai\/[^"]+)"\s*:\s*async/gu;
+  for (const m of src.matchAll(re)) {
+    routes.push(required(m.groups?.route));
   }
   return routes;
 };
 
-const unique = (routes: string[]): string[] => [...new Set(routes)].sort();
+const unique = (routes: string[]): string[] => [...new Set(routes)].toSorted();
 
 // --- File paths ---
 

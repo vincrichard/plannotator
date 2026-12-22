@@ -28,10 +28,18 @@ export interface ServiceHealth {
 export interface Service {
   config: ServiceConfig;
   health: ServiceHealth;
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  healthCheck(): Promise<ServiceHealth>;
+  start: () => Promise<void>;
+  stop: () => Promise<void>;
+  healthCheck: () => Promise<ServiceHealth>;
 }
+
+/**
+ * Hands out the next item once the last one was handled.
+ * @yields {T} the next item
+ */
+const inOrder = async function* inOrder<T>(items: Iterable<T>) {
+  yield* items;
+};
 
 type ServiceFactory = (config: ServiceConfig) => Service;
 
@@ -69,7 +77,7 @@ export class ServiceRegistry {
   async getService(name: string): Promise<Service> {
     const existing = this.services.get(name);
     if (existing) {
-      return existing;
+      return await Promise.resolve(existing);
     }
 
     const factory = this.factories.get(name);
@@ -77,7 +85,7 @@ export class ServiceRegistry {
       throw new Error(`No factory registered for service: ${name}`);
     }
 
-    const defaults = DEFAULT_CONFIGS[name] || {};
+    const defaults = DEFAULT_CONFIGS[name] ?? {};
     const config: ServiceConfig = {
       name,
       version: "1.0.0",
@@ -98,13 +106,13 @@ export class ServiceRegistry {
    * Lower priority numbers start first (database before cache before app).
    */
   async startAll(): Promise<void> {
-    const sorted = [...this.services.entries()].sort(
+    const sorted = [...this.services.entries()].toSorted(
       ([, a], [, b]) => a.config.priority - b.config.priority
     );
 
     console.log(`Starting ${sorted.length} services in priority order...`);
 
-    for (const [name, service] of sorted) {
+    for await (const [name, service] of inOrder(sorted)) {
       if (!service.config.enabled) {
         console.log(`Skipping disabled service: ${name}`);
         continue;
@@ -138,9 +146,9 @@ export class ServiceRegistry {
     this.isShuttingDown = true;
 
     console.log("Shutting down services...");
-    const reversed = [...this.startOrder].reverse();
+    const reversed = [...this.startOrder].toReversed();
 
-    for (const name of reversed) {
+    for await (const name of inOrder(reversed)) {
       const service = this.services.get(name);
       if (!service) {
         continue;

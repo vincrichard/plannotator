@@ -8,11 +8,24 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 /** `plannotator review --patch-file` in a real browser: references and discussion threads, with and without the patch's repository. */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+
+import { inOrder } from "../helpers/in-order";
+import {
+  checked,
+  isAnything,
+  isListOf,
+  isShape,
+  isText,
+  parseAs,
+  required,
+} from "../helpers/values";
+
+const { join, resolve } = nodePath;
 
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
@@ -150,11 +163,11 @@ const reviewPatch = async (
         timeout: 30_000,
       })
       .toContain('"url"');
-    const readyLine = readFileSync(ready, "utf-8").trim().split("\n")[0];
+    const [readyLine] = readFileSync(ready, "utf-8").trim().split("\n");
     if (readyLine === undefined) {
       throw new Error("Expected ready line");
     }
-    const { url } = JSON.parse(readyLine) as { url: string };
+    const { url } = parseAs(isShape({ url: isText }), readyLine);
     const cookies: readonly [string, string][] = [
       ["plannotator-plan-look-choice-resolved", "true"],
       ["plannotator-guide-intro-seen", "2"],
@@ -185,8 +198,29 @@ const changedCall = (page: Page) =>
     .locator('[data-additions] [data-line="2"] [data-char]')
     .filter({ hasText: /^widget$/u });
 const locations = (page: Page) => page.getByLabel("Symbol locations");
-const choose = (page: Page, name: string) =>
-  locations(page).getByRole("button", { name, exact: true }).click();
+const choose = async (page: Page, name: string) => {
+  await locations(page).getByRole("button", { name, exact: true }).click();
+};
+/** The first Ask agent thread, as the review page itself reads it. */
+const firstThread = async (page: Page) => {
+  const answer: unknown = await page.evaluate(async (): Promise<unknown> => {
+    const response = await fetch("/api/review-discussions");
+    return await response.json();
+  });
+  return checked(
+    isShape({
+      threads: isListOf(
+        isShape({
+          anchor: isAnything,
+          status: isAnything,
+          conversionSaved: isAnything,
+          messages: isListOf(isShape({ text: isAnything })),
+        })
+      ),
+    }),
+    answer
+  ).threads[0];
+};
 const statuses = (page: Page) =>
   page.getByLabel("References", { exact: true }).getByRole("status");
 
@@ -231,14 +265,10 @@ test("away from its repository, a patch answers references and questions by itse
       .getByRole("button", { name: "Ask agent", exact: true })
       .click();
     await expect
-      .poll(() =>
-        page.evaluate(
-          async () =>
-            (
-              await (await fetch("/api/review-discussions")).json()
-            ).threads[0]?.messages.at(-1)?.text
-        )
-      )
+      .poll(async () => {
+        const thread = await firstThread(page);
+        return thread?.messages.at(-1)?.text;
+      })
       .toBe("Because the scale is now a choice.");
     expect(session.asked()).toContain("NOT the reviewed code");
     await page.screenshot({ path: join(proofDir, "elsewhere.png") });
@@ -302,13 +332,11 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
         .locator(".review-toolbar")
         .getByRole("button", { name: "Ask agent", exact: true })
         .click();
-      const thread = () =>
-        page.evaluate(
-          async () =>
-            (await (await fetch("/api/review-discussions")).json()).threads[0]
-        );
       await expect
-        .poll(async () => (await thread())?.anchor)
+        .poll(async () => {
+          const thread = await firstThread(page);
+          return thread?.anchor;
+        })
         .toMatchObject({
           filePath: "a-main.ts",
           lineStart: 4,
@@ -318,7 +346,7 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
         .locator("diffs-container")
         .filter({ has: page.locator("[data-discussion-id]") });
       await expect(shown.first()).toBeVisible();
-      for (const card of await shown.all()) {
+      for await (const card of inOrder(await shown.all())) {
         await expect(
           card.locator('[data-additions] [data-line="4"]')
         ).toContainText("widget('second');");
@@ -329,7 +357,12 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
       });
 
       // Made a change request and restored, it still leads to the commit it was asked about.
-      await expect.poll(async () => (await thread()).status).toBe("answered");
+      await expect
+        .poll(async () => {
+          const thread = await firstThread(page);
+          return thread?.status;
+        })
+        .toBe("answered");
       const card = page.locator("[data-discussion-id]").first();
       const toggle = card.locator("button[aria-expanded]");
       if ((await toggle.getAttribute("aria-expanded")) === "false") {
@@ -345,7 +378,10 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
         .getByRole("button", { name: "Save change request", exact: true })
         .click();
       await expect
-        .poll(async () => (await thread()).conversionSaved)
+        .poll(async () => {
+          const thread = await firstThread(page);
+          return thread?.conversionSaved;
+        })
         .toBe(true);
       await page.reload();
       await page.getByRole("button", { name: "Restore", exact: true }).click();
@@ -418,14 +454,20 @@ test("an ordinary comment leads back to the commit it was made on, past a file t
       (response) =>
         response.url().includes("/api/draft") &&
         response.request().method() === "POST" &&
-        response.request().postData()!.includes("Rename the second one")
+        required(response.request().postData()).includes(
+          "Rename the second one"
+        )
     );
     await page
       .locator(".review-toolbar")
       .getByRole("button", { name: "Add Comment", exact: true })
       .click();
+    const savedDraft = await saved;
     expect(
-      (await saved).request().postDataJSON().codeAnnotations
+      checked(
+        isShape({ codeAnnotations: isAnything }),
+        savedDraft.request().postDataJSON()
+      ).codeAnnotations
     ).toMatchObject([{ filePath: "a-main.ts", fileOccurrence: 1 }]);
     await page.reload();
     await page.getByRole("button", { name: "Restore", exact: true }).click();

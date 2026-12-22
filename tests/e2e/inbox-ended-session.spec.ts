@@ -17,8 +17,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -33,9 +33,26 @@ import {
 } from "../../packages/shared/inbox/connection";
 import type { InboxReplyCommand } from "../../packages/shared/inbox/connection";
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder, stepsWhile } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  hasText,
+  isListOf,
+  isNullable,
+  isNumber,
+  isOptional,
+  isShape,
+  isText,
+  readJsonFile,
+  required,
+} from "../helpers/values";
+import { waitFor } from "../helpers/wait-for";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -72,28 +89,34 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const registry = (): { pid: number; port: number; token: string } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+  readJsonFile(
+    isShape({ pid: isNumber, port: isNumber, token: isText }),
+    join(world.dataDir, "inbox", "inbox.json")
+  );
 
 /** One agent session's connection: long-polls for what the person sent it, and acknowledges a delivery. */
 class Connection {
   readonly commands: InboxReplyCommand[] = [];
   private stopped = false;
   private readonly loop: Promise<void>;
-  constructor(
-    readonly session: string,
-    readonly startedAt: number
-  ) {
+  readonly session: string;
+  readonly startedAt: number;
+  constructor(session: string, startedAt: number) {
+    this.session = session;
+    this.startedAt = startedAt;
     this.loop = this.run();
   }
 
-  private bridge(
+  private async bridge(
     path: string,
     body: Record<string, unknown>
   ): Promise<Response> {
     const { port, token } = registry();
-    return fetch(`http://127.0.0.1:${port}${path}`, {
+    return await fetch(`http://127.0.0.1:${port}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -104,7 +127,7 @@ class Connection {
   }
 
   private async run(): Promise<void> {
-    while (!this.stopped) {
+    for await (const _step of stepsWhile(() => !this.stopped)) {
       const response = await this.bridge(INBOX_BRIDGE_POLL_PATH, {
         waitMs: 1000,
         project_path: world.ledger,
@@ -115,7 +138,9 @@ class Connection {
       if (!response) {
         continue;
       }
-      for (const command of parseInboxBridgeCommands(await response.text())) {
+      for await (const command of inOrder(
+        parseInboxBridgeCommands(await response.text())
+      )) {
         if (!this.commands.some((known) => known.id === command.id)) {
           this.commands.push(command);
         }
@@ -124,10 +149,11 @@ class Connection {
   }
 
   async deliver(id: string): Promise<void> {
-    expect(
-      (await this.bridge(INBOX_BRIDGE_EVENT_PATH, { type: "delivered", id }))
-        .status
-    ).toBe(200);
+    const answer = await this.bridge(INBOX_BRIDGE_EVENT_PATH, {
+      type: "delivered",
+      id,
+    });
+    expect(answer.status).toBe(200);
   }
 
   async stop(): Promise<void> {
@@ -138,7 +164,7 @@ class Connection {
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -149,38 +175,22 @@ const shot = async (name: string): Promise<void> => {
   });
 };
 
-const waitFor = async <T>(
-  what: string,
-  check: () => T | null | undefined | false,
-  timeoutMs = 15_000
-): Promise<T> => {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
-    }
-    await new Promise((r) => {
-      setTimeout(r, 100);
-    });
-  }
-};
+/** A message as the thread route returns it: who wrote it, and to which session. */
+const isThreadMessage = isShape({
+  id: isText,
+  author: isShape({ kind: isText, session: isOptional(isText) }),
+  to: isOptional(isNullable(isShape({ host: isText, session: isText }))),
+});
 
-const threadMessages = async (): Promise<
-  {
-    id: string;
-    author: { kind: string; session?: string };
-    to?: { host: string; session: string } | null;
-  }[]
-> => {
+const threadMessages = async () => {
   const response = await fetch(
     `http://127.0.0.1:${registry().port}/api/inbox/threads/${world.threadId}`
   );
-  return ((await response.json()) as { thread: { messages: never[] } }).thread
-    .messages;
+  const answer = await bodyAs(
+    isShape({ thread: isShape({ messages: isListOf(isThreadMessage) }) }),
+    response
+  );
+  return answer.thread.messages;
 };
 
 test.describe.configure({ mode: "serial" });
@@ -236,12 +246,12 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     context,
     page,
     errors,
-    threadId: sent.thread_id as string,
+    threadId: sent.thread_id,
     asker: "",
     connections: [],
   };
   const [first] = await threadMessages();
-  if (!first?.author.session) {
+  if (!hasText(first?.author.session)) {
     throw new Error("Expected first message author session");
   }
   world.asker = first.author.session;
@@ -250,10 +260,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.connections.map((c) => c.stop()));
+    await Promise.all(
+      world.connections.map(async (c) => {
+        await c.stop();
+      })
+    );
     await world.pi.close().catch(() => {});
     await world.context.close();
   } finally {
@@ -305,7 +319,7 @@ test("the asking session stopped and another is live: the thread says so, Send a
   await expect(region).toHaveAttribute("role", "status");
   await expect(box).toHaveAttribute(
     "aria-describedby",
-    (await region.getAttribute("id"))!
+    required(await region.getAttribute("id"))
   );
   await shot("1-ended");
 
@@ -327,9 +341,10 @@ test("the asking session stopped and another is live: the thread says so, Send a
   await expect(primary).toHaveText("Send to Pi");
   await expect(box).toHaveValue(words);
   await shot("2-choose");
-  expect(
-    (await threadMessages()).filter((m) => m.author.kind === "person")
-  ).toHaveLength(0);
+  const beforeChoice = await threadMessages();
+  expect(beforeChoice.filter((m) => m.author.kind === "person")).toHaveLength(
+    0
+  );
 
   // Esc with focus on a button of the choice goes back to the reply; the thread stays open.
   await primary.focus();
@@ -375,7 +390,8 @@ test("the asking session stopped and another is live: the thread says so, Send a
   const lines = inboxWakeText(command).split("\n");
   expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
   expect(lines[2]).toBe(inboxRedirectedLine("Pi", command.id));
-  expect((await threadMessages()).at(-1)).toMatchObject({
+  const afterDelivery = await threadMessages();
+  expect(afterDelivery.at(-1)).toMatchObject({
     id: command.id,
     to: { host: "pi", session: "pi-session-taker" },
   });
@@ -396,7 +412,7 @@ test("the asking session stopped and another is live: the thread says so, Send a
 
 test("nothing live: the note says the reply will wait, Send sends at once, and the line says it waits for the next agent", async () => {
   const { page } = world;
-  for (const connection of world.connections) {
+  for await (const connection of inOrder(world.connections)) {
     await connection.stop();
   }
   world.connections = [];
@@ -405,7 +421,7 @@ test("nothing live: the note says the reply will wait, Send sends at once, and t
   await world.pi.send(
     {
       project_path: world.ledger,
-      reply_to: messages.at(-1)!.id,
+      reply_to: required(messages.at(-1)).id,
       body: "One more: should a failed retry page on-call at night?",
     },
     { wakes: true }
@@ -433,7 +449,8 @@ test("nothing live: the note says the reply will wait, Send sends at once, and t
   await expect(pane.locator('[data-delivery="saved"]')).toHaveText(
     "Saved for Pi. The session that asked has ended, so it waits here until an agent reads this thread."
   );
-  const last = (await threadMessages()).at(-1)!;
+  const saved = await threadMessages();
+  const last = required(saved.at(-1));
   expect(last.author.kind).toBe("person");
   expect(last.to ?? null).toBeNull();
   await shot("3b-none-live-saved");

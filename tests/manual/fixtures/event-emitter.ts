@@ -8,11 +8,21 @@
 export type EventHandler<T = unknown> = (data: T) => void | Promise<void>;
 
 export interface EventSubscription {
-  unsubscribe(): void;
+  unsubscribe: () => void;
 }
 
+/**
+ * Hands out the next item once the last one was handled.
+ * @yields {T} the next item
+ */
+const inOrder = async function* inOrder<T>(items: Iterable<T>) {
+  yield* items;
+};
+
 export class EventEmitter<Events extends Record<string, unknown>> {
-  private readonly handlers = new Map<keyof Events, Set<EventHandler<any>>>();
+  private handlers: {
+    [K in keyof Events]?: Set<EventHandler<Events[K]>>;
+  } = {};
 
   /**
    * Subscribe to an event. Returns a subscription object with unsubscribe().
@@ -21,14 +31,13 @@ export class EventEmitter<Events extends Record<string, unknown>> {
     event: K,
     handler: EventHandler<Events[K]>
   ): EventSubscription {
-    if (!this.handlers.has(event)) {
-      this.handlers.set(event, new Set());
-    }
-    this.handlers.get(event)!.add(handler);
+    const handlers = this.handlers[event] ?? new Set<EventHandler<Events[K]>>();
+    this.handlers[event] = handlers;
+    handlers.add(handler);
 
     return {
       unsubscribe: () => {
-        this.handlers.get(event)?.delete(handler);
+        handlers.delete(handler);
       },
     };
   }
@@ -40,9 +49,9 @@ export class EventEmitter<Events extends Record<string, unknown>> {
     event: K,
     handler: EventHandler<Events[K]>
   ): EventSubscription {
-    const wrapper: EventHandler<Events[K]> = (data) => {
+    const wrapper: EventHandler<Events[K]> = async (data) => {
       sub.unsubscribe();
-      return handler(data);
+      await handler(data);
     };
     const sub = this.on(event, wrapper);
     return sub;
@@ -54,12 +63,7 @@ export class EventEmitter<Events extends Record<string, unknown>> {
    * Async handlers are awaited sequentially.
    */
   async emit<K extends keyof Events>(event: K, data: Events[K]): Promise<void> {
-    const handlers = this.handlers.get(event);
-    if (!handlers) {
-      return;
-    }
-
-    for (const handler of handlers) {
+    for await (const handler of inOrder(this.handlers[event] ?? [])) {
       await handler(data);
     }
   }
@@ -68,10 +72,10 @@ export class EventEmitter<Events extends Record<string, unknown>> {
    * Remove all handlers for a specific event, or all events if no event specified.
    */
   removeAllListeners(event?: keyof Events): void {
-    if (event) {
-      this.handlers.delete(event);
+    if (event === undefined) {
+      this.handlers = {};
     } else {
-      this.handlers.clear();
+      Reflect.deleteProperty(this.handlers, event);
     }
   }
 
@@ -79,6 +83,6 @@ export class EventEmitter<Events extends Record<string, unknown>> {
    * Get the number of handlers registered for a specific event.
    */
   listenerCount(event: keyof Events): number {
-    return this.handlers.get(event)?.size ?? 0;
+    return this.handlers[event]?.size ?? 0;
   }
 }

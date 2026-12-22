@@ -2,6 +2,8 @@ import { expect } from "bun:test";
 import { request } from "node:http";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
+import { inOrder } from "./in-order";
+
 export interface RawResponse {
   status: number;
   headers: Record<string, string | string[] | undefined>;
@@ -13,30 +15,33 @@ export interface RawResponse {
  * advertise its own Accept-Encoding and transparently decode, hiding exactly
  * what these tests check.
  */
-export const rawRequest = (
+export const rawRequest = async (
   url: string,
   options: { method?: string; headers?: Record<string, string> } = {}
-): Promise<RawResponse> =>
-  new Promise((resolve, reject) => {
-    const req = request(
-      url,
-      { method: options.method ?? "GET", headers: options.headers ?? {} },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () => {
-          resolve({
-            status: res.statusCode ?? 0,
-            headers: res.headers,
-            body: Buffer.concat(chunks),
-          });
+): Promise<RawResponse> => {
+  const answer = Promise.withResolvers<RawResponse>();
+  const req = request(
+    url,
+    { method: options.method ?? "GET", headers: options.headers ?? {} },
+    (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => {
+        chunks.push(chunk);
+      });
+      res.on("end", () => {
+        answer.resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body: Buffer.concat(chunks),
         });
-        res.on("error", reject);
-      }
-    );
-    req.on("error", reject);
-    req.end();
-  });
+      });
+      res.on("error", answer.reject);
+    }
+  );
+  req.on("error", answer.reject);
+  req.end();
+  return await answer.promise;
+};
 
 /** A large, compressible, non-ASCII page so byte/char confusion would show. */
 export const makeAppHtml = (tag: string): string => {
@@ -57,11 +62,11 @@ export const expectUncompressedLocalPage = async (
   html: string
 ): Promise<void> => {
   const original = Buffer.from(html, "utf-8");
-  for (const headers of [
+  for await (const headers of inOrder([
     { "accept-encoding": "gzip, deflate, br, zstd" },
     { "accept-encoding": "gzip" },
     {},
-  ]) {
+  ])) {
     const res = await rawRequest(pageUrl, { headers });
     expect(res.status).toBe(200);
     expect(res.headers["content-encoding"]).toBeUndefined();
@@ -111,11 +116,11 @@ export const expectAppHtmlNegotiation = async (
 
   // Identity shapes: no header (curl), explicit identity (the VS Code cookie
   // proxy), and everything refused. The body is the original bytes, unencoded.
-  for (const headers of [
+  for await (const headers of inOrder([
     {},
     { "accept-encoding": "identity" },
     { "accept-encoding": "br;q=0, gzip;q=0" },
-  ]) {
+  ])) {
     const identity = await rawRequest(pageUrl, { headers });
     expect(identity.status).toBe(200);
     expect(identity.headers["content-encoding"]).toBeUndefined();

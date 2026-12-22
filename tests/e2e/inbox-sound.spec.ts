@@ -28,21 +28,31 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  hasText,
+  isOptional,
+  isRecord,
+  isShape,
+  readJsonFile,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const shots = resolve(
   process.env.PLANNOTATOR_SOUND_SHOTS ??
     join(
@@ -66,40 +76,42 @@ declare global {
 const stubPage = (): void => {
   const sound = { oscillators: 0, contexts: 0 };
   window.__sound = sound;
-  const param = () => ({
-    value: 1,
+  const still = {
     setValueAtTime() {},
     exponentialRampToValueAtTime() {},
-  });
-  class CountingAudioContext {
-    state = "running";
-    currentTime = 0;
-    destination = {};
-    constructor() {
+  };
+  const param = () => ({ value: 1, ...still });
+  /** A Web Audio node: `connect` hands back what it was connected to, so calls chain. */
+  const node = {
+    connect(to: unknown) {
+      return to;
+    },
+  };
+  Object.defineProperty(window, "AudioContext", {
+    configurable: true,
+    writable: true,
+    value: function value() {
       sound.contexts += 1;
-    }
-    resume() {
-      return Promise.resolve();
-    }
-    close() {
-      return Promise.resolve();
-    }
-    createGain() {
-      return { gain: param(), connect: (to: unknown) => to };
-    }
-    createOscillator() {
-      sound.oscillators += 1;
       return {
-        type: "sine",
-        frequency: param(),
-        connect: (to: unknown) => to,
-        start() {},
-        stop() {},
+        state: "running",
+        currentTime: 0,
+        destination: {},
+        async resume() {},
+        async close() {},
+        createGain: () => ({ gain: param(), ...node }),
+        createOscillator: () => {
+          sound.oscillators += 1;
+          return {
+            type: "sine",
+            frequency: param(),
+            start() {},
+            stop() {},
+            ...node,
+          };
+        },
       };
-    }
-  }
-  (window as unknown as { AudioContext: unknown }).AudioContext =
-    CountingAudioContext;
+    },
+  });
   const notified: { title: string; silent: boolean }[] = [];
   window.__notified = notified;
   const Real = window.Notification;
@@ -165,7 +177,7 @@ const newWorld = async (
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(home);
   // An Inbox that ran before on an older version: this run is an update.
-  if (options.updatedFrom) {
+  if (hasText(options.updatedFrom)) {
     writeFileSync(
       join(dataDir, "update-state.json"),
       JSON.stringify({ inboxVersion: options.updatedFrom })
@@ -222,13 +234,16 @@ const agent = async (
   return sim;
 };
 
-const config = (world: World): { inboxSound?: Record<string, unknown> } => {
+const config = (world: World) => {
   const path = join(world.dataDir, "config.json");
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
+  const isConfig = isShape({ inboxSound: isOptional(isRecord) });
+  return existsSync(path)
+    ? readJsonFile(isConfig, path)
+    : { inboxSound: undefined };
 };
 
-const rings = (page: Page) =>
-  page.evaluate(() => window.__sound.oscillators / 4);
+const rings = async (page: Page) =>
+  await page.evaluate(() => window.__sound.oscillators / 4);
 
 /** Put the tab in front or away, with the events a browser fires when that happens. */
 const setFront = async (
@@ -277,7 +292,7 @@ const question = (prompt: string) =>
   ].join("\n");
 
 const shot = async (page: Page, name: string): Promise<void> => {
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(250);
     await page.screenshot({ path: join(shots, `${name}-${scheme}.png`) });
@@ -313,8 +328,12 @@ test.beforeAll(() => {
 
 test.afterAll(async () => {
   try {
-    for (const world of worlds) {
-      await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    for await (const world of inOrder(worlds)) {
+      await Promise.all(
+        world.agents.map(async (a) => {
+          await a.close().catch(() => {});
+        })
+      );
       await world.context.close().catch(() => {});
     }
   } finally {
@@ -364,9 +383,9 @@ test("a question while the tab is hidden rings once, and its notification is sil
     body: question("Ship the worker behind a flag?"),
   });
   await settled(page, sent.thread_id);
-  await expect.poll(() => rings(page)).toBe(before + 1);
+  await expect.poll(async () => await rings(page)).toBe(before + 1);
   await expect
-    .poll(() => page.evaluate(() => window.__notified.at(-1)))
+    .poll(async () => await page.evaluate(() => window.__notified.at(-1)))
     .toMatchObject({ silent: true });
 });
 
@@ -387,7 +406,7 @@ test("a burst of three questions rings once", async () => {
     project_path: fresh.project,
     body: question("And cap the retries?"),
   });
-  for (const sent of [a, b, c]) {
+  for await (const sent of inOrder([a, b, c])) {
     await settled(page, sent.thread_id);
   }
   await page.waitForTimeout(800);
@@ -397,7 +416,7 @@ test("a burst of three questions rings once", async () => {
 test("with the tab visible and focused nothing rings", async () => {
   await setFront(page, true, true);
   const before = await rings(page);
-  const agent0 = fresh.agents[0];
+  const [agent0] = fresh.agents;
   if (!agent0) {
     throw new Error("Expected first agent");
   }
@@ -412,7 +431,7 @@ test("with the tab visible and focused nothing rings", async () => {
 test("a plain message rings nothing; the next question in that burst-free moment does", async () => {
   await awayAgain(page);
   const before = await rings(page);
-  const agent0 = fresh.agents[0];
+  const [agent0] = fresh.agents;
   if (!agent0) {
     throw new Error("Expected first agent");
   }
@@ -427,7 +446,7 @@ test("a plain message rings nothing; the next question in that burst-free moment
     body: question("Delete the backup now?"),
   });
   await settled(page, asked.thread_id);
-  await expect.poll(() => rings(page)).toBe(before + 1);
+  await expect.poll(async () => await rings(page)).toBe(before + 1);
 });
 
 test("two Inbox tabs ring once between them; any tab in front keeps both quiet", async () => {
@@ -441,7 +460,7 @@ test("two Inbox tabs ring once between them; any tab in front keeps both quiet",
   await setFront(page, false, false);
   await setFront(second, false, false);
   const before = (await rings(page)) + (await rings(second));
-  const agent1 = fresh.agents[1];
+  const [, agent1] = fresh.agents;
   if (!agent1) {
     throw new Error("Expected second agent");
   }
@@ -483,7 +502,7 @@ test("Settings: the row, Play always plays, and the switch off silences the next
 
   const before = await rings(page);
   await row.getByRole("button", { name: "Play the sound" }).click();
-  await expect.poll(() => rings(page)).toBe(before + 1);
+  await expect.poll(async () => await rings(page)).toBe(before + 1);
 
   const sw = row.getByRole("switch", { name: "Play a sound" });
   await sw.click();
@@ -494,7 +513,7 @@ test("Settings: the row, Play always plays, and the switch off silences the next
 
   await awayAgain(page);
   const off = await rings(page);
-  const agent2 = fresh.agents[2];
+  const agent2 = fresh.agents.at(2);
   if (!agent2) {
     throw new Error("Expected third agent");
   }
@@ -503,18 +522,19 @@ test("Settings: the row, Play always plays, and the switch off silences the next
     body: question("Archive last year’s invoices?"),
   });
   await expect
-    .poll(async () =>
-      (
-        await page.request.get(
-          `${fresh.url}api/inbox/threads/${sent.thread_id}`
-        )
-      ).status()
-    )
+    .poll(async () => {
+      const response = await page.request.get(
+        `${fresh.url}api/inbox/threads/${sent.thread_id}`
+      );
+      return response.status();
+    })
     .toBe(200);
   await page.waitForTimeout(1200);
   expect(await rings(page)).toBe(off);
   await expect
-    .poll(() => page.evaluate(() => window.__notified.at(-1)?.title))
+    .poll(
+      async () => await page.evaluate(() => window.__notified.at(-1)?.title)
+    )
     .toContain("Codex");
   expect(await page.evaluate(() => window.__notified.at(-1)?.silent)).toBe(
     false
@@ -531,22 +551,30 @@ test("after an update the dialog shows once: in one of two tabs opened together,
     body: question("Which currency rounding should invoices use?"),
   });
   const [a, b] = await Promise.all([openPage(updated), openPage(updated)]);
-  for (const p of [a, b]) {
+  for await (const p of inOrder([a, b])) {
     await expect(
       p.locator(`[data-thread-id="${sent.thread_id}"]`)
     ).toBeVisible();
   }
-  const dialogs = () =>
-    Promise.all(
-      [a, b].map((p) => p.locator('dialog[data-dialog="sound-intro"]').count())
+  const dialogs = async () =>
+    await Promise.all(
+      [a, b].map(
+        async (p) =>
+          await p.locator('dialog[data-dialog="sound-intro"]').count()
+      )
     );
   await expect
-    .poll(async () => (await dialogs()).reduce((n, c) => n + c, 0))
+    .poll(async () => {
+      const counts = await dialogs();
+      return counts.reduce((n, c) => n + c, 0);
+    })
     .toBe(1);
   await a.waitForTimeout(1500);
-  expect((await dialogs()).reduce((n, c) => n + c, 0)).toBe(1);
+  const afterClaim = await dialogs();
+  expect(afterClaim.reduce((n, c) => n + c, 0)).toBe(1);
   expect(config(updated).inboxSound).toEqual({ dialogShownFor: VERSION });
-  const shown = (await dialogs())[0] === 1 ? a : b;
+  const perPage = await dialogs();
+  const shown = perPage[0] === 1 ? a : b;
   const other = shown === a ? b : a;
   await other.close();
   const dialog = shown.locator('dialog[data-dialog="sound-intro"]');
@@ -570,7 +598,7 @@ test("after an update the dialog shows once: in one of two tabs opened together,
   // Play previews; Turn it off saves it off and says so.
   const before = await rings(shown);
   await dialog.getByRole("button", { name: "Play", exact: true }).click();
-  await expect.poll(() => rings(shown)).toBe(before + 1);
+  await expect.poll(async () => await rings(shown)).toBe(before + 1);
   await dialog.getByRole("button", { name: "Turn it off" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(shown.locator("[data-inbox-toast]")).toHaveText("Sound off.");

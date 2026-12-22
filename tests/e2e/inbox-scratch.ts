@@ -32,7 +32,7 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import nodePath from "node:path";
 
 import {
   inboxEntryOf,
@@ -43,6 +43,9 @@ import {
 } from "../helpers/inbox-process";
 import type { InboxEntry } from "../helpers/inbox-process";
 import { refuseRealDataDir } from "../helpers/real-data-dir";
+import { hasText, required } from "../helpers/values";
+
+const { join, sep } = nodePath;
 
 /** Each scratch folder and the entries remembered for it. */
 const roots = new Map<string, Map<string, InboxEntry>>();
@@ -68,9 +71,12 @@ const rootOf = (dataDir: string): string | undefined => {
 /** Remember the entry in `<dataDir>/inbox/inbox.json` (right after each start), for the scratch folder holding `dataDir`. */
 export const rememberInboxOf = (dataDir: string): void => {
   const root = rootOf(dataDir);
-  const entry = root ? inboxEntryOf(dataDir) : null;
-  if (root && entry) {
-    roots.get(root)!.set(keyOf(entry), entry);
+  if (root === undefined) {
+    return;
+  }
+  const entry = inboxEntryOf(dataDir);
+  if (entry) {
+    required(roots.get(root)).set(keyOf(entry), entry);
   }
 };
 
@@ -86,14 +92,15 @@ export const stopScratchInbox = async (
   signal: NodeJS.Signals = "SIGTERM"
 ): Promise<number> => {
   const root = rootOf(dataDir);
-  if (!root) {
+  if (root === undefined) {
     throw new Error(
       `${dataDir} is not inside a scratch folder from inboxScratch()`
     );
   }
   const entry = await mustSignalInbox(inboxEntryOf(dataDir), root, signal);
-  roots.get(root)!.set(keyOf(entry), entry);
-  if ((await waitGone([entry.pid], 10_000)).length > 0) {
+  required(roots.get(root)).set(keyOf(entry), entry);
+  const left = await waitGone([entry.pid], 10_000);
+  if (left.length > 0) {
     throw new Error(
       `the Inbox (pid ${entry.pid}) did not exit after ${signal}`
     );
@@ -135,7 +142,9 @@ const registriesUnder = (
  * then remove the folder: `root`, or every folder this spec made.
  */
 export const removeInboxScratch = async (root?: string): Promise<void> => {
-  const chosen = root ? [root].filter((r) => roots.has(r)) : [...roots.keys()];
+  const chosen = hasText(root)
+    ? [root].filter((r) => roots.has(r))
+    : [...roots.keys()];
   const targets: { entry: InboxEntry; root: string }[] = [];
   for (const dir of chosen) {
     const entries = new Map(roots.get(dir));

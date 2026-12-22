@@ -6,7 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 /**
  * The agents on this computer, proved in a real browser against the compiled
@@ -39,9 +39,20 @@ import type { Browser, Page } from "@playwright/test";
 
 import { createFakeAgents } from "../helpers/fake-agents";
 import type { FakeAgents } from "../helpers/fake-agents";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  isAnything,
+  isShape,
+  isText,
+  readJsonFile,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -57,9 +68,9 @@ const shot = async (
   sizes: ("desktop" | "narrow")[] = ["desktop"]
 ): Promise<void> => {
   mkdirSync(shots, { recursive: true });
-  for (const size of sizes) {
+  for await (const size of inOrder(sizes)) {
     await page.setViewportSize(size === "desktop" ? DESKTOP : NARROW);
-    for (const scheme of ["dark", "light"] as const) {
+    for await (const scheme of inOrder(["dark", "light"] as const)) {
       await page.emulateMedia({ colorScheme: scheme });
       // The window follows the OS scheme on the next frame.
       await page.waitForFunction(
@@ -103,7 +114,35 @@ const dialogOf = (page: Page) =>
   page.locator('dialog[data-dialog="agent-note"]');
 const rowsOf = (page: Page) => dialogOf(page).locator(".ib-anote-table > li");
 const config = (root: string) =>
-  JSON.parse(readFileSync(join(root, "data", "config.json"), "utf-8"));
+  readJsonFile(
+    isShape({
+      inboxAgentNotes: isShape({ offered: isAnything, asked: isAnything }),
+    }),
+    join(root, "data", "config.json")
+  );
+
+/** Settings → Agents' own route, from the page: one switch of one agent. */
+const switchAgent = async (
+  page: Page,
+  url: string,
+  change: { agent: string; note?: boolean; reach?: boolean }
+): Promise<number> => {
+  const settings = await bodyAs(
+    isShape({ serverSession: isText }),
+    await page.request.get(new URL("/api/inbox/settings", url).href)
+  );
+  return await page.evaluate(
+    async (body) => {
+      const answer = await fetch("/api/inbox/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return answer.status;
+    },
+    { serverSession: settings.serverSession, ...change }
+  );
+};
 
 /** No note dialog on this load: the page has loaded the list and settled its one-time dialogs. */
 const expectNoDialog = async (page: Page): Promise<void> => {
@@ -113,13 +152,12 @@ const expectNoDialog = async (page: Page): Promise<void> => {
   await expect(dialogOf(page)).toHaveCount(0);
 };
 
-async function newContext(browser: Browser) {
-  return await browser.newContext({
+const newContext = async (browser: Browser) =>
+  await browser.newContext({
     viewport: DESKTOP,
     deviceScaleFactor: 2,
     colorScheme: "dark",
   });
-}
 
 test("plannotator inbox connects the agents found; the note is asked once per agent in a dialog, after the sound dialog", async ({
   browser,
@@ -171,7 +209,7 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     expect(person.stderr).toContain(
       "Connected Codex and Gemini CLI to the Inbox"
     );
-    expect(adds().sort()).toEqual(["codex", "gemini"]);
+    expect(adds().toSorted()).toEqual(["codex", "gemini"]);
 
     const page = await context.newPage();
     await page.goto(url);
@@ -207,9 +245,9 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
       "New file",
       "New file",
     ]);
-    for (const box of await rowsOf(page)
-      .locator('input[type="checkbox"]')
-      .all()) {
+    for await (const box of inOrder(
+      await rowsOf(page).locator('input[type="checkbox"]').all()
+    )) {
       await expect(box).toBeChecked();
     }
     const primary = dialog.locator("[data-anote-primary]");
@@ -298,18 +336,9 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     await expectNoDialog(page);
 
     // Removing Codex's note in Settings → Agents never brings the question back: the person said yes once.
-    const removed = await page.evaluate(async () => {
-      const settings = await (await fetch("/api/inbox/settings")).json();
-      const answer = await fetch("/api/inbox/agents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          serverSession: settings.serverSession,
-          agent: "codex",
-          note: false,
-        }),
-      });
-      return answer.status;
+    const removed = await switchAgent(page, url, {
+      agent: "codex",
+      note: false,
     });
     expect(removed).toBe(200);
     expect(readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")).toBe(
@@ -324,23 +353,15 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     ]);
 
     // The person turns Gemini off (the same route Settings → Agents uses): its entry goes, and stays gone.
-    const off = await page.evaluate(async () => {
-      const settings = await (await fetch("/api/inbox/settings")).json();
-      const answer = await fetch("/api/inbox/agents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          serverSession: settings.serverSession,
-          agent: "gemini",
-          reach: false,
-        }),
-      });
-      return answer.status;
+    const off = await switchAgent(page, url, {
+      agent: "gemini",
+      reach: false,
     });
     expect(off).toBe(200);
     expect(
-      JSON.parse(
-        readFileSync(join(fake.home, ".gemini", "settings.json"), "utf-8")
+      readJsonFile(
+        isShape({ mcpServers: isAnything }),
+        join(fake.home, ".gemini", "settings.json")
       ).mcpServers
     ).toEqual({});
 
@@ -365,7 +386,7 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     const later = run(["--no-open"]);
     expect(later.status, later.stderr).toBe(0);
     expect(later.stderr).toContain("to the Inbox (new on this computer).");
-    expect(adds().sort()).toEqual(["amp", "codex", "gemini", "pi"]);
+    expect(adds().toSorted()).toEqual(["amp", "codex", "gemini", "pi"]);
     await page.reload();
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(
@@ -407,9 +428,9 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     await context.close().catch(() => {});
     await removeInboxScratch(root);
     // A failure halfway must not leave a folder the cleanup cannot empty.
-    try {
+    if (existsSync(join(fake.home, ".gemini"))) {
       chmodSync(join(fake.home, ".gemini"), 0o755);
-    } catch {}
+    }
     fake.remove();
   }
 });

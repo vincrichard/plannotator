@@ -38,7 +38,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { expect, test } from "@playwright/test";
@@ -52,12 +52,30 @@ import type {
 
 import { FIXTURE_V1_LOCAL } from "../../packages/core/guide-format-fixtures";
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  checked,
+  isAnything,
+  isFlag,
+  isListOf,
+  isNullable,
+  isNumber,
+  isOptional,
+  isRecord,
+  isShape,
+  isText,
+  required,
+} from "../helpers/values";
+import type { Guard } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
+
+const { join, resolve } = nodePath;
 
 // WebKit, without the Chromium-only launch flags the config sets for the window's specs.
 test.use({ browserName: "webkit", launchOptions: {} });
 
-const repo = resolve(__dirname, "../..");
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -171,10 +189,31 @@ const FLOW = [
   "",
 ].join("\n");
 
+declare global {
+  interface Window {
+    /** The surface's end of the bridge. */
+    plannotatorSurface: { receive: (message: unknown) => void };
+    /** What WKWebView injects into every frame. */
+    webkit: {
+      messageHandlers: {
+        plannotatorSurface: { postMessage: (message: unknown) => unknown };
+      };
+    };
+    __surfaceShellPost: (message: unknown) => Promise<void>;
+    /** For a failure report only: the frame messages each side received. */
+    __seenMessages?: string[];
+    __plannotatorBridgeInternals?: unknown;
+  }
+}
+
+interface Attached {
+  id: string;
+}
+
 interface ShellMessage {
   main: boolean;
   frameUrl: string;
-  message: Record<string, any>;
+  message: Record<string, unknown>;
 }
 
 interface World {
@@ -186,48 +225,95 @@ interface World {
   page: Page;
   errors: string[];
   inbox: ShellMessage[];
-  attachments: { plan: any; ticket: any; flow: any };
+  attachments: { plan: Attached; ticket: Attached; flow: Attached };
   guide: { thread_id: string; message_id: string };
   /** The comment the markdown test saved, for the focus test. */
   savedMarkId: string;
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 // ─── The shell ───
 
 const send = async (message: Record<string, unknown>): Promise<void> => {
   await world.page.evaluate(
-    (m) => (window as any).plannotatorSurface.receive(m),
-    { v: 1, ...message }
+    (m) => {
+      window.plannotatorSurface.receive(m);
+    },
+    {
+      v: 1,
+      ...message,
+    }
   );
 };
 
-/** The next main-frame message of `type` after `from` (an index into the shell's inbox). */
-const next = async (
-  type: string,
+/** A comment the surface drafted, before the person's words. */
+const isDraft = isShape({ id: isText, originalText: isText });
+
+/** The surface's messages this spec reads, by type. */
+const READY = { type: "ready", fits: isShape({ build: isAnything }) };
+const ERROR = { type: "error", fits: isShape({ code: isAnything }) };
+const SELECTION = {
+  type: "selection",
+  fits: isShape({
+    quote: isNullable(isText),
+    draft: isNullable(
+      isShape({ id: isText, originalText: isText, startMeta: isAnything })
+    ),
+  }),
+};
+const ANNOTATION = { type: "annotation", fits: isShape({ id: isText }) };
+const DRAFT = {
+  type: "draft",
+  fits: isShape({
+    target: isShape({ kind: isText, label: isText }),
+    draft: isDraft,
+  }),
+};
+const LINK = { type: "link", fits: isShape({ href: isText }) };
+const PIN = {
+  type: "pin",
+  fits: isShape({
+    target: isShape({ label: isText, selector: isText }),
+    draft: isShape({
+      id: isText,
+      originalText: isText,
+      htmlAnchor: isShape({ selector: isText, tagName: isText }),
+    }),
+  }),
+};
+const REVIEWED = {
+  type: "reviewed",
+  fits: isShape({ reviewed: isListOf(isFlag) }),
+};
+const SECTION = { type: "section", fits: isShape({ section: isNumber }) };
+
+/** The next main-frame message of one type after `from` (an index into the shell's inbox). */
+const nextMessage = async <T>(
+  { type, fits }: { type: string; fits: Guard<T> },
   from: number,
   timeout = 15_000
-): Promise<Record<string, any>> => {
-  let found: ShellMessage | undefined;
+): Promise<T> => {
+  const find = () =>
+    world.inbox.slice(from).find((m) => m.main && m.message.type === type);
   await expect
-    .poll(
-      () =>
-        (found = world.inbox
-          .slice(from)
-          .find((m) => m.main && m.message.type === type)),
-      { timeout, message: `a "${type}" message` }
-    )
+    .poll(find, { timeout, message: `a "${type}" message` })
     .toBeTruthy();
-  return found!.message;
+  return checked(fits, required(find()).message);
 };
+
+/** Where a message links to; empty when it names no address. */
+const hrefOf = ({ message }: ShellMessage): string =>
+  isText(message.href) ? message.href : "";
 
 const mark = () => world.inbox.length;
 
 const inboxJson = async (
   path: string,
   init?: { method: string; body: unknown }
-): Promise<any> => {
+): Promise<unknown> => {
   const response = await fetch(
     new URL(path, world.url),
     init
@@ -244,19 +330,32 @@ const inboxJson = async (
 
 /** What the shell does to open a file: read its view through the door (here, the window's route) and hand it over. */
 const openAttachment = async (
-  attachment: any,
+  attachment: Attached,
   focus: string | null = null
 ): Promise<void> => {
-  const view = await inboxJson(`/api/inbox/attachments/${attachment.id}/view`);
+  const view = checked(
+    isShape({
+      attachment: isShape({ message_id: isText }),
+      version: isAnything,
+      text: isAnything,
+      html: isNullable(isText),
+    }),
+    await inboxJson(`/api/inbox/attachments/${attachment.id}/view`)
+  );
   const html =
     view.html === null
       ? null
-      : String(view.html).replace(
-          /<base href="\/api\/html-assets\/([^"/]+)\//u,
-          '<base href="plannotator-asset://inbox/api/html-assets/$1/'
+      : view.html.replace(
+          /<base href="\/api\/html-assets\/(?<token>[^"/]+)\//u,
+          '<base href="plannotator-asset://inbox/api/html-assets/$<token>/'
         );
-  const thread = await inboxJson(
-    `/api/inbox/threads/${view.attachment.message_id}/attachments`
+  const thread = checked(
+    isShape({
+      annotations: isListOf(isShape({ attachment_id: isAnything })),
+    }),
+    await inboxJson(
+      `/api/inbox/threads/${view.attachment.message_id}/attachments`
+    )
   );
   await send({
     type: "open_attachment",
@@ -265,7 +364,7 @@ const openAttachment = async (
     text: view.text,
     html,
     annotations: thread.annotations.filter(
-      (r: any) => r.attachment_id === attachment.id
+      (r) => r.attachment_id === attachment.id
     ),
     focus,
   });
@@ -276,15 +375,25 @@ const saveDraft = async (
   draft: Record<string, unknown>,
   attachmentId: string,
   words: string
-): Promise<any> => {
-  const saved = await inboxJson("/api/inbox/annotations", {
-    method: "POST",
-    body: {
-      attachment_id: attachmentId,
-      version: "current",
-      annotation: { ...draft, text: words },
-    },
-  });
+) => {
+  const saved = checked(
+    isShape({
+      annotation: isShape({
+        annotation: isShape({
+          htmlAnchor: isOptional(isShape({ tagName: isText })),
+          diagramAnchor: isAnything,
+        }),
+      }),
+    }),
+    await inboxJson("/api/inbox/annotations", {
+      method: "POST",
+      body: {
+        attachment_id: attachmentId,
+        version: "current",
+        annotation: { ...draft, text: words },
+      },
+    })
+  );
   await send({ type: "commit_annotation", annotation: saved.annotation });
   return saved.annotation;
 };
@@ -297,7 +406,7 @@ const appearance = async (
 };
 
 const shot = async (name: string): Promise<void> => {
-  for (const theme of ["light", "dark"] as const) {
+  for await (const theme of inOrder(["light", "dark"] as const)) {
     await appearance(theme);
     // Theme colours transition; the picture waits for them to settle.
     await world.page.waitForTimeout(2000);
@@ -309,7 +418,14 @@ const shot = async (name: string): Promise<void> => {
 };
 
 const ticketFrame = (): FrameLocator =>
-  world.page.frameLocator("[data-surface-attachment] iframe").first();
+  world.page.locator("[data-surface-attachment] iframe").first().contentFrame();
+
+/** The HTML page's own frame. */
+const htmlFrame = (): Frame => {
+  const frame = world.page.frames().find((f) => f !== world.page.mainFrame());
+  expect(frame, "the HTML page frame").toBeTruthy();
+  return required(frame);
+};
 
 /** Wait for the frame's bridge to arm pins (1) or stand down (0); a failure says what the frame and the page reported. */
 const armed = async (frame: FrameLocator, count: 0 | 1): Promise<void> => {
@@ -321,16 +437,16 @@ const armed = async (frame: FrameLocator, count: 0 | 1): Promise<void> => {
     const state = await htmlFrame()
       .evaluate(() => ({
         ready: document.readyState,
-        bridge: typeof (window as any).__plannotatorBridgeInternals,
-        body: document.body
+        bridge: typeof window.__plannotatorBridgeInternals,
+        body: document.querySelector("body")
           ? [...document.body.attributes].map((a) => a.name)
           : null,
         probe: document.querySelector("#probe")?.textContent,
-        fromParent: (window as any).__seenMessages,
+        fromParent: window.__seenMessages,
       }))
-      .catch((error_) => String(error_));
+      .catch(String);
     const main = await world.page.evaluate(() => ({
-      fromFrame: (window as any).__seenMessages,
+      fromFrame: window.__seenMessages,
       iframes: document.querySelectorAll("[data-surface-attachment] iframe")
         .length,
     }));
@@ -343,12 +459,6 @@ const armed = async (frame: FrameLocator, count: 0 | 1): Promise<void> => {
     );
   }
 };
-
-function htmlFrame(): Frame {
-  const frame = world.page.frames().find((f) => f !== world.page.mainFrame());
-  expect(frame, "the HTML page frame").toBeTruthy();
-  return frame!;
-}
 
 /** Drag-select `text` inside the open document with the real mouse. */
 const selectText = async (text: string): Promise<void> => {
@@ -369,8 +479,8 @@ const selectText = async (text: string): Promise<void> => {
       range.setStart(node, at);
       range.setEnd(node, at + needle.length);
       const rects = [...range.getClientRects()];
-      const first = rects[0];
-      const last = rects[rects.length - 1];
+      const [first] = rects;
+      const last = rects.at(-1);
       if (!first || !last) {
         continue;
       }
@@ -384,14 +494,14 @@ const selectText = async (text: string): Promise<void> => {
     return null;
   }, text);
   expect(box, `"${text}" is on screen`).not.toBeNull();
-  await world.page.mouse.move(box!.x1, box!.y1);
+  await world.page.mouse.move(required(box).x1, required(box).y1);
   await world.page.mouse.down();
   await world.page.mouse.move(
-    (box!.x1 + box!.x2) / 2,
-    (box!.y1 + box!.y2) / 2,
+    (required(box).x1 + required(box).x2) / 2,
+    (required(box).y1 + required(box).y2) / 2,
     { steps: 6 }
   );
-  await world.page.mouse.move(box!.x2, box!.y2, { steps: 6 });
+  await world.page.mouse.move(required(box).x2, required(box).y2, { steps: 6 });
   await world.page.mouse.up();
 };
 
@@ -498,25 +608,35 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   // The shell's message handler, as WKWebView injects it: in every frame, telling the shell which frame posted.
   await page.exposeBinding(
     "__surfaceShellPost",
-    ({ frame }, message: Record<string, any>) => {
+    ({ frame }, message: unknown) => {
       inbox.push({
         main: frame === page.mainFrame(),
         frameUrl: frame.url(),
-        message,
+        message: checked(isRecord, message),
       });
     }
   );
   await page.addInitScript(() => {
-    const post = (message: unknown) =>
-      (window as any).__surfaceShellPost(message);
-    (window as any).webkit = {
-      messageHandlers: { plannotatorSurface: { postMessage: post } },
+    window.webkit = {
+      messageHandlers: {
+        plannotatorSurface: { postMessage: window.__surfaceShellPost },
+      },
     };
     // For a failure report only: the frame messages each side received.
-    const seen: string[] = ((window as any).__seenMessages = []);
+    const seen: string[] = [];
+    window.__seenMessages = seen;
     window.addEventListener(
       "message",
-      (e) => seen.push(String((e.data as { type?: unknown } | null)?.type)),
+      (e) => {
+        const data: unknown = e.data;
+        seen.push(
+          String(
+            typeof data === "object" && data !== null && "type" in data
+              ? data.type
+              : undefined
+          )
+        );
+      },
       true
     );
   });
@@ -541,10 +661,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
-    await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    await Promise.all(
+      world.agents.map(async (a) => {
+        await a.close().catch(() => {});
+      })
+    );
     await world.context.close();
     if (!existsSync(proofDir)) {
       return;
@@ -555,7 +679,7 @@ test.afterAll(async () => {
           .filter((f) => f.endsWith("-light.png"))
           .map((f) => f.replace(/-light\.png$/u, ""))
       ),
-    ].sort();
+    ].toSorted();
     writeFileSync(
       join(proofDir, "index.html"),
       `<!doctype html><meta charset="utf-8"><title>Plannotator surface: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:16px}.pair img{width:393px;box-shadow:0 0 0 1px #0002;border-radius:18px}</style><h1>The surface in WebKit: every proved state, light and dark, 393 by 852</h1>${names
@@ -574,20 +698,22 @@ test.afterAll(async () => {
 test("the surface loads from a file URL and says ready on the bridge", async () => {
   const from = mark();
   await world.page.goto(pathToFileURL(surfaceFile).href);
-  const ready = await next("ready", from);
+  const ready = await nextMessage(READY, from);
   expect(ready).toMatchObject({ v: 1, type: "ready", bridge: 1 });
   expect(typeof ready.build).toBe("string");
   await appearance("light");
   // A message in another bridge version is refused, never acted on.
   const before = mark();
-  await world.page.evaluate(() =>
-    (window as any).plannotatorSurface.receive({
+  await world.page.evaluate(() => {
+    window.plannotatorSurface.receive({
       v: 2,
       type: "set_mode",
       mode: "interact",
-    })
-  );
-  expect(await next("error", before)).toMatchObject({ code: "bridge_version" });
+    });
+  });
+  expect(await nextMessage(ERROR, before)).toMatchObject({
+    code: "bridge_version",
+  });
 });
 
 test("with connect-src none a fetch from the surface fails", async () => {
@@ -596,7 +722,7 @@ test("with connect-src none a fetch from the surface fails", async () => {
       await fetch(new URL("/api/inbox/health", inbox).href);
       return "reached";
     } catch (error) {
-      return `refused: ${(error as Error).name}`;
+      return `refused: ${error instanceof Error ? error.name : String(error)}`;
     }
   }, world.url);
   expect(outcome).toBe("refused: TypeError");
@@ -617,14 +743,15 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
   const quote = "at most three times, 2, 4 and 8 seconds apart";
   let from = mark();
   await selectText(quote);
-  const selection = await next("selection", from);
+  const selection = await nextMessage(SELECTION, from);
   expect(selection.quote).toBe(quote);
   expect(selection.draft).toMatchObject({
     type: "COMMENT",
     text: "",
     originalText: quote,
   });
-  expect(typeof selection.draft.startMeta).toBe("object");
+  const selected = required(selection.draft);
+  expect(typeof selected.startMeta).toBe("object");
   await shot("02-markdown-selection");
 
   // A press elsewhere puts the selection down: the shell hears it cleared, the pending mark goes.
@@ -632,39 +759,38 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
   await page
     .locator("[data-surface-attachment] h2", { hasText: "Rollout" })
     .click();
-  expect(await next("selection", from)).toMatchObject({
+  expect(await nextMessage(SELECTION, from)).toMatchObject({
     quote: null,
     draft: null,
   });
   await expect(
     page.locator(
-      `[data-surface-attachment] [data-highlight-id="${selection.draft.id}"]`
+      `[data-surface-attachment] [data-highlight-id="${selected.id}"]`
     )
   ).toHaveCount(0);
   from = mark();
   await selectText(quote);
-  const again = await next("selection", from);
+  const again = await nextMessage(SELECTION, from);
   expect(again.quote).toBe(quote);
+  const drafted = required(again.draft);
 
   // Comment in the edit menu: the shell's sheet writes the words and the door saves them.
   const words = "Does Stripe say how long a key stays in flight?";
-  const saved = await saveDraft(again.draft, plan.id, words);
+  const saved = await saveDraft(drafted, plan.id, words);
   expect(saved).toMatchObject({
     attachment_id: plan.id,
     version: "current",
-    annotation: { id: again.draft.id, text: words, originalText: quote },
+    annotation: { id: drafted.id, text: words, originalText: quote },
   });
   const markEl = page
-    .locator(
-      `[data-surface-attachment] [data-highlight-id="${again.draft.id}"]`
-    )
+    .locator(`[data-surface-attachment] [data-highlight-id="${drafted.id}"]`)
     .first();
   await expect(markEl).toBeVisible();
   await expect(markEl).toHaveClass(/comment/u);
   // A tap on the saved mark tells the shell which one (Edit and Remove are its).
   from = mark();
   await markEl.click();
-  expect(await next("annotation", from)).toMatchObject({ id: again.draft.id });
+  expect(await nextMessage(ANNOTATION, from)).toMatchObject({ id: drafted.id });
   await shot("03-markdown-saved");
 
   // Pinpoint: a tap on a block opens the composer at once, with the block's text.
@@ -673,7 +799,7 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
   await page
     .locator("[data-surface-attachment] p", { hasText: "Stripe answers 409" })
     .click();
-  const draft = await next("draft", from);
+  const draft = await nextMessage(DRAFT, from);
   expect(draft.target.kind).toBe("block");
   expect(draft.draft.originalText).toContain(
     "Stripe answers 409 when a request"
@@ -694,30 +820,31 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
   await page
     .locator("[data-surface-attachment] a", { hasText: "the Stripe docs" })
     .click();
-  expect(await next("link", from)).toMatchObject({
+  expect(await nextMessage(LINK, from)).toMatchObject({
     href: "https://docs.stripe.com/error-low-level#idempotency",
   });
   expect(page.url()).toContain("surface.html");
   // A scripted click on the same link is not a tap: nothing goes to the shell.
   from = mark();
   await page.evaluate(() => {
-    (
-      document.querySelector(
-        '[data-surface-attachment] a[href^="https://docs.stripe.com"]'
-      ) as HTMLElement
-    ).click();
+    const link = document.querySelector<HTMLElement>(
+      '[data-surface-attachment] a[href^="https://docs.stripe.com"]'
+    );
+    if (!link) {
+      throw new Error("Missing the Stripe link");
+    }
+    link.click();
   });
   await page.waitForTimeout(300);
   expect(
     world.inbox.slice(from).filter((m) => m.main && m.message.type === "link")
   ).toEqual([]);
-  world.savedMarkId = again.draft.id;
+  world.savedMarkId = drafted.id;
 });
 
 test("HTML: a pin steps to its parent and back to its child, is saved and drawn; Interact and Annotate switch", async () => {
   const { page } = world;
   const { ticket } = world.attachments;
-  const from0 = mark();
   await openAttachment(ticket);
   const frame = ticketFrame();
   await expect(frame.locator("h1")).toContainText("LOW");
@@ -727,7 +854,7 @@ test("HTML: a pin steps to its parent and back to its child, is saved and drawn;
 
   let from = mark();
   await frame.locator("#buy span").click();
-  const pin = await next("pin", from);
+  const pin = await nextMessage(PIN, from);
   expect(pin.target.label).toBeTruthy();
   expect(pin.target.selector).toBeTruthy();
   expect(pin.draft).toMatchObject({
@@ -736,23 +863,23 @@ test("HTML: a pin steps to its parent and back to its child, is saved and drawn;
     originalText: "Get tickets · €24",
   });
   expect(pin.draft.htmlAnchor.selector).toBe(pin.target.selector);
-  const first = pin.target.selector as string;
+  const first = pin.target.selector;
 
   from = mark();
   await send({ type: "step_pin", direction: "parent" });
-  const parent = await next("pin", from);
+  const parent = await nextMessage(PIN, from);
   expect(parent.target.selector).not.toBe(first);
   expect(parent.draft.htmlAnchor.tagName.toLowerCase()).toBe("button");
   expect(parent.target.label).toBe("Button");
 
   from = mark();
   await send({ type: "step_pin", direction: "parent" });
-  const grand = await next("pin", from);
+  const grand = await nextMessage(PIN, from);
   expect(grand.draft.htmlAnchor.tagName.toLowerCase()).toBe("div");
 
   from = mark();
   await send({ type: "step_pin", direction: "child" });
-  const back = await next("pin", from);
+  const back = await nextMessage(PIN, from);
   expect(back.target.selector).toBe(parent.target.selector);
   await shot("04-html-pin");
 
@@ -761,7 +888,9 @@ test("HTML: a pin steps to its parent and back to its child, is saved and drawn;
     ticket.id,
     "Show the booking fee in this price, not at checkout."
   );
-  expect(saved.annotation.htmlAnchor.tagName.toLowerCase()).toBe("button");
+  expect(required(saved.annotation.htmlAnchor).tagName.toLowerCase()).toBe(
+    "button"
+  );
   await expect(
     frame.locator("[data-plannotator-marker]").first()
   ).toBeVisible();
@@ -784,10 +913,8 @@ test("HTML: a pin steps to its parent and back to its child, is saved and drawn;
   await armed(frame, 1);
   from = mark();
   await frame.locator(".chip.on").click();
-  expect((await next("pin", from)).draft.originalText).toBe(
-    "Sat 18 Oct · 21:00"
-  );
-  from0;
+  const repinned = await nextMessage(PIN, from);
+  expect(repinned.draft.originalText).toBe("Sat 18 Oct · 21:00");
 });
 
 test("the agent's HTML frame cannot reach the bridge", async () => {
@@ -806,9 +933,7 @@ test("the agent's HTML frame cannot reach the bridge", async () => {
   expect(fromFrame.every((m) => !m.main)).toBe(true);
   // ...and nothing it did came out of the main frame: no relay, no forged message, no link.
   expect(
-    world.inbox.filter(
-      (m) => m.main && String(m.message.href ?? "").includes("evil.example")
-    )
+    world.inbox.filter((m) => m.main && hrefOf(m).includes("evil.example"))
   ).toEqual([]);
   expect(
     world.inbox.filter((m) => m.main && m.message.type === "error")
@@ -834,7 +959,7 @@ test("the agent's HTML frame cannot reach the bridge", async () => {
       (m) =>
         m.main &&
         m.message.type === "link" &&
-        !String(m.message.href).startsWith("https://docs.stripe.com")
+        !hrefOf(m).startsWith("https://docs.stripe.com")
     )
   ).toEqual([]);
 });
@@ -849,7 +974,7 @@ test("diagram: a tap on a node drafts a comment on it; saved, its badge shows", 
   await expect(node).toBeVisible({ timeout: 30_000 });
   const from = mark();
   await node.click();
-  const draft = await next("draft", from);
+  const draft = await nextMessage(DRAFT, from);
   expect(draft.target).toEqual({ kind: "node", label: "Pick a host (node E)" });
   expect(draft.draft).toMatchObject({
     type: "COMMENT",
@@ -879,8 +1004,9 @@ test("diagram: a tap on a node drafts a comment on it; saved, its badge shows", 
 
 test("a guided review: sections, a tick, Continue, one section with Reviewed; the ticks reach the store", async () => {
   const { page } = world;
-  const answer = await inboxJson(
-    `/api/inbox/messages/${world.guide.message_id}/guide`
+  const answer = checked(
+    isShape({ guide: isAnything, snapshot: isAnything }),
+    await inboxJson(`/api/inbox/messages/${world.guide.message_id}/guide`)
   );
   await send({
     type: "open_guide",
@@ -910,7 +1036,7 @@ test("a guided review: sections, a tick, Continue, one section with Reviewed; th
   await expect(page.locator(".sf-gcontinue")).toContainText("Continue with 02");
   let from = mark();
   await page.locator(".sf-gtickbtn").first().click();
-  const untick = await next("reviewed", from);
+  const untick = await nextMessage(REVIEWED, from);
   expect(untick).toMatchObject({
     message_id: world.guide.message_id,
     reviewed: [false, false],
@@ -918,14 +1044,14 @@ test("a guided review: sections, a tick, Continue, one section with Reviewed; th
   await expect(page.locator(".sf-gcontinue")).toContainText("Continue with 01");
   from = mark();
   await page.locator(".sf-gtickbtn").first().click();
-  const tick = await next("reviewed", from);
+  const tick = await nextMessage(REVIEWED, from);
   expect(tick.reviewed).toEqual([true, false]);
   await saveTicks(tick.reviewed);
   await expect(page.locator(".sf-gcontinue")).toContainText("Continue with 02");
 
   from = mark();
   await page.locator(".sf-gcontinue").click();
-  expect(await next("section", from)).toMatchObject({
+  expect(await nextMessage(SECTION, from)).toMatchObject({
     message_id: world.guide.message_id,
     section: 1,
     sections: 2,
@@ -941,10 +1067,19 @@ test("a guided review: sections, a tick, Continue, one section with Reviewed; th
   const slack = await page.evaluate(() => {
     const box = document.querySelector(
       '[data-section-page="1"] [data-guide-code-view-mounted]'
-    )!;
+    );
+    if (!box) {
+      throw new Error(
+        'Missing [data-section-page="1"] [data-guide-code-view-mounted]'
+      );
+    }
+    const diffsContainer = box.querySelector("diffs-container");
+    if (!diffsContainer) {
+      throw new Error("Missing diffs-container");
+    }
     return (
       box.getBoundingClientRect().height -
-      box.querySelector("diffs-container")!.getBoundingClientRect().height
+      diffsContainer.getBoundingClientRect().height
     );
   });
   expect(slack).toBeLessThan(60);
@@ -952,7 +1087,7 @@ test("a guided review: sections, a tick, Continue, one section with Reviewed; th
 
   from = mark();
   await page.locator(".sf-greviewed").click();
-  const second = await next("reviewed", from);
+  const second = await nextMessage(REVIEWED, from);
   expect(second.reviewed).toEqual([true, true]);
   await saveTicks(second.reviewed);
 
@@ -961,11 +1096,16 @@ test("a guided review: sections, a tick, Continue, one section with Reviewed; th
   await expect(page.locator('.sf-gtickbtn[aria-pressed="true"]')).toHaveCount(
     2
   );
-  const thread = await inboxJson(`/api/inbox/threads/${world.guide.thread_id}`);
-  const message = thread.thread.messages.find(
-    (m: any) => m.id === world.guide.message_id
+  const { thread } = checked(
+    isShape({
+      thread: isShape({
+        messages: isListOf(isShape({ id: isText, guide_reviewed: isAnything })),
+      }),
+    }),
+    await inboxJson(`/api/inbox/threads/${world.guide.thread_id}`)
   );
-  expect(message.guide_reviewed).toEqual([true, true]);
+  const message = thread.messages.find((m) => m.id === world.guide.message_id);
+  expect(required(message).guide_reviewed).toEqual([true, true]);
 });
 
 test("a file opened at one of its marks (the shell's annotations sheet) scrolls that mark into view", async () => {
@@ -980,11 +1120,18 @@ test("a file opened at one of its marks (the shell's annotations sheet) scrolls 
     .first();
   await expect(markEl).toBeVisible();
   await expect
-    .poll(() =>
-      page.evaluate(() => document.querySelector(".sf-docscroll")!.scrollTop)
+    .poll(
+      async () =>
+        await page.evaluate(() => {
+          const docscroll = document.querySelector(".sf-docscroll");
+          if (!docscroll) {
+            throw new Error("Missing .sf-docscroll");
+          }
+          return docscroll.scrollTop;
+        })
     )
     .toBeGreaterThan(0);
-  const box = (await markEl.boundingBox())!;
+  const box = required(await markEl.boundingBox());
   expect(box.y).toBeGreaterThan(0);
   expect(box.y + box.height).toBeLessThan(852);
   await appearance("light", 1);
@@ -998,11 +1145,11 @@ test("theme and text size apply as the shell sends them", async () => {
   });
   await appearance("light", 1);
   await expect(page.locator("html")).toHaveClass(/light/u);
-  const base = (await paragraph.boundingBox())!;
+  const base = required(await paragraph.boundingBox());
   await appearance("dark", 1.6);
   // Plannotator's palettes are dark unless the root says light.
   await expect(page.locator("html")).not.toHaveClass(/light/u);
-  const bigger = (await paragraph.boundingBox())!;
+  const bigger = required(await paragraph.boundingBox());
   // Larger text reflows the same paragraph onto more, taller lines.
   expect(bigger.height).toBeGreaterThan(base.height * 1.5);
   // The toolstrip stays on top of the larger text: each button is what a tap at its centre hits.

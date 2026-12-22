@@ -36,7 +36,7 @@ import {
   appendFileSync,
   unlinkSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type {
@@ -51,9 +51,23 @@ import {
   SimAgent,
   scratchProject,
 } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  hasText,
+  isAnything,
+  isListOf,
+  isOptional,
+  isShape,
+  isText,
+  required,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const builtBinary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -147,10 +161,12 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(250);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -171,7 +187,7 @@ const writeContactSheet = (): void => {
         .filter((f) => f.endsWith("-light.png"))
         .map((f) => f.replace(/-light\.png$/u, ""))
     ),
-  ].sort();
+  ].toSorted();
   const rows = names
     .map(
       (n) =>
@@ -185,12 +201,14 @@ const writeContactSheet = (): void => {
 };
 
 /** A request to the running Inbox the way a non-browser client makes it. */
-const inboxFetch = (path: string, init?: RequestInit): Promise<Response> =>
-  fetch(new URL(path, world.url), init);
+const inboxFetch = async (
+  path: string,
+  init?: RequestInit
+): Promise<Response> => await fetch(new URL(path, world.url), init);
 
 /** The text of the HTML attachment's frame, and the frame inside it. */
 const pageFrame = (page: Page): FrameLocator =>
-  page.frameLocator("[data-attachment-pane] iframe").first();
+  page.locator("[data-attachment-pane] iframe").first().contentFrame();
 
 /** Plannotator's comment composer (CommentPopover), once it is open. */
 const composer = (page: Page) =>
@@ -213,8 +231,8 @@ const selectText = async (page: Page, text: string): Promise<void> => {
       range.setStart(node, at);
       range.setEnd(node, at + needle.length);
       const rects = [...range.getClientRects()];
-      const first = rects[0];
-      const last = rects[rects.length - 1];
+      const [first] = rects;
+      const last = rects.at(-1);
       if (!first || !last) {
         continue;
       }
@@ -228,12 +246,16 @@ const selectText = async (page: Page, text: string): Promise<void> => {
     return null;
   }, text);
   expect(box, `"${text}" is on screen`).not.toBeNull();
-  await page.mouse.move(box!.x1, box!.y1);
+  await page.mouse.move(required(box).x1, required(box).y1);
   await page.mouse.down();
-  await page.mouse.move((box!.x1 + box!.x2) / 2, (box!.y1 + box!.y2) / 2, {
-    steps: 6,
-  });
-  await page.mouse.move(box!.x2, box!.y2, { steps: 6 });
+  await page.mouse.move(
+    (required(box).x1 + required(box).x2) / 2,
+    (required(box).y1 + required(box).y2) / 2,
+    {
+      steps: 6,
+    }
+  );
+  await page.mouse.move(required(box).x2, required(box).y2, { steps: 6 });
   await page.mouse.up();
 };
 
@@ -320,7 +342,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await Promise.all([
@@ -434,40 +456,35 @@ test("refused: .env, a folder, a symlink retargeted to a directory, and a reques
     thread: "links",
     attachments: ["plan-link.md"],
   });
-  const linkId = linked.attachments[0].id as string;
+  const linkId = linked.attachments[0].id;
   expect(linked.attachments[0].path).toBe(
     join(world.billing, "plan-target.md")
   );
-  expect((await inboxFetch(`/api/inbox/attachments/${linkId}`)).status).toBe(
-    200
-  );
+  const followed = await inboxFetch(`/api/inbox/attachments/${linkId}`);
+  expect(followed.status).toBe(200);
   // ... and once the link is retargeted to a directory the current file is refused; the sent version still opens.
   unlinkSync(join(world.billing, "plan-link.md"));
   symlinkSync(join(world.billing, "docs"), join(world.billing, "plan-link.md"));
   const refused = await inboxFetch(`/api/inbox/attachments/${linkId}`);
   expect(refused.status).toBe(409);
-  expect(((await refused.json()) as { code: string }).code).toBe(
-    "attachment_changed_type"
+  const refusal = await bodyAs(isShape({ code: isText }), refused);
+  expect(refusal.code).toBe("attachment_changed_type");
+  const sentCopy = await inboxFetch(
+    `/api/inbox/attachments/${linkId}?version=sent`
   );
-  expect(
-    await (
-      await inboxFetch(`/api/inbox/attachments/${linkId}?version=sent`)
-    ).text()
-  ).toBe("# The linked plan\n");
+  expect(await sentCopy.text()).toBe("# The linked plan\n");
   // The target itself becoming a directory is refused the same way.
   unlinkSync(join(world.billing, "plan-link.md"));
   symlinkSync(
     join(world.billing, "plan-target.md"),
     join(world.billing, "plan-link.md")
   );
-  expect((await inboxFetch(`/api/inbox/attachments/${linkId}`)).status).toBe(
-    200
-  );
+  const restored = await inboxFetch(`/api/inbox/attachments/${linkId}`);
+  expect(restored.status).toBe(200);
   unlinkSync(join(world.billing, "plan-target.md"));
   mkdirSync(join(world.billing, "plan-target.md"));
-  expect((await inboxFetch(`/api/inbox/attachments/${linkId}`)).status).toBe(
-    409
-  );
+  const refusedAgain = await inboxFetch(`/api/inbox/attachments/${linkId}`);
+  expect(refusedAgain.status).toBe(409);
 
   // There is no route that takes a path: by query, by an encoded path in the id slot, or an id that is not one.
   const byQuery = await inboxFetch(
@@ -535,9 +552,8 @@ test("the plan follows Plannotator's look: Grid (the default) is the card on the
   const scroll = pane.locator(".ib-docscroll");
   const article = scroll.locator("article");
   // No choice made: the registry's default, Grid (the store writes the default back as the cookie on first read), drawn with plan review's classes.
-  const seeded = (await world.context.cookies()).find(
-    (c) => c.name === "plannotator-grid-enabled"
-  );
+  const cookies = await world.context.cookies();
+  const seeded = cookies.find((c) => c.name === "plannotator-grid-enabled");
   expect(seeded?.value ?? "true").toBe("true");
   await expect(scroll).toHaveAttribute("data-look", "grid");
   await expect(scroll).toHaveClass(/\bbg-grid\b/u);
@@ -555,8 +571,9 @@ test("the plan follows Plannotator's look: Grid (the default) is the card on the
   await expect(article).not.toHaveClass(/\bshadow-xl\b/u);
   await expect(article).toContainText("Retry worker for Stripe 409s");
   const [scrollBg, articleBg] = await Promise.all(
-    [scroll, article].map((l) =>
-      l.evaluate((el) => getComputedStyle(el).backgroundColor)
+    [scroll, article].map(
+      async (l) =>
+        await l.evaluate((el) => getComputedStyle(el).backgroundColor)
     )
   );
   expect(articleBg).toBe(scrollBg);
@@ -589,15 +606,18 @@ test("a selection comment on the plan is saved and listed in the reply box chip"
   await expect(pane.locator(".ib-apanel")).toContainText("Does Stripe say");
 
   // Stored per attachment and version, in the project's annotations.jsonl.
-  const model = (await (
+  const model = await bodyAs(
+    isShape({
+      annotations: isListOf(
+        isShape({
+          attachment_id: isText,
+          version: isText,
+          annotation: isShape({ originalText: isText }),
+        })
+      ),
+    }),
     await inboxFetch(`/api/inbox/threads/${world.threads.billing}/attachments`)
-  ).json()) as {
-    annotations: {
-      attachment_id: string;
-      version: string;
-      annotation: { originalText: string };
-    }[];
-  };
+  );
   expect(model.annotations.map((a) => a.annotation.originalText)).toEqual([
     "retries them one by one",
     "at most three times, 2, 4 and 8 seconds apart",
@@ -666,10 +686,11 @@ test('the HTML prototype opens full screen: its image and frame load from its fo
   await expect(frame.locator("#retry-all")).toHaveText("Retry all (40)");
   // The relative image resolved against the file's own folder.
   await expect
-    .poll(() =>
-      frame
-        .locator("#badge")
-        .evaluate((img: HTMLImageElement) => img.naturalWidth)
+    .poll(
+      async () =>
+        await frame
+          .locator("#badge")
+          .evaluate((img: HTMLImageElement) => img.naturalWidth)
     )
     .toBe(88);
   // The relative iframe loaded the sibling page from that folder, not the Inbox (#1554).
@@ -690,20 +711,23 @@ test('the HTML prototype opens full screen: its image and frame load from its fo
   await expect(pane.locator(".ib-apanel")).toContainText(
     "Retry all should ask first"
   );
-  const model = (await (
+  const model = await bodyAs(
+    isShape({
+      annotations: isListOf(
+        isShape({
+          attachment_id: isText,
+          annotation: isShape({
+            htmlAnchor: isOptional(isShape({ tagName: isText })),
+            elementContext: isOptional(isShape({ tag: isText })),
+          }),
+        })
+      ),
+    }),
     await inboxFetch(`/api/inbox/threads/${world.threads.billing}/attachments`)
-  ).json()) as {
-    annotations: {
-      attachment_id: string;
-      annotation: {
-        htmlAnchor?: { tagName: string };
-        elementContext?: { tag: string };
-      };
-    }[];
-  };
-  const pin = model.annotations.find(
-    (a) => a.attachment_id === world.attachments.html
-  )!;
+  );
+  const pin = required(
+    model.annotations.find((a) => a.attachment_id === world.attachments.html)
+  );
   expect(pin.annotation.htmlAnchor?.tagName.toLowerCase()).toBe("button");
   await expect(pane.locator("[data-strip-chip]")).toHaveText("3 annotations");
   await shot("2.4-html-full-screen-marker-pinned");
@@ -724,7 +748,7 @@ const replyChipProblems = async (
   page: Page,
   sentenceMayWrap = false
 ): Promise<string[]> =>
-  await page.evaluate((sentenceMayWrap) => {
+  await page.evaluate((mayWrap) => {
     const box = [
       ...document.querySelectorAll<HTMLElement>("section.ib-pane .ib-rbox"),
     ].find((b) => b.getClientRects().length > 0);
@@ -773,7 +797,7 @@ const replyChipProblems = async (
         drawn.map((rect) => Math.round(rect.top + rect.height / 2))
       );
       const lines = [...tops]
-        .sort((a, b) => a - b)
+        .toSorted((a, b) => a - b)
         .filter((t, i, all) => {
           const prev = all[i - 1];
           return i === 0 || prev === undefined || t - prev > 4;
@@ -781,7 +805,7 @@ const replyChipProblems = async (
       // A label chip ("3 annotations", "1 pick") never breaks; the skip chip is a sentence and may wrap inside itself on a phone.
       if (
         lines.length > 1 &&
-        (!sentenceMayWrap || chip.classList.contains("ib-rchip"))
+        (!mayWrap || chip.classList.contains("ib-rchip"))
       ) {
         problems.push(`"${name}" breaks across ${lines.length} lines`);
       }
@@ -791,8 +815,8 @@ const replyChipProblems = async (
 
 /** Wait until the open reply box keeps its place and size for 150 ms: the layout a new window size settles on. */
 const replyBoxSettled = async (page: Page): Promise<void> => {
-  const rect = () =>
-    page.evaluate(() => {
+  const rect = async () =>
+    await page.evaluate(() => {
       const box = [
         ...document.querySelectorAll<HTMLElement>("section.ib-pane .ib-rbox"),
       ].find((b) => b.getClientRects().length > 0);
@@ -837,9 +861,11 @@ const annotationListProblems = async (
         `the list runs past the window (${Math.round(box.left)} to ${Math.round(box.right)} of ${view})`
       );
     }
-    const close = pop
-      .querySelector('[aria-label="Close the list"]')!
-      .getBoundingClientRect();
+    const closeButton = pop.querySelector('[aria-label="Close the list"]');
+    if (!closeButton) {
+      throw new Error('Missing [aria-label="Close the list"]');
+    }
+    const close = closeButton.getBoundingClientRect();
     if (close.right > view || close.left < 0) {
       out.push("the close button is off screen");
     }
@@ -850,7 +876,10 @@ const annotationListProblems = async (
       if (el.scrollWidth > el.clientWidth + 1 || r.right > box.right + 0.5) {
         out.push(`"${text}" does not wrap inside the list`);
       }
-      if (r.height > Number.parseFloat(getComputedStyle(el).lineHeight) * 1.5) {
+      if (
+        r.height >
+        Number(getComputedStyle(el).lineHeight.replace(/px$/u, "")) * 1.5
+      ) {
         wrapped += 1;
       }
     }
@@ -861,7 +890,7 @@ const annotationListProblems = async (
     }
     return out;
   });
-  if (shotName) {
+  if (hasText(shotName)) {
     await shot(shotName);
   }
   await page.keyboard.press("Escape");
@@ -888,13 +917,13 @@ test("the reply box's chips wrap inside it beside a file, stacked and on a phone
   await expect(pane).toHaveCount(0);
   // The two-pane desktop, a stacked iPad, a narrow window, and phones.
   try {
-    for (const size of [
+    for await (const size of inOrder([
       { width: 1440, height: 900 },
       { width: 810, height: 1080 },
       { width: 900, height: 900 },
       { width: 390, height: 844, phone: true },
       { width: 320, height: 640, phone: true },
-    ]) {
+    ])) {
       await page.setViewportSize({ width: size.width, height: size.height });
       await expect(
         page.locator("section.ib-pane .ib-rbox").filter({ visible: true })
@@ -921,9 +950,13 @@ test("the reply box's chips wrap inside it beside a file, stacked and on a phone
           .locator("section.ib-pane .ib-rfoot > *")
           .evaluateAll((els) =>
             els.map((el) => {
-              const chip = (
-                el.matches(".ib-annchip") ? el.firstElementChild! : el
-              ).getBoundingClientRect();
+              const drawn = el.matches(".ib-annchip")
+                ? el.firstElementChild
+                : el;
+              if (!drawn) {
+                throw new Error("Missing chip");
+              }
+              const chip = drawn.getBoundingClientRect();
               return {
                 top: Math.round(chip.top),
                 height: Math.round(chip.height),
@@ -952,7 +985,9 @@ test("the reply box's chips wrap inside it beside a file, stacked and on a phone
           await shot("2.4h-reply-chips-narrow-box");
         } finally {
           await narrow.evaluate((el) => {
-            el.parentNode?.removeChild(el);
+            if (el instanceof Element) {
+              el.remove();
+            }
           });
         }
       }
@@ -996,7 +1031,7 @@ test("leaving full screen keeps the file beside the thread with ‹ Inbox leadin
   ).toHaveCount(0);
   await expect(nav).toBeHidden();
   await expect(page.locator(".ib-listcol")).toHaveCount(0);
-  const backBox = (await back.boundingBox())!;
+  const backBox = required(await back.boundingBox());
   expect(backBox.x).toBeLessThan(40);
   expect(backBox.y).toBeLessThan(20);
   await shot("2.4b-after-full-screen-back-to-inbox");
@@ -1044,8 +1079,8 @@ test("at 1000 px ‹ Inbox still ends with the list beside the thread: the sideb
     `.ib-listcol .ib-lbody [data-thread-id="${world.threads.billing}"]`
   );
   const live = page.locator("[data-inbox-live]");
-  const sidebarCookie = () =>
-    page.evaluate(
+  const sidebarCookie = async () =>
+    await page.evaluate(
       () =>
         document.cookie
           .split("; ")
@@ -1123,8 +1158,8 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
     .first();
   await expect(node).toBeVisible({ timeout: 30_000 });
   await node.click();
-  const composer = pane.getByRole("textbox").last();
-  await composer.fill(
+  const nodeComposer = pane.getByRole("textbox").last();
+  await nodeComposer.fill(
     "Detect first and ask only when two agents are installed."
   );
   await shot("2.5-diagram-node-comment");
@@ -1132,13 +1167,18 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
   await expect(pane.locator(".ib-apanel")).toContainText(
     "Detect first and ask only when two agents are installed."
   );
-  const model = (await (
+  const model = await bodyAs(
+    isShape({
+      annotations: isListOf(
+        isShape({
+          annotation: isShape({
+            diagramAnchor: isOptional(isShape({ kind: isText, label: isText })),
+          }),
+        })
+      ),
+    }),
     await inboxFetch(`/api/inbox/threads/${world.threads.docs}/attachments`)
-  ).json()) as {
-    annotations: {
-      annotation: { diagramAnchor?: { kind: string; label: string } };
-    }[];
-  };
+  );
   expect(model.annotations[0]?.annotation.diagramAnchor?.kind).toBe("node");
   expect(model.annotations[0]?.annotation.diagramAnchor?.label).toBe(
     "Detect installed agents"
@@ -1219,18 +1259,14 @@ test('the agent edits the plan on disk: the changed line, the annotations surviv
   );
   expect(page.url()).toContain("v=sent");
   // Byte for byte: the sent version is the file as it was, the current one is the edit.
-  expect(
-    await (
-      await inboxFetch(
-        `/api/inbox/attachments/${world.attachments.plan}?version=sent`
-      )
-    ).text()
-  ).toBe(PLAN);
-  expect(
-    await (
-      await inboxFetch(`/api/inbox/attachments/${world.attachments.plan}`)
-    ).text()
-  ).toContain("## Open questions");
+  const sentVersion = await inboxFetch(
+    `/api/inbox/attachments/${world.attachments.plan}?version=sent`
+  );
+  expect(await sentVersion.text()).toBe(PLAN);
+  const currentVersion = await inboxFetch(
+    `/api/inbox/attachments/${world.attachments.plan}`
+  );
+  expect(await currentVersion.text()).toContain("## Open questions");
   await shot("2.2-the-version-it-sent");
   await pane
     .locator("[data-changed-line]")
@@ -1344,7 +1380,7 @@ test("Send carries the picks and then the annotations as feedback; wait_for_repl
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   const reply = await waiting;
   expect(reply.status).toBe("replied");
-  const body = reply.reply.body as string;
+  const { body } = reply.reply;
   // The picks first ...
   expect(body).toContain("Answered 2 questions.");
   expect(body).toContain("Two notes on the files below.");
@@ -1366,9 +1402,10 @@ test("Send carries the picks and then the annotations as feedback; wait_for_repl
   expect(thread.messages.at(-1).body).toBe(body);
   // Sent annotations leave the chip and the tiles.
   await expect(page.locator(".ib-delivered")).toBeVisible();
-  const after = (await (
+  const after = await bodyAs(
+    isShape({ annotations: isListOf(isAnything) }),
     await inboxFetch(`/api/inbox/threads/${world.threads.billing}/attachments`)
-  ).json()) as { annotations: unknown[] };
+  );
   expect(after.annotations).toHaveLength(0);
   await page
     .locator(`[data-attachment-pane="${world.attachments.html}"]`)
@@ -1406,14 +1443,15 @@ test("Settings: the store size counts the sent files; delete thread removes its 
   await expect.poll(bytesOf).toBeLessThan(before);
   const blobsAfter = readdirSync(join(world.dataDir, "inbox", "blobs"));
   expect(blobsAfter).toHaveLength(2);
-  const flowSha = (
-    await world.claude.readThread(world.threads.billing)
-  ).messages[0].attachments.map((a: { sent_sha256: string }) => a.sent_sha256);
-  expect(blobsAfter.sort()).toEqual([...flowSha].sort());
-  expect(
-    (await inboxFetch(`/api/inbox/attachments/${world.attachments.flow}`))
-      .status
-  ).toBe(404);
+  const billingThread = await world.claude.readThread(world.threads.billing);
+  const flowSha = billingThread.messages[0].attachments.map(
+    (a: { sent_sha256: string }) => a.sent_sha256
+  );
+  expect(blobsAfter.toSorted()).toEqual([...flowSha].toSorted());
+  const deletedFlow = await inboxFetch(
+    `/api/inbox/attachments/${world.attachments.flow}`
+  );
+  expect(deletedFlow.status).toBe(404);
   await shot("7.1-settings-after-delete");
 
   // Delete project removes the rest: the billing project and its two blobs.
@@ -1432,10 +1470,11 @@ test("Settings: the store size counts the sent files; delete thread removes its 
   expect(existsSync(join(world.dataDir, "inbox", "projects"))).toBe(true);
 });
 
-test("no page errors along the way", async () => {
-  // The prototype's own probe of the Inbox API is refused by design (its CORS error and the failed load).
-  const probe = (e: string) =>
-    e.includes("from origin 'null' has been blocked by CORS policy") ||
-    e === "Failed to load resource: net::ERR_FAILED";
-  expect(world.errors.filter((e) => !probe(e))).toEqual([]);
+/** The prototype's own probe of the Inbox API is refused by design (its CORS error and the failed load). */
+const isProbeRefusal = (e: string) =>
+  e.includes("from origin 'null' has been blocked by CORS policy") ||
+  e === "Failed to load resource: net::ERR_FAILED";
+
+test("no page errors along the way", () => {
+  expect(world.errors.filter((e) => !isProbeRefusal(e))).toEqual([]);
 });

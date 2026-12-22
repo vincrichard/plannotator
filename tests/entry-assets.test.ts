@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 import { normalizeSource } from "./helpers/source-text";
+
+const { resolve } = nodePath;
 
 const root = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf-8");
@@ -11,6 +13,24 @@ const read = (path: string) => readFileSync(resolve(root, path), "utf-8");
 const expectCode = (path: string, code: string) => {
   expect(normalizeSource(read(path))).toContain(normalizeSource(code));
 };
+
+/** Folders that hold no source of the repo's own. */
+const NOT_SOURCE = new Set(["node_modules", "dist"]);
+
+/** Every source file under `dir` (tests left out), as repository paths. */
+const walk = (dir: string): string[] =>
+  readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      return NOT_SOURCE.has(entry.name) ? [] : walk(path);
+    }
+    return /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
+      ? [path]
+      : [];
+  });
+
+const staticImport = (spec: string) =>
+  new RegExp(`^import\\s+(?!type\\b)[^;]*from\\s+['"]${spec}['"]`, "mu");
 
 describe("review entry assets", () => {
   test.each([
@@ -131,18 +151,7 @@ describe("review entry assets", () => {
   // The built-bundle markers below are the proof; this names the culprit.
   test("the review app imports no diagram engine, not even lazily", () => {
     const diagramModule =
-      /(?:from\s+|import\s*\(?\s*)['"](?:[^'"]*(?:components\/(?:mermaid-block|graphviz-block|diagram-block|viewer)|components\/diagram\/[^'"]*|utils\/(?:mermaid|graphviz|diagram-render)[^'"\/]*)|mermaid|@viz-js\/viz)['"]/u;
-    const walk = (dir: string): string[] =>
-      readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
-        (entry) =>
-          entry.isDirectory()
-            ? entry.name === "node_modules" || entry.name === "dist"
-              ? []
-              : walk(`${dir}/${entry.name}`)
-            : /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
-              ? [`${dir}/${entry.name}`]
-              : []
-      );
+      /(?:from\s+|import\s*\(?\s*)['"](?:[^'"]*(?:components\/(?:mermaid-block|graphviz-block|diagram-block|viewer)|components\/diagram\/[^'"]*|utils\/(?:mermaid|graphviz|diagram-render)[^'"/]*)|mermaid|@viz-js\/viz)['"]/u;
     const offenders = [
       "packages/review-editor",
       "packages/guide-viewer",
@@ -157,8 +166,6 @@ describe("review entry assets", () => {
   // static import graph of the components, otherwise a host's bundler puts
   // them back into every document read and the slots become decoration.
   test("renderer runtimes are not statically imported by the components", () => {
-    const staticImport = (spec: string) =>
-      new RegExp(`^import\\s+(?!type\\b)[^;]*from\\s+['"]${spec}['"]`, "m");
     expect(read("packages/ui/components/blocks/math-block.tsx")).not.toMatch(
       staticImport("katex")
     );
@@ -229,9 +236,9 @@ describe("review entry assets", () => {
   test("the surface forbids every connection and loads nothing from outside", () => {
     const html = read("apps/inbox/surface.html");
     const csp =
-      /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/u.exec(
+      /http-equiv="Content-Security-Policy"\s+content="(?<csp>[^"]+)"/u.exec(
         html
-      )?.[1] ?? "";
+      )?.groups?.csp ?? "";
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("connect-src 'none'");
     expect(
@@ -250,23 +257,12 @@ describe("review entry assets", () => {
   test("the Inbox window mounts the guide viewer only through its dynamic import", () => {
     const heavy =
       /^import\s+(?!type\b)[^;]*from\s+['"](?:@plannotator\/guide-viewer|@plannotator\/review-editor|#guide-reader)[^'"]*['"]/mu;
-    const walk = (dir: string): string[] =>
-      readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
-        (entry) =>
-          entry.isDirectory()
-            ? entry.name === "node_modules"
-              ? []
-              : walk(`${dir}/${entry.name}`)
-            : /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
-              ? [`${dir}/${entry.name}`]
-              : []
-      );
-    const readers = [
+    const readers = new Set([
       "packages/inbox/guide/guide-reader.tsx",
       "packages/inbox/guide/surface-guide-reader.tsx",
-    ];
+    ]);
     const eager = walk("packages/inbox").filter(
-      (path) => !readers.includes(path) && heavy.test(read(path))
+      (path) => !readers.has(path) && heavy.test(read(path))
     );
     expect(eager).toEqual([]);
     expectCode(
@@ -292,17 +288,6 @@ describe("review entry assets", () => {
   test("the Inbox window mounts the search palette only through its dynamic import", () => {
     const palette =
       /^import\s+(?!type\b)[^;]*from\s+['"](?:#search-palette|[^'"]*search\/search-palette(?:\.tsx)?)['"]/mu;
-    const walk = (dir: string): string[] =>
-      readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
-        (entry) =>
-          entry.isDirectory()
-            ? entry.name === "node_modules"
-              ? []
-              : walk(`${dir}/${entry.name}`)
-            : /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
-              ? [`${dir}/${entry.name}`]
-              : []
-      );
     const eager = [...walk("packages/inbox"), ...walk("apps/inbox")].filter(
       (path) => palette.test(read(path))
     );

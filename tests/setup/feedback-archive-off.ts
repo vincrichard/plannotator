@@ -1,7 +1,9 @@
 import { afterAll } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+const { join } = nodePath;
 
 /**
  * Sandbox every test-run store before production modules capture their paths.

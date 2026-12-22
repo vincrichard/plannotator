@@ -22,10 +22,11 @@ export const stripComments = (text: string): string => {
   let quote: string | null = null;
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
-    if (quote) {
+    if (quote !== null) {
       out += c;
       if (c === "\\" && i + 1 < text.length) {
-        out += text[++i];
+        i += 1;
+        out += text[i];
       } else if (c === quote) {
         quote = null;
       }
@@ -64,7 +65,7 @@ export const callArgs = (text: string, open: number): string[] => {
   let quote: string | null = null;
   for (let i = open; i < text.length; i += 1) {
     const c = text[i];
-    if (quote) {
+    if (quote !== null) {
       if (c === "\\") {
         i += 1;
       } else if (c === quote) {
@@ -99,7 +100,9 @@ export const HANDLES_INBOX =
 
 /** The raw line, or the one above it, carries the own-child mark. */
 const ownChild = (raw: string[], line: number): boolean =>
-  [raw[line - 1], raw[line - 2]].some((l) => l?.includes(OWN_CHILD_MARK));
+  [raw[line - 1], raw[line - 2]].some(
+    (l) => l?.includes(OWN_CHILD_MARK) === true
+  );
 
 /**
  * Signals in a file that handles Inbox processes: `process.kill` with any
@@ -166,7 +169,7 @@ export const homePathFindings = (source: string): string[] => {
     );
   const sameLine = new RegExp(
     `${HOME_EXPR}[^\\n]*?["'\`/\\\\]${DOT_PLANNOTATOR}`,
-    "g"
+    "gu"
   );
   for (const m of text.matchAll(sameLine)) {
     add(m.index, m[0]);
@@ -175,7 +178,7 @@ export const homePathFindings = (source: string): string[] => {
     ...text.matchAll(
       new RegExp(
         `\\b(?:const|let|var)\\s+(\\w+)\\s*(?::\\s*string\\s*)?=\\s*${HOME_EXPR}`,
-        "g"
+        "gu"
       )
     ),
   ].map((m) => m[1]);
@@ -186,7 +189,7 @@ export const homePathFindings = (source: string): string[] => {
   for (const m of text.matchAll(
     new RegExp(
       `\\b(?:join|resolve)\\(\\s*${home}\\s*,\\s*["'\`]${DOT_PLANNOTATOR}`,
-      "g"
+      "gu"
     )
   )) {
     add(m.index, m[0]);
@@ -195,7 +198,7 @@ export const homePathFindings = (source: string): string[] => {
     for (const m of text.matchAll(
       new RegExp(
         `\\$\\{\\s*(?:${names.join("|")})\\s*\\}[/\\\\]${DOT_PLANNOTATOR}`,
-        "g"
+        "gu"
       )
     )) {
       add(m.index, m[0]);
@@ -204,7 +207,7 @@ export const homePathFindings = (source: string): string[] => {
   // The literal, where it is used as a path (a data dir, an fs or path call), not shown as text.
   const literalAsPath = new RegExp(
     `(?:PLANNOTATOR_DATA_DIR|dataDir|data-dir|\\b(?:join|resolve|readFileSync|writeFileSync|appendFileSync|rmSync|mkdirSync|existsSync|readdirSync|statSync|realpathSync|spawn|spawnSync|execSync)\\b)[^\\n]*["'\`]~[/\\\\]${DOT_PLANNOTATOR}`,
-    "g"
+    "gu"
   );
   for (const m of text.matchAll(literalAsPath)) {
     add(m.index, m[0]);
@@ -221,7 +224,7 @@ export const homePathFindings = (source: string): string[] => {
 };
 
 /** The agents' own folders the Inbox writes to (packages/server/inbox-agents.ts, its notes). */
-const AGENT_DIR = String.raw`(?:\.claude|\.codex|\.gemini|\.cursor|\.kiro|\.pi|\.vibe|\.copilot|\.config["'\`]?\s*,\s*["'\`](?:opencode|amp|devin|Claude)|\.config[/\\](?:opencode|amp|devin|Claude)|Library[/\\]Application Support[/\\]Claude|Library["'\`]\s*,\s*["'\`]Application Support)(?![\w.-])`;
+const AGENT_DIR = String.raw`(?:\.claude|\.codex|\.gemini|\.cursor|\.kiro|\.pi|\.vibe|\.copilot|\.config["'\x60]?\s*,\s*["'\x60](?:opencode|amp|devin|Claude)|\.config[/\\](?:opencode|amp|devin|Claude)|Library[/\\]Application Support[/\\]Claude|Library["'\x60]\s*,\s*["'\x60]Application Support)(?![\w.-])`;
 
 /**
  * A path from the real home directory to an agent's own folder (`~/.codex`,
@@ -238,7 +241,7 @@ export const agentHomeFindings = (source: string): string[] => {
       `${lineOf(text, index)}: ${what.replaceAll(/\s+/gu, " ").trim()}`
     );
   for (const m of text.matchAll(
-    new RegExp(`${HOME_EXPR}[^\\n]*?["'\`/\\\\]${AGENT_DIR}`, "g")
+    new RegExp(`${HOME_EXPR}[^\\n]*?["'\`/\\\\]${AGENT_DIR}`, "gu")
   )) {
     add(m.index, m[0]);
   }
@@ -246,7 +249,7 @@ export const agentHomeFindings = (source: string): string[] => {
     ...text.matchAll(
       new RegExp(
         `\\b(?:const|let|var)\\s+(\\w+)\\s*(?::\\s*string\\s*)?=\\s*${HOME_EXPR}`,
-        "g"
+        "gu"
       )
     ),
   ].map((m) => m[1]);
@@ -257,14 +260,14 @@ export const agentHomeFindings = (source: string): string[] => {
   for (const m of text.matchAll(
     new RegExp(
       `\\b(?:join|resolve)\\(\\s*${home}\\s*,\\s*["'\`]${AGENT_DIR}`,
-      "g"
+      "gu"
     )
   )) {
     add(m.index, m[0]);
   }
   const literalAsPath = new RegExp(
     `\\b(?:join|resolve|readFileSync|writeFileSync|appendFileSync|rmSync|mkdirSync|existsSync|readdirSync|statSync|realpathSync|symlinkSync)\\b[^\\n]*["'\`]~[/\\\\]${AGENT_DIR}`,
-    "g"
+    "gu"
   );
   for (const m of text.matchAll(literalAsPath)) {
     add(m.index, m[0]);
@@ -287,7 +290,7 @@ export const agentHomeFindings = (source: string): string[] => {
 export const agentConnectFindings = (source: string): string[] => {
   const text = stripComments(source);
   if (
-    /\b(?:agentEnvironment|environment)\s*:|createAgentEnvironmentFor\b|PLANNOTATOR_INBOX_CONNECT["'\`]?\s*:\s*["'\`]0/.test(
+    /\b(?:agentEnvironment|environment)\s*:|createAgentEnvironmentFor\b|PLANNOTATOR_INBOX_CONNECT["'`]?\s*:\s*["'`]0/u.test(
       text
     )
   ) {

@@ -26,7 +26,8 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -37,13 +38,24 @@ import {
   seedWorstCase,
 } from "../../scripts/inbox-worst-case";
 import type { WorstCaseWorld } from "../../scripts/inbox-worst-case";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  fetchAs,
+  isListOf,
+  isShape,
+  isText,
+  required,
+} from "../helpers/values";
 import {
   inboxScratch,
   rememberInboxOf,
   removeInboxScratch,
 } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -104,9 +116,10 @@ test.beforeAll(async () => {
   expect(started.status, started.stderr).toBe(0);
   rememberInboxOf(dataDir);
   const url = started.stdout.trim().replace(/\/+$/u, "");
-  const projects = (await (
-    await fetch(`${url}/api/inbox/projects`)
-  ).json()) as { projects: { id: string; root: string }[] };
+  const projects = await fetchAs(
+    isShape({ projects: isListOf(isShape({ id: isText, root: isText })) }),
+    `${url}/api/inbox/projects`
+  );
   const ids = Object.fromEntries(
     Object.entries(seed.projects).map(([role, path]) => [
       role,
@@ -138,8 +151,8 @@ const open = async (
 ): Promise<{ context: BrowserContext; page: Page }> => {
   const context = await browser.newContext({
     viewport: { width: w.width, height: w.height },
-    isMobile: !!w.touch,
-    hasTouch: !!w.touch,
+    isMobile: w.touch === true,
+    hasTouch: w.touch === true,
     deviceScaleFactor: 1,
     reducedMotion: "reduce",
     colorScheme,
@@ -157,10 +170,29 @@ const shapes = async (page: Page): Promise<string[]> =>
     const out: string[] = [];
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const scroller = document.scrollingElement!;
+    const scroller = document.scrollingElement;
+    if (!scroller) {
+      throw new Error("Missing scrollingElement");
+    }
     if (scroller.scrollWidth > W + 1) {
       out.push(`the page is ${scroller.scrollWidth}px wide in a ${W}px window`);
     }
+    // Drawn past the window, and not clipped by a box of its own (a name cut with "…" is clipped by its cell).
+    const isClipped = (el: HTMLElement): boolean => {
+      for (
+        let up = el.parentElement;
+        up && !up.classList.contains("ib-shell");
+        up = up.parentElement
+      ) {
+        if (
+          getComputedStyle(up).overflowX !== "visible" &&
+          up.getBoundingClientRect().right <= W + 1
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
     for (const el of document.querySelectorAll<HTMLElement>(".pn-inbox *")) {
       const style = getComputedStyle(el);
       if (style.position === "fixed" || style.position === "absolute") {
@@ -177,22 +209,7 @@ const shapes = async (page: Page): Promise<string[]> =>
       ) {
         continue;
       }
-      // Drawn past the window, and not clipped by a box of its own (a name cut with "…" is clipped by its cell).
-      let clipped = false;
-      for (
-        let up = el.parentElement;
-        up && !up.classList.contains("ib-shell");
-        up = up.parentElement
-      ) {
-        if (
-          getComputedStyle(up).overflowX !== "visible" &&
-          up.getBoundingClientRect().right <= W + 1
-        ) {
-          clipped = true;
-          break;
-        }
-      }
-      if (r.right > W + 1 && !clipped && el.closest(".ib-shell")) {
+      if (r.right > W + 1 && !isClipped(el) && el.closest(".ib-shell")) {
         out.push(
           `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join(".")} reaches ${Math.round(r.right)} in a ${W}px window`
         );
@@ -223,15 +240,9 @@ const shot = async (page: Page, name: string): Promise<void> => {
   await page.screenshot({ path: join(proofDir, `${name}.png`) });
 };
 
-// Every width in light, and the widest and a phone in dark too.
-for (const [w, scheme] of [
-  ...WIDTHS.map((w) => [w, "light"] as const),
-  [WIDTHS[0], "dark"] as const,
-  [WIDTHS[4], "dark"] as const,
-]) {
-  test(`${w.name}${scheme === "dark" ? " dark" : ""}: the list, a thread with files, a message table, Decisions and Settings hold their shapes`, async ({
-    browser,
-  }) => {
+const holdsItsShapes =
+  (w: Width, scheme: "light" | "dark") =>
+  async ({ browser }: { browser: Browser }) => {
     const { context, page } = await open(browser, w, "", scheme);
     try {
       // The list, and the real project names (rows 1 to 5).
@@ -246,13 +257,10 @@ for (const [w, scheme] of [
         .locator("section.ib-pane .ib-atts.ib-tiles")
         .last()
         .locator(".ib-att-t");
-      const heights = new Set(
-        (
-          await tiles.evaluateAll((els) =>
-            els.map((el) => Math.round(el.getBoundingClientRect().height))
-          )
-        ).filter((h) => h > 0)
+      const measured = await tiles.evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().height))
       );
+      const heights = new Set(measured.filter((h) => h > 0));
       expect([...heights], "tiles in one grid have one height").toHaveLength(1);
       await expect(
         page
@@ -274,7 +282,7 @@ for (const [w, scheme] of [
       expect(cell, "a table cell keeps a word whole").toBeGreaterThan(40);
       const img = page.locator("section.ib-pane .ib-body img[data-ib-tall]");
       await expect(img).toHaveCount(1);
-      expect((await img.boundingBox())!.height).toBeLessThanOrEqual(481);
+      expect(required(await img.boundingBox()).height).toBeLessThanOrEqual(481);
       await shot(page, `${w.name}-${scheme}-kitchen`);
       // Decisions: the text column keeps a readable width (row 62) and a long decision three lines (row 63).
       await page.goto(`${world.url}/#decisions=${world.ids.billing}`);
@@ -287,12 +295,12 @@ for (const [w, scheme] of [
         })
         .first();
       expect(
-        (await text.boundingBox())!.width,
+        required(await text.boundingBox()).width,
         "a decision has room to read"
       ).toBeGreaterThan(Math.min(260, w.width - 140));
       expect(LONG_DECISION.length).toBe(2000);
       expect(
-        (await text.boundingBox())!.height,
+        required(await text.boundingBox()).height,
         "a long decision shows three lines"
       ).toBeLessThan(80);
       await shot(page, `${w.name}-${scheme}-decisions`);
@@ -305,11 +313,16 @@ for (const [w, scheme] of [
         .click();
       await page.waitForTimeout(300);
       expect(await shapes(page)).toEqual([]);
-      const table = await page.locator(".ib-stbl").evaluate((el) => ({
-        table: el.getBoundingClientRect().right,
-        card: (el.closest(".ib-card") ??
-          el.parentElement)!.getBoundingClientRect().right,
-      }));
+      const table = await page.locator(".ib-stbl").evaluate((el) => {
+        const element = el.closest(".ib-card") ?? el.parentElement;
+        if (!element) {
+          throw new Error("Missing element");
+        }
+        return {
+          table: el.getBoundingClientRect().right,
+          card: element.getBoundingClientRect().right,
+        };
+      });
       expect(table.table).toBeLessThanOrEqual(table.card + 1);
       await shot(page, `${w.name}-${scheme}-storage`);
       await page.goto(`${world.url}/#settings/archived`);
@@ -321,9 +334,13 @@ for (const [w, scheme] of [
         .first()
         .evaluate((el) => {
           const r = el.getBoundingClientRect();
-          const b = el
-            .querySelector("[data-archived-unarchive]")!
-            .getBoundingClientRect();
+          const archivedUnarchive = el.querySelector(
+            "[data-archived-unarchive]"
+          );
+          if (!archivedUnarchive) {
+            throw new Error("Missing [data-archived-unarchive]");
+          }
+          const b = archivedUnarchive.getBoundingClientRect();
           return { rowTop: r.top, rowBottom: r.bottom, button: b.top };
         });
       expect(
@@ -334,7 +351,18 @@ for (const [w, scheme] of [
     } finally {
       await context.close();
     }
-  });
+  };
+
+// Every width in light, and the widest and a phone in dark too.
+for (const [w, scheme] of [
+  ...WIDTHS.map((width) => [width, "light"] as const),
+  [WIDTHS[0], "dark"] as const,
+  [WIDTHS[4], "dark"] as const,
+]) {
+  test(
+    `${w.name}${scheme === "dark" ? " dark" : ""}: the list, a thread with files, a message table, Decisions and Settings hold their shapes`,
+    holdsItsShapes(w, scheme)
+  );
 }
 
 test('the names: real folder names, a parent folder for two "api", days and years, hover text on what is cut', async ({
@@ -371,7 +399,7 @@ test('the names: real folder names, a parent folder for two "api", days and year
     );
     await expect(
       page.locator(`[data-thread-id="${world.seed.threads.lastYear}"] .ib-t`)
-    ).toHaveText(new RegExp(`, ${new Date().getFullYear() - 1}$`));
+    ).toHaveText(new RegExp(`, ${new Date().getFullYear() - 1}$`, "u"));
     // No subject is cut inside a character (row 26).
     for (const subject of await page
       .locator(".ib-lbody .ib-st")
@@ -404,7 +432,9 @@ test('the names: real folder names, a parent folder for two "api", days and year
       `${world.url}/#project=${world.ids.long}&thread=${world.seed.threads.multiDay}`
     );
     await page.waitForSelector("section.ib-pane");
-    expect((await page.locator(".ib-lhead").boundingBox())!.height).toBe(60);
+    expect(required(await page.locator(".ib-lhead").boundingBox()).height).toBe(
+      60
+    );
     // Yesterday's message says its day (row 10).
     await expect(
       page.locator("section.ib-pane :is(.ib-tm, .ib-fl-tm)").first()
@@ -418,13 +448,11 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
   browser,
 }) => {
   // The session that asked counts as live for a minute after the Inbox starts.
-  await new Promise((r) => {
-    setTimeout(r, Math.max(0, world.startedAt + 70_000 - Date.now()));
-  });
-  for (const [w, thread] of [
+  await sleep(Math.max(0, world.startedAt + 70_000 - Date.now()));
+  for await (const [w, thread] of inOrder([
     [WIDTHS[2], world.seed.threads.ended],
     [WIDTHS[6], world.seed.threads.ended2],
-  ] as const) {
+  ] as const)) {
     const { context, page } = await open(browser, w, `thread=${thread}`);
     try {
       await page.waitForSelector("section.ib-pane");
@@ -440,7 +468,9 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
       await page.locator(".ib-route .ib-more").click();
       await page.waitForTimeout(300);
       // Send stays in the window (row 6).
-      const send = (await page.locator("[data-route-send]").boundingBox())!;
+      const send = required(
+        await page.locator("[data-route-send]").boundingBox()
+      );
       expect(send.y + send.height).toBeLessThanOrEqual(w.height);
       expect(await shapes(page)).toEqual([]);
       await shot(page, `chooser-${w.name}`);
@@ -465,7 +495,7 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
     await page.locator("[data-new-message]").click();
     const picker = page.locator("[data-session-picker]");
     await expect(picker).toBeVisible();
-    expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    expect(required(await picker.boundingBox()).y).toBeGreaterThanOrEqual(0);
     await shot(page, "new-message-1024");
   } finally {
     await context.close();
@@ -507,9 +537,17 @@ test("a long file name never widens the window: the stepping guard, the header (
       .locator("[data-guard-discard] .ib-gto")
       .evaluate((el) => {
         const words = document.createRange();
-        words.selectNodeContents(el.firstChild!);
+        const firstNode = el.firstChild;
+        if (!firstNode) {
+          throw new Error("Missing firstChild");
+        }
+        words.selectNodeContents(firstNode);
+        const fname = el.querySelector(".ib-fname");
+        if (!fname) {
+          throw new Error("Missing .ib-fname");
+        }
         return (
-          el.querySelector(".ib-fname")!.getBoundingClientRect().left -
+          fname.getBoundingClientRect().left -
           words.getBoundingClientRect().right
         );
       });
@@ -531,8 +569,8 @@ test("message HTML keeps its own alignment; an Arabic paragraph reads right to l
   try {
     await page.waitForSelector("section.ib-pane .ib-body p");
     /** Where a paragraph's text sits in its box: the gap left and right of the text's own extent. */
-    const placement = (match: string) =>
-      page
+    const placement = async (match: string) =>
+      await page
         .locator("section.ib-pane .ib-body p", { hasText: match })
         .first()
         .evaluate((p) => {
@@ -542,17 +580,22 @@ test("message HTML keeps its own alignment; an Arabic paragraph reads right to l
           const box = p.getBoundingClientRect();
           const style = getComputedStyle(p);
           return {
-            left: text.left - box.left - Number.parseFloat(style.paddingLeft),
+            left:
+              text.left -
+              box.left -
+              Number(style.paddingLeft.replace(/px$/u, "")),
             right:
-              box.right - Number.parseFloat(style.paddingRight) - text.right,
+              box.right -
+              Number(style.paddingRight.replace(/px$/u, "")) -
+              text.right,
             align: style.textAlign,
           };
         });
     // `<p align="center">` and a `<p>` inside `<div align="center">`: centred, as the message's HTML says.
-    for (const match of [
+    for await (const match of inOrder([
       "Centered by its own attribute.",
       "Centered by its parent.",
-    ]) {
+    ])) {
       const at = await placement(match);
       expect(at.align, match).toMatch(/center/u);
       expect(Math.abs(at.left - at.right), match).toBeLessThan(4);
@@ -598,7 +641,10 @@ test("a file name cut in two copies whole, and reads whole to a screen reader (r
     const copied = await tile.locator(".ib-fname").evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
-      const selection = document.getSelection()!;
+      const selection = document.getSelection();
+      if (!selection) {
+        throw new Error("Missing selection");
+      }
       selection.removeAllRanges();
       selection.addRange(range);
       const data = new DataTransfer();
@@ -631,9 +677,10 @@ const openFile = async (
   thread: string,
   name: string
 ): Promise<void> => {
-  const model = (await (
-    await fetch(`${world.url}/api/inbox/threads/${thread}/attachments`)
-  ).json()) as { attachments: { id: string; name: string }[] };
+  const model = await fetchAs(
+    isShape({ attachments: isListOf(isShape({ id: isText, name: isText })) }),
+    `${world.url}/api/inbox/threads/${thread}/attachments`
+  );
   const id = model.attachments.find((a) => a.name === name)?.id;
   expect(id, `${name} is attached in ${thread}`).toBeTruthy();
   await page.goto(`${world.url}/#thread=${thread}&file=${id}`);
@@ -643,10 +690,9 @@ const openFile = async (
   await page.waitForTimeout(500);
 };
 
-for (const width of [920, 1024, 1180, 1280]) {
-  test(`${width}: a file beside the thread keeps a readable column; the comments fold into a button below 1280 (rows 45 to 47, 50)`, async ({
-    browser,
-  }) => {
+const keepsAReadableColumn =
+  (width: number) =>
+  async ({ browser }: { browser: Browser }) => {
     const { context, page } = await open(browser, {
       name: String(width),
       width,
@@ -662,8 +708,8 @@ for (const width of [920, 1024, 1180, 1280]) {
       await expect(view).toHaveClass(
         folded ? /\bib-fold\b/u : /^(?!.*\bib-fold\b)/u
       );
-      const pane = (await view.boundingBox())!;
-      const doc = (await view.locator(".ib-docarea").boundingBox())!;
+      const pane = required(await view.boundingBox());
+      const doc = required(await view.locator(".ib-docarea").boundingBox());
       if (folded) {
         // The file takes the whole pane; the panel opens over it from the header's button, and closes.
         expect(doc.width).toBeGreaterThan(pane.width - 4);
@@ -674,10 +720,10 @@ for (const width of [920, 1024, 1180, 1280]) {
         await expect(view.locator(".ib-apanel")).toBeVisible();
         await expect(view.locator(".ib-apanel")).toHaveAttribute(
           "id",
-          (await button.getAttribute("aria-controls"))!
+          required(await button.getAttribute("aria-controls"))
         );
         expect(
-          (await view.locator(".ib-apanel").boundingBox())!.width
+          required(await view.locator(".ib-apanel").boundingBox()).width
         ).toBeLessThanOrEqual(301);
         await shot(page, `fold-${width}-sheet`);
         // Its close, and Escape from inside it, close it and give focus back to the button.
@@ -704,13 +750,15 @@ for (const width of [920, 1024, 1180, 1280]) {
       // A markdown file: the viewer's Global comment never sits on the toolstrip (row 46).
       await openFile(page, world.seed.threads.files, world.seed.files.changed);
       await page.waitForSelector("section.ib-view .ib-toolstrip");
-      const strip = (await page
-        .locator("section.ib-view .ib-toolstrip")
-        .boundingBox())!;
-      const actions = (await page
-        .locator("section.ib-view [data-sticky-actions]")
-        .first()
-        .boundingBox())!;
+      const strip = required(
+        await page.locator("section.ib-view .ib-toolstrip").boundingBox()
+      );
+      const actions = required(
+        await page
+          .locator("section.ib-view [data-sticky-actions]")
+          .first()
+          .boundingBox()
+      );
       const overlaps =
         strip.x < actions.x + actions.width &&
         actions.x < strip.x + strip.width &&
@@ -723,9 +771,11 @@ for (const width of [920, 1024, 1180, 1280]) {
       await page.waitForSelector("section.ib-view [data-download-card]");
       await expect(page.locator("section.ib-view .ib-apanel")).toBeHidden();
       expect(
-        (await page
-          .locator("section.ib-view [data-download-card] .ib-att-text")
-          .boundingBox())!.width
+        required(
+          await page
+            .locator("section.ib-view [data-download-card] .ib-att-text")
+            .boundingBox()
+        ).width
       ).toBeGreaterThan(200);
       await shot(page, `fold-${width}-pdf`);
 
@@ -736,13 +786,15 @@ for (const width of [920, 1024, 1180, 1280]) {
         .click();
       await page.waitForTimeout(300);
       expect(await shapes(page)).toEqual([]);
-      const reply = (await page
-        .locator("section.ib-view .ib-vfoot")
-        .getByRole("button", { name: "Write the reply" })
-        .boundingBox())!;
-      const foot = (await page
-        .locator("section.ib-view .ib-vfoot")
-        .boundingBox())!;
+      const reply = required(
+        await page
+          .locator("section.ib-view .ib-vfoot")
+          .getByRole("button", { name: "Write the reply" })
+          .boundingBox()
+      );
+      const foot = required(
+        await page.locator("section.ib-view .ib-vfoot").boundingBox()
+      );
       expect(reply.x + reply.width).toBeLessThanOrEqual(
         foot.x + foot.width + 1
       );
@@ -750,13 +802,19 @@ for (const width of [920, 1024, 1180, 1280]) {
     } finally {
       await context.close();
     }
-  });
+  };
+
+for (const width of [920, 1024, 1180, 1280]) {
+  test(
+    `${width}: a file beside the thread keeps a readable column; the comments fold into a button below 1280 (rows 45 to 47, 50)`,
+    keepsAReadableColumn(width)
+  );
 }
 
 test("a guided review at 1024 and 900 keeps its diffs readable, with its comments a button away (row 48)", async ({
   browser,
 }) => {
-  for (const width of [900, 1024, 1440]) {
+  for await (const width of inOrder([900, 1024, 1440])) {
     // The guide rides the thread's first message, whose id is the thread's.
     const { context, page } = await open(
       browser,
@@ -773,14 +831,14 @@ test("a guided review at 1024 and 900 keeps its diffs readable, with its comment
       if (width < 1280) {
         await expect(viewer).toHaveClass(/\bib-fold\b/u);
         expect(
-          (await viewer.locator(".ib-gbody").boundingBox())!.width
+          required(await viewer.locator(".ib-gbody").boundingBox()).width
         ).toBeGreaterThan(width - 260);
         const button = viewer.locator("[data-guide-comments-sheet]");
         await button.click();
         await expect(viewer.locator(".ib-gpanel")).toBeVisible();
         await expect(viewer.locator(".ib-gpanel")).toHaveAttribute(
           "id",
-          (await button.getAttribute("aria-controls"))!
+          required(await button.getAttribute("aria-controls"))
         );
         await shot(page, `guide-${width}-sheet`);
         await viewer
@@ -826,7 +884,7 @@ test("a panorama keeps a readable height, a 1×1 image stays one pixel, a minifi
       .locator(`section.ib-pane [data-gallery-image] .ib-gal-frame.ib-wide`)
       .first();
     expect(
-      (await frame.boundingBox())!.height,
+      required(await frame.boundingBox()).height,
       "a panorama is not a sliver"
     ).toBeGreaterThanOrEqual(120);
     const dot = await page
@@ -859,10 +917,16 @@ test("a panorama keeps a readable height, a 1×1 image stays one pixel, a minifi
     await page.waitForTimeout(500);
     const stage = await page
       .locator("section.ib-view .ib-imgstage")
-      .evaluate((el) => ({
-        scrolls: el.scrollWidth > el.clientWidth,
-        height: el.querySelector("img")!.getBoundingClientRect().height,
-      }));
+      .evaluate((el) => {
+        const image = el.querySelector("img");
+        if (!image) {
+          throw new Error("Missing img");
+        }
+        return {
+          scrolls: el.scrollWidth > el.clientWidth,
+          height: image.getBoundingClientRect().height,
+        };
+      });
     expect(stage.scrolls).toBe(true);
     expect(stage.height).toBeGreaterThanOrEqual(120);
     await shot(page, "pano-viewer-1440");
@@ -874,12 +938,11 @@ test("a panorama keeps a readable height, a 1×1 image stays one pixel, a minifi
     await page.waitForTimeout(1000);
     const wraps = await page
       .locator("section.ib-view [data-code-view] diffs-container")
-      .evaluate((host) => {
-        const root = (host as HTMLElement).shadowRoot ?? host;
+      .evaluate((host: HTMLElement) => {
+        const root = host.shadowRoot ?? host;
         return (
-          root
-            .querySelector("[data-overflow]")
-            ?.getAttribute("data-overflow") ?? "none"
+          root.querySelector<HTMLElement>("[data-overflow]")?.dataset
+            .overflow ?? "none"
         );
       });
     expect(wraps).toBe("wrap");

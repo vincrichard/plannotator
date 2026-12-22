@@ -28,17 +28,34 @@
  * `machine.json` below); the seed is the same.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { startInboxServer } from "../../packages/server/inbox";
 import { recordInboxAttachments } from "../../packages/shared/inbox/attachments";
 import { writeUpdateState } from "../../packages/shared/update-check";
+import { stepsWhile } from "./in-order";
 import { refuseRealDataDir } from "./real-data-dir";
+import {
+  hasText,
+  isFlag,
+  isOptional,
+  isShape,
+  isText,
+  parseAs,
+  required,
+} from "./values";
+
+const { join } = nodePath;
 
 const [dataDir, projectsDir, countArg, extra] = process.argv.slice(2);
 const withNews = extra === "news";
 const count = Number(countArg ?? "1");
-if (!dataDir || !projectsDir || !Number.isInteger(count) || count < 1) {
+if (
+  !hasText(dataDir) ||
+  !hasText(projectsDir) ||
+  !Number.isInteger(count) ||
+  count < 1
+) {
   process.stderr.write(
     "usage: inbox-dom-server.ts <data dir> <projects dir> <count>\n"
   );
@@ -81,6 +98,23 @@ const WAITING = [
   ":::",
 ].join("\n");
 
+const isFirewall = (
+  value: unknown
+): value is "off" | "on" | "block_all" | "unknown" =>
+  value === "off" ||
+  value === "on" ||
+  value === "block_all" ||
+  value === "unknown";
+const isMachine = isShape({
+  backend: isOptional(isText),
+  tsMissing: isOptional(isFlag),
+  serveFails: isOptional(isFlag),
+  noAddress: isOptional(isFlag),
+  noOpenssl: isOptional(isFlag),
+  noBonjour: isOptional(isFlag),
+  firewall: isOptional(isFirewall),
+});
+
 /**
  * With a fourth argument `phones`: the Inbox serves phones, with Tailscale and
  * step 1's checks scripted from `<data dir>/machine.json`, read on every call
@@ -89,19 +123,21 @@ const WAITING = [
  * `tailscale`, `openssl` or system tools. The serve mappings it records are
  * real loopback ports: the tailnet's door listener answers on them.
  */
-const machine = (): Record<string, any> => {
+const machine = () => {
+  let text = "{}";
   try {
-    return JSON.parse(readFileSync(join(dataDir, "machine.json"), "utf-8"));
+    text = readFileSync(join(dataDir, "machine.json"), "utf-8");
   } catch {
-    return {};
+    // No machine.json: the defaults below.
   }
+  return parseAs(isMachine, text);
 };
 const serve = new Map<number, string>();
 const phonesMode = extra === "phones";
+const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const tailscale = (args: string[]) => {
   const m = machine();
-  const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-  if (m.tsMissing) {
+  if (m.tsMissing === true) {
     return {
       error: Object.assign(new Error("spawn tailscale ENOENT"), {
         code: "ENOENT",
@@ -136,29 +172,30 @@ const tailscale = (args: string[]) => {
     );
     return ok(JSON.stringify({ TCP, Web }));
   }
-  const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
+  const httpsPort = Number(
+    /--https=(?<port>\d+)/u.exec(args.join(" "))?.groups?.port
+  );
   if (args.includes("off")) {
     serve.delete(httpsPort);
     return ok();
   }
-  if (m.serveFails) {
+  if (m.serveFails === true) {
     return { status: 1, stdout: "", stderr: "Tailscale is stopped." };
   }
-  serve.set(httpsPort, args.at(-1)!);
+  serve.set(httpsPort, required(args.at(-1)));
   return ok(
     `Available within your tailnet:\n\nhttps://macbook.tail0000.ts.net:${httpsPort}/\n`
   );
 };
 const pairingProbes = {
-  lanAddress: () => (machine().noAddress ? null : "192.168.1.42"),
-  network: () => (machine().noAddress ? null : "Ramos Home"),
+  lanAddress: () => (machine().noAddress === true ? null : "192.168.1.42"),
+  network: () => (machine().noAddress === true ? null : "Ramos Home"),
   which: (command: string) =>
-    (command === "openssl" && machine().noOpenssl) ||
-    (command !== "openssl" && machine().noBonjour)
+    (command === "openssl" && machine().noOpenssl === true) ||
+    (command !== "openssl" && machine().noBonjour === true)
       ? null
       : `/usr/bin/${command}`,
-  firewall: () =>
-    (machine().firewall ?? "off") as "off" | "on" | "block_all" | "unknown",
+  firewall: () => machine().firewall ?? "off",
 };
 /**
  * With a fourth argument `whats-new`: this Inbox is 0.28.19 and the one before
@@ -173,17 +210,19 @@ if (whatsNewMode) {
     hostname: "127.0.0.1",
     port: 0,
     fetch(req) {
-      const path = new URL(req.url).pathname;
+      const { pathname: path } = new URL(req.url);
       if (path.endsWith("/releases/latest")) {
         return Response.json({ tag_name: "v0.28.19", body: "" });
       }
-      const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/u.exec(path);
-      if (!m) {
+      const version = /\/releases\/tags\/v(?<version>\d+\.\d+\.\d+)$/u.exec(
+        path
+      )?.groups?.version;
+      if (version === undefined) {
         return new Response("not found", { status: 404 });
       }
       return Response.json({
-        tag_name: `v${m[1]}`,
-        body: `## What's New in v${m[1]}\n\nWhat ${m[1]} brings to the Inbox.\n\n## Install / Update\n`,
+        tag_name: `v${version}`,
+        body: `## What's New in v${version}\n\nWhat ${version} brings to the Inbox.\n\n## Install / Update\n`,
       });
     },
   });
@@ -219,7 +258,7 @@ interface World {
   news: string[];
 }
 const worlds: World[] = [];
-for (let i = 0; i < count; i += 1) {
+for await (const i of stepsWhile((step) => step < count)) {
   const root = join(projectsDir, `billing-${i}`);
   mkdirSync(root, { recursive: true });
   const project = store.ensureProject({ name: `billing-${i}`, root });
@@ -277,7 +316,7 @@ for (let i = 0; i < count; i += 1) {
     body: "Update: the help center builds now.",
     reply_to: picked.id,
   }).message;
-  const question = store.questionsOf(picked.id)[0];
+  const [question] = store.questionsOf(picked.id);
   if (!question) {
     throw new Error("Expected question on picked message");
   }
@@ -361,7 +400,7 @@ for (let i = 0; i < count; i += 1) {
       ids: Object.fromEntries([...three, ...one].map((a) => [a.name, a.id])),
     };
   }
-  const firstAttachment = attachments[0];
+  const [firstAttachment] = attachments;
   if (!firstAttachment) {
     throw new Error("Expected recorded attachment");
   }
@@ -398,14 +437,19 @@ process.stdout.write(`${JSON.stringify({ port: server.port, worlds })}\n`);
 // An agent writing while a test runs.
 void (async () => {
   for await (const line of console) {
-    const command = JSON.parse(line) as {
-      send?: {
-        project: string;
-        session: string;
-        body: string;
-        reply_to?: string;
-      };
-    };
+    const command = parseAs(
+      isShape({
+        send: isOptional(
+          isShape({
+            project: isText,
+            session: isText,
+            body: isText,
+            reply_to: isOptional(isText),
+          })
+        ),
+      }),
+      line
+    );
     if (!command.send) {
       continue;
     }
@@ -419,7 +463,7 @@ void (async () => {
         name: "Claude Code",
       },
       body,
-      ...(reply_to ? { reply_to } : {}),
+      ...(hasText(reply_to) ? { reply_to } : {}),
     });
     process.stdout.write(`${JSON.stringify({ sent: sent.message.id })}\n`);
   }

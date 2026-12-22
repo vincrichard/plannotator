@@ -12,6 +12,7 @@
 
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -23,13 +24,19 @@ import {
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
 
+import { stepsWhile } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import { checked, isNumber, isShape, required } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const entry = join(repo, "apps/hook/server/index.ts");
 const proofDir = join(
   resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, ".local/proof")),
@@ -89,12 +96,12 @@ test.beforeAll(async () => {
   installer = createServer((_req, res) => {
     res.end(`printf '%s\\n' "$@" > "$HOME/installer-args"\nsleep 3\nexit 0\n`);
   });
-  await new Promise<void>((r) => {
-    installer.listen(0, "127.0.0.1", () => {
-      r();
-    });
-  });
-  installerPort = (installer.address() as { port: number }).port;
+  installer.listen(0, "127.0.0.1");
+  await once(installer, "listening");
+  installerPort = checked(
+    isShape({ port: isNumber }),
+    installer.address()
+  ).port;
 
   inbox = spawn(
     bun,
@@ -118,14 +125,16 @@ test.beforeAll(async () => {
     }
   );
   let err = "";
-  inbox.stderr!.on("data", (c) => (err += c));
+  required(inbox.stderr).on("data", (c) => {
+    err += String(c);
+  });
   const deadline = Date.now() + 60_000;
-  while (!/Plannotator Inbox: (\S+)/u.test(err) && Date.now() < deadline) {
-    await new Promise((r) => {
-      setTimeout(r, 100);
-    });
+  for await (const _step of stepsWhile(
+    () => !/Plannotator Inbox: \S+/u.test(err) && Date.now() < deadline
+  )) {
+    await sleep(100);
   }
-  url = /Plannotator Inbox: (\S+)/u.exec(err)?.[1] ?? "";
+  url = /Plannotator Inbox: (?<url>\S+)/u.exec(err)?.groups?.url ?? "";
   expect(url, err).not.toBe("");
 });
 

@@ -27,9 +27,14 @@
 import "../setup/sandbox-data-dir";
 import { spawnSync } from "node:child_process";
 import { readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
+import { inOrder, stepsWhile } from "./in-order";
 import { isScratchDataDir } from "./real-data-dir";
+import { errorCode, hasText, isRecord, required } from "./values";
+
+const { join, resolve, sep } = nodePath;
 
 /** What an Inbox wrote about itself: enough to recognise it again. */
 export interface InboxEntry {
@@ -41,27 +46,18 @@ export interface InboxEntry {
 /** The entry an `inbox.json` holds, or null when it is missing or malformed. */
 export const readInboxEntry = (file: string): InboxEntry | null => {
   try {
-    const value = JSON.parse(
-      readFileSync(file, "utf-8")
-    ) as Partial<InboxEntry>;
-    if (
-      typeof value.pid !== "number" ||
-      !Number.isSafeInteger(value.pid) ||
-      value.pid <= 1
-    ) {
+    const value: unknown = JSON.parse(readFileSync(file, "utf-8"));
+    if (!isRecord(value)) {
       return null;
     }
-    if (
-      typeof value.port !== "number" ||
-      typeof value.serverSession !== "string"
-    ) {
+    const { pid, port, serverSession } = value;
+    if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 1) {
       return null;
     }
-    return {
-      pid: value.pid,
-      port: value.port,
-      serverSession: value.serverSession,
-    };
+    if (typeof port !== "number" || typeof serverSession !== "string") {
+      return null;
+    }
+    return { pid, port, serverSession };
   } catch {
     return null;
   }
@@ -82,7 +78,7 @@ export const isAlive = (pid: number): boolean => {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return errorCode(error) === "EPERM";
   }
 };
 
@@ -105,11 +101,9 @@ const health = async (
     const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, {
       signal: AbortSignal.timeout(2000),
     });
-    const body = (await response.json()) as {
-      pid?: unknown;
-      serverSession?: unknown;
-    };
-    return typeof body.pid === "number" &&
+    const body: unknown = await response.json();
+    return isRecord(body) &&
+      typeof body.pid === "number" &&
       typeof body.serverSession === "string"
       ? { pid: body.pid, serverSession: body.serverSession }
       : "other";
@@ -131,7 +125,7 @@ const cwdOf = (pid: number): string | null => {
       encoding: "utf-8",
     }).stdout ?? "";
   const line = out.split("\n").find((l) => l.startsWith("n"));
-  return line ? line.slice(1).replace(/ \(deleted\)$/u, "") : null;
+  return hasText(line) ? line.slice(1).replace(/ \(deleted\)$/u, "") : null;
 };
 
 const realOrResolved = (path: string): string => {
@@ -225,10 +219,10 @@ export const waitGone = async (
 ): Promise<number[]> => {
   const deadline = Date.now() + ms;
   let left = pids.filter(isAlive);
-  while (left.length > 0 && Date.now() < deadline) {
-    await new Promise((done) => {
-      setTimeout(done, 100);
-    });
+  for await (const _step of stepsWhile(
+    () => left.length > 0 && Date.now() < deadline
+  )) {
+    await sleep(100);
     left = left.filter(isAlive);
   }
   return left;
@@ -244,7 +238,7 @@ export const stopProvenInboxes = async (
   options: { graceMs?: number; signal?: "SIGTERM" | "SIGKILL" } = {}
 ): Promise<void> => {
   const proven = new Map<number, { entry: InboxEntry; root: string }>();
-  for (const target of targets) {
+  for await (const target of inOrder(targets)) {
     if (
       !proven.has(target.entry.pid) &&
       (await provenInbox(target.entry, target.root))
@@ -262,9 +256,11 @@ export const stopProvenInboxes = async (
     }
   }
   if (first === "SIGTERM") {
-    for (const pid of await waitGone(pids, options.graceMs ?? 5000)) {
+    for await (const pid of inOrder(
+      await waitGone(pids, options.graceMs ?? 5000)
+    )) {
       // Proven again, so a pid reused meanwhile is never killed.
-      const { entry, root } = proven.get(pid)!;
+      const { entry, root } = required(proven.get(pid));
       if (!(await provenInbox(entry, root))) {
         continue;
       }

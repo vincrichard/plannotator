@@ -33,15 +33,20 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import { required } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const builtBinary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -143,10 +148,12 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shotsDir, `${name}-${scheme}.png`) });
@@ -245,7 +252,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     0x00,
     0x08,
     0x00,
-    ...Array.from({ length: 64 }, (_, i) => (i * 37) & 0xff),
+    ...Array.from({ length: 64 }, (_, i) => (i * 37) % 256),
   ]);
   writeFileSync(join(billing, "refund-fixtures.zip"), zipBytes);
   // A screenshot tool's own folder, outside the project.
@@ -306,7 +313,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.claude.close().catch(() => {});
@@ -335,14 +342,7 @@ test("an agent attaches screenshots (one from outside the project), an SVG, a PD
   });
   world.threadId = sent.thread_id;
   const kinds = Object.fromEntries(
-    (
-      sent.attachments as {
-        name: string;
-        kind: string;
-        id: string;
-        path: string;
-      }[]
-    ).map((a) => [a.name, a.kind])
+    sent.attachments.map((a) => [a.name, a.kind])
   );
   expect(kinds).toEqual({
     "retry-policy-desktop.png": "image",
@@ -353,16 +353,10 @@ test("an agent attaches screenshots (one from outside the project), an SVG, a PD
     "refund-fixtures.zip": "file",
     "Screen Shot 2026-10-10 at 4.12.png": "image",
   });
-  for (const a of sent.attachments as {
-    name: string;
-    id: string;
-    path: string;
-  }[]) {
+  for (const a of sent.attachments) {
     world.ids[a.name] = a.id;
   }
-  expect((sent.attachments as { path: string }[]).at(-1)!.path).toBe(
-    world.outsidePng
-  );
+  expect(required(sent.attachments.at(-1)).path).toBe(world.outsidePng);
 });
 
 test("the thread shows the images inline and as tiles with thumbnails; the PDF and the zip are downloads", async () => {
@@ -445,7 +439,7 @@ test("an image opens beside the thread; it is marked up with the image annotator
   await pane.getByRole("button", { name: "Mark up" }).last().click();
   const stage = page.locator("[data-pn-image-annotator-stage] canvas").first();
   await expect(stage).toBeVisible();
-  const box = (await stage.boundingBox())!;
+  const box = required(await stage.boundingBox());
   // A circle around the on-call note, then an arrow pointing at it.
   await page
     .locator('[data-pn-image-annotator-toolbar] button[title="Circle (3)"]')
@@ -529,11 +523,13 @@ test("Send carries the image comment with its marked-up copy and the code commen
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   const reply = await waiting;
   expect(reply.status).toBe("replied");
-  const body = reply.reply.body as string;
+  const { body } = reply.reply;
   expect(body).toContain("## shots/retry-policy-phone.png");
   expect(body).toContain("The on-call note wraps onto three lines");
-  const markup = /- \[retry-policy-phone, marked up\] `([^`]+)`/u.exec(body);
-  const markupPath = markup?.[1];
+  const markup = /- \[retry-policy-phone, marked up\] `(?<path>[^`]+)`/u.exec(
+    body
+  );
+  const markupPath = markup?.groups?.path;
   expect(markupPath).toBeDefined();
   if (markupPath === undefined) {
     throw new Error("Expected markup path in reply body");
@@ -561,12 +557,7 @@ test("a Graphviz attachment renders as a diagram in the pane (WebAssembly is all
     body: "Here is the retry loop as a Graphviz diagram.",
     attachments: ["docs/refund-retry.dot"],
   });
-  const dot = (
-    sent.attachments as { name: string; kind: string; id: string }[]
-  )[0];
-  if (!dot) {
-    throw new Error("Expected Graphviz attachment");
-  }
+  const [dot] = sent.attachments;
   expect(dot.kind).toBe("graphviz");
   await page.goto(`${world.url}#thread=${sent.thread_id}`);
   await page.locator(`button[data-attachment-id="${dot.id}"]`).click();

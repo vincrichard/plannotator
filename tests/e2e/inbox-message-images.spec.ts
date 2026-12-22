@@ -12,14 +12,18 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -74,18 +78,21 @@ test("a relative image in a message loads from the message route; one outside th
         "![outside](../outside.png)",
       ].join("\n"),
     });
-    const id = sent.message_id as string;
+    const id = sent.message_id;
     const page = await context.newPage();
     await page.goto(`${url}#thread=${sent.thread_id}`);
     const body = page.locator(`[data-message-id="${id}"]`);
 
     const route = `/api/inbox/messages/${id}/image?path=${encodeURIComponent(".walkthrough/shots/after.png")}`;
-    for (const alt of ["after the fix", "html image"]) {
+    for await (const alt of inOrder(["after the fix", "html image"])) {
       const img = body.getByRole("img", { name: alt });
       await expect(img).toHaveAttribute("src", route);
       await expect
-        .poll(() =>
-          img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)
+        .poll(
+          async () =>
+            await img.evaluate(
+              (el: HTMLImageElement) => el.complete && el.naturalWidth
+            )
         )
         .toBe(1);
     }
@@ -96,7 +103,10 @@ test("a relative image in a message loads from the message route; one outside th
       `/api/inbox/messages/${id}/image?path=${encodeURIComponent("../outside.png")}`
     );
     await expect
-      .poll(() => outside.evaluate((el: HTMLImageElement) => el.complete))
+      .poll(
+        async () =>
+          await outside.evaluate((el: HTMLImageElement) => el.complete)
+      )
       .toBe(true);
     expect(
       await outside.evaluate((el: HTMLImageElement) => el.naturalWidth)

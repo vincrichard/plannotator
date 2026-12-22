@@ -16,12 +16,11 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -31,9 +30,14 @@ import {
   SimAgent,
   scratchProject,
 } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import { bodyAs, isListOf, isShape, isText, required } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const builtBinary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -54,10 +58,9 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 const curves: Record<string, [number, number][]> = {};
-
-const registry = (): { pid: number } =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
 const side = (page: Page) =>
   page.getByRole("complementary", { name: "Inbox navigation" });
@@ -68,28 +71,27 @@ const sampleWidth = async (
   act: () => Promise<void>,
   ms = 900
 ): Promise<[number, number][]> => {
-  const sampling = page.evaluate(
-    (ms) =>
-      new Promise<[number, number][]>((done) => {
-        const out: [number, number][] = [];
-        const t0 = performance.now();
-        const tick = () => {
-          const gap = document.querySelector(".ib-sb-gap");
-          const t = performance.now() - t0;
-          out.push([
-            Math.round(t),
-            gap ? Number.parseFloat(getComputedStyle(gap).width) : -1,
-          ]);
-          if (t < ms) {
-            requestAnimationFrame(tick);
-          } else {
-            done(out);
-          }
-        };
+  const sampling = page.evaluate(async (duration) => {
+    const { promise, resolve: done } =
+      Promise.withResolvers<[number, number][]>();
+    const out: [number, number][] = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const gap = document.querySelector(".ib-sb-gap");
+      const t = performance.now() - t0;
+      out.push([
+        Math.round(t),
+        gap ? Number(getComputedStyle(gap).width.replace(/px$/u, "")) : -1,
+      ]);
+      if (t < duration) {
         requestAnimationFrame(tick);
-      }),
-    ms
-  );
+      } else {
+        done(out);
+      }
+    };
+    requestAnimationFrame(tick);
+    return await promise;
+  }, ms);
   await page.waitForTimeout(32);
   await act();
   return await sampling;
@@ -101,7 +103,7 @@ const travel = (samples: [number, number][], end: number): number[] =>
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(150);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -112,8 +114,13 @@ const shot = async (name: string): Promise<void> => {
   });
 };
 
-const cookie = async (page: Page, name: string): Promise<string | undefined> =>
-  (await page.context().cookies()).find((c) => c.name === name)?.value;
+const cookie = async (
+  page: Page,
+  name: string
+): Promise<string | undefined> => {
+  const cookies = await page.context().cookies();
+  return cookies.find((c) => c.name === name)?.value;
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -179,7 +186,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.agent.close().catch(() => {});
@@ -210,14 +217,18 @@ test("the toggle closes and opens the sidebar on the spring, and the list takes 
   ).toBeVisible();
   const list = page.locator(".ib-listcol");
   await expect
-    .poll(() => list.evaluate((el) => el.getBoundingClientRect().left))
+    .poll(
+      async () => await list.evaluate((el) => el.getBoundingClientRect().left)
+    )
     .toBe(WIDTH);
   await shot("open");
 
   const trigger = page
     .locator(".ib-lhead")
     .getByRole("button", { name: "Toggle Sidebar" });
-  const closing = await sampleWidth(page, () => trigger.click());
+  const closing = await sampleWidth(page, async () => {
+    await trigger.click();
+  });
   curves.close = closing;
   expect(closing[0]?.[1]).toBe(WIDTH);
   expect(closing.at(-1)?.[1]).toBe(0);
@@ -236,7 +247,9 @@ test("the toggle closes and opens the sidebar on the spring, and the list takes 
   expect(await cookie(page, "plannotator-inbox-sidebar-open")).toBe("false");
   await shot("closed");
 
-  const opening = await sampleWidth(page, () => trigger.click());
+  const opening = await sampleWidth(page, async () => {
+    await trigger.click();
+  });
   curves.open = opening;
   expect(opening.at(-1)?.[1]).toBe(WIDTH);
   expect(travel(opening, WIDTH).length).toBeGreaterThanOrEqual(10);
@@ -259,18 +272,18 @@ test("Copy connect prompt copies the prompt naming this binary, says Copied, and
   ]);
   const row = foot.getByRole("button", { name: "Copy connect prompt" });
   const settings = foot.getByRole("button", { name: "Settings" });
-  expect((await row.boundingBox())!.height).toBe(
-    (await settings.boundingBox())!.height
+  expect(required(await row.boundingBox()).height).toBe(
+    required(await settings.boundingBox()).height
   );
   // The settings carry this run's absolute binary; the row copies it once they have loaded.
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        fetch("/api/inbox/settings")
-          .then((r) => r.json())
-          .then((s) => s.mcp_command[0])
-      )
-    )
+    .poll(async () => {
+      const answer = await bodyAs(
+        isShape({ mcp_command: isListOf(isText) }),
+        await page.request.get(new URL("/api/inbox/settings", world.url).href)
+      );
+      return answer.mcp_command[0];
+    })
     .toBe(builtBinary);
   await row.click();
   await expect(foot.locator("button[data-connect-prompt]")).toHaveText(
@@ -280,7 +293,9 @@ test("Copy connect prompt copies the prompt naming this binary, says Copied, and
   await expect(side(page).locator("[data-connect-prompt-live]")).toHaveText(
     "Connect prompt copied."
   );
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const copied = await page.evaluate(
+    async () => await navigator.clipboard.readText()
+  );
   expect(copied).toContain(`Run Plannotator as: ${builtBinary}`);
   expect(copied).toContain(`${builtBinary} inbox --help`);
   expect(copied).toContain("plannotator inbox --help");
@@ -293,7 +308,9 @@ test("Copy connect prompt copies the prompt naming this binary, says Copied, and
 
 test("⌘B and Ctrl+B toggle it, and the choice survives a reload", async () => {
   const { page } = world;
-  const closing = await sampleWidth(page, () => page.keyboard.press("Meta+b"));
+  const closing = await sampleWidth(page, async () => {
+    await page.keyboard.press("Meta+b");
+  });
   expect(closing.at(-1)?.[1]).toBe(0);
   await expect(side(page)).toBeHidden();
   await page.reload();
@@ -305,9 +322,9 @@ test("⌘B and Ctrl+B toggle it, and the choice survives a reload", async () => 
       .evaluate((el) => getComputedStyle(el).width)
   ).toBe("0px");
   await expect(side(page)).toBeHidden();
-  const opening = await sampleWidth(page, () =>
-    page.keyboard.press("Control+b")
-  );
+  const opening = await sampleWidth(page, async () => {
+    await page.keyboard.press("Control+b");
+  });
   expect(opening.at(-1)?.[1]).toBe(WIDTH);
   await expect(side(page)).toBeVisible();
   await page.reload();
@@ -375,10 +392,11 @@ test("the edge: a click collapses, a drag resizes, past half the minimum it clos
   await page.mouse.up();
   await expect(edge).toHaveAttribute("aria-valuenow", "300");
   await expect
-    .poll(() =>
-      page
-        .locator(".ib-listcol")
-        .evaluate((el) => el.getBoundingClientRect().left)
+    .poll(
+      async () =>
+        await page
+          .locator(".ib-listcol")
+          .evaluate((el) => el.getBoundingClientRect().left)
     )
     .toBe(300);
   expect(await cookie(page, "plannotator-inbox-sidebar-width")).toBe("300");
@@ -405,8 +423,8 @@ test("the edge: a click collapses, a drag resizes, past half the minimum it clos
   await expect(edge).toHaveAttribute("aria-valuenow", "270");
   await page.keyboard.press("Home");
   await expect(edge).toHaveAttribute("aria-valuenow", "200");
-  await edge.evaluate((el) => {
-    (el as HTMLElement).blur();
+  await edge.evaluate((el: HTMLElement) => {
+    el.blur();
   });
 
   // A click on the edge collapses.
@@ -432,10 +450,22 @@ test("reduced motion: the toggle lands without travel", async () => {
     .locator(".ib-lhead")
     .getByRole("button", { name: "Toggle Sidebar" });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const closing = await sampleWidth(page, () => trigger.click(), 400);
+  const closing = await sampleWidth(
+    page,
+    async () => {
+      await trigger.click();
+    },
+    400
+  );
   expect(closing.at(-1)?.[1]).toBe(0);
   expect(travel(closing, WIDTH)).toEqual([]);
-  const opening = await sampleWidth(page, () => trigger.click(), 400);
+  const opening = await sampleWidth(
+    page,
+    async () => {
+      await trigger.click();
+    },
+    400
+  );
   expect(opening.at(-1)?.[1]).toBe(WIDTH);
   expect(travel(opening, WIDTH)).toEqual([]);
   await page.emulateMedia({ reducedMotion: "no-preference" });

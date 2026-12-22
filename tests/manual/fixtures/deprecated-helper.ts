@@ -23,11 +23,12 @@ export const slugify = (text: string): string =>
   text
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, "-")
-    .replaceAll(/(^-|-$)/gu, "");
+    .replaceAll(/(?:^-|-$)/gu, "");
 
-export const parseJSON = <T>(input: string): T | null => {
+export const parseJSON = (input: string): unknown => {
   try {
-    return JSON.parse(input);
+    const value: unknown = JSON.parse(input);
+    return value;
   } catch {
     return null;
   }

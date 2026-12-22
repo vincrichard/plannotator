@@ -16,11 +16,12 @@ import type { Origin } from "@plannotator/core/agents";
 import { startPlannotatorServer, handleServerReady } from "@plannotator/server";
 
 import html from "../../apps/hook/dist/index.html" with { type: "text" };
+import { checked, isText } from "../helpers/values";
 
 const isOrigin = (value: string): value is Origin =>
   Object.hasOwn(AGENT_CONFIG, value);
 
-const rawOrigin = process.argv[2] || "claude-code";
+const rawOrigin = process.argv[2] ?? "";
 const origin: Origin = isOrigin(rawOrigin) ? rawOrigin : "claude-code";
 const sharingEnabled = process.env.PLANNOTATOR_SHARE !== "disabled";
 
@@ -50,13 +51,15 @@ const server = await startPlannotatorServer({
   plan,
   origin,
   sharingEnabled,
-  htmlContent: html as unknown as string,
-  onReady: (url, isRemote, port) => handleServerReady(url, isRemote, port),
+  htmlContent: checked(isText, html),
+  onReady: async (url, isRemote, port) => {
+    await handleServerReady(url, isRemote, port);
+  },
 });
 
 const result = await server.waitForDecision();
 await Bun.sleep(1500);
-server.stop();
+await server.stop();
 
 console.log(JSON.stringify(result, null, 2));
 process.exit(0);

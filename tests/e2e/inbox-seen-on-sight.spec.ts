@@ -27,15 +27,27 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { devices, expect, test, webkit } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  fetchAs,
+  isFlag,
+  isListOf,
+  isNumber,
+  isShape,
+  isText,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -112,7 +124,18 @@ test.beforeAll(async () => {
     name: "Claude Code",
     host: "claude-code",
   });
-  const projects = {} as World["projects"];
+  const unsent = { path: "", id: "", thread: "", root: "" };
+  const projects: World["projects"] = {
+    end: unsent,
+    up: unsent,
+    pill: unsent,
+    unseen: unsent,
+    seen: unsent,
+    phoneSeen: unsent,
+    phoneUnseen: unsent,
+    phoneSheet: unsent,
+    other: unsent,
+  };
   const bodies: Record<Key, string> = {
     end: "The refund webhook is wired.",
     up: LONG,
@@ -124,7 +147,7 @@ test.beforeAll(async () => {
     phoneSheet: LONG,
     other: "Unrelated.",
   };
-  for (const key of [
+  for await (const key of inOrder([
     "end",
     "up",
     "pill",
@@ -133,19 +156,20 @@ test.beforeAll(async () => {
     "phoneSeen",
     "phoneUnseen",
     "phoneSheet",
-  ] as const) {
+  ] as const)) {
     const path = scratchProject(join(root, "src"), `billing-${key}`);
-    const sent = await agent.send({
+    const message = {
       project_path: path,
       subject: `Refund events (${key})`,
       body: bodies[key],
       agent_session: `ses_${key}`,
-    } as Parameters<SimAgent["send"]>[0]);
+    };
+    const sent = await agent.send(message);
     projects[key] = {
       path,
       id: "",
-      thread: String(sent.thread_id),
-      root: String(sent.message_id),
+      thread: sent.thread_id,
+      root: sent.message_id,
     };
   }
   projects.other = {
@@ -155,9 +179,10 @@ test.beforeAll(async () => {
     root: "",
   };
   const url = started.stdout.trim().replace(/\/$/u, "");
-  const list = (await (await fetch(`${url}/api/inbox/projects`)).json()) as {
-    projects: { id: string; root: string }[];
-  };
+  const list = await fetchAs(
+    isShape({ projects: isListOf(isShape({ id: isText, root: isText })) }),
+    `${url}/api/inbox/projects`
+  );
   for (const project of Object.values(projects)) {
     project.id = list.projects.find((p) => p.root === project.path)?.id ?? "";
   }
@@ -174,35 +199,38 @@ test.afterAll(async () => {
 
 const row = (page: Page, id: string) =>
   page.locator(`.ib-listcol .ib-lbody [data-thread-id="${id}"]`);
-const isBold = (page: Page, id: string) =>
-  row(page, id).evaluate((r) => r.classList.contains("ib-u"));
-const sectionOf = (page: Page, id: string) =>
-  row(page, id).evaluateAll(
+const isBold = async (page: Page, id: string) =>
+  await row(page, id).evaluate((r) => r.classList.contains("ib-u"));
+const sectionOf = async (page: Page, id: string) =>
+  await row(page, id).evaluateAll(
     (rows) =>
-      rows[0]?.closest("[data-section-id]")?.getAttribute("data-section-id") ??
+      rows[0]?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId ??
       null
   );
-const rowsOf = (page: Page) =>
-  page
+const rowsOf = async (page: Page) =>
+  await page
     .locator(".ib-listcol .ib-lbody [data-thread-id]")
-    .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-thread-id")!));
+    .evaluateAll((rows) => rows.map((r) => r.dataset.threadId ?? ""));
 /** What the store says about the thread now (its list row). */
 const storeRow = async (
   threadId: string
 ): Promise<{ section: string; unseen: number; unread: boolean }> => {
-  const answer = (await (
-    await fetch(`${world.url}/api/inbox/threads/${threadId}`)
-  ).json()) as { row: { section: string; unseen: number; unread: boolean } };
+  const answer = await fetchAs(
+    isShape({
+      row: isShape({ section: isText, unseen: isNumber, unread: isFlag }),
+    }),
+    `${world.url}/api/inbox/threads/${threadId}`
+  );
   return answer.row;
 };
-const reply = (key: Key, body: string) =>
-  world.agent.send({
+const reply = async (key: Key, body: string) =>
+  await world.agent.send({
     project_path: world.projects[key].path,
     reply_to: world.projects[key].root,
     body,
   });
-const noticeText = (page: Page) =>
-  page
+const noticeText = async (page: Page) =>
+  await page
     .locator("[data-inbox-notice]")
     .evaluateAll((n) => n.map((e) => e.textContent ?? "").join(" "));
 
@@ -212,23 +240,25 @@ const shot = async (page: Page, name: string): Promise<void> => {
 
 const openRow = async (page: Page, key: Key, tap = false): Promise<void> => {
   const id = world.projects[key].thread;
-  if (tap) {
-    await row(page, id).tap();
-  } else {
-    await row(page, id).click();
-  }
+  await (tap ? row(page, id).tap() : row(page, id).click());
   await expect(page.locator("section.ib-pane")).toBeVisible();
-  await expect.poll(() => isBold(page, id)).toBe(false);
-  await expect.poll(async () => (await storeRow(id)).unseen).toBe(0);
+  await expect.poll(async () => await isBold(page, id)).toBe(false);
+  await expect
+    .poll(async () => {
+      const stored = await storeRow(id);
+      return stored.unseen;
+    })
+    .toBe(0);
 };
 
 const inFront = async (page: Page): Promise<void> => {
   await page.bringToFront();
   await expect
-    .poll(() =>
-      page.evaluate(
-        () => document.visibilityState === "visible" && document.hasFocus()
-      )
+    .poll(
+      async () =>
+        await page.evaluate(
+          () => document.visibilityState === "visible" && document.hasFocus()
+        )
     )
     .toBe(true);
 };
@@ -259,12 +289,13 @@ test("desktop, at the end of the thread: the arrival scrolls into view, the row 
       "end",
       "Retries are on: three attempts, then the dead-letter queue."
     );
-    await world.agent.send({
+    const elsewhere = {
       project_path: world.projects.other.path,
       subject: "Docs deploy",
       body: "The docs deploy finished.",
       agent_session: "ses_other",
-    } as Parameters<SimAgent["send"]>[0]);
+    };
+    await world.agent.send(elsewhere);
     const article = page.locator(
       `[data-message-article="${arrived.message_id}"]`
     );
@@ -273,10 +304,11 @@ test("desktop, at the end of the thread: the arrival scrolls into view, the row 
       "New message from Claude Code"
     );
     // In place and bold, before the dwell: the store still has it unseen.
-    await expect.poll(() => isBold(page, id)).toBe(true);
+    await expect.poll(async () => await isBold(page, id)).toBe(true);
     expect(await rowsOf(page)).toEqual(order);
     expect(await sectionOf(page, id)).toBe(section);
-    expect((await storeRow(id)).unseen).toBe(1);
+    const stored = await storeRow(id);
+    expect(stored.unseen).toBe(1);
     // The Show line counts only the other thread, and names only its project.
     await expect(page.locator("[data-inbox-notice]")).toContainText(
       "1 new in docs-other"
@@ -285,7 +317,11 @@ test("desktop, at the end of the thread: the arrival scrolls into view, the row 
     await shot(page, "01-desktop-arrived-bold");
     // Its first lines are on screen (the view followed it to the end).
     const box = await article.evaluate((a) => {
-      const body = a.closest(".ib-pbody")!.getBoundingClientRect();
+      const pbody = a.closest(".ib-pbody");
+      if (!pbody) {
+        throw new Error("Missing .ib-pbody");
+      }
+      const body = pbody.getBoundingClientRect();
       const r = a.getBoundingClientRect();
       return { top: r.top, viewBottom: body.bottom };
     });
@@ -294,10 +330,16 @@ test("desktop, at the end of the thread: the arrival scrolls into view, the row 
     // About a second later: seen. The store's look covers it, and the row unbolds in place.
     const t0 = Date.now();
     await expect
-      .poll(async () => (await storeRow(id)).unseen, { timeout: 5000 })
+      .poll(
+        async () => {
+          const seenRow = await storeRow(id);
+          return seenRow.unseen;
+        },
+        { timeout: 5000 }
+      )
       .toBe(0);
     expect(Date.now() - t0).toBeGreaterThanOrEqual(DWELL_MS - 400);
-    await expect.poll(() => isBold(page, id)).toBe(false);
+    await expect.poll(async () => await isBold(page, id)).toBe(false);
     expect(await rowsOf(page)).toEqual(order);
     expect(await sectionOf(page, id)).toBe(section);
     await expect(page.locator("[data-new-pill]")).toHaveAttribute(
@@ -332,13 +374,14 @@ test("desktop, scrolled up: nothing moves, the pill says 1 new, the store keeps 
       "up",
       "One more: the 409 path retries with the same key."
     );
-    await expect.poll(() => isBold(page, id)).toBe(true);
+    await expect.poll(async () => await isBold(page, id)).toBe(true);
     const pill = page.locator("[data-new-pill]");
     await expect(pill).not.toHaveAttribute("data-off", "");
     await expect(pill).toHaveText("1 new");
     expect(await body.evaluate((b) => b.scrollTop)).toBe(0);
     await page.waitForTimeout(DWELL_MS + 800);
-    expect((await storeRow(id)).unseen).toBe(1);
+    const stored = await storeRow(id);
+    expect(stored.unseen).toBe(1);
     expect(await isBold(page, id)).toBe(true);
     await shot(page, "03-desktop-scrolled-up-pill");
 
@@ -347,9 +390,15 @@ test("desktop, scrolled up: nothing moves, the pill says 1 new, the store keeps 
       page.locator(`[data-message-article="${arrived.message_id}"]`)
     ).toBeInViewport();
     await expect
-      .poll(async () => (await storeRow(id)).unseen, { timeout: 6000 })
+      .poll(
+        async () => {
+          const seenRow = await storeRow(id);
+          return seenRow.unseen;
+        },
+        { timeout: 6000 }
+      )
       .toBe(0);
-    await expect.poll(() => isBold(page, id)).toBe(false);
+    await expect.poll(async () => await isBold(page, id)).toBe(false);
     await expect(pill).toHaveAttribute("data-off", "");
     await shot(page, "04-desktop-pill-clicked-seen");
   } finally {
@@ -395,7 +444,13 @@ test("desktop, new messages below at the open and an arrival: the pill counts th
       page.locator(`[data-message-article="${arrived.message_id}"]`)
     ).toBeInViewport();
     await expect
-      .poll(async () => (await storeRow(id)).unseen, { timeout: 6000 })
+      .poll(
+        async () => {
+          const stored = await storeRow(id);
+          return stored.unseen;
+        },
+        { timeout: 6000 }
+      )
       .toBe(0);
     await expect(pill).toHaveAttribute("data-off", "");
   } finally {
@@ -423,26 +478,32 @@ test("desktop, closed before seeing it: the row settles unread in Waiting; close
       .locator("section.ib-pane .ib-pbody")
       .evaluate((b) => (b.scrollTop = 0));
     await reply("unseen", QUESTION);
-    await expect.poll(() => isBold(page, unseen)).toBe(true);
+    await expect.poll(async () => await isBold(page, unseen)).toBe(true);
     expect(await noticeText(page)).not.toContain("billing-unseen");
     await page.keyboard.press("Escape");
     await expect(page.locator("section.ib-pane")).toHaveCount(0);
-    await expect.poll(() => sectionOf(page, unseen)).toBe("waiting");
+    await expect
+      .poll(async () => await sectionOf(page, unseen))
+      .toBe("waiting");
     expect(await isBold(page, unseen)).toBe(true);
-    expect((await storeRow(unseen)).unseen).toBe(1);
+    const unseenRow = await storeRow(unseen);
+    expect(unseenRow.unseen).toBe(1);
     expect(await noticeText(page)).not.toContain("billing-unseen");
     await shot(page, "05-desktop-closed-unseen-waiting");
 
     const seen = world.projects.seen.thread;
     await openRow(page, "seen");
     await reply("seen", "Retries are on.");
-    await expect.poll(() => isBold(page, seen)).toBe(true);
-    await expect.poll(() => isBold(page, seen), { timeout: 5000 }).toBe(false);
+    await expect.poll(async () => await isBold(page, seen)).toBe(true);
+    await expect
+      .poll(async () => await isBold(page, seen), { timeout: 5000 })
+      .toBe(false);
     await page.keyboard.press("Escape");
     await expect(page.locator("section.ib-pane")).toHaveCount(0);
     // Quiet is folded: the row is out of the open sections.
-    await expect.poll(() => sectionOf(page, seen)).toBeNull();
-    expect((await storeRow(seen)).section).toBe("quiet");
+    await expect.poll(async () => await sectionOf(page, seen)).toBeNull();
+    const seenRow = await storeRow(seen);
+    expect(seenRow.section).toBe("quiet");
     await shot(page, "06-desktop-closed-seen-quiet");
   } finally {
     await context.close();
@@ -472,7 +533,13 @@ test("phone (WebKit, iPhone 15): seen on sight with the same rule; Back shows it
     ).toBeVisible();
     await shot(page, "07-phone-arrived");
     await expect
-      .poll(async () => (await storeRow(seen)).unseen, { timeout: 5000 })
+      .poll(
+        async () => {
+          const stored = await storeRow(seen);
+          return stored.unseen;
+        },
+        { timeout: 5000 }
+      )
       .toBe(0);
     await page.locator("section.ib-pane [data-phone-back]").click();
     await expect(page.locator("section.ib-pane")).toHaveCount(0);
@@ -489,7 +556,9 @@ test("phone (WebKit, iPhone 15): seen on sight with the same rule; Back shows it
     await expect(page.locator("[data-new-pill]")).toHaveText("1 new");
     await page.locator("section.ib-pane [data-phone-back]").click();
     await expect(page.locator("section.ib-pane")).toHaveCount(0);
-    await expect.poll(() => sectionOf(page, unseen)).toBe("waiting");
+    await expect
+      .poll(async () => await sectionOf(page, unseen))
+      .toBe("waiting");
     expect(await isBold(page, unseen)).toBe(true);
     await shot(page, "09-phone-back-unseen-waiting");
   } finally {
@@ -531,10 +600,14 @@ test("phone (WebKit, iPhone 15): an arrival under New message's sheet is not see
       `[data-message-article="${arrived.message_id}"]`
     );
     await expect(article).toHaveCount(1);
-    await expect.poll(() => isBold(page, id)).toBe(true);
+    await expect.poll(async () => await isBold(page, id)).toBe(true);
     // The view followed it to the end: its first lines are inside the thread's view, under the sheet.
     const under = await article.evaluate((a) => {
-      const view = a.closest(".ib-pbody")!.getBoundingClientRect();
+      const pane = a.closest(".ib-pbody");
+      if (!pane) {
+        throw new Error("Missing .ib-pbody");
+      }
+      const view = pane.getBoundingClientRect();
       const r = (a.querySelector(".ib-sender") ?? a).getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 8);
       return {
@@ -545,16 +618,23 @@ test("phone (WebKit, iPhone 15): an arrival under New message's sheet is not see
     expect(under).toEqual({ inView: true, covered: true });
     await shot(page, "10-phone-arrival-under-sheet");
     await page.waitForTimeout(DWELL_MS + 1200);
-    expect((await storeRow(id)).unseen).toBe(1);
+    const stored = await storeRow(id);
+    expect(stored.unseen).toBe(1);
     expect(await isBold(page, id)).toBe(true);
 
     // The sheet closes (a press outside it): now it is on screen, and seen a second later.
     await body.dispatchEvent("mousedown");
     await expect(sheet).toHaveCount(0);
     await expect
-      .poll(async () => (await storeRow(id)).unseen, { timeout: 6000 })
+      .poll(
+        async () => {
+          const seenRow = await storeRow(id);
+          return seenRow.unseen;
+        },
+        { timeout: 6000 }
+      )
       .toBe(0);
-    await expect.poll(() => isBold(page, id)).toBe(false);
+    await expect.poll(async () => await isBold(page, id)).toBe(false);
     await shot(page, "11-phone-sheet-closed-seen");
   } finally {
     await context?.close();

@@ -24,15 +24,20 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import { required } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -104,10 +109,12 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -169,16 +176,16 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     name: "Claude Code",
     host: "claude-code",
   });
-  const first = (await claude.send({
+  const first = await claude.send({
     project_path: billing,
     body: WORKER,
-  })) as World["first"];
+  });
   world = { root, dataDir, url, billing, claude, context, page, errors, first };
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.claude.close().catch(() => {});
@@ -246,11 +253,7 @@ test("the agent replaces question 1 while the person types: the notice, the stru
   );
   await expect(old.locator("input:not([disabled])")).toHaveCount(0);
   await expect(old.getByRole("button", { name: "Skip" })).toHaveCount(0);
-  const fresh = card(
-    page,
-    String(sent.message_id),
-    String(sent.questions[0].key)
-  );
+  const fresh = card(page, sent.message_id, sent.questions[0].key);
   await expect(fresh.locator("[data-replaces-line]")).toHaveText(
     "Replaces Which way should the worker go on a Stripe 409?↑. Your pick there was not sent."
   );
@@ -334,15 +337,13 @@ test("the guard shows once per replacement: the next Send carries the words only
   // The Send also skips the questions it left open, each on the reply to its
   // own message; the words ride the last reply. No reply carries the replaced pick.
   const thread = await claude.readThread(first.thread_id);
-  const replies = (
-    thread.messages as { author: { kind: string }; body: string }[]
-  ).filter((m) => m.author.kind === "person");
-  expect(replies.at(-1)!.body).toContain(WORDS);
+  const replies = thread.messages.filter((m) => m.author.kind === "person");
+  expect(required(replies.at(-1)).body).toContain(WORDS);
   for (const r of replies) {
     expect(r.body).not.toContain(PICK);
   }
   // The replaced card still shows the pick, never sent.
-  const firstQuestion = first.questions[0];
+  const [firstQuestion] = first.questions;
   if (!firstQuestion) {
     throw new Error("Expected first question");
   }
@@ -375,9 +376,9 @@ test('a whole message withdrawn: the held list says "1 new"; shown, the row leav
   await page.keyboard.press("Escape");
   await claude.send({
     project_path: world.billing,
-    reply_to: String(second.message_id),
+    reply_to: second.message_id,
     body: "You settled this in our session: the jobs queue already retries a 409 with the same idempotency key, so neither question above applies any more.",
-    supersedes: [String(second.message_id)],
+    supersedes: [second.message_id],
   });
   await expect(page.locator("[data-inbox-notice]")).toContainText(
     "1 new in billing-svc"

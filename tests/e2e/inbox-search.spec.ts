@@ -31,16 +31,27 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
+import { inOrder, stepsWhile } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  fetchAs,
+  isListOf,
+  isShape,
+  isText,
+  required,
+} from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 import { seedSearchWorld } from "./inbox-search-world";
 import type { SearchWorld } from "./inbox-search-world";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -52,6 +63,8 @@ const proofDir = join(
 let url = "";
 let world: SearchWorld;
 let context: BrowserContext;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): SearchWorld | undefined => world;
 let page: Page;
 const errors: string[] = [];
 
@@ -60,7 +73,7 @@ const shot = async (
   name: string,
   schemes: readonly ("light" | "dark")[] = ["light", "dark"]
 ): Promise<void> => {
-  for (const scheme of schemes) {
+  for await (const scheme of inOrder(schemes)) {
     await p.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await p.waitForTimeout(150);
     await p.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
@@ -125,8 +138,12 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (world) {
-      await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    if (builtWorld()) {
+      await Promise.all(
+        world.agents.map(async (a) => {
+          await a.close().catch(() => {});
+        })
+      );
     }
     await context?.close();
   } finally {
@@ -137,18 +154,24 @@ test.afterAll(async () => {
 test("the Search entry sits under the Tater mark; no key but the one chord opens the palette", async () => {
   await page.goto(url);
   const entry = page.locator(".ib-side .ib-sp-entry");
-  await expect(entry).toHaveText(/^Search(⌘K|Ctrl K)$/u);
+  await expect(entry).toHaveText(/^Search(?:⌘K|Ctrl K)$/u);
   await expect(entry).toHaveAttribute("aria-haspopup", "dialog");
   // Under the brand, above Inbox.
   const brand = await page.locator(".ib-side .ib-brand").boundingBox();
   const box = await entry.boundingBox();
   const inbox = await page.locator(".ib-side .ib-nav").first().boundingBox();
-  expect(box!.y).toBeGreaterThan(brand!.y);
-  expect(box!.y).toBeLessThan(inbox!.y);
+  expect(required(box).y).toBeGreaterThan(required(brand).y);
+  expect(required(box).y).toBeLessThan(required(inbox).y);
   // The phone header's icon is not drawn on a desktop.
   await expect(page.locator(".ib-lhead .ib-lhead-search")).toBeHidden();
   // ⌘K / Ctrl+K is the one shortcut (its own tests below); nothing else opens it.
-  for (const key of ["/", "k", "Alt+k", "Shift+K", "Control+Shift+K"]) {
+  for await (const key of inOrder([
+    "/",
+    "k",
+    "Alt+k",
+    "Shift+K",
+    "Control+Shift+K",
+  ])) {
     await page.keyboard.press(key);
     await expect(palette(page)).toHaveCount(0);
   }
@@ -164,7 +187,7 @@ test("an empty query lists the threads looked at last; typing groups the results
   await expect(recent.first()).toBeVisible();
   expect(
     await recent.evaluateAll((rows) =>
-      rows.map((r) => r.getAttribute("data-result-id"))
+      rows.map((r) => r.dataset.resultId ?? null)
     )
   ).toContain(world.threads.relay);
   // Combobox semantics.
@@ -178,7 +201,7 @@ test("an empty query lists the threads looked at last; typing groups the results
   await settled(page);
   const groups = await palette(page)
     .locator("[data-search-group]")
-    .evaluateAll((g) => g.map((x) => x.getAttribute("data-search-group")));
+    .evaluateAll((g) => g.map((x) => x.dataset.searchGroup ?? null));
   expect(groups).toEqual(["threads", "messages", "files", "decisions"]);
   const thread = palette(page).locator(
     `[data-result="thread"][data-result-id="${world.threads.relay}"]`
@@ -197,7 +220,10 @@ test("an empty query lists the threads looked at last; typing groups the results
     .locator('[role="option"]')
     .first()
     .getAttribute("id");
-  await expect(input(page)).toHaveAttribute("aria-activedescendant", first!);
+  await expect(input(page)).toHaveAttribute(
+    "aria-activedescendant",
+    required(first)
+  );
   await expect(input(page)).toBeFocused();
   await shot(page, "03-typing-grouped");
 });
@@ -211,15 +237,15 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
   await expect(target).toBeVisible();
   const options = await palette(page)
     .locator('[role="option"]')
-    .evaluateAll((o) => o.map((x) => x.getAttribute("data-result-id")));
+    .evaluateAll((o) => o.map((x) => x.dataset.resultId ?? null));
   const at = options.indexOf(world.retryBudget);
   expect(at).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i < at; i += 1) {
+  for await (const _step of stepsWhile((i) => i < at)) {
     await page.keyboard.press("ArrowDown");
   }
   await expect(input(page)).toHaveAttribute(
     "aria-activedescendant",
-    (await target.getAttribute("id"))!
+    required(await target.getAttribute("id"))
   );
   await expect(target).toHaveAttribute("aria-selected", "true");
   await shot(page, "04-message-hit", ["light"]);
@@ -230,29 +256,26 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
   );
   await expect(article).toBeVisible();
   await expect
-    .poll(() => page.evaluate(() => window.location.hash))
+    .poll(async () => await page.evaluate(() => window.location.hash))
     .not.toContain("msg=");
   expect(await page.evaluate(() => window.location.hash)).toContain(
     `thread=${world.threads.retry}`
   );
   // Focused, and the query's words painted without changing the DOM.
   await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document.activeElement?.getAttribute("data-message-article") ??
-          document.activeElement
-            ?.closest("[data-message-article]")
-            ?.getAttribute("data-message-article") ??
-          null
-      )
+    .poll(
+      async () =>
+        await page.evaluate(
+          () =>
+            document.activeElement?.closest<HTMLElement>(
+              "[data-message-article]"
+            )?.dataset.messageArticle ?? null
+        )
     )
     .toBe(world.retryBudget);
   const hits = await page.evaluate(() => {
-    const h = (
-      CSS as unknown as { highlights?: Map<string, Set<Range>> }
-    ).highlights?.get("ib-search-hit");
-    return h ? [...h].map((r) => r.toString()) : [];
+    const h = CSS.highlights.get("ib-search-hit");
+    return h ? [...h].map((r) => (r instanceof Range ? r.toString() : "")) : [];
   });
   expect(hits.map((h) => h.toLowerCase())).toEqual(
     expect.arrayContaining(["retry", "budget"])
@@ -261,36 +284,35 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
   await shot(page, "05-landed-on-message");
   // The first click in the thread clears the highlight.
   await page.locator("section.ib-pane h2.ib-subject").click();
-  expect(
-    await page.evaluate(
-      () =>
-        (
-          CSS as unknown as { highlights?: Map<string, unknown> }
-        ).highlights?.has("ib-search-hit") ?? false
-    )
-  ).toBe(false);
+  expect(await page.evaluate(() => CSS.highlights.has("ib-search-hit"))).toBe(
+    false
+  );
   // Back returns to where the search started.
   await page.goBack();
   await expect
-    .poll(() => page.evaluate(() => window.location.hash))
+    .poll(async () => await page.evaluate(() => window.location.hash))
     .not.toContain(world.threads.retry);
 });
 
 /** The project a thread is in (its root message's). */
-const projectOf = async (p: Page, threadId: string): Promise<string> =>
-  await p.evaluate(async (id) => {
-    const body = (await (await fetch(`/api/inbox/threads/${id}`)).json()) as {
-      thread: { messages: { project_id: string }[] };
-    };
-    const first = body.thread.messages[0];
-    if (!first) {
-      throw new Error(`Thread ${id} has no messages`);
-    }
-    return first.project_id;
-  }, threadId);
+const projectOf = async (threadId: string): Promise<string> => {
+  const answer = await fetchAs(
+    isShape({
+      thread: isShape({
+        messages: isListOf(isShape({ project_id: isText })),
+      }),
+    }),
+    new URL(`/api/inbox/threads/${threadId}`, url)
+  );
+  const [first] = answer.thread.messages;
+  if (!first) {
+    throw new Error(`Thread ${threadId} has no messages`);
+  }
+  return first.project_id;
+};
 
 test("searched from a project, a result keeps the list on that project; a result in the open thread replaces its entry; a stray msg= leaves the address", async () => {
-  const projectId = await projectOf(page, world.threads.retry);
+  const projectId = await projectOf(world.threads.retry);
   await page.goto(`${url}#project=${projectId}`);
   await openFromSidebar(page);
   await input(page).fill("retry budget");
@@ -305,7 +327,7 @@ test("searched from a project, a result keeps the list on that project; a result
   await expect(palette(page)).toBeHidden();
   // As a row click does: the list stays that project's, beside the thread.
   await expect
-    .poll(() => page.evaluate(() => window.location.hash))
+    .poll(async () => await page.evaluate(() => window.location.hash))
     .toBe(`#project=${projectId}&thread=${world.threads.retry}`);
   const length = await page.evaluate(() => history.length);
   // The same thread again, from a result: no second entry, so the first Back leaves the thread.
@@ -317,17 +339,17 @@ test("searched from a project, a result keeps the list on that project; a result
     .click();
   await expect(palette(page)).toBeHidden();
   await expect
-    .poll(() => page.evaluate(() => window.location.hash))
+    .poll(async () => await page.evaluate(() => window.location.hash))
     .toBe(`#project=${projectId}&thread=${world.threads.retry}`);
   expect(await page.evaluate(() => history.length)).toBe(length);
   await page.goBack();
   await expect
-    .poll(() => page.evaluate(() => window.location.hash))
+    .poll(async () => await page.evaluate(() => window.location.hash))
     .toBe(`#project=${projectId}`);
   // A msg= with no thread is dropped from the address.
   await page.goto(`${url}#project=${projectId}&msg=${world.retryBudget}`);
   await expect
-    .poll(() => page.evaluate(() => window.location.hash))
+    .poll(async () => await page.evaluate(() => window.location.hash))
     .toBe(`#project=${projectId}`);
   // The next tests search from the whole Inbox.
   await page.goto(url);
@@ -338,7 +360,7 @@ test("searched from a project, a result keeps the list on that project; a result
  * 2026-10-14), on each platform: `navigator.platform` is set before the page
  * loads, as the window reads it once.
  */
-for (const platform of [
+const PLATFORMS = [
   {
     name: "macOS",
     value: "MacIntel",
@@ -355,12 +377,11 @@ for (const platform of [
     hint: "Ctrl K",
     shot: "other",
   },
-]) {
-  test(`${platform.name}: ${platform.chord} opens search from the reply box without eating typing; again goes back to the input; the entry shows ${platform.hint}`, async ({
-    browser,
-  }: {
-    browser: Browser;
-  }) => {
+];
+
+const opensFromTheReplyBox =
+  (platform: (typeof PLATFORMS)[number]) =>
+  async ({ browser }: { browser: Browser }) => {
     const ctx = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       colorScheme: "light",
@@ -423,7 +444,13 @@ for (const platform of [
     } finally {
       await ctx.close();
     }
-  });
+  };
+
+for (const platform of PLATFORMS) {
+  test(
+    `${platform.name}: ${platform.chord} opens search from the reply box without eating typing; again goes back to the input; the entry shows ${platform.hint}`,
+    opensFromTheReplyBox(platform)
+  );
 }
 
 test("recent searches come back on the next open, and Clear forgets them", async () => {
@@ -454,7 +481,7 @@ test("filters: a chip menu by keyboard, Escape closes the menu before the palett
   // The open thread of the same quality ranks above the archived one.
   const order = await palette(page)
     .locator('[data-search-group="threads"] [data-result]')
-    .evaluateAll((r) => r.map((x) => x.getAttribute("data-result-id")));
+    .evaluateAll((r) => r.map((x) => x.dataset.resultId ?? null));
   expect(order.indexOf(world.threads.cliPagination)).toBeLessThan(
     order.indexOf(world.threads.pagination)
   );
@@ -466,7 +493,7 @@ test("filters: a chip menu by keyboard, Escape closes the menu before the palett
   const menu = palette(page).getByRole("menu");
   await expect(menu).toBeVisible();
   await shot(page, "06-filter-menu", ["light"]);
-  for (let i = 0; i < 5; i += 1) {
+  for await (const _step of stepsWhile((i) => i < 5)) {
     await page.keyboard.press("ArrowDown");
   }
   await page.keyboard.press("Enter");
@@ -523,7 +550,10 @@ test("long, right-to-left and CJK text stays inside the palette", async () => {
     )
   ).toBeVisible();
   const overflow = await palette(page).evaluate((dialog) => {
-    const list = dialog.querySelector(".ib-sp-list") as HTMLElement;
+    const list = dialog.querySelector(".ib-sp-list");
+    if (!list) {
+      throw new Error("Missing .ib-sp-list");
+    }
     const rows = [...dialog.querySelectorAll<HTMLElement>('[role="option"]')];
     return {
       list: list.scrollWidth - list.clientWidth,
@@ -635,7 +665,7 @@ test("a phone, from a project list: a result keeps the project, and ‹ is the b
   try {
     const p = await phone.newPage();
     await p.goto(url);
-    const projectId = await projectOf(p, world.threads.relay);
+    const projectId = await projectOf(world.threads.relay);
     await p.goto(`${url}#project=${projectId}`);
     await expect(p.locator(".pn-inbox")).toHaveAttribute("data-view", "list");
     const before = await p.evaluate(() => history.length);
@@ -649,14 +679,14 @@ test("a phone, from a project list: a result keeps the project, and ‹ is the b
       .tap();
     await expect(p.locator(".pn-inbox")).toHaveAttribute("data-view", "thread");
     await expect
-      .poll(() => p.evaluate(() => window.location.hash))
+      .poll(async () => await p.evaluate(() => window.location.hash))
       .toBe(`#project=${projectId}&thread=${world.threads.relay}`);
     expect(await p.evaluate(() => history.length)).toBe(before + 1);
     await shot(p, "25-phone-project-result", ["light"]);
     await p.locator("[data-phone-back]").tap();
     await expect(p.locator(".pn-inbox")).toHaveAttribute("data-view", "list");
     await expect
-      .poll(() => p.evaluate(() => window.location.hash))
+      .poll(async () => await p.evaluate(() => window.location.hash))
       .toBe(`#project=${projectId}`);
     // The browser's Back, not a new entry: the thread is still ahead.
     expect(await p.evaluate(() => history.length)).toBe(before + 1);

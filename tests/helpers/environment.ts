@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+const { join } = nodePath;
 
 /**
  * Create an environment-and-temp-directory fixture for integration tests.
@@ -10,9 +12,9 @@ export const createTestEnvironment = (
   envKeys: readonly string[],
   tempPrefix: string
 ): {
-  reset(): void;
-  makeTempDir(): string;
-  restore(): void;
+  reset: () => void;
+  makeTempDir: () => string;
+  restore: () => void;
 } => {
   const savedEnv = new Map<string, string | undefined>();
   const tempDirs: string[] = [];
@@ -24,7 +26,7 @@ export const createTestEnvironment = (
       }
       for (const key of envKeys) {
         savedEnv.set(key, process.env[key]);
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       }
     },
     makeTempDir() {
@@ -35,7 +37,7 @@ export const createTestEnvironment = (
     restore() {
       for (const [key, value] of savedEnv) {
         if (value === undefined) {
-          delete process.env[key];
+          Reflect.deleteProperty(process.env, key);
         } else {
           process.env[key] = value;
         }

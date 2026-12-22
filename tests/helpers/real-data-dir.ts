@@ -22,9 +22,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import nodePath from "node:path";
 
 import { getDefaultPlannotatorDataDir } from "../../packages/shared/data-dir";
+import { hasText } from "./values";
+
+const { basename, dirname, isAbsolute, join, resolve, sep } = nodePath;
 
 let accountHomeCache: string | null | undefined;
 
@@ -43,11 +46,11 @@ export const accountHome = (): string | null => {
       encoding: "utf-8",
       env: { PATH: "/usr/bin:/bin" },
     }).stdout?.trim();
-    if (out && isAbsolute(out)) {
+    if (hasText(out) && isAbsolute(out)) {
       home = out;
     }
   }
-  if (!home) {
+  if (!hasText(home)) {
     try {
       home = userInfo().homedir || null;
     } catch {
@@ -62,7 +65,7 @@ export const accountHome = (): string | null => {
 const homes = (): string[] => {
   const found = new Set<string>();
   for (const home of [homedir(), process.env.HOME, accountHome()]) {
-    if (home && isAbsolute(home)) {
+    if (hasText(home) && isAbsolute(home)) {
       found.add(home);
     }
   }
@@ -77,7 +80,7 @@ export const realDataDirs = (): string[] => {
     dirs.add(getDefaultPlannotatorDataDir(home));
   }
   const xdg = process.env.XDG_DATA_HOME?.trim();
-  if (xdg && isAbsolute(xdg)) {
+  if (hasText(xdg) && isAbsolute(xdg)) {
     dirs.add(join(xdg, "plannotator"));
   }
   return [...dirs];
@@ -157,7 +160,7 @@ export const TEST_SANDBOX_ENV = "PLANNOTATOR_TEST_SANDBOX";
 /** The folders a scratch data dir lives under: the OS temp dir, $TMPDIR, /tmp and /var/tmp. */
 const scratchRoots = (): string[] => {
   const roots = new Set<string>([tmpdir()]);
-  if (process.env.TMPDIR && isAbsolute(process.env.TMPDIR)) {
+  if (hasText(process.env.TMPDIR) && isAbsolute(process.env.TMPDIR)) {
     roots.add(process.env.TMPDIR);
   }
   if (process.platform !== "win32") {
@@ -165,7 +168,7 @@ const scratchRoots = (): string[] => {
     roots.add("/var/tmp");
   }
   const marker = process.env[TEST_SANDBOX_ENV]?.trim();
-  if (marker && isAbsolute(marker)) {
+  if (hasText(marker) && isAbsolute(marker)) {
     roots.add(marker);
   }
   return [...roots].map(canonical);
@@ -182,12 +185,13 @@ export const isScratchDataDir = (dir: string): boolean => {
     return false;
   }
   const marker = process.env[TEST_SANDBOX_ENV]?.trim();
-  const markerPath = marker && isAbsolute(marker) ? canonical(marker) : null;
+  const markerPath =
+    hasText(marker) && isAbsolute(marker) ? canonical(marker) : null;
   const roots = scratchRoots();
   return expansions(dir).every((candidate) => {
     const path = canonical(candidate);
     if (
-      markerPath &&
+      markerPath !== null &&
       (path === markerPath || path.startsWith(`${markerPath}${sep}`))
     ) {
       return true;
@@ -204,7 +208,7 @@ export const refuseRealDataDir = (
   dir: string | undefined,
   what: string
 ): string => {
-  if (!dir || !dir.trim()) {
+  if (!hasText(dir?.trim()) || dir === undefined) {
     throw new Error(
       `${what}: no data directory. Set PLANNOTATOR_DATA_DIR to a scratch folder; tests and dev scripts never use the default ~/.plannotator.`
     );

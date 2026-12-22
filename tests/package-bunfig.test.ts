@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import nodePath from "node:path";
+
+import {
+  checked,
+  isListOf,
+  isOptional,
+  isShape,
+  isText,
+} from "./helpers/values";
+
+const { join, relative, resolve } = nodePath;
 
 /**
  * Bun reads only the bunfig.toml in the directory `bun test` runs from. Without
@@ -11,10 +21,15 @@ import { join, relative, resolve } from "node:path";
  */
 const repoRoot = resolve(import.meta.dir, "..");
 
+const isBunfig = isShape({
+  test: isOptional(isShape({ preload: isOptional(isListOf(isText)) })),
+});
+
 const readPreload = (bunfigPath: string): string[] => {
-  const parsed = Bun.TOML.parse(readFileSync(bunfigPath, "utf-8")) as {
-    test?: { preload?: string[] };
-  };
+  const parsed = checked(
+    isBunfig,
+    Bun.TOML.parse(readFileSync(bunfigPath, "utf-8"))
+  );
   return parsed.test?.preload ?? [];
 };
 

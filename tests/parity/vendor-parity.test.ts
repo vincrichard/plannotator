@@ -6,9 +6,13 @@
  * a new shared module is imported but never vendored (#391 pattern).
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { required } from "../helpers/values";
+
+const { join } = nodePath;
 
 const ROOT = join(import.meta.dir, "../..");
 const PI_DIR = join(ROOT, "apps/pi-extension");
@@ -40,12 +44,9 @@ const extractGeneratedImports = (filePath: string): string[] => {
   const src = readFileSync(filePath, "utf-8");
   const modules: string[] = [];
   const re =
-    /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(.+?)\.(?:js|ts)["']/gu;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src)) !== null) {
-    if (m[1]) {
-      modules.push(m[1]);
-    }
+    /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(?<name>.+?)\.(?:js|ts)["']/gu;
+  for (const m of src.matchAll(re)) {
+    modules.push(required(m.groups?.name));
   }
   return modules;
 };
@@ -55,15 +56,10 @@ const extractVendoredModules = (): Set<string> => {
   const src = readFileSync(VENDOR_SH, "utf-8");
   const all = new Set<string>();
 
-  const forLoopRe = /for f in ([^;]+); do\s+src="([^"]+)"/gu;
-  let m: RegExpExecArray | null;
-  while ((m = forLoopRe.exec(src)) !== null) {
-    const namesText = m[1];
-    const srcPath = m[2];
-    if (!namesText || !srcPath) {
-      continue;
-    }
-    const names = namesText.trim().split(/\s+/u);
+  const forLoopRe = /for f in (?<names>[^;]+); do\s+src="(?<srcPath>[^"]+)"/gu;
+  for (const m of src.matchAll(forLoopRe)) {
+    const srcPath = required(m.groups?.srcPath);
+    const names = required(m.groups?.names).trim().split(/\s+/u);
     // Derive the generated/ subdirectory from the source path
     let prefix = "";
     if (srcPath.includes("packages/ai/providers/")) {
@@ -78,10 +74,8 @@ const extractVendoredModules = (): Set<string> => {
     }
   }
   // Single files vendored outside a loop (`> "generated/bridge-script.ts"`).
-  for (const literal of src.matchAll(/"generated\/([^"$]+)\.ts"/gu)) {
-    if (literal[1]) {
-      all.add(literal[1]);
-    }
+  for (const literal of src.matchAll(/"generated\/(?<name>[^"$]+)\.ts"/gu)) {
+    all.add(required(literal.groups?.name));
   }
   return all;
 };

@@ -16,14 +16,18 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { repoRoot } from "../helpers/repo-root";
+import { required } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -81,7 +85,7 @@ test("a link to an attached file opens it beside the thread; an unattached one i
         "My [working notes](notes.md) are not attached. The [style guide](https://example.com/style) is public.",
       ].join("\n"),
     });
-    const id = sent.message_id as string;
+    const id = sent.message_id;
     const page = await context.newPage();
     const requested: string[] = [];
     page.on("request", (request) =>
@@ -103,10 +107,10 @@ test("a link to an attached file opens it beside the thread; an unattached one i
     // Its href is the window's deep link to the file: a new tab opens the same file there.
     const deepLink = await mock.getAttribute("href");
     expect(deepLink).toMatch(
-      new RegExp(`^#thread=${sent.thread_id}&file=att_[0-9A-Z]+$`)
+      new RegExp(`^#thread=${sent.thread_id}&file=att_[0-9A-Z]+$`, "u")
     );
     const tab = await context.newPage();
-    await tab.goto(new URL(deepLink!, url).href);
+    await tab.goto(new URL(required(deepLink), url).href);
     await expect(tab.locator("[data-attachment-pane]")).toHaveAttribute(
       "aria-label",
       "mock.html"

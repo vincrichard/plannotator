@@ -38,17 +38,31 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { qrModules } from "../../packages/inbox/qr";
+import { inOrder, stepsWhile } from "../helpers/in-order";
 import { pinnedRequest } from "../helpers/pinned-phone";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  bodyAs,
+  fetchAs,
+  hasText,
+  isFlag,
+  isNullable,
+  isNumber,
+  isOptional,
+  isShape,
+  isText,
+  readJsonFile,
+  required,
+} from "../helpers/values";
 import { E2E_MAGIC as MAGIC, fakeTailscale } from "./fake-tailscale";
 import {
   inboxScratch,
@@ -56,7 +70,9 @@ import {
   stopScratchInbox,
 } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -75,13 +91,20 @@ interface World {
 }
 
 let world: World;
+/** The world, or nothing when `beforeAll` failed before it was assembled. */
+const builtWorld = (): World | undefined => world;
 
+const isRegistry = isShape({
+  port: isNumber,
+  tailnet: isOptional(isShape({ door_port: isNumber })),
+  lan: isOptional(isShape({ port: isNumber, on: isFlag })),
+});
 const registry = () =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
+  readJsonFile(isRegistry, join(world.dataDir, "inbox", "inbox.json"));
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.locator("[data-settings-phones]").scrollIntoViewIfNeeded();
@@ -104,16 +127,18 @@ const onPath = (name: string): string | null => {
 };
 
 /** The phone: a request through the device door, as the app sends it (no Origin). */
-const door = (
+const door = async (
   path: string,
   init: { token?: string; method?: string; body?: unknown; base?: string } = {}
 ): Promise<Response> =>
-  fetch(
+  await fetch(
     `${init.base ?? `http://127.0.0.1:${registry().port}`}/api/inbox/device/${path}`,
     {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers: {
-        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(hasText(init.token)
+          ? { Authorization: `Bearer ${init.token}` }
+          : {}),
         ...(init.body === undefined
           ? {}
           : { "Content-Type": "application/json" }),
@@ -123,7 +148,8 @@ const door = (
   );
 
 /** The tailnet's door listener, where the scripted serve points (a phone over Tailscale lands there). */
-const tailnetDoor = () => `http://127.0.0.1:${registry().tailnet.door_port}`;
+const tailnetDoor = () =>
+  `http://127.0.0.1:${required(registry().tailnet).door_port}`;
 
 test.describe.configure({ mode: "serial" });
 
@@ -160,7 +186,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) {
+    if (!builtWorld()) {
       return;
     }
     await world.context.close();
@@ -233,11 +259,14 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
   await showCode(page).click();
   const response = await offered;
   expect(response.status()).toBe(201);
-  const offer = (await response.json()) as {
-    offer: { code: string; expires_at: string };
-    link: string;
-    reachable: boolean;
-  };
+  const offer = await bodyAs(
+    isShape({
+      offer: isShape({ code: isText, expires_at: isText }),
+      link: isText,
+      reachable: isFlag,
+    }),
+    response
+  );
   expect(offer.reachable).toBe(true);
   expect(offer.link).toContain(
     `tailnet=${encodeURIComponent(`${MAGIC}:8443`)}`
@@ -254,7 +283,7 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
     qrModules(offer.link).d
   );
   await expect(panel.locator("[data-pair-left]")).toHaveText(
-    /expires in (10:00|9:\d\d)$/u
+    /expires in (?:10:00|9:\d\d)$/u
   );
   await expect(panel.locator('[data-pair-address="tailscale"]')).toContainText(
     `${MAGIC}:8443`
@@ -263,32 +292,31 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
 
   // A phone over the tailnet types the wrong digits: the code's screen says so.
   const wrong = offer.offer.code === "000000" ? "000001" : "000000";
-  expect(
-    (
-      await door("pair", {
-        base: tailnetDoor(),
-        body: { code: wrong, name: "x", platform: "ios" },
-      })
-    ).status
-  ).toBe(401);
+  const mistyped = await door("pair", {
+    base: tailnetDoor(),
+    body: { code: wrong, name: "x", platform: "ios" },
+  });
+  expect(mistyped.status).toBe(401);
   const note = panel.locator('[data-pair-note="wrong_code"]');
   await expect(note).toHaveAttribute("data-via", "tailnet");
   await expect(note).toHaveAttribute("data-tries-left", "4");
   await shot("settings-phones-pair-2-wrong-digits");
 
   // The phone scans the QR: the link's secret, redeemed at the tailnet's door.
-  const secret = new URL(
-    offer.link.replace("plannotator://", "https://x/")
-  ).searchParams.get("secret")!;
+  const secret = required(
+    new URL(
+      offer.link.replace("plannotator://", "https://x/")
+    ).searchParams.get("secret")
+  );
   const redeemed = await door("pair", {
     base: tailnetDoor(),
     body: { secret, name: "iPhone 15", platform: "ios" },
   });
   expect(redeemed.status).toBe(201);
-  const { token, device } = (await redeemed.json()) as {
-    token: string;
-    device: { id: string };
-  };
+  const { token, device } = await bodyAs(
+    isShape({ token: isText, device: isShape({ id: isText }) }),
+    redeemed
+  );
   await expect(flow.locator("[data-pair-done]")).toContainText(
     "Paired with iPhone 15",
     { timeout: 10_000 }
@@ -308,7 +336,8 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
   const row = block.locator(`[data-device="${device.id}"]`);
   await expect(row).toContainText("iPhone 15");
   await expect(row).toContainText(/iPhone · last seen \d{1,2}:\d{2} [AP]M/u);
-  expect((await door("health", { token })).status).toBe(200);
+  const health = await door("health", { token });
+  expect(health.status).toBe(200);
   await shot("settings-phones-paired");
 
   // Remove asks twice, then the phone's token stops working.
@@ -323,9 +352,8 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
   await expect(row).toHaveCount(0);
   const after = await door("threads", { token });
   expect(after.status).toBe(401);
-  expect(((await after.json()) as { code: string }).code).toBe(
-    "device_revoked"
-  );
+  const refusal = await bodyAs(isShape({ code: isText }), after);
+  expect(refusal.code).toBe("device_revoked");
 
   // Leave the way off for the next test, from the Devices row.
   const tailscale = page.getByRole("switch", {
@@ -382,26 +410,23 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
       r.url().endsWith("/api/inbox/pairing") && r.request().method() === "POST"
   );
   await showCode(page).click();
-  const offer = (await (await made).json()) as { offer: { code: string } };
+  const offer = await bodyAs(
+    isShape({ offer: isShape({ code: isText }) }),
+    await made
+  );
   const wrong = offer.offer.code === "000000" ? "000001" : "000000";
-  for (let i = 0; i < 5; i += 1) {
-    expect(
-      (
-        await door("pair", {
-          base: tailnetDoor(),
-          body: { code: wrong, name: "x", platform: "ios" },
-        })
-      ).status
-    ).toBe(401);
+  for await (const _step of stepsWhile((i) => i < 5)) {
+    const mistyped = await door("pair", {
+      base: tailnetDoor(),
+      body: { code: wrong, name: "x", platform: "ios" },
+    });
+    expect(mistyped.status).toBe(401);
   }
-  expect(
-    (
-      await door("pair", {
-        base: tailnetDoor(),
-        body: { code: offer.offer.code, name: "x", platform: "ios" },
-      })
-    ).status
-  ).toBe(410);
+  const closed = await door("pair", {
+    base: tailnetDoor(),
+    body: { code: offer.offer.code, name: "x", platform: "ios" },
+  });
+  expect(closed.status).toBe(410);
   await expect(flow.locator("[data-pair-offer]")).toHaveAttribute(
     "data-expired",
     "true",
@@ -449,7 +474,7 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
       name: "Tailscale",
       exact: true,
     });
-    for (const [mode, words, name] of [
+    for await (const [mode, words, name] of inOrder([
       [
         "taken",
         "Another tailscale serve mapping already uses port 8443",
@@ -460,7 +485,7 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
         "Tailscale could not publish the Inbox",
         "settings-phones-tailnet-unavailable",
       ],
-    ] as const) {
+    ] as const)) {
       writeFileSync(join(root, "mode"), mode);
       await toggle.click();
       await expect(phones.getByRole("alert")).toContainText(words);
@@ -497,13 +522,20 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
       r.url().endsWith("/api/inbox/pairing") && r.request().method() === "POST"
   );
   await showCode(page).click();
-  const offer = (await (await offered).json()) as {
-    offer: { code: string };
-    link: string;
-    addresses: { lan: string; fingerprint: string; tailnet: string | null };
-  };
+  const offer = await bodyAs(
+    isShape({
+      offer: isShape({ code: isText }),
+      link: isText,
+      addresses: isShape({
+        lan: isText,
+        fingerprint: isText,
+        tailnet: isNullable(isText),
+      }),
+    }),
+    await offered
+  );
   const { lan, fingerprint } = offer.addresses;
-  expect(lan).toMatch(/^\d{1,3}(\.\d{1,3}){3}:\d+$/u);
+  expect(lan).toMatch(/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/u);
   expect(fingerprint).toMatch(/^[0-9a-f]{64}$/u);
   expect(offer.addresses.tailnet).toBeNull();
   expect(offer.link).toContain(
@@ -536,9 +568,11 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
   ).toHaveAttribute("data-via", "wifi");
 
   // The phone scans the QR: it pins fp and redeems the secret at the LAN address.
-  const secret = new URL(
-    offer.link.replace("plannotator://", "https://x/")
-  ).searchParams.get("secret")!;
+  const secret = required(
+    new URL(
+      offer.link.replace("plannotator://", "https://x/")
+    ).searchParams.get("secret")
+  );
   const paired = await pinnedRequest(lan, fingerprint, {
     method: "POST",
     path: "/api/inbox/device/pair",
@@ -569,7 +603,7 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
   );
   await expect(page.locator("[data-lan-fingerprint] .ib-sfp")).toHaveAttribute(
     "title",
-    fingerprint.match(/.{4}/gu)!.join(" ")
+    required(fingerprint.match(/.{4}/gu)).join(" ")
   );
   const bonjour =
     process.platform === "darwin" || onPath("avahi-publish") !== null;
@@ -584,14 +618,9 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await expect(page.locator("[data-lan-fingerprint]")).toHaveCount(0);
-  expect(
-    await pinnedRequest(lan, fingerprint, {
-      path: "/api/inbox/device/health",
-    }).then(
-      () => "answered",
-      () => "closed"
-    )
-  ).toBe("closed");
+  await expect(
+    pinnedRequest(lan, fingerprint, { path: "/api/inbox/device/health" })
+  ).rejects.toThrow();
   await shot("settings-phones-lan-off");
   expect(world.errors).toEqual([]);
 });
@@ -607,7 +636,7 @@ test("This Wi-Fi where nothing can announce it (no Bonjour) and where openssl fa
   writeFileSync(join(root, "mode"), "ok");
   writeFileSync(
     join(bin, "openssl"),
-    `#!/bin/sh\nread mode < '${join(root, "mode")}'\nif [ "$mode" = broken ]; then echo 'openssl: broken' >&2; exit 1; fi\nexec '${real!}' "$@"\n`
+    `#!/bin/sh\nread mode < '${join(root, "mode")}'\nif [ "$mode" = broken ]; then echo 'openssl: broken' >&2; exit 1; fi\nexec '${required(real)}' "$@"\n`
   );
   chmodSync(join(bin, "openssl"), 0o755);
   const env = {
@@ -658,10 +687,10 @@ test("This Wi-Fi where nothing can announce it (no Bonjour) and where openssl fa
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     const kept = () =>
-      JSON.parse(
-        readFileSync(join(root, "data", "inbox", "inbox.json"), "utf-8")
+      required(
+        readJsonFile(isRegistry, join(root, "data", "inbox", "inbox.json")).lan
       );
-    const { port } = kept().lan;
+    const { port } = kept();
     await stopScratchInbox(join(root, "data"));
     rmSync(join(root, "data", "inbox", "tls"), {
       recursive: true,
@@ -690,7 +719,7 @@ test("This Wi-Fi where nothing can announce it (no Bonjour) and where openssl fa
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await expect(other.locator("[data-lan]")).not.toContainText("Not working");
-    expect(kept().lan).toEqual({ port, on: false });
+    expect(kept()).toEqual({ port, on: false });
   } finally {
     world.page = page;
     await other.close().catch(() => {});
@@ -728,18 +757,22 @@ test("Tailscale for phones: the door answers at the MagicDNS name on 8443, nothi
   await expect(toggle).toHaveAttribute("aria-checked", "true", {
     timeout: 20_000,
   });
-  const address = (await page
-    .locator("[data-tailnet-address]")
-    .getAttribute("data-tailnet-address"))!;
+  const address = required(
+    await page
+      .locator("[data-tailnet-address]")
+      .getAttribute("data-tailnet-address")
+  );
   expect(address).toMatch(/\.ts\.net:8443$/u);
   try {
-    const made = (await (
-      await fetch(`${base}api/inbox/pairing`, {
+    const made = await fetchAs(
+      isShape({ offer: isShape({ code: isText }), link: isText }),
+      `${base}api/inbox/pairing`,
+      {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
-      })
-    ).json()) as { offer: { code: string }; link: string };
+      }
+    );
     expect(made.link).toContain(`tailnet=${encodeURIComponent(address)}`);
     const tailnet = `https://${address}`;
     const redeemed = await door("pair", {
@@ -747,14 +780,19 @@ test("Tailscale for phones: the door answers at the MagicDNS name on 8443, nothi
       body: { code: made.offer.code, name: "Tailnet proof", platform: "ios" },
     });
     expect(redeemed.status).toBe(201);
-    const { token } = (await redeemed.json()) as { token: string };
-    expect((await door("health", { base: tailnet, token })).status).toBe(200);
+    const { token } = await bodyAs(isShape({ token: isText }), redeemed);
+    const health = await door("health", { base: tailnet, token });
+    expect(health.status).toBe(200);
     // Only the door is served there (tailscale serve points at the door-only listener), whatever Host the peer sends.
-    expect((await fetch(`${tailnet}/api/inbox/threads`)).status).toBe(404);
-    expect(
-      (await fetch(`${tailnet}/mcp`, { method: "POST", body: "{}" })).status
-    ).toBe(404);
-    expect((await fetch(`${tailnet}/`)).status).toBe(404);
+    const threads = await fetch(`${tailnet}/api/inbox/threads`);
+    expect(threads.status).toBe(404);
+    const mcp = await fetch(`${tailnet}/mcp`, {
+      method: "POST",
+      body: "{}",
+    });
+    expect(mcp.status).toBe(404);
+    const windowPage = await fetch(`${tailnet}/`);
+    expect(windowPage.status).toBe(404);
   } finally {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false", {

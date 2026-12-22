@@ -16,15 +16,15 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { stubHookDistHtml } from "./hook-dist-stub";
+import { stepsWhile } from "./in-order";
 import {
   inboxEntryOf,
   mustSignalInbox,
@@ -32,6 +32,22 @@ import {
 } from "./inbox-process";
 import type { InboxEntry } from "./inbox-process";
 import { assertSandboxedDataDir, refuseRealDataDir } from "./real-data-dir";
+import {
+  bodyAs,
+  fetchAs,
+  hasText,
+  isListOf,
+  isNullable,
+  isNumber,
+  isOptional,
+  isShape,
+  isText,
+  isTruthy,
+  readJsonFile,
+  required,
+} from "./values";
+
+const { dirname, join, resolve } = nodePath;
 
 export { removeStubbedHtml } from "./hook-dist-stub";
 
@@ -53,8 +69,14 @@ export interface InboxWorld {
   phones: boolean;
 }
 
+/** An environment variable's value; set but empty counts as unset. */
+const setting = (name: string): string | undefined => {
+  const value = process.env[name];
+  return hasText(value) ? value : undefined;
+};
+
 export const inboxBinary = (): string | undefined =>
-  process.env.PLANNOTATOR_INBOX_TEST_BINARY || undefined;
+  setting("PLANNOTATOR_INBOX_TEST_BINARY");
 
 /**
  * The CLI from source imports the built HTML; the Inbox never serves it.
@@ -62,7 +84,7 @@ export const inboxBinary = (): string | undefined =>
  * remove after, with `removeStubbedHtml`.
  */
 export const stubBuiltHtml = (): string[] => {
-  if (inboxBinary()) {
+  if (inboxBinary() !== undefined) {
     return [];
   }
   return stubHookDistHtml();
@@ -79,7 +101,10 @@ const remember = (w: InboxWorld): void => {
   if (!seen.has(w)) {
     seen.set(w, new Map());
   }
-  seen.get(w)!.set(`${entry.pid}:${entry.port}:${entry.serverSession}`, entry);
+  required(seen.get(w)).set(
+    `${entry.pid}:${entry.port}:${entry.serverSession}`,
+    entry
+  );
 };
 
 export const createInboxWorld = (
@@ -100,20 +125,21 @@ export const createInboxWorld = (
   const wrapper = join(bin, "plannotator");
   writeFileSync(
     wrapper,
-    binary
+    hasText(binary)
       ? `#!/bin/sh\nexec '${binary}' "$@"\n`
       : `#!/bin/sh\nexec '${process.execPath}' '${cliEntry}' "$@"\n`
   );
   chmodSync(wrapper, 0o755);
-  const proofDir = process.env.INBOX_PROOF_DIR
-    ? join(process.env.INBOX_PROOF_DIR, proofSubdir)
-    : null;
-  const proofFile = proofDir ? join(proofDir, `${name}.txt`) : null;
-  if (proofFile) {
+  const proofRoot = setting("INBOX_PROOF_DIR");
+  const proofFile =
+    proofRoot === undefined
+      ? null
+      : join(proofRoot, proofSubdir, `${name}.txt`);
+  if (proofFile !== null) {
     mkdirSync(dirname(proofFile), { recursive: true });
     writeFileSync(
       proofFile,
-      `# ${name}\n# Inbox: ${binary ? `compiled binary ${binary}` : "CLI from source"}\n\n`
+      `# ${name}\n# Inbox: ${hasText(binary) ? `compiled binary ${binary}` : "CLI from source"}\n\n`
     );
   }
   return {
@@ -124,7 +150,7 @@ export const createInboxWorld = (
     bin,
     path: `${bin}:${dirname(process.execPath)}:${process.env.PATH ?? "/usr/bin:/bin"}`,
     proof: (line) => {
-      if (proofFile) {
+      if (proofFile !== null) {
         appendFileSync(proofFile, `${line}\n`);
       }
     },
@@ -143,14 +169,14 @@ export const worldEnv = (w: InboxWorld): Record<string, string> => {
     PLANNOTATOR_BIN: "",
     // Never the hosted relay (tests/setup/feedback-archive-off.ts says why).
     PLANNOTATOR_RELAY_URL:
-      process.env.PLANNOTATOR_RELAY_URL || "http://127.0.0.1:9",
+      setting("PLANNOTATOR_RELAY_URL") ?? "http://127.0.0.1:9",
     // Never GitHub: a release build's daily update check refuses at once.
     PLANNOTATOR_UPDATE_API_URL:
-      process.env.PLANNOTATOR_UPDATE_API_URL ||
+      setting("PLANNOTATOR_UPDATE_API_URL") ??
       "http://127.0.0.1:9/releases/latest",
     // Never the real install script: Update now in a world fails fast unless a test serves one.
     PLANNOTATOR_INSTALL_SCRIPT_URL:
-      process.env.PLANNOTATOR_INSTALL_SCRIPT_URL ||
+      setting("PLANNOTATOR_INSTALL_SCRIPT_URL") ??
       "http://127.0.0.1:9/install.sh",
     // Phones are hidden until the iPhone app ships; only the phone proofs turn them on.
     PLANNOTATOR_INBOX_PHONES: w.phones ? "1" : "0",
@@ -158,6 +184,23 @@ export const worldEnv = (w: InboxWorld): Record<string, string> => {
     PLANNOTATOR_INBOX_CONNECT: "0",
     TMPDIR: tmpdir(),
   };
+};
+
+export interface InboxRegistry {
+  pid: number;
+  port: number;
+  url: string;
+  token: string;
+}
+
+export const registry = (w: InboxWorld): InboxRegistry => {
+  refuseRealDataDir(w.dataDir, "registry");
+  const value = readJsonFile(
+    isShape({ pid: isNumber, port: isNumber, url: isText, token: isText }),
+    join(w.dataDir, "inbox", "inbox.json")
+  );
+  remember(w);
+  return value;
 };
 
 /** The person runs the Inbox once: `plannotator inbox --background`. */
@@ -172,22 +215,6 @@ export const startInbox = (w: InboxWorld): InboxRegistry => {
   }
   return registry(w);
 };
-
-export interface InboxRegistry {
-  pid: number;
-  port: number;
-  url: string;
-  token: string;
-}
-
-export function registry(w: InboxWorld): InboxRegistry {
-  refuseRealDataDir(w.dataDir, "registry");
-  const value = JSON.parse(
-    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf-8")
-  ) as InboxRegistry;
-  remember(w);
-  return value;
-}
 
 /**
  * Stop every Inbox the world provably started (SIGKILL; see
@@ -228,7 +255,12 @@ export const signalInbox = async (
 ): Promise<number> => {
   assertSandboxedDataDir("signalInbox");
   remember(w);
-  return (await mustSignalInbox(inboxEntryOf(w.dataDir), w.root, signal)).pid;
+  const signalled = await mustSignalInbox(
+    inboxEntryOf(w.dataDir),
+    w.root,
+    signal
+  );
+  return signalled.pid;
 };
 
 export interface ThreadMessage {
@@ -236,17 +268,42 @@ export interface ThreadMessage {
   body: string;
   author: {
     kind: string;
-    session?: string | null;
-    host?: string | null;
-    name?: string | null;
+    session?: string | null | undefined;
+    host?: string | null | undefined;
+    name?: string | null | undefined;
   };
-  delivery?: {
-    state: string;
-    host: string;
-    session: string;
-    at: string;
-  } | null;
+  delivery?:
+    | {
+        state: string;
+        host: string;
+        session: string;
+        at: string;
+      }
+    | null
+    | undefined;
 }
+
+const isThread = isShape({
+  subject: isText,
+  project: isShape({ root: isText }),
+  messages: isListOf(
+    isShape({
+      id: isText,
+      body: isText,
+      author: isShape({
+        kind: isText,
+        session: isOptional(isNullable(isText)),
+        host: isOptional(isNullable(isText)),
+        name: isOptional(isNullable(isText)),
+      }),
+      delivery: isOptional(
+        isNullable(
+          isShape({ state: isText, host: isText, session: isText, at: isText })
+        )
+      ),
+    })
+  ),
+});
 
 export const thread = async (
   w: InboxWorld,
@@ -259,7 +316,8 @@ export const thread = async (
   const response = await fetch(
     `http://127.0.0.1:${registry(w).port}/api/inbox/threads/${threadId}`
   );
-  return ((await response.json()) as { thread: never }).thread;
+  const body = await bodyAs(isShape({ thread: isThread }), response);
+  return body.thread;
 };
 
 /** The threads the window lists, flattened. */
@@ -268,16 +326,21 @@ export const listedThreads = async (
 ): Promise<
   { thread_id: string; sent: { checked_at: string | null } | null }[]
 > => {
-  const list = (await (
-    await fetch(`http://127.0.0.1:${registry(w).port}/api/inbox/threads`)
-  ).json()) as {
-    sections: {
-      threads: {
-        thread_id: string;
-        sent: { checked_at: string | null } | null;
-      }[];
-    }[];
-  };
+  const list = await fetchAs(
+    isShape({
+      sections: isListOf(
+        isShape({
+          threads: isListOf(
+            isShape({
+              thread_id: isText,
+              sent: isNullable(isShape({ checked_at: isNullable(isText) })),
+            })
+          ),
+        })
+      ),
+    }),
+    `http://127.0.0.1:${registry(w).port}/api/inbox/threads`
+  );
   return list.sections.flatMap((section) => section.threads);
 };
 
@@ -288,9 +351,10 @@ export const personSends = async (
   words: string
 ): Promise<string> => {
   const { port } = registry(w);
-  const health = (await (
-    await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
-  ).json()) as { serverSession: string };
+  const health = await fetchAs(
+    isShape({ serverSession: isText }),
+    `http://127.0.0.1:${port}/api/inbox/health`
+  );
   const response = await fetch(
     `http://127.0.0.1:${port}/api/inbox/messages/${messageId}/reply`,
     {
@@ -311,9 +375,10 @@ export const personSends = async (
       `Send answered ${response.status}: ${await response.text()}`
     );
   }
-  const { reply } = (await response.json()) as {
-    reply: { id: string; body: string };
-  };
+  const { reply } = await bodyAs(
+    isShape({ reply: isShape({ id: isText, body: isText }) }),
+    response
+  );
   w.proof(
     `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
   );
@@ -331,16 +396,18 @@ export const waitFor = async <T>(
   timeoutMs = 20_000
 ): Promise<T> => {
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
+  let expired = false;
+  for await (const _step of stepsWhile(() => !expired)) {
     const value = await check();
-    if (value) {
+    if (isTruthy(value)) {
       return value;
     }
-    if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
+    expired = Date.now() > deadline;
+    if (!expired) {
+      await Bun.sleep(100);
     }
-    await Bun.sleep(100);
   }
+  throw new Error(`timed out waiting for ${what}`);
 };
 
 export const QUESTION = [
@@ -358,9 +425,6 @@ export const SUBJECT = "What should the worker do on a Stripe 409?";
 
 /** A promise and the function that settles it: a scripted model turn held open until the test releases it. */
 export const gate = (): { promise: Promise<void>; release: () => void } => {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
+  const opened: PromiseWithResolvers<void> = Promise.withResolvers();
+  return { promise: opened.promise, release: opened.resolve };
 };

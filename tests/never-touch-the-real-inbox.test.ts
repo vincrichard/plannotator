@@ -30,6 +30,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   mkdirSync,
@@ -42,8 +43,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
+import { inOrder } from "./helpers/in-order";
 import { provenInbox, signalProvenInbox } from "./helpers/inbox-process";
 import {
   accountHome as accountHomeOf,
@@ -60,6 +62,9 @@ import {
   OWN_CHILD_MARK,
   signalFindings,
 } from "./helpers/real-inbox-scan";
+import { required } from "./helpers/values";
+
+const { join, relative, resolve } = nodePath;
 
 const repoRoot = resolve(import.meta.dir, "..");
 
@@ -134,9 +139,14 @@ const AGENT_HOME_ALLOWED = new Set([
 const isStandaloneScript = (rel: string) =>
   !/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/u.test(rel);
 
+const read = (file: string) => readFileSync(join(repoRoot, file), "utf-8");
+
+/** A file of Inbox code: it reads the registry, then runs `body`. */
+const inboxFile = (body: string) =>
+  `const { pid } = JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"));\n${body}\n`;
+
 describe("the source scan", () => {
   const files = sources();
-  const read = (file: string) => readFileSync(join(repoRoot, file), "utf-8");
   const collect = (
     allowed: Set<string>,
     scan: (text: string, file: string) => string[]
@@ -191,8 +201,6 @@ describe("the source scan", () => {
   });
 
   test("the scan catches what it is for (fixtures in memory, not on disk)", () => {
-    const inboxFile = (body: string) =>
-      `const { pid } = JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"));\n${body}\n`;
     // Signals.
     expect(
       signalFindings(inboxFile('process.kill(pid, "SIGKILL");'))
@@ -200,7 +208,7 @@ describe("the source scan", () => {
     expect(signalFindings(inboxFile("process.kill(pid);"))).toHaveLength(1);
     expect(signalFindings(inboxFile("process.kill(pid, 0);"))).toEqual([]);
     expect(
-      signalFindings(inboxFile("execSync(`kill -9 ${pid}`);"))
+      signalFindings(inboxFile(`execSync(\`kill -9 \${pid}\`);`))
     ).not.toEqual([]);
     expect(
       signalFindings(inboxFile('spawnSync("kill", [String(pid)]);'))
@@ -243,7 +251,7 @@ describe("the source scan", () => {
     ).toHaveLength(1);
     expect(
       homePathFindings(
-        "const home = os.homedir();\nconst dir = `${home}/.plannotator/inbox`;"
+        `const home = os.homedir();\nconst dir = \`\${home}/.plannotator/inbox\`;`
       )
     ).toHaveLength(1);
     expect(
@@ -289,7 +297,7 @@ describe("the source scan", () => {
     ).toEqual([]);
     expect(
       agentConnectFindings(
-        'await fetch(`${url}/api/inbox/control/connect`, { method: "POST" });'
+        `await fetch(\`\${url}/api/inbox/control/connect\`, { method: "POST" });`
       )
     ).toHaveLength(1);
     expect(
@@ -403,30 +411,38 @@ describe("the real data dir is refused however it is spelled", () => {
 });
 
 /** Run `bun <args>` from `cwd` with exactly `env`; resolves with the exit code and output. */
-const bun = (
+const bun = async (
   args: string[],
   cwd: string,
   env: Record<string, string>
-): Promise<{ code: number | null; stdout: string; stderr: string }> =>
-  new Promise((done) => {
-    const child = spawn(process.execPath, args, {
-      cwd,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    // A guard that let a server start would hang here: end it (our own child).
-    const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
-    child.on("close", () => {
-      clearTimeout(timer);
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => (stdout += chunk));
-    child.stderr.on("data", (chunk) => (stderr += chunk));
-    child.on("close", (code) => {
-      done({ code, stdout, stderr });
-    });
+): Promise<{ code: number | null; stdout: string; stderr: string }> => {
+  const child = spawn(process.execPath, args, {
+    cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  // A guard that let a server start would hang here: end it (our own child).
+  const timer = setTimeout(() => {
+    child.kill("SIGKILL");
+  }, 15_000);
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => {
+    stdout += String(chunk);
+  });
+  child.stderr.on("data", (chunk) => {
+    stderr += String(chunk);
+  });
+  await once(child, "close");
+  clearTimeout(timer);
+  return { code: child.exitCode, stdout, stderr };
+};
+
+const baseEnv = () => ({
+  PATH: process.env.PATH ?? "/usr/bin:/bin",
+  HOME: process.env.HOME ?? homedir(),
+  TMPDIR: tmpdir(),
+});
 
 describe("the import-time sandbox works with no bunfig", () => {
   const probe = join(
@@ -436,12 +452,6 @@ describe("the import-time sandbox works with no bunfig", () => {
     "sandbox-probe",
     "probe.ts"
   );
-  const baseEnv = () => ({
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
-    HOME: process.env.HOME ?? homedir(),
-    TMPDIR: tmpdir(),
-  });
-
   test("PLANNOTATOR_DATA_DIR unset: importing the Inbox helpers sandboxes it in a temp folder", async () => {
     const cwd = scratch("plannotator-no-bunfig-");
     const result = await bun([probe], cwd, baseEnv());
@@ -468,7 +478,7 @@ describe("the import-time sandbox works with no bunfig", () => {
       join(accountHome, ".plannotator"),
       "/opt/plannotator-relocated-data-probe",
     ];
-    for (const value of values) {
+    for await (const value of inOrder(values)) {
       const result = await bun([probe], cwd, {
         ...baseEnv(),
         PLANNOTATOR_DATA_DIR: value,
@@ -561,47 +571,52 @@ describe("the import-time sandbox works with no bunfig", () => {
   }, 60_000);
 });
 
+/** A process whose command line reads `plannotator inbox`, started in `cwd`. */
+const fakeInbox = (
+  cwd: string,
+  bin: string
+): {
+  pid: number;
+  kill: (signal?: NodeJS.Signals) => boolean;
+  exited: Promise<unknown>;
+} => {
+  mkdirSync(bin, { recursive: true });
+  const script = join(bin, "plannotator");
+  writeFileSync(script, "#!/bin/sh\nwhile :; do sleep 1; done\n");
+  chmodSync(script, 0o755);
+  const child = spawn(script, ["inbox"], { cwd, stdio: "ignore" });
+  const exited = once(child, "exit");
+  const handle = {
+    pid: required(child.pid),
+    kill: (signal?: NodeJS.Signals) => child.kill(signal ?? "SIGKILL"),
+    exited,
+  };
+  children.push(handle);
+  return handle;
+};
+
+/** A loopback port nothing listens on. */
+const closedPort = async (): Promise<number> => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(""),
+  });
+  const port = required(server.port);
+  await server.stop(true);
+  return port;
+};
+
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 describe("a pid is signalled only once it is proven to be the test's own Inbox", () => {
-  /** A process whose command line reads `plannotator inbox`, started in `cwd`. */
-  const fakeInbox = (
-    cwd: string,
-    bin: string
-  ): {
-    pid: number;
-    kill: (signal?: NodeJS.Signals) => boolean;
-    exited: Promise<void>;
-  } => {
-    mkdirSync(bin, { recursive: true });
-    const script = join(bin, "plannotator");
-    writeFileSync(script, "#!/bin/sh\nwhile :; do sleep 1; done\n");
-    chmodSync(script, 0o755);
-    const child = spawn(script, ["inbox"], { cwd, stdio: "ignore" });
-    const exited = new Promise<void>((done) => {
-      child.on("exit", () => {
-        done();
-      });
-    });
-    const handle = {
-      pid: child.pid!,
-      kill: (signal?: NodeJS.Signals) => child.kill(signal ?? "SIGKILL"),
-      exited,
-    };
-    children.push(handle);
-    return handle;
-  };
-
-  /** A loopback port nothing listens on. */
-  const closedPort = async (): Promise<number> => {
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => new Response(""),
-    });
-    const port = server.port as number;
-    server.stop(true);
-    return port;
-  };
-
   test("not an Inbox command line (this test runner itself): never", async () => {
     const root = scratch("plannotator-proof-");
     const entry = {
@@ -660,7 +675,7 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
       await Bun.sleep(200);
       expect(
         await provenInbox(
-          { pid: fake.pid, port: other.port as number, serverSession: "ours" },
+          { pid: fake.pid, port: required(other.port), serverSession: "ours" },
           root
         )
       ).toBe(false);
@@ -668,7 +683,7 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
         await provenInbox(
           {
             pid: fake.pid,
-            port: other.port as number,
+            port: required(other.port),
             serverSession: "the-other-one",
           },
           root
@@ -679,7 +694,7 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
         await provenInbox(
           {
             pid: fake.pid,
-            port: other.port as number,
+            port: required(other.port),
             serverSession: "the-other-one",
           },
           join(accountHome, ".plannotator")
@@ -689,14 +704,14 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
         await provenInbox(
           {
             pid: fake.pid,
-            port: other.port as number,
+            port: required(other.port),
             serverSession: "the-other-one",
           },
           "/opt/plannotator-relocated-data-probe"
         )
       ).toBe(false);
     } finally {
-      other.stop(true);
+      await other.stop(true);
     }
   }, 20_000);
 
@@ -713,27 +728,18 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
       await Bun.sleep(200);
       expect(
         await provenInbox(
-          { pid: fake.pid, port: answering.port as number, serverSession: "s" },
+          { pid: fake.pid, port: required(answering.port), serverSession: "s" },
           root
         )
       ).toBe(false);
       expect(
         await provenInbox(
-          { pid: fake.pid, port: answering.port as number, serverSession: "s" },
+          { pid: fake.pid, port: required(answering.port), serverSession: "s" },
           elsewhere
         )
       ).toBe(true);
     } finally {
-      answering.stop(true);
+      await answering.stop(true);
     }
   }, 20_000);
 });
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}

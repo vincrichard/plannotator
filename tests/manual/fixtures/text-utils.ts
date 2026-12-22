@@ -11,10 +11,12 @@ export const capitalize = (text: string): string => {
 };
 
 export const camelToKebab = (input: string): string =>
-  input.replaceAll(/([a-z])([A-Z])/gu, "$1-$2").toLowerCase();
+  input
+    .replaceAll(/(?<lower>[a-z])(?<upper>[A-Z])/gu, "$<lower>-$<upper>")
+    .toLowerCase();
 
 export const kebabToCamel = (input: string): string =>
-  input.replaceAll(/-([a-z])/gu, (_, c) => c.toUpperCase());
+  input.replaceAll(/-[a-z]/gu, (match) => match.slice(1).toUpperCase());
 
 export const truncate = (
   text: string,
@@ -52,7 +54,7 @@ export const escapeHtml = (text: string): string => {
 };
 
 export const template = (str: string, vars: Record<string, string>): string =>
-  str.replaceAll(/\{\{(\w+)\}\}/gu, (_, key) => vars[key] ?? "");
+  str.replaceAll(/\{\{(?<key>\w+)\}\}/gu, (_, key: string) => vars[key] ?? "");
 
 export const wordCount = (text: string): number =>
   text

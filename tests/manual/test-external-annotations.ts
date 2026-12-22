@@ -18,6 +18,15 @@ import {
 } from "@plannotator/server/review";
 
 import html from "../../apps/review/dist/index.html" with { type: "text" };
+import {
+  bodyAs,
+  checked,
+  isListOf,
+  isNumber,
+  isOptional,
+  isShape,
+  isText,
+} from "../helpers/values";
 
 // ---------------------------------------------------------------------------
 // Sample diff (same as test-review-server.ts)
@@ -183,14 +192,14 @@ const post = async (port: number, body: object) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return await res.json();
+  return await bodyAs(isShape({ ids: isListOf(isText) }), res);
 };
 
 const del = async (port: number, params: string) => {
   const res = await fetch(`http://localhost:${port}${BASE}?${params}`, {
     method: "DELETE",
   });
-  return await res.json();
+  return await bodyAs(isShape({ removed: isOptional(isNumber) }), res);
 };
 
 const log = (msg: string) => {
@@ -198,31 +207,7 @@ const log = (msg: string) => {
   console.error(`[${ts}] ${msg}`);
 };
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
-log("Starting Code Review server with external annotations demo...");
-
-const server = await startReviewServer({
-  rawPatch: sampleDiff,
-  gitRef: "demo (external annotations)",
-  origin: "claude-code",
-  htmlContent: html as unknown as string,
-  onReady: (url, isRemote, port) => {
-    handleReviewServerReady(url, isRemote, port);
-    log(`Server running at ${url}`);
-    log("");
-    log("=== External Annotations Demo ===");
-    log("Watch the browser — annotations will arrive in real-time.");
-    log("");
-
-    // Schedule annotation waves
-    scheduleWaves(port);
-  },
-});
-
-async function scheduleWaves(port: number) {
+const scheduleWaves = async (port: number) => {
   // Wave 1: Single annotation after 2s
   await Bun.sleep(2000);
   log("Wave 1: Sending single eslint concern...");
@@ -249,7 +234,7 @@ async function scheduleWaves(port: number) {
 
   // Wave 5: Delete the first annotation after 3s
   await Bun.sleep(3000);
-  const firstId = r1.ids[0];
+  const [firstId] = r1.ids;
   log(`Wave 5: Deleting first annotation (${firstId})...`);
   await del(port, `id=${firstId}`);
   log(`  → Deleted`);
@@ -264,7 +249,31 @@ async function scheduleWaves(port: number) {
   log("=== Demo complete ===");
   log("Remaining annotations should be: coverage + depcheck + typescript");
   log("Submit feedback or close the browser when done.");
-}
+};
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+log("Starting Code Review server with external annotations demo...");
+
+const server = await startReviewServer({
+  rawPatch: sampleDiff,
+  gitRef: "demo (external annotations)",
+  origin: "claude-code",
+  htmlContent: checked(isText, html),
+  onReady: (url, isRemote, port) => {
+    void handleReviewServerReady(url, isRemote, port);
+    log(`Server running at ${url}`);
+    log("");
+    log("=== External Annotations Demo ===");
+    log("Watch the browser — annotations will arrive in real-time.");
+    log("");
+
+    // Schedule annotation waves
+    void scheduleWaves(port);
+  },
+});
 
 // Wait for user to submit
 const result = await server.waitForDecision();

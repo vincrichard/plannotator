@@ -27,16 +27,23 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { devices, expect, test } from "@playwright/test";
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import { isShape, isText, parseAs } from "../helpers/values";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -137,71 +144,76 @@ const probe = async (
   stripSelector: string,
   blockSelector: string
 ): Promise<Probe> => {
-  const placed = await page.evaluate(
-    ({ scrollerSelector, stripSelector, blockSelector }) => {
-      const scroller =
-        scrollerSelector === "window"
-          ? document.scrollingElement!
-          : document.querySelector(scrollerSelector);
-      const strip = document.querySelector(stripSelector);
-      if (!scroller || !strip) {
-        return { found: false };
-      }
-      const block = [...scroller.querySelectorAll(blockSelector)].find(
-        (el) => el.getBoundingClientRect().height > 30
-      );
-      if (!block) {
-        return { found: false };
-      }
-      // Twice: a sticky strip moves on the first scroll.
-      for (let i = 0; i < 2; i += 1) {
-        const s = strip.getBoundingClientRect();
-        const b = block.getBoundingClientRect();
-        scroller.scrollTop += b.top - (s.top - 6);
-      }
-      return { found: true };
-    },
-    { scrollerSelector, stripSelector, blockSelector }
-  );
+  const selectors = {
+    scroller: scrollerSelector,
+    strip: stripSelector,
+    block: blockSelector,
+  };
+  const placed = await page.evaluate((find) => {
+    const scroller =
+      find.scroller === "window"
+        ? document.scrollingElement
+        : document.querySelector(find.scroller);
+    const strip = document.querySelector(find.strip);
+    if (!scroller || !strip) {
+      return { found: false };
+    }
+    const block = [...scroller.querySelectorAll(find.block)].find(
+      (el) => el.getBoundingClientRect().height > 30
+    );
+    if (!block) {
+      return { found: false };
+    }
+    // Twice: a sticky strip moves on the first scroll.
+    for (let i = 0; i < 2; i += 1) {
+      const s = strip.getBoundingClientRect();
+      const b = block.getBoundingClientRect();
+      scroller.scrollTop += b.top - (s.top - 6);
+    }
+    return { found: true };
+  }, selectors);
   if (!placed.found) {
     return { covered: [], overlapped: false, found: false };
   }
   // Let a sticky header settle and any scroll-driven state paint.
   await page.waitForTimeout(150);
-  return await page.evaluate(
-    ({ scrollerSelector, stripSelector, blockSelector }) => {
-      const scroller =
-        scrollerSelector === "window"
-          ? document.scrollingElement!
-          : document.querySelector(scrollerSelector)!;
-      const strip = document.querySelector(stripSelector)!;
-      const block = [...scroller.querySelectorAll(blockSelector)].find(
-        (el) => el.getBoundingClientRect().height > 30
-      )!;
-      const s = strip.getBoundingClientRect();
-      const b = block.getBoundingClientRect();
-      const overlapped =
-        b.left < s.right &&
-        b.right > s.left &&
-        b.top < s.bottom &&
-        b.bottom > s.top;
-      const covered: string[] = [];
-      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-        for (const fy of [0.3, 0.7]) {
-          const x = s.left + s.width * fx;
-          const y = s.top + s.height * fy;
-          const top = document.elementFromPoint(x, y);
-          if (!top || !strip.contains(top)) {
-            covered.push(
-              `(${Math.round(x)},${Math.round(y)}) ${top ? `${top.tagName.toLowerCase()}.${String(top.className).slice(0, 60)}` : "nothing"}`
-            );
-          }
+  return await page.evaluate((find) => {
+    const scroller =
+      find.scroller === "window"
+        ? document.scrollingElement
+        : document.querySelector(find.scroller);
+    const strip = document.querySelector(find.strip);
+    if (!scroller || !strip) {
+      throw new Error("Missing element");
+    }
+    const block = [...scroller.querySelectorAll(find.block)].find(
+      (el) => el.getBoundingClientRect().height > 30
+    );
+    if (!block) {
+      throw new Error("Missing match");
+    }
+    const s = strip.getBoundingClientRect();
+    const b = block.getBoundingClientRect();
+    const overlapped =
+      b.left < s.right &&
+      b.right > s.left &&
+      b.top < s.bottom &&
+      b.bottom > s.top;
+    const covered: string[] = [];
+    for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      for (const fy of [0.3, 0.7]) {
+        const x = s.left + s.width * fx;
+        const y = s.top + s.height * fy;
+        const top = document.elementFromPoint(x, y);
+        if (!top || !strip.contains(top)) {
+          covered.push(
+            `(${Math.round(x)},${Math.round(y)}) ${top ? `${top.tagName.toLowerCase()}.${top.className.slice(0, 60)}` : "nothing"}`
+          );
         }
       }
-      return { covered, overlapped, found: true };
-    },
-    { scrollerSelector, stripSelector, blockSelector }
-  );
+    }
+    return { covered, overlapped, found: true };
+  }, selectors);
 };
 
 /** Every block kind under the strip, one screenshot each; the table and the card must have crossed it. */
@@ -212,7 +224,7 @@ const checkSurface = async (
   strip: string
 ): Promise<void> => {
   await expect(page.locator(strip)).toBeVisible();
-  for (const block of BLOCKS) {
+  for await (const block of inOrder(BLOCKS)) {
     const result = await probe(page, scroller, strip, block.selector);
     expect(result.found, `${label}: a ${block.name} is in the document`).toBe(
       true
@@ -248,15 +260,19 @@ const checkTablePopoutCovers = async (
   const popout = page.locator("[data-popout]");
   await expect(popout).toBeVisible();
   const onTop = await page.evaluate((stripSelector) => {
-    const s = document.querySelector(stripSelector)!.getBoundingClientRect();
+    const element = document.querySelector(stripSelector);
+    if (!element) {
+      throw new Error("Missing element");
+    }
+    const s = element.getBoundingClientRect();
     const top = document.elementFromPoint(
       s.left + s.width / 2,
       s.top + s.height / 2
     );
     return {
-      inStrip: !!top && document.querySelector(stripSelector)!.contains(top),
+      inStrip: top !== null && element.contains(top),
       tag: top
-        ? `${top.tagName.toLowerCase()}.${String(top.className).slice(0, 60)}`
+        ? `${top.tagName.toLowerCase()}.${top.className.slice(0, 60)}`
         : "nothing",
     };
   }, strip);
@@ -279,7 +295,10 @@ const checkStepListAbove = async (page: Page, label: string): Promise<void> => {
   const list = page.locator("[data-step-list]");
   await expect(list).toBeVisible();
   const covered = await page.evaluate(() => {
-    const el = document.querySelector("[data-step-list]")!;
+    const el = document.querySelector("[data-step-list]");
+    if (!el) {
+      throw new Error("Missing [data-step-list]");
+    }
     const r = el.getBoundingClientRect();
     const misses: string[] = [];
     for (const fy of [0.15, 0.5, 0.85]) {
@@ -290,7 +309,7 @@ const checkStepListAbove = async (page: Page, label: string): Promise<void> => {
       if (!top || !el.contains(top)) {
         misses.push(
           top
-            ? `${top.tagName.toLowerCase()}.${String(top.className).slice(0, 60)}`
+            ? `${top.tagName.toLowerCase()}.${top.className.slice(0, 60)}`
             : "nothing"
         );
       }
@@ -351,7 +370,7 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
       body: "The design doc, attached.",
       attachments: ["DESIGN.md", "NOTES.md"],
     });
-    const fileUrl = `${url}#thread=${sent.thread_id}&file=${sent.attachments[0].id as string}`;
+    const fileUrl = `${url}#thread=${sent.thread_id}&file=${sent.attachments[0].id}`;
     const layouts: {
       label: string;
       options: BrowserContextOptions;
@@ -376,8 +395,8 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
       },
       { label: "inbox-phone", options: { ...devices["Pixel 7"] } },
     ];
-    for (const layout of layouts) {
-      for (const look of ["grid", "clean"] as const) {
+    for await (const layout of inOrder(layouts)) {
+      for await (const look of inOrder(["grid", "clean"] as const)) {
         const context = await browser.newContext(layout.options);
         try {
           if (look === "clean") {
@@ -390,7 +409,7 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
           await expect(
             page.locator("[data-attachment-pane] .ib-docscroll table")
           ).toBeVisible();
-          if (layout.full) {
+          if (layout.full === true) {
             await page.getByRole("button", { name: "Full screen" }).click();
             await expect(page.locator(".ib-view.ib-full")).toBeVisible();
           }
@@ -406,7 +425,7 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
             "[data-attachment-pane] .ib-docscroll",
             "[data-attachment-pane] .ib-toolstrip"
           );
-          if (!layout.options.isMobile) {
+          if (layout.options.isMobile !== true) {
             await checkStepListAbove(page, `${layout.label}-${look}`);
           }
         } finally {
@@ -454,11 +473,11 @@ test("Annotate (the editor plan review shares): the document never paints over t
         { timeout: 30_000 }
       )
       .toContain('"url"');
-    const readyLine = readFileSync(readyFile, "utf-8").trim().split("\n")[0];
+    const [readyLine] = readFileSync(readyFile, "utf-8").trim().split("\n");
     if (readyLine === undefined) {
       throw new Error("Expected ready line");
     }
-    url = (JSON.parse(readyLine) as { url: string }).url;
+    ({ url } = parseAs(isShape({ url: isText }), readyLine));
     const layouts: { label: string; options: BrowserContextOptions }[] = [
       {
         label: "annotate-1440",
@@ -473,7 +492,7 @@ test("Annotate (the editor plan review shares): the document never paints over t
         options: { viewport: { width: 820, height: 900 } },
       },
     ];
-    for (const layout of layouts) {
+    for await (const layout of inOrder(layouts)) {
       const context = await browser.newContext(layout.options);
       try {
         // The first-run dialogs (plan look, terminal tools, Ask this session, the agent tool) already answered.
@@ -492,7 +511,9 @@ test("Annotate (the editor plan review shares): the document never paints over t
         await expect(page.getByRole("dialog")).toHaveCount(0);
         // The document scrolls inside the app's scroll viewport, the ancestor of the article that scrolls.
         const scroller = await page.evaluate(() => {
-          let el = document.querySelector("article")?.parentElement ?? null;
+          let el =
+            document.querySelector<HTMLElement>("article")?.parentElement ??
+            null;
           while (
             el &&
             !(
@@ -505,7 +526,7 @@ test("Annotate (the editor plan review shares): the document never paints over t
           if (!el) {
             return "window";
           }
-          el.setAttribute("data-test-doc-scroller", "");
+          el.dataset.testDocScroller = "";
           return "[data-test-doc-scroller]";
         });
         await checkSurface(
@@ -532,13 +553,10 @@ test("Annotate (the editor plan review shares): the document never paints over t
       );
     }
     if (child && child.exitCode === null) {
-      await new Promise((done) => {
-        const timer = setTimeout(done, 5000);
-        child!.once("exit", () => {
-          clearTimeout(timer);
-          done(undefined);
-        });
-      });
+      await Promise.race([
+        once(child, "exit"),
+        sleep(5000, undefined, { ref: false }),
+      ]);
       // inbox-guard: own child (the annotate CLI this test spawned, never an Inbox)
       if (child.exitCode === null) {
         child.kill("SIGTERM");

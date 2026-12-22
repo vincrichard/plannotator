@@ -21,15 +21,25 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
+import { inOrder } from "../helpers/in-order";
+import { repoRoot } from "../helpers/repo-root";
+import {
+  isNullable,
+  isNumber,
+  isOptional,
+  isRecord,
+  isShape,
+  isText,
+  readJsonFile,
+} from "../helpers/values";
 import {
   inboxScratch,
   rememberInboxOf,
@@ -37,7 +47,9 @@ import {
   stopScratchInbox,
 } from "./inbox-scratch";
 
-const repo = resolve(__dirname, "../..");
+const { dirname, join, resolve } = nodePath;
+
+const repo = repoRoot;
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator")
 );
@@ -81,20 +93,36 @@ interface World {
 
 let world: World;
 
-const serveConfig = (): Record<string, string> => {
+const serveConfig = (): Record<string, unknown> => {
   const file = join(world.root, "serve.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
+  return existsSync(file) ? readJsonFile(isRecord, file) : {};
 };
 const registry = () =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
-const config = () => {
+  readJsonFile(
+    isShape({
+      port: isNumber,
+      tailscale: isOptional(isShape({ url: isNullable(isText) })),
+    }),
+    join(world.dataDir, "inbox", "inbox.json")
+  );
+const config = (): Record<string, unknown> => {
   const file = join(world.dataDir, "config.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
+  return existsSync(file) ? readJsonFile(isRecord, file) : {};
+};
+
+/** Whether anything still answers health at the Inbox's address. */
+const inboxState = async (): Promise<"up" | "down"> => {
+  try {
+    await fetch(`${world.url}api/inbox/health`);
+    return "up";
+  } catch {
+    return "down";
+  }
 };
 
 const shot = async (name: string): Promise<void> => {
   const { page } = world;
-  for (const scheme of ["light", "dark"] as const) {
+  for await (const scheme of inOrder(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
     await page.locator("[data-settings-tailscale]").scrollIntoViewIfNeeded();
@@ -167,7 +195,8 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     page,
     errors,
   };
-  world.url = startInbox([]);
+  const url = startInbox([]);
+  world.url = url;
 });
 
 test.afterAll(async () => {
@@ -207,7 +236,7 @@ test("the switch publishes at once and shows the tailnet address; off takes it d
   const target = serveConfig()[String(port)];
   expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
   expect(target).not.toBe(`http://127.0.0.1:${port}`);
-  expect(registry().tailscale.url).toBe(address);
+  expect(registry().tailscale?.url).toBe(address);
   await shot("settings-tailscale-on");
 
   await toggle.click();
@@ -246,14 +275,7 @@ test("Tailscale stopped: the switch stays on and the error says why, and one cli
 
 test('started with --tailscale: on for this run, and "Keep it on at every start" saves the switch', async () => {
   await stopInbox();
-  await expect
-    .poll(() =>
-      fetch(`${world.url}api/inbox/health`).then(
-        () => "up",
-        () => "down"
-      )
-    )
-    .toBe("down");
+  await expect.poll(inboxState).toBe("down");
   world.url = startInbox(["--tailscale"]);
   const { page } = world;
   // The same port and hash as before: a fresh document, not a same-document hop.
