@@ -222,17 +222,8 @@ The default uses `{{contextBlock}}` rather than `{{context}}` so message annotat
 **Review feedback suffix (default):**
 
 ```
-Treat the findings above as unverified review input. Inspect every finding
-against the actual code; do not assume automated feedback is correct. For each
-finding, give a clear verdict (Confirmed / Partly / Not a bug / Intended) with
-concise code evidence. Say whether it was introduced by the current changes,
-was pre-existing, or reflects deliberate scope.
-
-Review only the incoming findings. Do not independently review the rest of the
-diff or search for issues that were not submitted.
-
-Do not change any code until we have discussed the verdicts and validated
-findings.
+The review is done. Implement the changes requested above. When you finish,
+open a new review of the updated diff, unless you were told not to.
 ```
 
 ## Example: context anchoring with a Decisions Log

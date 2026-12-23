@@ -51,7 +51,7 @@ export const DEFAULT_REVIEW_APPROVED_WITH_NOTES_PROMPT =
   "# Code Review — Approved with Notes\n\nCode review completed — the changes are approved. The notes below are non-blocking guidance, not a request for another revision.\n\n{{feedback}}\n\nDo not revise or reopen the reviewed changes solely because of these notes unless the user explicitly requests it. Carry them into subsequent work where applicable.";
 
 export const DEFAULT_REVIEW_DENIED_SUFFIX =
-  "\n\nTreat the findings above as unverified review input. Inspect every finding against the actual code; do not assume automated feedback is correct. For each finding, give a clear verdict (Confirmed / Partly / Not a bug / Intended) with concise code evidence. Say whether it was introduced by the current changes, was pre-existing, or reflects deliberate scope.\n\nReview only the incoming findings. Do not independently review the rest of the diff or search for issues that were not submitted.\n\nDo not change any code until we have discussed the verdicts and validated findings.";
+  "\n\nThe review is done. Implement the changes requested above. When you finish, open a new review of the updated diff, unless you were told not to.";
 
 export const DEFAULT_PLAN_DENIED_PROMPT =
   "YOUR PLAN WAS NOT APPROVED.\n\nYou MUST revise the plan to address ALL of the feedback below before calling {{toolName}} again.\n\nRules:\n{{planFileRule}}- Do not resubmit the same plan unchanged.\n- Do NOT change the plan title (first # heading) unless the user explicitly asks you to.\n\n{{feedback}}";
@@ -200,9 +200,8 @@ export const getReviewDeniedSuffix = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
 ): string =>
-  // Intentionally no per-runtime defaults: every agent gets the same
-  // verification-only instruction so none of them start coding off raw review
-  // feedback. Per-runtime customization stays available via config
+  // Intentionally no per-runtime defaults: every agent gets the same review
+  // instruction. Per-runtime customization stays available via config
   // (prompts.review.runtimes.<runtime>.denied).
   getConfiguredPrompt({
     section: "review",

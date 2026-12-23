@@ -661,7 +661,7 @@ describe("getAnnotateApprovedWithNotesPrompt", () => {
 // ─── A4b. Review denied suffix ───────────────────────────────────────────────
 
 describe("getReviewDeniedSuffix", () => {
-  test("every runtime gets the same verification-only default", () => {
+  test("every runtime gets the same default", () => {
     const runtimes = [
       "claude-code",
       "opencode",
@@ -680,39 +680,10 @@ describe("getReviewDeniedSuffix", () => {
     }
   });
 
-  test("requires verdicts backed by code evidence for every incoming finding", () => {
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "Inspect every finding against the actual code"
-    );
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "do not assume automated feedback is correct"
-    );
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "Confirmed / Partly / Not a bug / Intended"
-    );
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "with concise code evidence"
-    );
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "introduced by the current changes, was pre-existing, or reflects deliberate scope"
-    );
-  });
-
-  test("limits review to submitted findings", () => {
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "Review only the incoming findings"
-    );
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "Do not independently review the rest of the diff or search for issues that were not submitted"
-    );
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).not.toMatch(
-      /independently review the current diff yourself|start (?:a|an) (?:independent|new) review|surface what it missed|(?:find|search for) additional findings|actively look for/iu
-    );
-  });
-
-  test("keeps code changes blocked until after discussion", () => {
-    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toContain(
-      "Do not change any code until we have discussed the verdicts and validated findings"
+  test("tells the agent to implement the review, then open a new one", () => {
+    // The wording is pinned on purpose.
+    expect(DEFAULT_REVIEW_DENIED_SUFFIX).toBe(
+      "\n\nThe review is done. Implement the changes requested above. When you finish, open a new review of the updated diff, unless you were told not to."
     );
   });
 

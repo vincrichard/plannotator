@@ -805,9 +805,9 @@ describe("plannotator tool on Pi", () => {
       `Plannotator: local changes (${id}) — Changes requested.`
     );
     expect(message).toContain("Say why, not what.");
-    // Real feedback gets the verification suffix even with no annotations.
+    // Real feedback gets the review suffix even with no annotations.
     expect(message).toContain(
-      "Treat the findings above as unverified review input."
+      "The review is done. Implement the changes requested above."
     );
   });
 
@@ -830,7 +830,7 @@ describe("plannotator tool on Pi", () => {
       )
     ).toBe(true);
     expect(required(harness.sent[0]).text).not.toContain(
-      "Treat the findings above as unverified review input."
+      "The review is done. Implement the changes requested above."
     );
   });
 
